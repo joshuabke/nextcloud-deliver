@@ -47,3 +47,20 @@ export function loupePart({ start, frames }, from, to) {
 	const right = Math.min(frames, to - start)
 	return right > left ? { left: (left / frames) * 100, width: ((right - left) / frames) * 100 } : null
 }
+
+/**
+ * The overview peaks that fall in the zoomed section, to draw its Waveform (#320).
+ *
+ * @param {number[]} peaks - 0 to 1 each across the whole piece, as overview gives them
+ * @param {{start: number, frames: number}} loupe - as openLoupe gives it
+ * @param {number} durationFrames - the piece's length, in Frames
+ * @return {number[]} the slice of peaks covering the section; empty when there are no peaks
+ */
+export function loupePeaks(peaks, { start, frames }, durationFrames) {
+	if (!peaks.length || !(durationFrames > 0) || !(frames > 0)) {
+		return []
+	}
+	const from = Math.min(peaks.length - 1, Math.max(0, Math.floor((start * peaks.length) / durationFrames)))
+	const to = Math.min(peaks.length, Math.max(from + 1, Math.ceil(((start + frames) * peaks.length) / durationFrames)))
+	return peaks.slice(from, to)
+}

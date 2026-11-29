@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loupeFrame, loupePart, openLoupe } from './loupe.js'
+import { loupeFrame, loupePart, loupePeaks, openLoupe } from './loupe.js'
 
 const HOUR = 3600 * 25
 
@@ -50,5 +50,21 @@ describe('loupePart', () => {
 	it('shows nothing of a part outside it', () => {
 		expect(loupePart(loupe, 0, 100)).toBeNull()
 		expect(loupePart(loupe, 150, 160)).toBeNull()
+	})
+})
+
+describe('loupePeaks', () => {
+	const peaks = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+	it('slices the overview peaks to the section\'s start and end Frames', () => {
+		expect(loupePeaks(peaks, { start: 20, frames: 30 }, 100)).toEqual([0.3, 0.4, 0.5])
+		expect(loupePeaks(peaks, { start: 0, frames: 100 }, 100)).toEqual(peaks)
+		expect(loupePeaks(peaks, { start: 75, frames: 25 }, 100)).toEqual([0.8, 0.9, 1.0])
+	})
+
+	it('keeps at least one peak for a narrow section and returns nothing without peaks', () => {
+		expect(loupePeaks(peaks, { start: 42, frames: 1 }, 100)).toEqual([0.5])
+		expect(loupePeaks([], { start: 0, frames: 10 }, 100)).toEqual([])
+		expect(loupePeaks(peaks, { start: 0, frames: 10 }, 0)).toEqual([])
 	})
 })

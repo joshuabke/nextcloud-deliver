@@ -107,18 +107,19 @@ export function overview({ rate, peaks }, seconds, buckets = OVERVIEW) {
 /**
  * The positive half of a Waveform as SVG polygon points in a 100×100 box,
  * rising from the bottom baseline (y = 100) and scaled to its own loudest
- * peak, so quiet dialogue does not flatten into a line while near-silence
- * stays low (#320).
+ * peak (or a shared peak when drawing a zoomed section), so quiet dialogue
+ * does not flatten into a line while near-silence stays low (#320).
  *
  * @param {number[]} peaks - 0 to 1 each, as overview gives them
+ * @param {?number} [scale] - peak that stands for full height, e.g. the whole piece's loudest
  * @return {string} points attribute for an SVG polygon; empty when there are no peaks
  */
-export function waveformPoints(peaks) {
+export function waveformPoints(peaks, scale = null) {
 	if (peaks.length === 0) {
 		return ''
 	}
 	// Scaled to its loudest peak, but near-silence stays low rather than filling the track
-	let loudest = 0.15
+	let loudest = Math.max(0.15, scale ?? 0)
 	for (const peak of peaks) {
 		if (peak > loudest) {
 			loudest = peak

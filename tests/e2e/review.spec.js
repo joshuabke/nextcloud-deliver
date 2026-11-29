@@ -1642,6 +1642,26 @@ test.describe('Review view', () => {
 			await expect(touchPage.locator('.deliver-player__track .deliver-player__waveform polygon')).toBeVisible()
 			await expect(touchPage.locator('.deliver-player__track')).toHaveCSS('height', '36px')
 			await expect(touchPage.locator('.deliver-player__timeline')).toHaveCSS('height', '48px')
+			// Holding a finger on the bar opens the zoomed section with the same 36 px Waveform track inside
+			const cdp = await phone.newCDPSession(touchPage)
+			const touchBar = await touchPage.locator('.deliver-player__timeline').boundingBox()
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchBar.x + touchBar.width / 2, y: touchBar.y + touchBar.height / 2 }] })
+			const loupe = touchPage.locator('.deliver-player__loupe')
+			await expect(loupe).toBeVisible()
+			await expect(loupe.locator('.deliver-player__loupe-track .deliver-player__waveform polygon')).toBeVisible()
+			await expect(loupe.locator('.deliver-player__loupe-track')).toHaveCSS('height', '36px')
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+			await expect(loupe).toHaveCount(0)
+			// Upright with the list halfway, the 16:9 stage still fills the width despite the 16 px taller bar
+			await touchPage.locator('.deliver-layout__grabber').tap()
+			await expect(touchPage.locator('.deliver-layout--middle')).toHaveCount(1)
+			for (const width of [360, 393, 390]) {
+				await touchPage.setViewportSize({ width, height: PHONE.viewport.height })
+				await expect.poll(async () => {
+					const stage = await touchPage.locator('.deliver-player__stage').boundingBox()
+					return Math.abs(stage.width - width) <= 1 && Math.abs(stage.height - width * 9 / 16) <= 1
+				}).toBe(true)
+			}
 
 			// Video without sound: thin bar as before, no Waveform, grows to 12 px on mouse hover
 			await page.mouse.move(0, 0)
