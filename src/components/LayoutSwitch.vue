@@ -18,7 +18,6 @@ const options = defineModel('options', { type: Object, required: true })
 
 const isMobile = useIsMobile()
 const open = ref(false)
-const panel = ref(null)
 </script>
 
 <template>
@@ -59,7 +58,9 @@ const panel = ref(null)
 		<NcPopover
 			v-model:shown="open"
 			placement="bottom-end"
-			@afterHide="panel?.reset()">
+			popoverBaseClass="deliver-layout-switch__popper"
+			autoBoundaryMaxSize
+			:overflowPadding="8">
 			<template #trigger="{ attrs }">
 				<NcButton
 					v-bind="attrs"
@@ -76,7 +77,6 @@ const panel = ref(null)
 				role="dialog"
 				:aria-label="t('deliver', 'Display options')">
 				<DisplayOptions
-					ref="panel"
 					v-model:layout="layout"
 					v-model:options="options" />
 			</div>
@@ -85,10 +85,20 @@ const panel = ref(null)
 </template>
 
 <style scoped>
+/* floating-vue caps the popover to the room left in the window, 8 px off its edges (autoBoundaryMaxSize);
+   its inner box and slot wrapper pass that cap down as flex columns, so the panel scrolls instead of running off (#323) */
+:global(.deliver-layout-switch__popper .v-popper__inner),
+:global(.deliver-layout-switch__popper .v-popper__inner > div) {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
 .deliver-layout-switch__popover {
-	width: 300px;
-	max-width: calc(100vw - 24px);
-	max-height: 80vh;
+	box-sizing: border-box;
+	width: 440px;
+	max-width: 100%;
+	min-height: 0;
 	overflow-y: auto;
 	padding: calc(3 * var(--default-grid-baseline));
 }
