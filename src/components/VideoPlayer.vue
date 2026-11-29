@@ -38,7 +38,7 @@ import { TAP_SLOP } from '../lib/gestures.js'
 import { actionFor } from '../lib/hotkeys.js'
 import { n, t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
-import { loupeFrame, loupePart, loupePeaks, openLoupe } from '../lib/loupe.js'
+import { loupeFrame, loupePart, openLoupe } from '../lib/loupe.js'
 import { hoverSource } from '../lib/media.js'
 import { SKIP_SECONDS, skipFrames } from '../lib/skip.js'
 import { formatAt, formatLength, fpsValue, frameToTime, modesFor, stepOf, timeToFrame } from '../lib/timecode.js'
@@ -123,9 +123,7 @@ const miniWave = computed(() => !props.version.audioOnly
 	&& props.version.derived?.waveform?.state === 'ready'
 	&& (waveform.value === null || peaks.value.length > 0))
 const miniWavePoints = computed(() => miniWave.value && peaks.value.length ? waveformPoints(peaks.value) : '')
-const waveId = useId()
-const waveformFillId = `deliver-wave-${waveId}`
-const loupeFillId = `deliver-loupe-wave-${waveId}`
+const waveformFillId = `deliver-wave-${useId()}`
 /** Audio with its Waveform plays on a scrolling one; the seconds it shows across the stage */
 const scrolling = computed(() => props.version.audioOnly && waveform.value !== null && durationFrames.value > 0)
 const span = ref(readSpan())
@@ -547,19 +545,6 @@ const loupeMarks = computed(() => {
 })
 /** Where the player stands in the section, in percent */
 const loupeAt = computed(() => loupe.value ? (loupePart(loupe.value, 0, frame.value)?.width ?? 0) : 0)
-/** The positive-half Waveform of the zoomed section, on the same vertical scale as the bar (#320) */
-const loupeWavePoints = computed(() => {
-	if (!loupe.value || !miniWave.value || !peaks.value.length) {
-		return ''
-	}
-	let loudest = 0.15
-	for (const peak of peaks.value) {
-		if (peak > loudest) {
-			loudest = peak
-		}
-	}
-	return waveformPoints(loupePeaks(peaks.value, loupe.value, durationFrames.value), loudest)
-})
 
 /** Chrome hands a touch near a button, the controls right under the bar, to it, unless what is touched answers a click itself */
 function keepTouch() {}
@@ -1136,24 +1121,12 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 						<div class="deliver-player__loupe-track">
 							<div class="deliver-player__progress" :style="{ width: loupeAt + '%' }" />
 							<svg
-								v-if="loupeWavePoints"
+								v-if="miniWavePoints && durationFrames"
 								class="deliver-player__waveform"
-								viewBox="0 0 100 100"
+								:viewBox="`${loupe.start / durationFrames * 100} 0 ${loupe.frames / durationFrames * 100} 100`"
 								preserveAspectRatio="none"
 								aria-hidden="true">
-								<defs>
-									<linearGradient
-										:id="loupeFillId"
-										gradientUnits="userSpaceOnUse"
-										x1="0"
-										y1="0"
-										x2="100"
-										y2="0">
-										<stop :offset="loupeAt + '%'" stop-color="#000" stop-opacity="0.45" />
-										<stop :offset="loupeAt + '%'" stop-color="#fff" stop-opacity="0.5" />
-									</linearGradient>
-								</defs>
-								<polygon :points="loupeWavePoints" :fill="`url(#${loupeFillId})`" />
+								<polygon :points="miniWavePoints" :fill="`url(#${waveformFillId})`" />
 							</svg>
 							<div
 								v-for="part in loupeParts"

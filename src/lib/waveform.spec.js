@@ -99,10 +99,6 @@ describe('the positive half of the mini Waveform', () => {
 	it('spans the full width for a single peak', () => {
 		expect(waveformPoints([1])).toBe('0.000,4.00 50.000,4.00 100.000,4.00 100,100 0,100')
 	})
-
-	it('scales to a shared loudest peak when drawing a zoomed section', () => {
-		expect(waveformPoints([0.25, 0.5], 1)).toBe('0.000,76.00 25.000,76.00 75.000,52.00 100.000,52.00 100,100 0,100')
-	})
 })
 
 describe('an upload in the Files app', () => {
