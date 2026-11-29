@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.20.0 – 2026-11-29
+
+### Added
+- Play audio on a zoomed Waveform that scrolls under the playhead, with Comments as circles on it.
+- Write a Comment at the audio Waveform while the Comment list is collapsed.
+- Measure the loudness of a Version with its Waveform, true peak in the browser and WAV uploads without ffmpeg.
+- Compare the sound of two Versions on an A/B switch and two Waveforms with a line between them.
+- Add buttons and Shift+arrows to skip 10 seconds, and a double tap by finger or pen.
+- Play or pause with a tap or click on the audio Waveform.
+- Open a zoomed section of the bar on a finger held on it.
+- Open a small card from a Comment's circle on the Waveform and the bar.
+- Add a compact list to the Project view and Review Links.
+- Choose the cards' size and look, and sort and filter in sheets on a phone.
+- Select an Asset from its menu.
+- Rename an upload whose name is taken.
+- Number a new Version's file where its name is taken.
+
+### Changed
+- Show the Waveform in a taller seek bar under a video, with the Comments as circles on the bar.
+- Open Projects and Review Links as a list by default.
+- Show long names on two smaller lines, cut shortly before their end so the extension stays in sight.
+- Open the menus of Assets and Projects as a sheet from below on a phone, with touch-sized rows.
+- Fit the player's controls on a phone into one row, and show the menu's actions in the bar on a phone held sideways.
+- Show the Comments of the side heard in Compare, without tabs.
+- Stop playback on entering the Comment field.
+- Make Waveforms at 50 peaks a second for every length.
+
+### Fixed
+- Keep playing after seeking on the timeline.
+- Seek while the playhead is dragged.
+- Have an audio upload's Waveform ready when the upload is.
+- Ask for a Proxy only when no browser is making it.
+- Only close the player's menu with a tap on the video.
+- Keep the header bar on a phone held sideways, with Share in it.
+- Bring the Reply field opened from the card above the keyboard on a phone, and keep the view in place.
+- Pull Compare's Comment sheet up over its pictures on a phone.
+- Offer Manage Versions on a phone.
+- Close dialogs with Escape from their text field.
+
 ## 0.13.1 – 2026-11-17
 
 - Load only the Scrub Proxy for a card's still.
