@@ -9,17 +9,19 @@
 
 **Note:** Deliver is approaching v1.0 and will still have some bugs. Please help by [creating an issue](https://github.com/joshuabke/nextcloud-deliver/issues/new) for everything you find!
 
-- 📂 **Multimedia Review** with the files in your Nextcloud. Deliver has its own comprehensive interface, but you can also quickly share a Review Link from the Files sidebar!
-- ⚡ **Auto-Transcode:** Even on installations without ffmpeg, Deliver creates Proxies during upload if needed.
-- 🎧 **Audio Review** on a zoomable Waveform that scrolls under the playhead, with the Comments as circles right on it, and the loudness of every Version (LUFS and true peak)
+- 📂 **Files-integration:** Deliver works with the files in your Nextcloud. If you don't have ffmpeg, you should use Deliver's own Upload feature so derived media is created.
+- 🎥 **Video Review:** show your clients your edits and provide an intuitive UI for feedback
+- 🎧 **Audio Review** with a zoomable waveform for easy navigation
 - 🎯 **Comment on Frames or timecode** with Range support, Drawings, Replies, Reactions, Mentions and Attachments
-- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`) and compare side by side or under a wipe, sound on an A/B switch with both Waveforms
+- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`) and A/B compare
 - ✅ **Sign-off** with Approvals, Due Dates and reminders
+- ⚡ **Auto-Transcode:** Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.
 - 🔗 **Review Links for Clients:** password, expiry, Watermark, downloads, and who watched what
 - ⬆️ **Uploads in Deliver** resume after an interruption, run in the background and show the processing until it is done
 - 🎬 **Back into the edit:** export comments as markers for
   - Video: DaVinci Resolve (EDL), Premiere Pro (FCP7 XML), Final Cut Pro (FCPXML), CSV
   - Audio: WAV markers, MIDI, REAPER regions, Ableton Live Set
+- 📱 **Fully mobile ready:** use it as a web app on iOS and Android and get notifications through the official Nextcloud app
 - 🎞️ **Supported files**
   - **Plays directly**
     - H.264, 8-bit 4:2:0 (Baseline, Main, High), in MP4, MOV and MKV, with AAC or MP3 audio
@@ -38,9 +40,6 @@
     - Audio-only files in other formats
   - Subtitles: SRT and WebVTT, one file per language
   - Images: JPEG, PNG, WebP, GIF, AVIF
-- 🌊 **Thumbnails and scrubbing** by hovering over a video
-- 🗃️ **List or cards** in the size and look you choose, with long names cut before their end so the extension stays in sight
-- 📱 **Fully mobile ready:** gestures to play, skip and comment, a zoomed seek bar under your finger, menus and settings as sheets from below; use it as a web app on iOS and Android, and get notifications through the official Nextcloud app
 
 **Roadmap**
 
@@ -51,17 +50,19 @@ Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blende
 
 **Hinweis:** Deliver steht kurz vor v1.0 und hat noch einige Fehler. Bitte helfen Sie mit und [legen Sie ein Issue an](https://github.com/joshuabke/nextcloud-deliver/issues/new) für alles, was Ihnen auffällt!
 
-- 📂 **Multimedia-Review** mit den Dateien in Ihrer Nextcloud. Deliver hat eine eigene, umfangreiche Oberfläche, Sie können aber auch schnell einen Review-Link aus der Dateien-Seitenleiste teilen!
-- ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxys.
-- 🎧 **Audio-Review** auf einer zoombaren Wellenform, die unter dem Abspielkopf scrollt, mit den Kommentaren als Kreise direkt darauf und der Lautheit jeder Version (LUFS und True Peak)
+- 📂 **Dateien-Integration:** Deliver arbeitet mit den Dateien in Ihrer Nextcloud. Wenn Sie kein ffmpeg haben, sollten Sie den eigenen Upload von Deliver verwenden, damit abgeleitete Medien erzeugt werden.
+- 🎥 **Video-Review:** Zeigen Sie Ihren Kunden Ihre Schnitte, mit einer intuitiven Oberfläche für Feedback
+- 🎧 **Audio-Review** mit einer zoombaren Wellenform zur einfachen Navigation
 - 🎯 **Kommentare auf Frames oder Timecode** mit Bereichen, Zeichnungen, Antworten, Reaktionen, Erwähnungen und Anhängen
-- 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`) und lassen sich nebeneinander oder unter einem Wischer vergleichen, Ton über einen A/B-Schalter mit beiden Wellenformen
+- 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`) und lassen sich A/B vergleichen
 - ✅ **Abnahme** mit Freigaben, Fälligkeitsdaten und Erinnerungen
+- ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxys und abgeleitete Medien.
 - 🔗 **Review-Links für Kunden:** Passwort, Ablaufdatum, Wasserzeichen, Downloads und wer was angesehen hat
 - ⬆️ **Uploads in Deliver** setzen sich nach einer Unterbrechung fort, laufen im Hintergrund und zeigen die Verarbeitung bis zum Ende
 - 🎬 **Zurück in den Schnitt:** Kommentare als Marker exportieren für
   - Video: DaVinci Resolve (EDL), Premiere Pro (FCP7 XML), Final Cut Pro (FCPXML), CSV
   - Audio: WAV-Marker, MIDI, REAPER-Regionen, Ableton Live Set
+- 📱 **Voll mobiltauglich:** als Web-App auf iOS und Android, Benachrichtigungen über die offizielle Nextcloud-App
 - 🎞️ **Unterstützte Dateien**
   - **Direkt abspielbar**
     - H.264, 8 Bit 4:2:0 (Baseline, Main, High), in MP4, MOV und MKV, mit AAC- oder MP3-Ton
@@ -80,9 +81,6 @@ Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blende
     - Audiodateien ohne Video in anderen Formaten
   - Untertitel: SRT und WebVTT, eine Datei je Sprache
   - Bilder: JPEG, PNG, WebP, GIF, AVIF
-- 🌊 **Vorschaubilder und Scrubbing** beim Überfahren eines Videos
-- 🗃️ **Liste oder Kacheln** in der Größe und Optik Ihrer Wahl; lange Namen werden vor ihrem Ende gekürzt, die Dateiendung bleibt sichtbar
-- 📱 **Voll mobiltauglich:** Gesten zum Abspielen, Springen und Kommentieren, eine vergrößerte Zeitleiste unter dem Finger, Menüs und Einstellungen als Schublade von unten; als Web-App auf iOS und Android, Benachrichtigungen über die offizielle Nextcloud-App
 
 **Roadmap**
 

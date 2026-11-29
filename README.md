@@ -9,13 +9,13 @@
 
 ## What it does
 
-- 📂 **Files-integration** Deliver works with the files on your nextcloud. If you don't have ffmpeg, you should use Delivers own Upload feature so derived media is created.
+- 📂 **Files-integration** Deliver works with the files on your Nextcloud. If you don't have ffmpeg, you should use Deliver's own Upload feature so derived media is created.
 - 🎥 **Video Review** show your clients your edits and provide an intuitive UI for feedback
 - 🎧 **Audio Review** with a zoomable waveform for easy navigation
-- 🎯 **Comment on Frames or timecode** with Range-support, Drawings, Replies, Reactions, Mentions and Attachments.  
+- 🎯 **Comment on Frames or timecode** with Range-support, Drawings, Replies, Reactions, Mentions and Attachments
 - 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`) and A/B compare
 - ✅ **Sign-off** with Approvals, Due Dates and reminders
-- ⚡ **Auto-Transcode**: Even on installations without ffmpeg, deliver will create proxies and derived media during upload if needed.
+- ⚡ **Auto-Transcode**: Even on installations without ffmpeg, Deliver will create proxies and derived media during upload if needed.
 - 🔗 **Review Links for Clients** password, expiry, Watermark, downloads, and who watched what
 - ⬆️ **Uploads in Deliver** resume after an interruption, run in the background and show the processing until it is done
 - 🎬 **Back into the edit** export comments as markers for:
