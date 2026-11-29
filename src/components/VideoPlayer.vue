@@ -200,10 +200,6 @@ const shownDrawings = computed(() => playing.value || props.drawing
 const position = computed(() => formatAt(frame.value, props.clock))
 const duration = computed(() => formatLength(durationFrames.value, props.clock))
 const progress = computed(() => durationFrames.value ? (frame.value / durationFrames.value) * 100 : 0)
-/** Where the played part ends, in percent: follows the pointer while dragging, else the Frame */
-const played = computed(() => dragging.value && hover.value && !loupe.value && !circlePress.value && barWidth.value
-	? Math.min(100, Math.max(0, (hover.value.left / barWidth.value) * 100))
-	: progress.value)
 
 defineExpose({ seekTo, frame, pause, range, markIn, markOut, clearRange })
 
@@ -483,6 +479,10 @@ function release() {
 let pressedAt = null
 /** A press that came down on a circle, until it moves past the slop: lifted there it opens the circle's card instead of seeking */
 const circlePress = ref(null)
+/** Where the played part ends, in percent: follows the pointer while dragging, else the Frame */
+const played = computed(() => dragging.value && hover.value && !loupe.value && !circlePress.value && barWidth.value
+	? Math.min(100, Math.max(0, (hover.value.left / barWidth.value) * 100))
+	: progress.value)
 
 /**
  * By where the pointer is: the circles take no pointer, so that a touch near one stays the bar's, and beside a circle
