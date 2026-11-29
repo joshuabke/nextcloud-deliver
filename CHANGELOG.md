@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.20.0 – 2026-11-29
+
+### Added
+
+- Add a compact list to the Project view and Review Links.
+- Make Waveforms at 50 peaks a second for every length.
+- Play audio on a zoomed Waveform that scrolls under the playhead.
+- Add buttons and Shift+arrows to skip 10 seconds.
+- Show and answer Comments on the audio Waveform.
+- Glide the scrolling Waveform to a new position.
+- Write a Comment at the audio Waveform while the Comment list is collapsed.
+- Measure the loudness of a Version with its Waveform.
+- Compare the sound of two Versions on an A/B switch and two Waveforms.
+- Measure true peak in the browser.
+- Measure the loudness of WAV uploads without ffmpeg.
+- Number a new Version's file where its name is taken.
+- Rename an upload whose name is taken.
+- Skip ten seconds on a double tap by finger or pen.
+- Seek by mouse in the strip under the Waveform.
+- Show Comments on the seek bar as the Waveform's circles.
+- Fit the player's controls on a phone into one row.
+- Show the Comments of the side heard in Compare.
+- Open a zoomed section of the bar on a finger held on it.
+- Open a small card from a Comment's circle on the Waveform and the bar.
+- Play or pause with a tap or click on the audio Waveform.
+- Stop playback on entering the Comment field.
+- Draw a line between the two Waveforms in Compare.
+- Drop the Comment tabs in Compare.
+- Open Projects and Review Links as a list by default.
+- Show long names on the cards on two smaller lines.
+- Show the menu's actions as buttons in the bar on a phone held sideways.
+- Open the menus of Assets and Projects as a sheet from below on a phone.
+- Cut long names shortly before their end, keeping the extension.
+- Choose the cards' size and look, and sort and filter in sheets on a phone.
+- Give the sheets on a phone touch-sized rows and text.
+- Select an Asset from its menu.
+
+### Fixed
+
+- Keep playing after seeking on the timeline.
+- Have an audio upload's Waveform ready when the upload is.
+- Show the list icon on the list button.
+- Keep the scrolling Waveform's bars steady while it moves.
+- Hand in a Waveform without loudness when the browser measured nonsense.
+- Take loudness only from whoever may write the Version's file.
+- Take loudness only with its true peak.
+- Drop the double click that comments on the audio Waveform.
+- Pause audio when C starts a Comment.
+- Seek while the playhead is dragged.
+- Scroll the Waveform smoothly under the playhead.
+- Keep a swipe on the Waveform going on iPhone.
+- Start both sides of a Compare together.
+- Ask for a Proxy only when no browser is making it.
+- Only close the player's menu with a tap on the video.
+- Pull Compare's Comment sheet up over its pictures on a phone.
+- Keep the field a long press on the Waveform opens focused on iPhone.
+- Keep the sheet's grabber off Compare's tabs on a phone.
+- Bring the Reply field opened from the card above the keyboard on a phone.
+- Keep the header bar on a phone held sideways, with Share in it.
+- Offer Manage Versions on a phone.
+- Keep the view in place for Reply on a card far down the list on a phone.
+- Close dialogs with Escape from their text field.
+- Close a sheet on a tap on its strip while it still slides in.
+- Show the Waveform in a taller seek bar under a video.
+- Fit the display options popover inside the window as compact rows.
+
 ## 0.13.1 – 2026-11-17
 
 - Load only the Scrub Proxy for a card's still.
