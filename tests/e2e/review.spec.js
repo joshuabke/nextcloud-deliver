@@ -2289,15 +2289,14 @@ test.describe('Menus on a phone', () => {
 		await desktopPage.getByRole('button', { name: 'Display options' }).click()
 		const popover = desktopPage.getByRole('dialog', { name: 'Display options' })
 		await expect(popover).toBeVisible()
-		await expect(popover.getByText('Card size')).toBeVisible()
-		await expect(popover.getByText('Aspect ratio')).toBeVisible()
+		await expect(popover.getByRole('group', { name: 'Card size' })).toBeVisible()
+		await expect(popover.getByRole('group', { name: 'Aspect ratio' })).toBeVisible()
 		await popover.getByText('Show card info').click()
 		await expect(desktopPage.locator('.deliver-card__meta')).toHaveCount(0)
 		await expect(desktopPage.locator('.deliver-card__version').first()).toBeVisible()
 
 		// Title lines reach NameText on a long name: 1 line is one line high with the tail visible
-		await popover.getByRole('button', { name: /^Title lines/ }).click()
-		await popover.getByRole('button', { name: '1 line' }).click()
+		await popover.getByRole('group', { name: 'Title lines' }).getByText('1', { exact: true }).click()
 		await expect(longName).toHaveClass(/deliver-name--one/)
 		const oneLine = await longName.evaluate((element) => {
 			const box = element.getBoundingClientRect()
@@ -2319,6 +2318,57 @@ test.describe('Menus on a phone', () => {
 		expect(oneLine.end).toBe('-title')
 		expect(oneLine.inside).toBe(true)
 		expect(oneLine.cut).toBe(true)
+		await desktop.close()
+	})
+
+	test('on a desktop the display options popover is compact rows that stay inside a short window (#323)', async () => {
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1680, height: 720 } })
+		const page = watched(await desktop.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Display options' }).click()
+		const popover = page.getByRole('dialog', { name: 'Display options' })
+		await expect(popover).toBeVisible()
+		await popover.getByText('Grid', { exact: true }).click()
+		await expect(page.locator('.deliver-card--row')).toHaveCount(0)
+
+		// The whole popover, its shadowed box included, ends above the window's bottom edge with a margin
+		const box = await popover.evaluate((element) => element.closest('.v-popper__inner').getBoundingClientRect().toJSON())
+		expect(box.y + box.height).toBeLessThanOrEqual(712)
+		// All six settings show at once: nothing to scroll, every control inside the popover
+		expect(await popover.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true)
+		const settings = [
+			popover.getByRole('group', { name: 'Card size' }),
+			popover.getByRole('group', { name: 'Aspect ratio' }),
+			popover.getByRole('group', { name: 'Thumbnail' }),
+			popover.getByRole('group', { name: 'Title lines' }),
+			popover.getByLabel('Show card info'),
+			popover.getByLabel('Collapse folders'),
+		]
+		for (const setting of settings) {
+			await expect(setting).toBeInViewport({ ratio: 1 })
+			const own = await setting.boundingBox()
+			expect(own.y + own.height).toBeLessThanOrEqual(box.y + box.height)
+		}
+		// Aspect ratio names its choices in words beside their icons
+		for (const name of ['Landscape', 'Square', 'Portrait']) {
+			await expect(popover.getByRole('group', { name: 'Aspect ratio' }).getByText(name, { exact: true })).toBeVisible()
+		}
+
+		// One Tab stop per segment group, and the arrow keys choose within it
+		const groups = ['Layout', 'Card size', 'Aspect ratio', 'Thumbnail', 'Title lines']
+		await popover.getByRole('group', { name: 'Layout' }).getByRole('radio', { checked: true }).focus()
+		for (const name of groups.slice(1)) {
+			await page.keyboard.press('Tab')
+			await expect(popover.getByRole('group', { name }).getByRole('radio', { checked: true })).toBeFocused()
+		}
+		const cardSize = popover.getByRole('group', { name: 'Card size' })
+		const before = await cardSize.getByRole('radio', { checked: true }).getAttribute('value')
+		await cardSize.getByRole('radio', { checked: true }).focus()
+		await page.keyboard.press('ArrowRight')
+		await expect(cardSize.getByRole('radio', { checked: true })).not.toHaveAttribute('value', before)
+		await page.keyboard.press('ArrowLeft')
+		await expect(cardSize.getByRole('radio', { checked: true })).toHaveAttribute('value', before)
 		await desktop.close()
 	})
 

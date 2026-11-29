@@ -1,18 +1,11 @@
 <script setup>
-import backIcon from '@mdi/svg/svg/arrow-left.svg?raw'
-import checkIcon from '@mdi/svg/svg/check.svg?raw'
-import chevronRightIcon from '@mdi/svg/svg/chevron-right.svg?raw'
 import landscapeIcon from '@mdi/svg/svg/crop-landscape.svg?raw'
 import portraitIcon from '@mdi/svg/svg/crop-portrait.svg?raw'
 import squareIcon from '@mdi/svg/svg/crop-square.svg?raw'
 import listIcon from '@mdi/svg/svg/format-list-bulleted.svg?raw'
 import gridIcon from '@mdi/svg/svg/view-grid-outline.svg?raw'
-import { computed, ref, useId } from 'vue'
-import NcButton from '@nextcloud/vue/components/NcButton'
+import { computed, useId } from 'vue'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
-import NcFormBox from '@nextcloud/vue/components/NcFormBox'
-import NcFormBoxButton from '@nextcloud/vue/components/NcFormBoxButton'
-import NcFormBoxSwitch from '@nextcloud/vue/components/NcFormBoxSwitch'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcRadioGroup from '@nextcloud/vue/components/NcRadioGroup'
 import NcRadioGroupButton from '@nextcloud/vue/components/NcRadioGroupButton'
@@ -26,12 +19,10 @@ const layout = defineModel('layout', { type: String, required: true })
 const options = defineModel('options', { type: Object, required: true })
 
 defineProps({
-	/** Rendered inside a phone BottomSheet: grouped rows with inline controls (#309) */
+	/** Rendered inside a phone BottomSheet: the same rows, touch-sized (#309); otherwise desktop-sized for a popover (#323) */
 	sheet: { type: Boolean, default: false },
 })
 
-/** Which choice row is drilled into ('fit' | 'titleLines' | null) */
-const picking = ref(null)
 const id = useId()
 const layoutId = `${id}-layout`
 const sizeId = `${id}-size`
@@ -105,19 +96,10 @@ const collapseFolders = computed({
 	get: () => options.value.collapseFolders,
 	set: (value) => update({ collapseFolders: value }),
 })
-
-const fitLabel = computed(() => options.value.fit === 'fill' ? t('deliver', 'Fill') : t('deliver', 'Fit'))
-const titleLinesLabel = computed(() => n('deliver', '%n line', '%n lines', options.value.titleLines))
-
-defineExpose({
-	reset() {
-		picking.value = null
-	},
-})
 </script>
 
 <template>
-	<div v-if="sheet" class="deliver-sheet__groups">
+	<div :class="sheet ? 'deliver-sheet__groups' : 'deliver-display'">
 		<NcRadioGroup
 			v-model="layout"
 			class="deliver-display-sheet__layout"
@@ -129,7 +111,7 @@ defineExpose({
 				value="grid"
 				:label="t('deliver', 'Grid')">
 				<template #icon>
-					<NcIconSvgWrapper :svg="gridIcon" :size="24" inline />
+					<NcIconSvgWrapper :svg="gridIcon" :size="sheet ? 24 : 20" inline />
 				</template>
 			</NcRadioGroupButton>
 			<NcRadioGroupButton
@@ -138,7 +120,7 @@ defineExpose({
 				value="list"
 				:label="t('deliver', 'List')">
 				<template #icon>
-					<NcIconSvgWrapper :svg="listIcon" :size="24" inline />
+					<NcIconSvgWrapper :svg="listIcon" :size="sheet ? 24 : 20" inline />
 				</template>
 			</NcRadioGroupButton>
 		</NcRadioGroup>
@@ -181,7 +163,7 @@ defineExpose({
 							value="landscape"
 							:label="t('deliver', 'Landscape')">
 							<template #icon>
-								<NcIconSvgWrapper :svg="landscapeIcon" :size="18" inline />
+								<NcIconSvgWrapper :svg="landscapeIcon" :size="sheet ? 18 : 16" inline />
 							</template>
 						</NcRadioGroupButton>
 						<NcRadioGroupButton
@@ -190,7 +172,7 @@ defineExpose({
 							value="square"
 							:label="t('deliver', 'Square')">
 							<template #icon>
-								<NcIconSvgWrapper :svg="squareIcon" :size="18" inline />
+								<NcIconSvgWrapper :svg="squareIcon" :size="sheet ? 18 : 16" inline />
 							</template>
 						</NcRadioGroupButton>
 						<NcRadioGroupButton
@@ -199,7 +181,7 @@ defineExpose({
 							value="portrait"
 							:label="t('deliver', 'Portrait')">
 							<template #icon>
-								<NcIconSvgWrapper :svg="portraitIcon" :size="18" inline />
+								<NcIconSvgWrapper :svg="portraitIcon" :size="sheet ? 18 : 16" inline />
 							</template>
 						</NcRadioGroupButton>
 					</NcRadioGroup>
@@ -262,177 +244,10 @@ defineExpose({
 			</div>
 		</template>
 	</div>
-	<div v-else class="deliver-display">
-		<template v-if="picking === 'fit'">
-			<div class="deliver-display__subhead">
-				<NcButton
-					variant="tertiary"
-					:aria-label="t('deliver', 'Back')"
-					@click="picking = null">
-					<template #icon>
-						<NcIconSvgWrapper :svg="backIcon" />
-					</template>
-				</NcButton>
-				<span>{{ t('deliver', 'Thumbnail') }}</span>
-			</div>
-			<NcFormBox>
-				<NcFormBoxButton
-					:label="t('deliver', 'Fit')"
-					:aria-pressed="options.fit === 'fit'"
-					@click="update({ fit: 'fit' }); picking = null">
-					<template #icon>
-						<NcIconSvgWrapper v-if="options.fit === 'fit'" :svg="checkIcon" />
-						<span v-else class="deliver-display__spacer" />
-					</template>
-				</NcFormBoxButton>
-				<NcFormBoxButton
-					:label="t('deliver', 'Fill')"
-					:aria-pressed="options.fit === 'fill'"
-					@click="update({ fit: 'fill' }); picking = null">
-					<template #icon>
-						<NcIconSvgWrapper v-if="options.fit === 'fill'" :svg="checkIcon" />
-						<span v-else class="deliver-display__spacer" />
-					</template>
-				</NcFormBoxButton>
-			</NcFormBox>
-		</template>
-		<template v-else-if="picking === 'titleLines'">
-			<div class="deliver-display__subhead">
-				<NcButton
-					variant="tertiary"
-					:aria-label="t('deliver', 'Back')"
-					@click="picking = null">
-					<template #icon>
-						<NcIconSvgWrapper :svg="backIcon" />
-					</template>
-				</NcButton>
-				<span>{{ t('deliver', 'Title lines') }}</span>
-			</div>
-			<NcFormBox>
-				<NcFormBoxButton
-					v-for="lines in TITLE_LINES"
-					:key="lines"
-					:label="n('deliver', '%n line', '%n lines', lines)"
-					:aria-pressed="options.titleLines === lines"
-					@click="update({ titleLines: lines }); picking = null">
-					<template #icon>
-						<NcIconSvgWrapper v-if="options.titleLines === lines" :svg="checkIcon" />
-						<span v-else class="deliver-display__spacer" />
-					</template>
-				</NcFormBoxButton>
-			</NcFormBox>
-		</template>
-		<template v-else>
-			<NcRadioGroup
-				v-model="layout"
-				class="deliver-display__stacked deliver-display__layout"
-				:label="t('deliver', 'Layout')"
-				hideLabel>
-				<NcRadioGroupButton value="grid" :label="t('deliver', 'Grid')">
-					<template #icon>
-						<NcIconSvgWrapper :svg="gridIcon" :size="24" />
-					</template>
-				</NcRadioGroupButton>
-				<NcRadioGroupButton value="list" :label="t('deliver', 'List')">
-					<template #icon>
-						<NcIconSvgWrapper :svg="listIcon" :size="24" />
-					</template>
-				</NcRadioGroupButton>
-			</NcRadioGroup>
-			<template v-if="layout === 'grid'">
-				<NcRadioGroup
-					v-model="size"
-					:label="t('deliver', 'Card size')">
-					<NcRadioGroupButton value="s" :label="t('deliver', 'S')" />
-					<NcRadioGroupButton value="m" :label="t('deliver', 'M')" />
-					<NcRadioGroupButton value="l" :label="t('deliver', 'L')" />
-				</NcRadioGroup>
-				<NcRadioGroup
-					v-model="aspect"
-					class="deliver-display__stacked"
-					:label="t('deliver', 'Aspect ratio')">
-					<NcRadioGroupButton value="landscape" :label="t('deliver', 'Landscape')">
-						<template #icon>
-							<NcIconSvgWrapper :svg="landscapeIcon" :size="20" />
-						</template>
-					</NcRadioGroupButton>
-					<NcRadioGroupButton value="square" :label="t('deliver', 'Square')">
-						<template #icon>
-							<NcIconSvgWrapper :svg="squareIcon" :size="20" />
-						</template>
-					</NcRadioGroupButton>
-					<NcRadioGroupButton value="portrait" :label="t('deliver', 'Portrait')">
-						<template #icon>
-							<NcIconSvgWrapper :svg="portraitIcon" :size="20" />
-						</template>
-					</NcRadioGroupButton>
-				</NcRadioGroup>
-				<NcFormBox>
-					<NcFormBoxButton
-						:label="t('deliver', 'Thumbnail')"
-						:description="fitLabel"
-						@click="picking = 'fit'">
-						<template #icon>
-							<NcIconSvgWrapper :svg="chevronRightIcon" />
-						</template>
-					</NcFormBoxButton>
-					<NcFormBoxButton
-						:label="t('deliver', 'Title lines')"
-						:description="titleLinesLabel"
-						@click="picking = 'titleLines'">
-						<template #icon>
-							<NcIconSvgWrapper :svg="chevronRightIcon" />
-						</template>
-					</NcFormBoxButton>
-					<NcFormBoxSwitch
-						v-model="info"
-						:label="t('deliver', 'Show card info')" />
-					<NcFormBoxSwitch
-						v-model="collapseFolders"
-						:label="t('deliver', 'Collapse folders')" />
-				</NcFormBox>
-			</template>
-		</template>
-	</div>
 </template>
 
 <style scoped>
-.deliver-display {
-	display: flex;
-	flex-direction: column;
-	gap: calc(3 * var(--default-grid-baseline));
-}
-
-.deliver-display__subhead {
-	display: flex;
-	align-items: center;
-	gap: var(--default-grid-baseline);
-	font-weight: bold;
-}
-
-.deliver-display__spacer {
-	display: inline-block;
-	width: 20px;
-	height: 20px;
-}
-
-/* Stack icon over label in Grid/List and Aspect ratio segments so labels fit comfortably on narrow screens */
-.deliver-display__stacked :deep([class*='radioGroupButton_']) {
-	flex-direction: column;
-	gap: var(--default-grid-baseline);
-	padding: calc(2 * var(--default-grid-baseline)) var(--default-grid-baseline);
-}
-
-.deliver-display__layout :deep([class*='radioGroupButton_']) {
-	padding-block: calc(3 * var(--default-grid-baseline));
-}
-
-.deliver-display__stacked :deep([class*='radioGroupButton__icon_']) {
-	width: auto;
-	height: auto;
-}
-
-/* Phone display sheet: full-width Grid/List segments above touch-sized inline controls (#302, #309) */
+/* Grid/List: two full-width segments above the rows, in the sheet and the popover alike */
 .deliver-display-sheet__layout {
 	width: 100%;
 	min-width: 0;
@@ -441,6 +256,72 @@ defineExpose({
 	border: 0;
 }
 
+/* Desktop popover: the sheet's rows in desktop sizes, icon beside label (#323) */
+.deliver-display {
+	display: flex;
+	flex-direction: column;
+	gap: calc(2 * var(--default-grid-baseline));
+}
+
+.deliver-display .deliver-sheet__group {
+	border-radius: var(--border-radius-large);
+	background: var(--color-background-hover);
+}
+
+.deliver-display .deliver-sheet__group > :not(:first-child) {
+	border-top: 1px solid var(--color-border);
+}
+
+.deliver-display .deliver-sheet__row {
+	box-sizing: border-box;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--default-grid-baseline) calc(3 * var(--default-grid-baseline));
+	min-height: 40px;
+	padding: 3px calc(3 * var(--default-grid-baseline));
+}
+
+.deliver-display .deliver-sheet__label {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+}
+
+.deliver-display label.deliver-sheet__label {
+	cursor: pointer;
+}
+
+.deliver-display .deliver-sheet__control {
+	flex: none;
+	max-width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.deliver-display .deliver-display-sheet__segment {
+	min-width: var(--default-clickable-area);
+	white-space: nowrap;
+}
+
+.deliver-display .deliver-display-sheet__stacked {
+	gap: var(--default-grid-baseline);
+	padding-inline: calc(2 * var(--default-grid-baseline));
+}
+
+.deliver-display .deliver-display-sheet__stacked :deep(> div:first-child) {
+	width: auto;
+	height: auto;
+}
+
+.deliver-display .deliver-display-sheet__aspect {
+	flex: 0 1 auto;
+	padding-inline: 6px;
+	font-size: var(--font-size-small, 13px);
+}
+
+/* Phone display sheet: touch-sized segments, icon over label (#302, #309) */
 .deliver-sheet__groups .deliver-display-sheet__segment {
 	box-sizing: border-box;
 	min-width: 44px;
