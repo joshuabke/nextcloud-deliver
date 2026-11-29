@@ -715,7 +715,6 @@ OC.L10N.register(
 		"Fit": "Einpassen",
 		"Fill": "Ausfüllen",
 		"Title lines": "Titelzeilen",
-		"Back": "Zurück",
 		"Show card info": "Karteninfos anzeigen",
 		"Collapse folders": "Ordner einklappen",
 		"_%n line_::_%n lines_": [

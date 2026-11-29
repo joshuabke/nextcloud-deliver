@@ -5,7 +5,7 @@
 > [!NOTE]
 > Deliver is approaching v1.0 and will still have some bugs. Please help by [creating an issue](https://github.com/joshuabke/nextcloud-deliver/issues/new) for everything you find!
 
-[![The Review view: a Comment on a Range with a Drawing, Replies and Reactions](docs/screenshots/banner.png)](https://apps.nextcloud.com/apps/deliver)
+[![The Review view: a Comment on a Range with a Drawing, Replies and Reactions, the Waveform in the bar under the video](docs/screenshots/review.png)](https://apps.nextcloud.com/apps/deliver)
 
 ## What it does
 

@@ -1579,6 +1579,121 @@ test.describe('Review view', () => {
 			await api.dispose()
 		}
 	})
+
+	test('a video with sound draws its Waveform in a taller dark bar with a primary played part; one without sound stays as before (#320)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		expect((await api.fetch(`${dav}/sound.webm`, { method: 'PUT', data: readFileSync(CUT_A) })).status()).toBe(201)
+		const assets = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		let soundId
+		await expect.poll(async () => {
+			soundId = (await assets()).find((asset) => asset.name === 'sound')?.versions[0]?.id
+			return Boolean(soundId)
+		}).toBe(true)
+		await expect.poll(async () => {
+			execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+			const body = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${soundId}?format=json`)).json()
+			return body.ocs.data.versions.find((each) => each.id === soundId)?.derived?.waveform?.state
+		}, { timeout: 60_000 }).toBe('ready')
+
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+		try {
+			const touchPage = await phone.newPage()
+			await login(touchPage)
+
+			// Video with sound: 24 px track on desktop, 36 px on phone, containing the positive-half Waveform
+			await page.goto(`/apps/deliver/versions/${soundId}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			const desktopTrack = page.locator('.deliver-player__track')
+			const desktopWave = desktopTrack.locator('.deliver-player__waveform polygon')
+			await expect(desktopWave).toBeVisible()
+			await expect(desktopTrack).toHaveCSS('height', '24px')
+			await expect(page.locator('.deliver-player__timeline')).toHaveCSS('height', '32px')
+			// Hovering a mouse keeps the Waveform track's height rather than shrinking it to 12 px
+			await page.locator('.deliver-player__timeline').hover()
+			await expect(desktopTrack).toHaveCSS('height', '24px')
+			// Seeking moves the played part in the primary colour and splits the Waveform's gradient there
+			const box = await page.locator('.deliver-player__timeline').boundingBox()
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+			const progress = desktopTrack.locator('.deliver-player__progress')
+			await expect.poll(async () => (await progress.boundingBox()).width).toBeGreaterThan(box.width * 0.4)
+			const primary = await page.evaluate(() => {
+				const probe = document.createElement('div')
+				probe.style.background = 'var(--color-primary-element)'
+				document.querySelector('.deliver-player').append(probe)
+				const color = getComputedStyle(probe).backgroundColor
+				probe.remove()
+				return color
+			})
+			await expect(progress).toHaveCSS('background-color', primary)
+			const stops = await desktopTrack.locator('.deliver-player__waveform linearGradient stop').evaluateAll((elements) => elements.map((each) => ({
+				offset: each.getAttribute('offset'),
+				color: each.getAttribute('stop-color'),
+				opacity: each.getAttribute('stop-opacity'),
+			})))
+			expect(stops).toHaveLength(2)
+			expect(stops[0].offset).toBe(stops[1].offset)
+			expect(parseFloat(stops[0].offset)).toBeGreaterThan(40)
+			expect(stops[0]).toMatchObject({ color: '#000', opacity: '0.45' })
+			expect(stops[1]).toMatchObject({ color: '#fff', opacity: '0.5' })
+
+			await touchPage.goto(`/apps/deliver/versions/${soundId}`)
+			await expect(touchPage.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await expect(touchPage.locator('.deliver-player__track .deliver-player__waveform polygon')).toBeVisible()
+			await expect(touchPage.locator('.deliver-player__track')).toHaveCSS('height', '36px')
+			await expect(touchPage.locator('.deliver-player__timeline')).toHaveCSS('height', '48px')
+			// Holding a finger on the bar opens the zoomed section with the same 36 px Waveform track inside
+			const cdp = await phone.newCDPSession(touchPage)
+			const touchBar = await touchPage.locator('.deliver-player__timeline').boundingBox()
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchBar.x + touchBar.width / 2, y: touchBar.y + touchBar.height / 2 }] })
+			const loupe = touchPage.locator('.deliver-player__loupe')
+			await expect(loupe).toBeVisible()
+			const barWave = touchPage.locator('.deliver-player__track .deliver-player__waveform polygon')
+			const loupeWave = loupe.locator('.deliver-player__loupe-track .deliver-player__waveform')
+			const loupePolygon = loupeWave.locator('polygon')
+			await expect(loupePolygon).toBeVisible()
+			await expect(loupeWave.locator('linearGradient')).toHaveCount(0)
+			const [x, y, width, height] = (await loupeWave.getAttribute('viewBox')).split(' ').map(Number)
+			expect(x).toBeGreaterThan(0)
+			expect(y).toBe(0)
+			expect(width).toBeGreaterThan(0)
+			expect(width).toBeLessThan(100)
+			expect(height).toBe(100)
+			expect(await loupePolygon.getAttribute('points')).toBe(await barWave.getAttribute('points'))
+			expect(await loupePolygon.getAttribute('fill')).toBe(await barWave.getAttribute('fill'))
+			await expect(loupe.locator('.deliver-player__loupe-track')).toHaveCSS('height', '36px')
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+			await expect(loupe).toHaveCount(0)
+			// Upright with the list halfway, the 16:9 stage still fills the width despite the 16 px taller bar
+			await touchPage.locator('.deliver-layout__grabber').tap()
+			await expect(touchPage.locator('.deliver-layout--middle')).toHaveCount(1)
+			for (const width of [360, 393, 390]) {
+				await touchPage.setViewportSize({ width, height: PHONE.viewport.height })
+				await expect.poll(async () => {
+					const stage = await touchPage.locator('.deliver-player__stage').boundingBox()
+					return Math.abs(stage.width - width) <= 1 && Math.abs(stage.height - width * 9 / 16) <= 1
+				}).toBe(true)
+			}
+
+			// Video without sound: thin bar as before, no Waveform, grows to 12 px on mouse hover
+			await page.mouse.move(0, 0)
+			await page.goto(`/apps/deliver/versions/${versionId}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await expect(page.locator('.deliver-player__waveform')).toHaveCount(0)
+			await expect(page.locator('.deliver-player__track')).toHaveCSS('height', '4px')
+			await page.locator('.deliver-player__timeline').hover()
+			await expect(page.locator('.deliver-player__track')).toHaveCSS('height', '12px')
+
+			await touchPage.goto(`/apps/deliver/versions/${versionId}`)
+			await expect(touchPage.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await expect(touchPage.locator('.deliver-player__waveform')).toHaveCount(0)
+			await expect(touchPage.locator('.deliver-player__track')).toHaveCSS('height', '6px')
+		} finally {
+			await phone.close()
+			await api.fetch(`${dav}/sound.webm`, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
 })
 
 test.describe('The bar on a phone', () => {
@@ -2174,15 +2289,14 @@ test.describe('Menus on a phone', () => {
 		await desktopPage.getByRole('button', { name: 'Display options' }).click()
 		const popover = desktopPage.getByRole('dialog', { name: 'Display options' })
 		await expect(popover).toBeVisible()
-		await expect(popover.getByText('Card size')).toBeVisible()
-		await expect(popover.getByText('Aspect ratio')).toBeVisible()
+		await expect(popover.getByRole('group', { name: 'Card size' })).toBeVisible()
+		await expect(popover.getByRole('group', { name: 'Aspect ratio' })).toBeVisible()
 		await popover.getByText('Show card info').click()
 		await expect(desktopPage.locator('.deliver-card__meta')).toHaveCount(0)
 		await expect(desktopPage.locator('.deliver-card__version').first()).toBeVisible()
 
 		// Title lines reach NameText on a long name: 1 line is one line high with the tail visible
-		await popover.getByRole('button', { name: /^Title lines/ }).click()
-		await popover.getByRole('button', { name: '1 line' }).click()
+		await popover.getByRole('group', { name: 'Title lines' }).getByText('1', { exact: true }).click()
 		await expect(longName).toHaveClass(/deliver-name--one/)
 		const oneLine = await longName.evaluate((element) => {
 			const box = element.getBoundingClientRect()
@@ -2204,6 +2318,57 @@ test.describe('Menus on a phone', () => {
 		expect(oneLine.end).toBe('-title')
 		expect(oneLine.inside).toBe(true)
 		expect(oneLine.cut).toBe(true)
+		await desktop.close()
+	})
+
+	test('on a desktop the display options popover is compact rows that stay inside a short window (#323)', async () => {
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1680, height: 720 } })
+		const page = watched(await desktop.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Display options' }).click()
+		const popover = page.getByRole('dialog', { name: 'Display options' })
+		await expect(popover).toBeVisible()
+		await popover.getByText('Grid', { exact: true }).click()
+		await expect(page.locator('.deliver-card--row')).toHaveCount(0)
+
+		// The whole popover, its shadowed box included, ends above the window's bottom edge with a margin
+		const box = await popover.evaluate((element) => element.closest('.v-popper__inner').getBoundingClientRect().toJSON())
+		expect(box.y + box.height).toBeLessThanOrEqual(712)
+		// All six settings show at once: nothing to scroll, every control inside the popover
+		expect(await popover.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true)
+		const settings = [
+			popover.getByRole('group', { name: 'Card size' }),
+			popover.getByRole('group', { name: 'Aspect ratio' }),
+			popover.getByRole('group', { name: 'Thumbnail' }),
+			popover.getByRole('group', { name: 'Title lines' }),
+			popover.getByLabel('Show card info'),
+			popover.getByLabel('Collapse folders'),
+		]
+		for (const setting of settings) {
+			await expect(setting).toBeInViewport({ ratio: 1 })
+			const own = await setting.boundingBox()
+			expect(own.y + own.height).toBeLessThanOrEqual(box.y + box.height)
+		}
+		// Aspect ratio names its choices in words beside their icons
+		for (const name of ['Landscape', 'Square', 'Portrait']) {
+			await expect(popover.getByRole('group', { name: 'Aspect ratio' }).getByText(name, { exact: true })).toBeVisible()
+		}
+
+		// One Tab stop per segment group, and the arrow keys choose within it
+		const groups = ['Layout', 'Card size', 'Aspect ratio', 'Thumbnail', 'Title lines']
+		await popover.getByRole('group', { name: 'Layout' }).getByRole('radio', { checked: true }).focus()
+		for (const name of groups.slice(1)) {
+			await page.keyboard.press('Tab')
+			await expect(popover.getByRole('group', { name }).getByRole('radio', { checked: true })).toBeFocused()
+		}
+		const cardSize = popover.getByRole('group', { name: 'Card size' })
+		const before = await cardSize.getByRole('radio', { checked: true }).getAttribute('value')
+		await cardSize.getByRole('radio', { checked: true }).focus()
+		await page.keyboard.press('ArrowRight')
+		await expect(cardSize.getByRole('radio', { checked: true })).not.toHaveAttribute('value', before)
+		await page.keyboard.press('ArrowLeft')
+		await expect(cardSize.getByRole('radio', { checked: true })).toHaveAttribute('value', before)
 		await desktop.close()
 	})
 
