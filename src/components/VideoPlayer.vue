@@ -18,7 +18,7 @@ import volumeIcon from '@mdi/svg/svg/volume-high.svg?raw'
 import mutedIcon from '@mdi/svg/svg/volume-off.svg?raw'
 import { getLanguage } from '@nextcloud/l10n'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
@@ -43,7 +43,7 @@ import { hoverSource } from '../lib/media.js'
 import { SKIP_SECONDS, skipFrames } from '../lib/skip.js'
 import { formatAt, formatLength, fpsValue, frameToTime, modesFor, stepOf, timeToFrame } from '../lib/timecode.js'
 import { watermarkTile } from '../lib/watermark.js'
-import { fetchWaveform, overview } from '../lib/waveform.js'
+import { fetchWaveform, overview, waveformPoints } from '../lib/waveform.js'
 import { circleLook, circlesOf, isWhole, overviewWindow, readSpan } from '../lib/waveWindow.js'
 import { useCommentsStore } from '../store/comments.js'
 
@@ -118,6 +118,12 @@ const strip = ref(null)
 const waveform = ref(null)
 /** The Waveform, one value per slice of the timeline */
 const peaks = computed(() => waveform.value ? overview(waveform.value, fps.value?.num ? durationFrames.value * fps.value.den / fps.value.num : 0) : [])
+/** Video with sound: the tall bar shows as soon as the Waveform is ready, so opening does not jump; drops only if a ready Waveform turns out empty (#320) */
+const miniWave = computed(() => !props.version.audioOnly
+	&& props.version.derived?.waveform?.state === 'ready'
+	&& (waveform.value === null || peaks.value.length > 0))
+const miniWavePoints = computed(() => miniWave.value && peaks.value.length ? waveformPoints(peaks.value) : '')
+const waveformFillId = `deliver-wave-${useId()}`
 /** Audio with its Waveform plays on a scrolling one; the seconds it shows across the stage */
 const scrolling = computed(() => props.version.audioOnly && waveform.value !== null && durationFrames.value > 0)
 const span = ref(readSpan())
@@ -474,7 +480,11 @@ function release() {
 /** The Frame a press on the bar came down on */
 let pressedAt = null
 /** A press that came down on a circle, until it moves past the slop: lifted there it opens the circle's card instead of seeking */
-let circlePress = null
+const circlePress = ref(null)
+/** Where the played part ends, in percent: follows the pointer while dragging, else the Frame */
+const played = computed(() => dragging.value && hover.value && !loupe.value && !circlePress.value && barWidth.value
+	? Math.min(100, Math.max(0, (hover.value.left / barWidth.value) * 100))
+	: progress.value)
 
 /**
  * By where the pointer is: the circles take no pointer, so that a touch near one stays the bar's, and beside a circle
@@ -508,7 +518,7 @@ const { press: loupePress } = useLongPress(() => {
 		return
 	}
 	// From the Frame under the finger: on a circle the press has not moved the player yet, and it is a hold now, not a tap
-	circlePress = null
+	circlePress.value = null
 	const at = hover.value?.frame ?? pressedAt
 	loupe.value = openLoupe(at, Math.min(1, Math.max(0, (hover.value?.left ?? 0) / barWidth.value)), durationFrames.value, fpsValue(fps.value))
 	// Seeking through it holds playback as a drag does; it stays on the Frame it opened on, not where playback went meanwhile
@@ -560,7 +570,7 @@ function onDragStart(event) {
 	dragging.value = true
 	pressedAt = frameAt(event)
 	const circle = circleUnder(event)
-	circlePress = circle && { ...circle, x: event.clientX, y: event.clientY }
+	circlePress.value = circle && { ...circle, x: event.clientX, y: event.clientY }
 	event.currentTarget.setPointerCapture(event.pointerId)
 	follow(event)
 }
@@ -573,10 +583,10 @@ function onDragStart(event) {
 function follow(event) {
 	onHover(event)
 	// On a circle the press waits: lifted within the slop it opens the card, moved past it it drags as anywhere
-	if (circlePress && Math.hypot(event.clientX - circlePress.x, event.clientY - circlePress.y) <= TAP_SLOP) {
+	if (circlePress.value && Math.hypot(event.clientX - circlePress.value.x, event.clientY - circlePress.value.y) <= TAP_SLOP) {
 		return
 	}
-	circlePress = null
+	circlePress.value = null
 	if (dragging.value) {
 		const at = frameAt(event)
 		// A click only seeks and keeps the playback state, shuttle included; once the pointer leaves its Frame it is a drag
@@ -614,8 +624,8 @@ function onDragEnd(event) {
 	dragging.value = false
 	live.reset()
 	loupePress.pointerup()
-	const circle = circlePress
-	circlePress = null
+	const circle = circlePress.value
+	circlePress.value = null
 	if (event.type === 'pointerup') {
 		if (circle) {
 			openMark(circle.mark, circle.element)
@@ -657,27 +667,6 @@ function tileFor(at) {
 		backgroundPosition: `-${column * strip.value.tileWidth}px -${row * strip.value.tileHeight}px`,
 	}
 }
-
-/**
- * The Waveform as one shape, mirrored around the middle and scaled to its
- * own loudest peak, so quiet dialogue does not flatten into a line.
- */
-const waveformPoints = computed(() => {
-	if (peaks.value.length === 0) {
-		return ''
-	}
-	// Scaled to its loudest peak, but near-silence stays a thin line rather than a band
-	const loudest = Math.max(0.15, ...peaks.value)
-	const step = 100 / peaks.value.length
-	const height = (peak) => (peak / loudest) * 48
-	// Each peak stands for a bucket of the timeline: drawn at its middle, with the
-	// first and last peak held out to the edges so the shape spans all of it
-	const xs = [0, ...peaks.value.map((peak, i) => (i + 0.5) * step), 100]
-	const ys = [peaks.value[0], ...peaks.value, peaks.value[peaks.value.length - 1]]
-	const top = ys.map((peak, i) => `${xs[i].toFixed(3)},${(50 - height(peak)).toFixed(2)}`)
-	const bottom = ys.map((peak, i) => `${xs[i].toFixed(3)},${(50 + height(peak)).toFixed(2)}`).reverse()
-	return [...top, ...bottom].join(' ')
-})
 
 onMounted(() => {
 	barResized.observe(scrubber.value)
@@ -1044,7 +1033,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 			</p>
 		</div>
 
-		<!-- The bar, thicker on hover to follow thumbnails, with the Waveform behind it and the Comments on it -->
+		<!-- The bar: thin without sound (thicker on hover to follow thumbnails), taller with the Waveform on a video with sound, and the Comments on it -->
 		<div
 			ref="scrubber"
 			class="deliver-player__scrubber"
@@ -1066,26 +1055,39 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 				@error="onScrubError" />
 			<div
 				class="deliver-player__timeline"
+				:class="{ 'deliver-player__timeline--wave': miniWave }"
 				@pointerdown="onDragStart"
 				@pointermove="onPointerMove"
 				@pointerup="onDragEnd"
 				@pointercancel="onDragEnd"
 				@click="keepTouch">
-				<svg
-					v-if="peaks.length && !version.audioOnly"
-					class="deliver-player__waveform"
-					viewBox="0 0 100 100"
-					preserveAspectRatio="none"
-					aria-hidden="true">
-					<polygon :points="waveformPoints" />
-				</svg>
 				<!-- The part of the piece on the scrolling Waveform: a band the bar's height, wide enough to see beside the playhead's knob -->
 				<div
 					v-if="shownWindow"
 					class="deliver-player__window"
 					:style="{ left: shownWindow.left + shownWindow.width / 2 + '%', width: `max(24px, ${shownWindow.width}%)` }" />
 				<div class="deliver-player__track">
-					<div class="deliver-player__progress" :style="{ width: progress + '%' }" />
+					<div class="deliver-player__progress" :style="{ width: played + '%' }" />
+					<svg
+						v-if="miniWavePoints"
+						class="deliver-player__waveform"
+						viewBox="0 0 100 100"
+						preserveAspectRatio="none"
+						aria-hidden="true">
+						<defs>
+							<linearGradient
+								:id="waveformFillId"
+								gradientUnits="userSpaceOnUse"
+								x1="0"
+								y1="0"
+								x2="100"
+								y2="0">
+								<stop :offset="played + '%'" stop-color="#000" stop-opacity="0.45" />
+								<stop :offset="played + '%'" stop-color="#fff" stop-opacity="0.5" />
+							</linearGradient>
+						</defs>
+						<polygon :points="miniWavePoints" :fill="`url(#${waveformFillId})`" />
+					</svg>
 					<div
 						v-if="range"
 						class="deliver-player__range"
@@ -1112,12 +1114,20 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 					</button>
 				</div>
 				<!-- Over the circles; while a finger drags, the playhead follows it, in the zoomed section only there -->
-				<div class="deliver-player__playhead" :style="{ left: dragging && hover && !loupe ? hover.left + 'px' : progress + '%' }" />
+				<div class="deliver-player__playhead" :style="{ left: played + '%' }" />
 				<!-- A finger held on the bar zooms into it: this section, above the bar and across it, which the finger then seeks through -->
 				<div v-if="loupe" class="deliver-player__loupe" aria-hidden="true">
 					<div class="deliver-player__loupe-bar">
 						<div class="deliver-player__loupe-track">
 							<div class="deliver-player__progress" :style="{ width: loupeAt + '%' }" />
+							<svg
+								v-if="miniWavePoints && durationFrames"
+								class="deliver-player__waveform"
+								:viewBox="`${loupe.start / durationFrames * 100} 0 ${loupe.frames / durationFrames * 100} 100`"
+								preserveAspectRatio="none"
+								aria-hidden="true">
+								<polygon :points="miniWavePoints" :fill="`url(#${waveformFillId})`" />
+							</svg>
 							<div
 								v-for="part in loupeParts"
 								:key="part.key"
@@ -1580,15 +1590,35 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	transition: height 0.12s, top 0.12s;
 }
 
-.deliver-player__scrubber--pointed .deliver-player__track {
+.deliver-player__scrubber--pointed .deliver-player__timeline:not(.deliver-player__timeline--wave) .deliver-player__track {
 	top: 2px;
 	height: 12px;
 }
 
 /* In the middle of the taller bar, where its knob is */
-.deliver-player--mobile .deliver-player__scrubber--pointed .deliver-player__track {
+.deliver-player--mobile .deliver-player__scrubber--pointed .deliver-player__timeline:not(.deliver-player__timeline--wave) .deliver-player__track {
 	top: 10px;
 	height: 12px;
+}
+
+/* Video with sound: a taller dark track carrying the Waveform's positive half, no extra row (#320) */
+.deliver-player__timeline--wave {
+	height: 32px;
+}
+
+.deliver-player--mobile .deliver-player__timeline--wave {
+	height: 48px;
+}
+
+.deliver-player__timeline--wave .deliver-player__track {
+	top: 4px;
+	height: 24px;
+	background: transparent;
+}
+
+.deliver-player--mobile .deliver-player__timeline--wave .deliver-player__track {
+	top: 6px;
+	height: 36px;
 }
 
 /* Where the player stands: a white line over the circles, edged dark to stand out from them */
@@ -1604,17 +1634,13 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	pointer-events: none;
 }
 
-/* The Waveform, faint, behind the bar */
+/* The Waveform's positive half filling the track */
 .deliver-player__waveform {
 	position: absolute;
 	inset: 0;
 	width: 100%;
 	height: 100%;
 	pointer-events: none;
-}
-
-.deliver-player__waveform polygon {
-	fill: rgba(255, 255, 255, 0.16);
 }
 
 .deliver-player__progress {
@@ -1700,6 +1726,42 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 /* The Frame over the finger stands above the section */
 .deliver-player__hover--loupe {
 	bottom: calc(100% + 60px);
+}
+
+/* On a video with sound, the zoomed section carries the same Waveform track height and dark ground (#320) */
+.deliver-player__timeline--wave .deliver-player__loupe {
+	height: 54px;
+}
+
+.deliver-player__timeline--wave .deliver-player__loupe-bar {
+	height: 32px;
+}
+
+.deliver-player__timeline--wave .deliver-player__loupe-track {
+	top: 4px;
+	height: 24px;
+	background: transparent;
+}
+
+.deliver-player__timeline--wave .deliver-player__hover--loupe {
+	bottom: calc(100% + 68px);
+}
+
+.deliver-player--mobile .deliver-player__timeline--wave .deliver-player__loupe {
+	height: 70px;
+}
+
+.deliver-player--mobile .deliver-player__timeline--wave .deliver-player__loupe-bar {
+	height: 48px;
+}
+
+.deliver-player--mobile .deliver-player__timeline--wave .deliver-player__loupe-track {
+	top: 6px;
+	height: 36px;
+}
+
+.deliver-player--mobile .deliver-player__timeline--wave .deliver-player__hover--loupe {
+	bottom: calc(100% + 84px);
 }
 
 .deliver-player__scrub-video {

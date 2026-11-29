@@ -350,6 +350,11 @@ body.deliver-review footer {
 	height: calc(56.25vw + var(--deliver-player-foot));
 }
 
+/* A video with sound has a 48 px bar (+16 px), so the picture keeps its 16:9 height (#320) */
+.deliver-layout--upright.deliver-layout--middle .deliver-layout__main:has(.deliver-player__timeline--wave) {
+	--deliver-player-foot: 90px;
+}
+
 /* Compare's markers and controls need more; 136.5 px where its controls wrap. Keyed on Compare, not on the missing player: while the next Asset loads no player is mounted, and the list would jump */
 .deliver-layout--upright.deliver-layout--middle .deliver-layout__main:has(.deliver-compare) {
 	--deliver-player-foot: 102px;

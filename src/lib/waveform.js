@@ -88,6 +88,9 @@ export function readWaveform(json) {
  * @return {number[]} 0 to 1 each, the first at the start
  */
 export function overview({ rate, peaks }, seconds, buckets = OVERVIEW) {
+	if (peaks.length === 0) {
+		return []
+	}
 	const total = seconds > 0 ? seconds : peaks.length / rate
 	const count = Math.max(1, Math.min(buckets, Math.ceil(total * rate)))
 	const per = total * rate / count
@@ -99,6 +102,36 @@ export function overview({ rate, peaks }, seconds, buckets = OVERVIEW) {
 		}
 		return loudest / 255
 	})
+}
+
+/**
+ * The positive half of a Waveform as SVG polygon points in a 100×100 box,
+ * rising from the bottom baseline (y = 100) and scaled to its own loudest
+ * peak, so quiet dialogue does not flatten into a line while near-silence
+ * stays low (#320).
+ *
+ * @param {number[]} peaks - 0 to 1 each, as overview gives them
+ * @return {string} points attribute for an SVG polygon; empty when there are no peaks
+ */
+export function waveformPoints(peaks) {
+	if (peaks.length === 0) {
+		return ''
+	}
+	// Scaled to its loudest peak, but near-silence stays low rather than filling the track
+	let loudest = 0.15
+	for (const peak of peaks) {
+		if (peak > loudest) {
+			loudest = peak
+		}
+	}
+	const step = 100 / peaks.length
+	const yOf = (peak) => (100 - (peak / loudest) * 96).toFixed(2)
+	// Each peak stands for a bucket of the timeline: drawn at its middle, with the
+	// first and last peak held out to the edges so the shape spans all of it
+	const xs = [0, ...peaks.map((_, i) => (i + 0.5) * step), 100]
+	const ys = [peaks[0], ...peaks, peaks[peaks.length - 1]]
+	const top = ys.map((peak, i) => `${xs[i].toFixed(3)},${yOf(peak)}`)
+	return [...top, '100,100', '0,100'].join(' ')
 }
 
 /**
