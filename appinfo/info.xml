@@ -9,16 +9,19 @@
 
 **Note:** Deliver is approaching v1.0 and will still have some bugs. Please help by [creating an issue](https://github.com/joshuabke/nextcloud-deliver/issues/new) for everything you find!
 
-- 📂 **Multimedia Review** with the files in your Nextcloud. Deliver has its own comprehensive interface, but you can also quickly share a Review Link from the Files sidebar!
-- ⚡ **Auto-Transcode:** Even on installations without ffmpeg, Deliver creates Proxies during upload if needed.
+- 📂 **Files-integration:** Deliver works with the files in your Nextcloud. If you don't have ffmpeg, you should use Deliver's own Upload feature so derived media is created.
+- 🎥 **Video Review:** show your clients your edits and provide an intuitive UI for feedback
+- 🎧 **Audio Review** with a zoomable waveform for easy navigation
 - 🎯 **Comment on Frames or timecode** with Range support, Drawings, Replies, Reactions, Mentions and Attachments
-- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`) and compare side by side or under a wipe
+- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`) and A/B compare
 - ✅ **Sign-off** with Approvals, Due Dates and reminders
+- ⚡ **Auto-Transcode:** Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.
 - 🔗 **Review Links for Clients:** password, expiry, Watermark, downloads, and who watched what
 - ⬆️ **Uploads in Deliver** resume after an interruption, run in the background and show the processing until it is done
 - 🎬 **Back into the edit:** export comments as markers for
   - Video: DaVinci Resolve (EDL), Premiere Pro (FCP7 XML), Final Cut Pro (FCPXML), CSV
   - Audio: WAV markers, MIDI, REAPER regions, Ableton Live Set
+- 📱 **Fully mobile ready:** use it as a web app on iOS and Android and get notifications through the official Nextcloud app
 - 🎞️ **Supported files**
   - **Plays directly**
     - H.264, 8-bit 4:2:0 (Baseline, Main, High), in MP4, MOV and MKV, with AAC or MP3 audio
@@ -37,29 +40,29 @@
     - Audio-only files in other formats
   - Subtitles: SRT and WebVTT, one file per language
   - Images: JPEG, PNG, WebP, GIF, AVIF
-- 🌊 **Waveforms, thumbnails and scrubbing** by hovering over a video
-- 📱 **Fully mobile ready:** use it as a web app on iOS and Android, and get notifications through the official Nextcloud app
 
 **Roadmap**
 
-- **1.1 – Audio Review:** Scrolling Waveform and comments directly on it.
-- **1.2 – Takes:** compare the Takes of a recording session on one timeline, jump between them at the same position and comment on the one that works
+- **1.1 – Takes:** compare the Takes of a recording session on one timeline, jump between them at the same position and comment on the one that works
 
 Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blender.org.]]></description>
 	<description lang="de"><![CDATA[**Multimedia-Review-Tool für Kreative.** 100 % kostenlos, vollwertige Alternative zu Frame.io mit dem Anspruch auf mehr.
 
 **Hinweis:** Deliver steht kurz vor v1.0 und hat noch einige Fehler. Bitte helfen Sie mit und [legen Sie ein Issue an](https://github.com/joshuabke/nextcloud-deliver/issues/new) für alles, was Ihnen auffällt!
 
-- 📂 **Multimedia-Review** mit den Dateien in Ihrer Nextcloud. Deliver hat eine eigene, umfangreiche Oberfläche, Sie können aber auch schnell einen Review-Link aus der Dateien-Seitenleiste teilen!
-- ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxys.
+- 📂 **Dateien-Integration:** Deliver arbeitet mit den Dateien in Ihrer Nextcloud. Ohne ffmpeg auf dem Server nutzen Sie am besten den Upload in Deliver, damit abgeleitete Medien erzeugt werden.
+- 🎥 **Video-Review:** Zeigen Sie Ihren Kunden Ihre Schnitte und bieten Sie eine intuitive Oberfläche für Feedback
+- 🎧 **Audio-Review** mit einer zoombaren Wellenform zur einfachen Navigation
 - 🎯 **Kommentare auf Frames oder Timecode** mit Bereichen, Zeichnungen, Antworten, Reaktionen, Erwähnungen und Anhängen
-- 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`) und lassen sich nebeneinander oder unter einem Wischer vergleichen
+- 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`) und lassen sich A/B vergleichen
 - ✅ **Abnahme** mit Freigaben, Fälligkeitsdaten und Erinnerungen
+- ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxies und abgeleitete Medien.
 - 🔗 **Review-Links für Kunden:** Passwort, Ablaufdatum, Wasserzeichen, Downloads und wer was angesehen hat
 - ⬆️ **Uploads in Deliver** setzen sich nach einer Unterbrechung fort, laufen im Hintergrund und zeigen die Verarbeitung bis zum Ende
 - 🎬 **Zurück in den Schnitt:** Kommentare als Marker exportieren für
   - Video: DaVinci Resolve (EDL), Premiere Pro (FCP7 XML), Final Cut Pro (FCPXML), CSV
   - Audio: WAV-Marker, MIDI, REAPER-Regionen, Ableton Live Set
+- 📱 **Voll mobiltauglich:** als Web-App auf iOS und Android, Benachrichtigungen über die offizielle Nextcloud-App
 - 🎞️ **Unterstützte Dateien**
   - **Direkt abspielbar**
     - H.264, 8 Bit 4:2:0 (Baseline, Main, High), in MP4, MOV und MKV, mit AAC- oder MP3-Ton
@@ -78,13 +81,10 @@ Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blende
     - Audiodateien ohne Video in anderen Formaten
   - Untertitel: SRT und WebVTT, eine Datei je Sprache
   - Bilder: JPEG, PNG, WebP, GIF, AVIF
-- 🌊 **Wellenformen, Vorschaubilder und Scrubbing** beim Überfahren eines Videos
-- 📱 **Voll mobiltauglich:** als Web-App auf iOS und Android, Benachrichtigungen über die offizielle Nextcloud-App
 
 **Roadmap**
 
-- **1.1 – Audio Review:** scrollende Wellenform und Kommentare direkt darauf.
-- **1.2 – Takes:** die Takes einer Aufnahmesitzung auf einer Zeitleiste vergleichen, an derselben Stelle zwischen ihnen springen und den passenden kommentieren
+- **1.1 – Takes:** die Takes einer Aufnahmesitzung auf einer Zeitleiste vergleichen, an derselben Stelle zwischen ihnen springen und den passenden kommentieren
 
 Screenshots: Filmmaterial aus Tears of Steel, (CC) Blender Foundation | mango.blender.org.]]></description>
 	<version>0.13.1</version>
