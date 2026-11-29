@@ -1,0 +1,32 @@
+# #320 Mini Waveform under a video: mockups
+
+Question Q14 of #320: how does the mini Waveform come back under a video, drawn as its positive half only (an area rising from a baseline, not mirrored)? Open `index.html` for the shots side by side.
+
+## Variants
+
+- **Today** (since #253): the mirrored Waveform lies at 16 % white behind the 4 px bar (6 px on a phone) and is practically invisible; the Comments are circles on the bar.
+- **A**: a 28 px Waveform row right over the bar, 2 px gap, no circles on it. The circles and the yellow Range of a Comment stay on the bar as today. Adds 30 px under the picture.
+- **B**: as before #253 (README banner): the bar plain on top, the Waveform row under it, with the circles on the row instead of the bar. Adds 30 px.
+- **C**: no extra row. The bar is twice as tall as its hit area today (desktop 32 px with a 24 px track, phone 48 px with a 36 px track) and shows the Waveform inside the track; the circles sit on it as today. Adds 16 px.
+
+In every variant the Waveform's played part is in the primary colour and the rest 50 % white, so the shape doubles as the progress; the silence at 7 to 8.6 s shows as the bare baseline.
+
+## How they were made
+
+The real app (main at a08a2d9) on its own dev stack, a generated 20 s WebM (moving gradients, pink noise and a 220 Hz tone under a volume envelope with a silent gap) and six Comments from three people at frames 40, 150, 158, 300–360 (a Range), 420 and 428. Paused at frame 262. The Review view is always dark (`ReviewLayout.vue` sets its own colours), so the light theme of the account shows only outside it.
+
+Each variant was injected into the live page with Playwright, nothing in the code changed:
+
+- the positive half is the top edge of the real polygon `.deliver-player__waveform polygon` (`waveformPoints`), each point `x, 50 − h` turned into `x, 100 − 2h` and closed along the bottom, in an SVG `viewBox="0 0 100 100" preserveAspectRatio="none"` with a linear gradient split at the playhead;
+- the faint Waveform behind the bar is hidden in all three;
+- A: a `div` of 28 px with that SVG before `.deliver-player__timeline`;
+- B: the same `div` after the timeline, and `.deliver-player__circles` moved into it;
+- C: `.deliver-player__timeline` 32 px (phone 48 px), `.deliver-player__track` 24 px (phone 36 px) with the SVG inside it and `.deliver-player__progress` hidden.
+
+Desktop at 1440×900, phone at 393×852 (iPhone user agent, touch). Crops run from 130 px above the bar to the end of the controls.
+
+## What showed
+
+- A: the clearest Waveform, and circles never cover it; the circles still sit on a thin bar apart from the sound they refer to.
+- B: the circles cover the Waveform where they stand (20 px circles on a 28 px row), and the Range of a Comment is on the bar, away from its circles.
+- C: the circles stand in the middle of the track and cover the Waveform's peaks under them, and the yellow Range of a Comment tints the Waveform over its whole height; on a phone it takes 16 px more than today, A and B 30 px.
