@@ -6,7 +6,7 @@
 - Play audio on a zoomed Waveform that scrolls under the playhead, with Comments as circles on it.
 - Write a Comment at the audio Waveform while the Comment list is collapsed.
 - Measure the loudness of a Version with its Waveform, true peak in the browser and WAV uploads without ffmpeg.
-- Compare the sound of two Versions on an A/B switch and two Waveforms.
+- Compare the sound of two Versions on an A/B switch and two Waveforms with a line between them.
 - Add buttons and Shift+arrows to skip 10 seconds, and a double tap by finger or pen.
 - Play or pause with a tap or click on the audio Waveform.
 - Open a zoomed section of the bar on a finger held on it.
@@ -23,7 +23,7 @@
 - Show long names on two smaller lines, cut shortly before their end so the extension stays in sight.
 - Open the menus of Assets and Projects as a sheet from below on a phone, with touch-sized rows.
 - Fit the player's controls on a phone into one row, and show the menu's actions in the bar on a phone held sideways.
-- Show the Comments of the side heard in Compare, without tabs, and draw a line between its two Waveforms.
+- Show the Comments of the side heard in Compare, without tabs.
 - Stop playback on entering the Comment field.
 - Make Waveforms at 50 peaks a second for every length.
 
@@ -31,8 +31,6 @@
 - Keep playing after seeking on the timeline.
 - Seek while the playhead is dragged.
 - Have an audio upload's Waveform ready when the upload is.
-- Show the list icon on the list button.
-- Take loudness only from whoever may write the Version's file.
 - Ask for a Proxy only when no browser is making it.
 - Only close the player's menu with a tap on the video.
 - Keep the header bar on a phone held sideways, with Share in it.
