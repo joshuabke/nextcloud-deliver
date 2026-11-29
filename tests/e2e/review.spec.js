@@ -1579,6 +1579,89 @@ test.describe('Review view', () => {
 			await api.dispose()
 		}
 	})
+
+	test('a video with sound draws its Waveform in a taller dark bar with a primary played part; one without sound stays as before (#320)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		expect((await api.fetch(`${dav}/sound.webm`, { method: 'PUT', data: readFileSync(CUT_A) })).status()).toBe(201)
+		const assets = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		let soundId
+		await expect.poll(async () => {
+			soundId = (await assets()).find((asset) => asset.name === 'sound')?.versions[0]?.id
+			return Boolean(soundId)
+		}).toBe(true)
+		await expect.poll(async () => {
+			execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+			const body = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${soundId}?format=json`)).json()
+			return body.ocs.data.versions.find((each) => each.id === soundId)?.derived?.waveform?.state
+		}, { timeout: 60_000 }).toBe('ready')
+
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+		try {
+			const touchPage = await phone.newPage()
+			await login(touchPage)
+
+			// Video with sound: 24 px track on desktop, 36 px on phone, containing the positive-half Waveform
+			await page.goto(`/apps/deliver/versions/${soundId}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			const desktopTrack = page.locator('.deliver-player__track')
+			const desktopWave = desktopTrack.locator('.deliver-player__waveform polygon')
+			await expect(desktopWave).toBeVisible()
+			await expect(desktopTrack).toHaveCSS('height', '24px')
+			await expect(page.locator('.deliver-player__timeline')).toHaveCSS('height', '32px')
+			// Hovering a mouse keeps the Waveform track's height rather than shrinking it to 12 px
+			await page.locator('.deliver-player__timeline').hover()
+			await expect(desktopTrack).toHaveCSS('height', '24px')
+			// Seeking moves the played part in the primary colour and splits the Waveform's gradient there
+			const box = await page.locator('.deliver-player__timeline').boundingBox()
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+			const progress = desktopTrack.locator('.deliver-player__progress')
+			await expect.poll(async () => (await progress.boundingBox()).width).toBeGreaterThan(box.width * 0.4)
+			const primary = await page.evaluate(() => {
+				const probe = document.createElement('div')
+				probe.style.background = 'var(--color-primary-element)'
+				document.querySelector('.deliver-player').append(probe)
+				const color = getComputedStyle(probe).backgroundColor
+				probe.remove()
+				return color
+			})
+			await expect(progress).toHaveCSS('background-color', primary)
+			const stops = await desktopTrack.locator('.deliver-player__waveform linearGradient stop').evaluateAll((elements) => elements.map((each) => ({
+				offset: each.getAttribute('offset'),
+				color: each.getAttribute('stop-color'),
+				opacity: each.getAttribute('stop-opacity'),
+			})))
+			expect(stops).toHaveLength(2)
+			expect(stops[0].offset).toBe(stops[1].offset)
+			expect(parseFloat(stops[0].offset)).toBeGreaterThan(40)
+			expect(stops[0]).toMatchObject({ color: '#000', opacity: '0.45' })
+			expect(stops[1]).toMatchObject({ color: '#fff', opacity: '0.5' })
+
+			await touchPage.goto(`/apps/deliver/versions/${soundId}`)
+			await expect(touchPage.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await expect(touchPage.locator('.deliver-player__track .deliver-player__waveform polygon')).toBeVisible()
+			await expect(touchPage.locator('.deliver-player__track')).toHaveCSS('height', '36px')
+			await expect(touchPage.locator('.deliver-player__timeline')).toHaveCSS('height', '48px')
+
+			// Video without sound: thin bar as before, no Waveform, grows to 12 px on mouse hover
+			await page.mouse.move(0, 0)
+			await page.goto(`/apps/deliver/versions/${versionId}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await expect(page.locator('.deliver-player__waveform')).toHaveCount(0)
+			await expect(page.locator('.deliver-player__track')).toHaveCSS('height', '4px')
+			await page.locator('.deliver-player__timeline').hover()
+			await expect(page.locator('.deliver-player__track')).toHaveCSS('height', '12px')
+
+			await touchPage.goto(`/apps/deliver/versions/${versionId}`)
+			await expect(touchPage.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await expect(touchPage.locator('.deliver-player__waveform')).toHaveCount(0)
+			await expect(touchPage.locator('.deliver-player__track')).toHaveCSS('height', '6px')
+		} finally {
+			await phone.close()
+			await api.fetch(`${dav}/sound.webm`, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
 })
 
 test.describe('The bar on a phone', () => {

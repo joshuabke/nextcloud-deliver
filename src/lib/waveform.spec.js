@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectPeaks, MAX_PEAKS, overview, RATE, rateFor, readWaveform, toBase64, uploaded } from './waveform.js'
+import { collectPeaks, MAX_PEAKS, overview, RATE, rateFor, readWaveform, toBase64, uploaded, waveformPoints } from './waveform.js'
 
 describe('the rate of a Waveform', () => {
 	it('is 50 peaks a second for anything up to 11 hours', () => {
@@ -74,6 +74,30 @@ describe('a Waveform drawn whole', () => {
 
 	it('takes the length of the peaks where the Version has none yet', () => {
 		expect(overview(waveform(Array(100).fill(255)), 0, 4)).toEqual([1, 1, 1, 1])
+	})
+
+	it('returns nothing for a Waveform without peaks', () => {
+		expect(overview(waveform([]), 4, 4)).toEqual([])
+		expect(overview(waveform([]), 0, 4)).toEqual([])
+	})
+})
+
+describe('the positive half of the mini Waveform', () => {
+	it('is empty when there are no peaks', () => {
+		expect(waveformPoints([])).toBe('')
+	})
+
+	it('rises from the bottom baseline, scaled to its loudest peak, and closes along the bottom', () => {
+		// Two buckets (middles at x = 25 and 75), scaled to 0.5: 0.25 -> height 48 (y = 52), 0.5 -> height 96 (y = 4)
+		expect(waveformPoints([0.25, 0.5])).toBe('0.000,52.00 25.000,52.00 75.000,4.00 100.000,4.00 100,100 0,100')
+	})
+
+	it('keeps silence on the baseline and near-silence low instead of scaling it up', () => {
+		expect(waveformPoints([0, 0.075])).toBe('0.000,100.00 25.000,100.00 75.000,52.00 100.000,52.00 100,100 0,100')
+	})
+
+	it('spans the full width for a single peak', () => {
+		expect(waveformPoints([1])).toBe('0.000,4.00 50.000,4.00 100.000,4.00 100,100 0,100')
 	})
 })
 
