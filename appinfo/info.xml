@@ -50,13 +50,13 @@ Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blende
 
 **Hinweis:** Deliver steht kurz vor v1.0 und hat noch einige Fehler. Bitte helfen Sie mit und [legen Sie ein Issue an](https://github.com/joshuabke/nextcloud-deliver/issues/new) für alles, was Ihnen auffällt!
 
-- 📂 **Dateien-Integration:** Deliver arbeitet mit den Dateien in Ihrer Nextcloud. Wenn Sie kein ffmpeg haben, sollten Sie den eigenen Upload von Deliver verwenden, damit abgeleitete Medien erzeugt werden.
-- 🎥 **Video-Review:** Zeigen Sie Ihren Kunden Ihre Schnitte, mit einer intuitiven Oberfläche für Feedback
+- 📂 **Dateien-Integration:** Deliver arbeitet mit den Dateien in Ihrer Nextcloud. Ohne ffmpeg auf dem Server nutzen Sie am besten den Upload in Deliver, damit abgeleitete Medien erzeugt werden.
+- 🎥 **Video-Review:** Zeigen Sie Ihren Kunden Ihre Schnitte und bieten Sie eine intuitive Oberfläche für Feedback
 - 🎧 **Audio-Review** mit einer zoombaren Wellenform zur einfachen Navigation
 - 🎯 **Kommentare auf Frames oder Timecode** mit Bereichen, Zeichnungen, Antworten, Reaktionen, Erwähnungen und Anhängen
 - 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`) und lassen sich A/B vergleichen
 - ✅ **Abnahme** mit Freigaben, Fälligkeitsdaten und Erinnerungen
-- ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxys und abgeleitete Medien.
+- ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxies und abgeleitete Medien.
 - 🔗 **Review-Links für Kunden:** Passwort, Ablaufdatum, Wasserzeichen, Downloads und wer was angesehen hat
 - ⬆️ **Uploads in Deliver** setzen sich nach einer Unterbrechung fort, laufen im Hintergrund und zeigen die Verarbeitung bis zum Ende
 - 🎬 **Zurück in den Schnitt:** Kommentare als Marker exportieren für
