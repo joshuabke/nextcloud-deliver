@@ -51,6 +51,10 @@ const CLIPS = {
 	'TOS_0405_closeup_v1.webm': [396, 16, ['-vf', 'eq=contrast=0.72:saturation=0.5:brightness=0.05']],
 	'TOS_0405_closeup_v2.webm': [396, 16, []],
 	'TOS_0030_bridge_v1.webm': [24, 20, []],
+	'TOS_0050_console_v1.webm': [46, 10, []],
+	'TOS_0150_sniper_v1.webm': [146, 10, []],
+	'TOS_0450_drone_v1.webm': [446, 10, []],
+	'TOS_0520_canal_v1.webm': [516, 10, []],
 	'TOS_0195_lab_v1.webm': [190, 20, []],
 	'TOS_0090_scope_v1.webm': [84, 16, []],
 	'TOS_0310_rooftop_establishing_wide_dusk_sky_replacement_cleanup_regrade_v1.webm': [300, 12, []],
@@ -141,11 +145,10 @@ async function seed() {
 	}
 	const cut = encodeURIComponent(folders.cut)
 	const sound = encodeURIComponent(folders.sound)
-	for (const file of ['TOS_0030_bridge_v1.webm', 'TOS_0090_scope_v1.webm', 'TOS_0195_lab_v1.webm', 'TOS_0310_rooftop_establishing_wide_dusk_sky_replacement_cleanup_regrade_v1.webm', 'TOS_0405_closeup_v1.webm']) {
+	for (const file of ['TOS_0030_bridge_v1.webm', 'TOS_0050_console_v1.webm', 'TOS_0090_scope_v1.webm', 'TOS_0150_sniper_v1.webm', 'TOS_0195_lab_v1.webm', 'TOS_0310_rooftop_establishing_wide_dusk_sky_replacement_cleanup_regrade_v1.webm', 'TOS_0405_closeup_v1.webm', 'TOS_0450_drone_v1.webm', 'TOS_0520_canal_v1.webm']) {
 		await put(`${cut}/${file}`, file)
 	}
-	// First by name, so it is the card the display options cover
-	await put(`${cut}/TOS_0001_poster_still.png`, 'TOS_poster_still.png')
+	await put(`${cut}/TOS_poster_still.png`, 'TOS_poster_still.png')
 	await put(`${sound}/${MIX.v1}`, MIX.v1)
 	await put(`${encodeURIComponent(folders.trailer)}/TOS_trailer_v1.webm`, 'TOS_0195_lab_v1.webm')
 
@@ -324,13 +327,14 @@ async function shoot({ project, graded, trailer, quiet, master }) {
 	await settle()
 	await page.screenshot({ path: join(OUT, 'compare.png') })
 
-	// The small cards by name with the display options open over the poster still; a long name cut before its end
+	// Two rows of medium cards by name, the display options open over the first; a long name cut before its end
 	await page.goto(`/apps/deliver/projects/${project.id}`)
 	await page.getByRole('button', { name: 'Latest activity' }).click()
 	await page.getByText('Name', { exact: true }).click()
-	await page.getByRole('button', { name: 'Show the Assets as a list' }).click()
 	await page.getByRole('button', { name: 'Display options' }).click()
-	await page.getByRole('dialog', { name: 'Display options' }).getByText('S', { exact: true }).click()
+	const display = page.getByRole('dialog', { name: 'Display options' })
+	await display.getByText('Grid', { exact: true }).click()
+	await display.getByText('M', { exact: true }).click()
 	await settle()
 	await page.screenshot({ path: join(OUT, 'project.png') })
 
