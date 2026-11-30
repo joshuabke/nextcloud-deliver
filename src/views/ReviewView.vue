@@ -67,7 +67,7 @@ const members = ref([])
 
 const version = computed(() => context.value?.versions.find((each) => each.id === props.id) ?? null)
 /** What of the Version waits for the server's ffmpeg, and until when (#328) */
-const waiting = computed(() => waitingOf(version.value, ffmpegQueue))
+const waiting = computed(() => waitingOf(version.value, ffmpegQueue, version.value && uploads.passFor(version.value.id)))
 const projectName = computed(() => context.value?.project.none ? t('deliver', 'No Project') : context.value?.project.name)
 
 /** The Project's Assets in the order the Project view shows them, to step through */

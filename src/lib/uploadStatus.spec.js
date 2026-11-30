@@ -174,5 +174,8 @@ describe('advance', () => {
 		expect(waitingOf(derived({ thumbs: 'running' }), ajax)).toBeNull()
 		expect(waitingOf(derived({}, { playable: null }), ajax)).toBe(waitFor(ajax))
 		expect(waitingOf(derived({ thumbs: 'queued' }, { state: 'missing' }), ajax)).toBeNull()
+		// What this tab's pass makes beside ffmpeg waits for nothing (ADR 0023)
+		const pass = { state: 'running', proxy: false, thumbs: true, waveform: true }
+		expect(waitingOf(derived({ proxy: 'queued', thumbs: 'queued', waveform: 'queued' }), ajax, pass)).toBe(`Proxy: ${waitFor(ajax)}`)
 	})
 })
