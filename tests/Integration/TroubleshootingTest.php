@@ -119,7 +119,10 @@ class TroubleshootingTest extends TestCase {
 			self::assertFalse($queue['running']);
 			// While a long job holds the queue's turn, cron's own runs still count
 			$set('core', 'lastcron', (string)(time() - 30));
-			self::assertEqualsWithDelta(30, $this->pageSays('queue')['lastRunSecondsAgo'], 5);
+			$queue = $this->pageSays('queue');
+			self::assertEqualsWithDelta(30, $queue['lastRunSecondsAgo'], 5);
+			// That run ended after its queue work; the next turn counts from the turn's start
+			self::assertEqualsWithDelta(120, $queue['lastTurnSecondsAgo'], 5);
 			$set('core', 'lastcron', (string)(time() - 600));
 
 			// Cron's next turn moves them on

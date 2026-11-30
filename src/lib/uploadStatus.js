@@ -59,9 +59,9 @@ export function timeLeft(seconds) {
 }
 
 /**
- * @param {?{mode: string, lastRunSecondsAgo: ?number, interval: ?number, running: boolean, loadedAt: number}} queue - what queued
- *   derived media wait for, as the page was told when it loaded: mode 'worker', 'cron', 'webcron' or 'ajax', how long ago cron
- *   last ran, how far apart its last two turns at the queue were, and whether a job ran on the server then (#328); null without ffmpeg
+ * @param {?{mode: string, lastRunSecondsAgo: ?number, lastTurnSecondsAgo: ?number, interval: ?number, running: boolean, loadedAt: number}} queue
+ *   - what queued derived media wait for, as the page was told when it loaded: mode 'worker', 'cron', 'webcron' or 'ajax', how long
+ *   ago cron last ran, how long ago its last turn at the queue started, how far apart its last two turns there were, and whether a job ran on the server then (#328); null without ffmpeg
  * @param {number} now - milliseconds, as Date.now()
  * @return {?string} when the server's ffmpeg gets to them, or null without ffmpeg, where the browser makes them
  */
@@ -76,7 +76,8 @@ export function waitFor(queue, now = Date.now()) {
 	if (queue.lastRunSecondsAgo === null) {
 		return t('deliver', 'Waiting for ffmpeg, but cron seems not to run')
 	}
-	const ago = queue.lastRunSecondsAgo + Math.max(0, now - queue.loadedAt) / 1000
+	const open = Math.max(0, now - queue.loadedAt) / 1000
+	const ago = queue.lastRunSecondsAgo + open
 	const minutes = (seconds) => Math.max(1, Math.round(seconds / 60))
 	const last = { minutes: minutes(ago) }
 	// Judged by what the server saw when the page loaded: the page is not told of the runs since, and a running job moves the queue.
@@ -89,7 +90,8 @@ export function waitFor(queue, now = Date.now()) {
 	}
 	return t('deliver', 'Waiting for the next ffmpeg run by cron (about every {interval} min, next in about {next} min)', {
 		interval: minutes(queue.interval),
-		next: minutes(queue.interval - (ago % queue.interval)),
+		// From the turn's start: cron's run may end minutes later, after its queue work
+		next: minutes(queue.interval - ((queue.lastTurnSecondsAgo + open) % queue.interval)),
 	})
 }
 

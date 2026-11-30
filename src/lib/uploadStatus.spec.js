@@ -138,12 +138,14 @@ describe('advance', () => {
 	})
 
 	it('takes how often cron runs from its last two turns at the queue, and says when it seems to have stopped (#328)', () => {
-		const cron = (lastRunSecondsAgo, interval = null, running = false) => ({ mode: 'cron', lastRunSecondsAgo, interval, running, loadedAt: 1_000_000 })
+		const cron = (lastRunSecondsAgo, interval = null, running = false, lastTurnSecondsAgo = lastRunSecondsAgo) => ({ mode: 'cron', lastRunSecondsAgo, lastTurnSecondsAgo, interval, running, loadedAt: 1_000_000 })
 		expect(waitFor(cron(120, 300), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 3 min)')
 		// The page has been open for two minutes since
 		expect(waitFor(cron(120, 300), 1_120_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 1 min)')
 		// A turn it missed: the next falls on the same beat
 		expect(waitFor(cron(420, 300), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 3 min)')
+		// A run that ended 20 s ago after four minutes of queue work: the next turn comes 5 min after this one started
+		expect(waitFor(cron(20, 300, false, 270), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 1 min)')
 		expect(waitFor(cron(30, 60), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 1 min, next in about 1 min)')
 		// Only one turn seen: when it was
 		expect(waitFor(cron(600), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (last cron run 10 min ago)')
