@@ -17,6 +17,13 @@ const BUSY = ['running', 'uploading', 'handing']
 export const busy = (state) => BUSY.includes(state)
 
 /**
+ * @param {?{state: string, thumbs?: boolean}} status - of a Proxy or pass this browser makes or uploads
+ * @param {boolean} ffmpeg - whether the server has ffmpeg
+ * @return {boolean} whether a closed tab would lose it: not a pass beside ffmpeg (convertInTurn sets `thumbs`), whose jobs ffmpeg still has (ADR 0023)
+ */
+export const holdsTab = (status, ffmpeg) => busy(status?.state) && !(ffmpeg && status.thumbs !== undefined)
+
+/**
  * @param {object} item - an upload
  * @return {boolean} whether its derived media are all made or failed, so nothing is left to watch
  */

@@ -139,14 +139,14 @@ test.describe('Review view', () => {
 		await page.getByRole('button', { name: /^Changes requested/ }).click()
 		await expect(page).toHaveURL(/filter=changes/)
 		await expect(second).toHaveCount(0)
-		await page.getByRole('button', { name: /^All/ }).click()
+		await page.getByRole('button', { name: 'All', exact: true }).click()
 
 		// Whoever uploads delivers: the card names them, and the filter finds what they delivered
 		await expect(second.locator('.deliver-card__meta')).toContainText(/^deliver-e2e · /)
 		await page.getByRole('button', { name: /^Delivered by me/ }).click()
 		await expect(page).toHaveURL(/filter=mine/)
 		await expect(second).toBeVisible()
-		await page.getByRole('button', { name: /^All/ }).click()
+		await page.getByRole('button', { name: 'All', exact: true }).click()
 
 		// The latest activity comes first, until the order is by name
 		await expect(page.locator('.deliver-card__name').first()).toHaveText('second')
@@ -2270,7 +2270,7 @@ test.describe('Menus on a phone', () => {
 		const activeFilterButton = page.getByRole('button', { name: 'Filter: Changes requested' })
 		await expect(activeFilterButton).toHaveAttribute('aria-pressed', 'true')
 		await activeFilterButton.tap()
-		await filterSheet.getByRole('button', { name: /^All/ }).tap()
+		await filterSheet.getByRole('button', { name: 'All', exact: true }).tap()
 		await expect(page.locator('.deliver-card')).toHaveCount(2)
 		await phone.close()
 

@@ -31,7 +31,7 @@ const folders = new Map()
 const jobs = new WeakMap()
 /** The uploads whose pass waits for them to finish */
 const waiting = new Map()
-/** The passes being made, which a closed tab would lose */
+/** The passes being made, which a closed tab would lose: none beside ffmpeg */
 const making = new Set()
 
 let uploader
@@ -58,6 +58,7 @@ function start(upload) {
 	}
 	const job = { status: reactive({ state: 'checking', progress: 0, error: null }), controller: new AbortController() }
 	job.settings = folders.get(folder.fileid).then(async ({ proxy: settings, ffmpeg }) => {
+		job.ffmpeg = ffmpeg
 		const seen = settings && await inspect(file, file.size, settings).catch(() => null)
 		job.want = passOf(seen, atUpload(seen, ffmpeg))
 		return job.want ? settings : null
@@ -82,7 +83,10 @@ function start(upload) {
  * @param {{status: object, controller: AbortController, want: object}} job - its pass
  */
 function follow(name, job) {
-	making.add(job.status)
+	// Beside ffmpeg nothing is lost with the tab: ffmpeg still has its jobs (ADR 0023)
+	if (!job.ffmpeg) {
+		making.add(job.status)
+	}
 	const text = document.createElement('span')
 	const toast = showMessage(text, { timeout: TOAST_PERMANENT_TIMEOUT })
 	const stop = watchEffect(() => {

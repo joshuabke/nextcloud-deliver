@@ -10,7 +10,7 @@ import { refusal } from '../lib/unsupported.js'
 import { browserEnv, current, folderOf, goesOn, HEARTBEAT, retrying, sameFile, uploadFile } from '../lib/upload.js'
 import { ACTIVE, mergeBoard, totals } from '../lib/uploadBoard.js'
 import { freeName, nameRefused } from '../lib/uploadName.js'
-import { busy, handOver, settled } from '../lib/uploadStatus.js'
+import { busy, handOver, holdsTab, settled } from '../lib/uploadStatus.js'
 import { versionNames } from '../lib/versionName.js'
 import { useProjectsStore } from './projects.js'
 
@@ -106,9 +106,9 @@ export const useUploadsStore = defineStore('uploads', {
 		totals: (state) => totals(state.items, state.speed),
 		/**
 		 * @param {object} state - the store's
-		 * @return {boolean} whether this browser is making or uploading a Proxy, which a closed tab would lose
+		 * @return {boolean} whether this browser is making or uploading a Proxy or pass that a closed tab would lose (holdsTab)
 		 */
-		converting: (state) => [...state.items.map((item) => item.proxy), ...Object.values(state.proxies)].some((proxy) => busy(proxy?.state)),
+		converting: (state) => [...state.items.map((item) => item.proxy), ...Object.values(state.proxies)].some((proxy) => holdsTab(proxy, hasFfmpeg)),
 		/**
 		 * @param {object} state - the store's
 		 * @return {(versionId: number) => ?object} the status of this tab's pass over the Version, the card's or an upload's while it runs, null without one
