@@ -269,6 +269,11 @@ class DerivedMedia {
 		if ($kind === Job::KIND_PROXY && $this->versions->find($versionId)?->getProxyHandedIn()) {
 			return;
 		}
+		// A video's Thumbnail Strip and Waveform from a browser stay: ffmpeg makes no other, also on a retry (ADR 0023)
+		if (in_array($kind, [Job::KIND_THUMBS, Job::KIND_WAVEFORM], true) && ($version = $this->versions->find($versionId))?->getHasVideo()
+			&& ($kind === Job::KIND_THUMBS ? $version->getThumbsState() : $version->getWaveformState()) === self::STATE_READY) {
+			return;
+		}
 		$job = new Job();
 		$job->setKind($kind);
 		$job->setVersionId($versionId);
