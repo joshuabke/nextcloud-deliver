@@ -317,6 +317,7 @@ class DerivedMedia {
 			$this->jobs->delete($job);
 		} catch (\Throwable $e) {
 			if ($this->withdrawn($job)) {
+				$this->settle($version->getId(), (string)$job->getKind());
 				return;
 			}
 			if ($this->inRequest && $e->getCode() === self::TO_QUEUE) {
@@ -344,6 +345,36 @@ class DerivedMedia {
 	 */
 	private function withdrawn(Job $job): bool {
 		return $this->jobs->find($job->getId()) === null;
+	}
+
+	/**
+	 * A job withdrawn right after its claim marks its kind running after
+	 * whatever withdrew it marked it: then it is ready where its file is,
+	 * else none, unless another job or a browser's is at it
+	 */
+	private function settle(int $versionId, string $kind): void {
+		$version = $this->versions->find($versionId);
+		if ($version === null || self::stateOf($version, $kind) !== self::STATE_RUNNING || $this->jobs->findPending($versionId, $kind) !== null) {
+			return;
+		}
+		try {
+			$this->file($version, $kind);
+			$there = true;
+		} catch (NotFoundException) {
+			$there = false;
+		}
+		$this->mark($versionId, $kind, $there ? self::STATE_READY : self::STATE_NONE);
+	}
+
+	/** @return ?string the state of one kind on the Version, null for a kind without one */
+	private static function stateOf(?Version $version, string $kind): ?string {
+		return match ($kind) {
+			Job::KIND_PROXY => $version?->getProxyState(),
+			Job::KIND_THUMBS => $version?->getThumbsState(),
+			Job::KIND_WAVEFORM => $version?->getWaveformState(),
+			Job::KIND_SCRUB => $version?->getScrubState(),
+			default => null,
+		};
 	}
 
 	/** @throws \RuntimeException before the running job writes anything, when it has been withdrawn */
@@ -700,16 +731,18 @@ class DerivedMedia {
 	}
 
 	/**
-	 * Withdraws the server's job for what a browser hands in (ADR 0023): a
+	 * Withdraws the server's job for what is handed in (ADR 0020, 0023): a
 	 * queued one never runs, a running one finds itself withdrawn before it
-	 * writes (guard), as for a Proxy by hand (ADR 0020)
+	 * stores anything (put). One already storing, or done since the Version
+	 * was read, is ffmpeg's to finish.
 	 *
 	 * @return bool whether there was one
+	 * @throws ProjectConflictException ffmpeg is storing its own, or has
 	 */
 	private function withdraw(Version $version, string $kind): bool {
 		$job = $this->jobs->findPending($version->getId(), $kind);
-		if ($job !== null) {
-			$this->jobs->delete($job);
+		if ($job !== null ? !$this->jobs->withdraw($job) : self::stateOf($this->versions->find($version->getId()), $kind) === self::STATE_READY) {
+			throw new ProjectConflictException('The server is storing its own right now');
 		}
 		return $job !== null;
 	}
@@ -1169,7 +1202,7 @@ class DerivedMedia {
 		// A browser's goes last, so that the Proxy still lapses should this request die (HAND_IN_LAPSE)
 		$browsers = $job?->getClaimedBy() === Job::BROWSER;
 		if ($job !== null && !$browsers) {
-			$this->jobs->delete($job);
+			$this->withdraw($version, Job::KIND_PROXY);
 		}
 		$stream = $upload->fopen('r');
 		try {
@@ -1470,7 +1503,9 @@ class DerivedMedia {
 	/**
 	 * Writes under a name of its own first and gives it its name only when
 	 * the running job still stands: copying a large Proxy takes a while, in
-	 * which a Proxy handed in or a regeneration may withdraw the job.
+	 * which a Proxy handed in or a regeneration may withdraw the job. Before
+	 * that look the job is reserved, so a hand-in after it gets 409 instead of
+	 * landing under what the job moves in (withdraw).
 	 *
 	 * @param string|resource $content
 	 */
@@ -1480,6 +1515,10 @@ class DerivedMedia {
 		$written = $this->folder($version->getId())->newFile('.' . $name . '.' . bin2hex(random_bytes(4)));
 		try {
 			$written->putContent($content);
+			// From here on no hand-in withdraws the running job, so nothing lands between this look and the move
+			if ($this->running !== null) {
+				$this->jobs->reserve($this->running['job']->getId(), $this->time->getTime());
+			}
 			$this->guard();
 			$node = $this->root->get($this->root->getAppDataDirectoryName() . '/' . Application::APP_ID . '/' . $version->getId() . '/' . $written->getName());
 			$node->move(dirname($node->getPath()) . '/' . $name);

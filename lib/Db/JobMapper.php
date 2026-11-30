@@ -56,10 +56,33 @@ class JobMapper extends Mapper {
 			->set('claimed_by', $qb->createNamedParameter($worker))
 			->set('started_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
 			->set('attempts', $qb->createFunction('attempts + 1'))
+			->set('finished_at', $qb->createNamedParameter(null))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($job->getId())))
 			->andWhere($qb->expr()->eq('state', $qb->createNamedParameter(Job::STATE_QUEUED)))
 			->executeStatement();
 		return $updated === 1;
+	}
+
+	/**
+	 * Marks a running job as storing what it made (`finished_at`, which a
+	 * failure sets too): from then on a hand-in no longer withdraws it (withdraw)
+	 */
+	public function reserve(int $jobId, int $now): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('finished_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($jobId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('finished_at'))
+			->executeStatement();
+	}
+
+	/** Deletes a pending job unless it is storing what it made (reserve); false when it is, or is gone */
+	public function withdraw(Job $job): bool {
+		$qb = $this->db->getQueryBuilder();
+		return $qb->delete($this->getTableName())
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($job->getId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('finished_at'))
+			->executeStatement() === 1;
 	}
 
 	/** @return array<string, int> how many jobs sit in each state */
