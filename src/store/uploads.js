@@ -357,8 +357,8 @@ export const useUploadsStore = defineStore('uploads', {
 		 * @param {object} item - the upload to send now
 		 */
 		async send(item) {
-			// Without ffmpeg, what this browser can neither play nor convert is refused before it goes up (ADR 0019)
-			if (!hasFfmpeg && !item.fileId && /^(video|audio)\//.test(item.type) && !item.seen) {
+			// Without ffmpeg, what this browser can neither play nor convert is refused before it goes up (ADR 0019); with ffmpeg a video is only looked at for its pass (ADR 0023)
+			if (!item.fileId && (hasFfmpeg ? /^video\//.test(item.type) : /^(video|audio)\//.test(item.type)) && !item.seen) {
 				item.status = 'checking'
 				// Cancel can come while Mediabunny loads, so the controller is there before
 				item.controller = new AbortController()
@@ -366,7 +366,7 @@ export const useUploadsStore = defineStore('uploads', {
 				if (item.controller.signal.aborted) {
 					return
 				}
-				const why = refusal(item.seen, item.type, (type) => document.createElement(type.startsWith('audio/') ? 'audio' : 'video').canPlayType(type), { userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints, secure: window.isSecureContext })
+				const why = !hasFfmpeg && refusal(item.seen, item.type, (type) => document.createElement(type.startsWith('audio/') ? 'audio' : 'video').canPlayType(type), { userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints, secure: window.isSecureContext })
 				if (why) {
 					Object.assign(item, { status: 'failed', error: why, file: null })
 					return
@@ -394,8 +394,8 @@ export const useUploadsStore = defineStore('uploads', {
 				this.remember(item)
 				return item.target
 			}
-			// ... and a video gets its Thumbnail Strip, Waveform and Scrub Proxy, and its Proxy where it needs one, in one pass while it goes up (#168)
-			const want = !hasFfmpeg && item.type.startsWith('video/') && !item.proxying && passOf(item.seen, atUpload(item.seen))
+			// ... and a video gets its Thumbnail Strip, Waveform and Scrub Proxy, and its Proxy where it needs one, in one pass while it goes up (#168); with ffmpeg its Thumbnail Strip and Waveform (ADR 0023)
+			const want = item.type.startsWith('video/') && !item.proxying && passOf(item.seen, atUpload(item.seen, hasFfmpeg))
 			if (want) {
 				item.proxy = {}
 				item.proxyController = new AbortController()
