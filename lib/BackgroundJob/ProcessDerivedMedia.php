@@ -23,6 +23,7 @@ class ProcessDerivedMedia extends TimedJob {
 	}
 
 	protected function run($argument): void {
+		$this->runner->cronRuns();
 		$this->runner->drain('cron', self::BUDGET);
 	}
 }

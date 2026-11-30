@@ -122,25 +122,44 @@ describe('advance', () => {
 	})
 
 	it('says what queued derived media wait for, by how the server runs ffmpeg (#328)', () => {
-		expect(waitFor('cron')).toBe('Waiting for the next ffmpeg run by cron (every 5 minutes)')
-		expect(waitFor('ajax')).toBe('Waiting for ffmpeg, which runs only while someone has a Nextcloud page open')
-		expect(waitFor('worker')).toBe('Waiting for ffmpeg, starts in a moment')
+		const mode = (name) => ({ mode: name, lastRunSecondsAgo: null, interval: null, loadedAt: 0 })
+		expect(waitFor(mode('ajax'))).toBe('Waiting for ffmpeg, which runs only while someone has a Nextcloud page open')
+		expect(waitFor(mode('webcron'))).toBe('Waiting for the next ffmpeg run, when the webcron service calls in')
+		expect(waitFor(mode('worker'))).toBe('Waiting for ffmpeg, starts in a moment')
 		expect(waitFor(null)).toBeNull()
 
+		const ajax = mode('ajax')
 		const queued = done(derived({ proxy: 'running', thumbs: 'queued' }))
-		expect(processingOf(queued, 'cron').find((line) => line.kind === 'thumbs').text).toBe(waitFor('cron'))
-		expect(statusOf(done(derived({}, { playable: null })), 'webcron')).toBe(`Uploaded · ${waitFor('webcron')}`)
+		expect(processingOf(queued, ajax).find((line) => line.kind === 'thumbs').text).toBe(waitFor(ajax))
+		expect(statusOf(done(derived({}, { playable: null })), ajax)).toBe(`Uploaded · ${waitFor(ajax)}`)
 		// Without ffmpeg the browser makes them, and the words stay as they were
 		expect(processingOf(queued).find((line) => line.kind === 'thumbs').text).toBe('Waiting, starts with the next background job')
 		expect(statusOf(done(derived({}, { playable: null })))).toBe('Uploaded, waiting for the server to read it. That starts with the next background job.')
 	})
 
+	it('takes how often cron runs from its last two turns at the queue, and says when it seems to have stopped (#328)', () => {
+		const cron = (lastRunSecondsAgo, interval = null) => ({ mode: 'cron', lastRunSecondsAgo, interval, loadedAt: 1_000_000 })
+		expect(waitFor(cron(120, 300), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 3 min)')
+		// The page has been open for two minutes since
+		expect(waitFor(cron(120, 300), 1_120_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 1 min)')
+		// A turn it missed: the next falls on the same beat
+		expect(waitFor(cron(420, 300), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 3 min)')
+		expect(waitFor(cron(30, 60), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 1 min, next in about 1 min)')
+		// Only one turn seen: when it was
+		expect(waitFor(cron(600), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (last cron run 10 min ago)')
+		// Long past three turns, or an hour after the only one
+		expect(waitFor(cron(1200, 300), 1_000_000)).toBe('Waiting for ffmpeg, but cron seems not to run (last cron run 20 min ago)')
+		expect(waitFor(cron(5400), 1_000_000)).toBe('Waiting for ffmpeg, but cron seems not to run (last cron run 90 min ago)')
+		expect(waitFor(cron(null), 1_000_000)).toBe('Waiting for ffmpeg, but cron seems not to run')
+	})
+
 	it('names in the Review view what waits for ffmpeg, and nothing while none does (#328)', () => {
+		const ajax = { mode: 'ajax', lastRunSecondsAgo: null, interval: null, loadedAt: 0 }
 		const version = derived({ proxy: 'queued', thumbs: 'running', waveform: 'queued' })
-		expect(waitingOf(version, 'cron')).toBe(`Proxy, Waveform: ${waitFor('cron')}`)
+		expect(waitingOf(version, ajax)).toBe(`Proxy, Waveform: ${waitFor(ajax)}`)
 		expect(waitingOf(version, null)).toBeNull()
-		expect(waitingOf(derived({ thumbs: 'running' }), 'cron')).toBeNull()
-		expect(waitingOf(derived({}, { playable: null }), 'ajax')).toBe(waitFor('ajax'))
-		expect(waitingOf(derived({ thumbs: 'queued' }, { state: 'missing' }), 'cron')).toBeNull()
+		expect(waitingOf(derived({ thumbs: 'running' }), ajax)).toBeNull()
+		expect(waitingOf(derived({}, { playable: null }), ajax)).toBe(waitFor(ajax))
+		expect(waitingOf(derived({ thumbs: 'queued' }, { state: 'missing' }), ajax)).toBeNull()
 	})
 })

@@ -59,21 +59,42 @@ export function timeLeft(seconds) {
 }
 
 /**
- * @param {?string} queue - what queued derived media wait for, as the page was told: 'worker', 'cron', 'webcron' or 'ajax'; null without ffmpeg
- * @return {?string} when the server's ffmpeg gets to them (#328), or null without ffmpeg, where the browser makes them
+ * @param {?{mode: string, lastRunSecondsAgo: ?number, interval: ?number, loadedAt: number}} queue - what queued derived media
+ *   wait for, as the page was told when it loaded: mode 'worker', 'cron', 'webcron' or 'ajax', how long ago cron last came
+ *   to the queue and how far apart its last two turns were (#328); null without ffmpeg
+ * @param {number} now - milliseconds, as Date.now()
+ * @return {?string} when the server's ffmpeg gets to them, or null without ffmpeg, where the browser makes them
  */
-export function waitFor(queue) {
-	return {
-		worker: t('deliver', 'Waiting for ffmpeg, starts in a moment'),
-		cron: t('deliver', 'Waiting for the next ffmpeg run by cron (every 5 minutes)'),
-		webcron: t('deliver', 'Waiting for the next ffmpeg run, when the webcron service calls in'),
-		ajax: t('deliver', 'Waiting for ffmpeg, which runs only while someone has a Nextcloud page open'),
-	}[queue] ?? null
+export function waitFor(queue, now = Date.now()) {
+	if (queue?.mode !== 'cron') {
+		return {
+			worker: t('deliver', 'Waiting for ffmpeg, starts in a moment'),
+			webcron: t('deliver', 'Waiting for the next ffmpeg run, when the webcron service calls in'),
+			ajax: t('deliver', 'Waiting for ffmpeg, which runs only while someone has a Nextcloud page open'),
+		}[queue?.mode] ?? null
+	}
+	if (queue.lastRunSecondsAgo === null) {
+		return t('deliver', 'Waiting for ffmpeg, but cron seems not to run')
+	}
+	const ago = queue.lastRunSecondsAgo + Math.max(0, now - queue.loadedAt) / 1000
+	const minutes = (seconds) => Math.max(1, Math.round(seconds / 60))
+	const last = { minutes: minutes(ago) }
+	// ponytail: an hour without a second turn reads as stopped; a cron set to run less often than that reads so too
+	if (ago > (queue.interval === null ? 3600 : Math.max(3 * queue.interval, 15 * 60))) {
+		return t('deliver', 'Waiting for ffmpeg, but cron seems not to run (last cron run {minutes} min ago)', last)
+	}
+	if (queue.interval === null) {
+		return t('deliver', 'Waiting for the next ffmpeg run by cron (last cron run {minutes} min ago)', last)
+	}
+	return t('deliver', 'Waiting for the next ffmpeg run by cron (about every {interval} min, next in about {next} min)', {
+		interval: minutes(queue.interval),
+		next: minutes(queue.interval - (ago % queue.interval)),
+	})
 }
 
 /**
  * @param {?object} version - as the API gives it
- * @param {?string} queue - as for waitFor
+ * @param {?object} queue - as for waitFor
  * @return {?string} what of it waits for ffmpeg and until when, for the Review view; null while nothing does
  */
 export function waitingOf(version, queue) {
@@ -92,7 +113,7 @@ export function waitingOf(version, queue) {
 
 /**
  * @param {object} item - an upload
- * @param {?string} queue - as for waitFor
+ * @param {?object} queue - as for waitFor
  * @return {string} what it is doing
  */
 export function statusOf(item, queue = null) {
@@ -203,7 +224,7 @@ export function proxyLine(proxy) {
 
 /**
  * @param {object} item - a finished upload
- * @param {?string} queue - as for waitFor
+ * @param {?object} queue - as for waitFor
  * @return {Array<{kind: string, label: string, text: string, done: boolean}>} its derived media and how far each is (story 136)
  */
 export function processingOf(item, queue = null) {

@@ -106,10 +106,26 @@ class TroubleshootingTest extends TestCase {
 		try {
 			foreach (['ajax', 'webcron', 'cron'] as $each) {
 				$set('core', 'backgroundjobs_mode', $each);
-				self::assertSame($each, $this->pageSays('queue'));
+				self::assertSame($each, $this->pageSays('queue')['mode']);
 			}
+			// How often cron runs, from its last two turns at the queue (#328)
+			$set('deliver', 'cron_previous', (string)(time() - 420));
+			$set('deliver', 'cron_last', (string)(time() - 120));
+			$queue = $this->pageSays('queue');
+			self::assertSame(300, $queue['interval']);
+			self::assertEqualsWithDelta(120, $queue['lastRunSecondsAgo'], 5);
+
+			// Cron's next turn moves them on
+			exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\ProcessDerivedMedia' --output=json", $listed);
+			exec('php /var/www/html/occ background-job:execute ' . json_decode(implode('', $listed), true)[0]['id'] . ' --force-execute 2>&1');
 			exec('php /var/www/html/occ deliver:worker --once 2>&1');
-			self::assertSame('worker', $this->pageSays('queue'), 'a worker that ran just now takes what is queued without cron');
+			// The web server keeps app config for three seconds; what the command line wrote shows after that
+			sleep(4);
+			self::assertSame('worker', $this->pageSays('queue')['mode'], 'a worker that ran just now takes what is queued without cron');
+			$set('deliver', 'worker_until', '0');
+			$queue = $this->pageSays('queue');
+			self::assertEqualsWithDelta(120, $queue['interval'], 5);
+			self::assertLessThan(10, $queue['lastRunSecondsAgo']);
 		} finally {
 			$set('core', 'backgroundjobs_mode', $mode);
 			$set('deliver', 'worker_until', '0');
@@ -120,10 +136,11 @@ class TroubleshootingTest extends TestCase {
 		return $this->pageSays('ffmpeg');
 	}
 
+	/** @return mixed the initial state the app page hands its script under the key, as arrays */
 	private function pageSays(string $key): mixed {
 		$page = $this->nc->request('GET', '/index.php/apps/deliver/');
 		self::assertSame(200, $page['status']);
 		self::assertSame(1, preg_match('/id="initial-state-deliver-' . $key . '" value="([^"]*)"/', $page['body'], $match));
-		return json_decode(base64_decode($match[1]));
+		return json_decode(base64_decode($match[1]), true);
 	}
 }

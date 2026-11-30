@@ -21,7 +21,7 @@ import { decisionOf } from '../lib/listView.js'
 import { isStill } from '../lib/media.js'
 import { runtime } from '../lib/timecode.js'
 import { proxyLine, waitFor } from '../lib/uploadStatus.js'
-import { queueMode, useUploadsStore } from '../store/uploads.js'
+import { ffmpegQueue, useUploadsStore } from '../store/uploads.js'
 
 const props = defineProps({
 	/** An Asset with its Version Stack, newest first */
@@ -106,7 +106,7 @@ const status = computed(() => {
 		return { text: t('deliver', 'Processing failed'), kind: 'warning' }
 	}
 	// Only queued: when the server's ffmpeg gets to it, in full on hover (#328)
-	const wait = newest.value.processing && !newest.value.processing.running && waitFor(queueMode)
+	const wait = newest.value.processing && !newest.value.processing.running && waitFor(ffmpegQueue)
 	if (wait) {
 		return { text: t('deliver', 'Waiting for ffmpeg'), title: wait, kind: 'info' }
 	}

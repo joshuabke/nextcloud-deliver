@@ -22,6 +22,9 @@ class JobRunner {
 	private const REQUEST_STALE_AFTER = 5 * 60;
 	/** Until when a running `occ deliver:worker` said it comes back to the queue */
 	private const WORKER_UNTIL = 'worker_until';
+	/** When cron's turn at the queue started, the last time and the time before, so a page can tell how often cron runs (#328) */
+	private const CRON_LAST = 'cron_last';
+	private const CRON_PREVIOUS = 'cron_previous';
 
 	public function __construct(
 		private JobMapper $jobs,
@@ -86,17 +89,36 @@ class JobRunner {
 		}
 	}
 
+	/** Cron's turn at the queue starts: Nextcloud keeps only when its last run ended */
+	public function cronRuns(): void {
+		$last = $this->config->getValueInt(Application::APP_ID, self::CRON_LAST, lazy: true);
+		if ($last > 0) {
+			$this->config->setValueInt(Application::APP_ID, self::CRON_PREVIOUS, $last, lazy: true);
+		}
+		$this->config->setValueInt(Application::APP_ID, self::CRON_LAST, $this->time->getTime(), lazy: true);
+	}
+
 	/**
 	 * What queued derived media wait for: a running worker, else Nextcloud's
-	 * background jobs as the admin set them up
+	 * background jobs as the admin set them up, with how long ago cron last
+	 * came to the queue and how far apart its last two turns were
 	 *
-	 * @return string 'worker', 'cron', 'webcron' or 'ajax'
+	 * @return array{mode: string, lastRunSecondsAgo: ?int, interval: ?int} mode 'worker', 'cron', 'webcron' or 'ajax'
 	 */
-	public function waitsFor(): string {
+	public function waitsFor(): array {
+		$now = $this->time->getTime();
 		// ponytail: a worker inside one job beats no more, so after two minutes of a long one this says cron's wait; beat from the job's progress if that misleads
-		return $this->config->getValueInt(Application::APP_ID, self::WORKER_UNTIL, lazy: true) >= $this->time->getTime()
-			? 'worker'
-			: SupportReport::backgroundMode($this->config);
+		if ($this->config->getValueInt(Application::APP_ID, self::WORKER_UNTIL, lazy: true) >= $now) {
+			return ['mode' => 'worker', 'lastRunSecondsAgo' => null, 'interval' => null];
+		}
+		$previous = $this->config->getValueInt(Application::APP_ID, self::CRON_PREVIOUS, lazy: true);
+		// Before cron's first turn at the queue, the end of its last run
+		$last = $this->config->getValueInt(Application::APP_ID, self::CRON_LAST, lazy: true) ?: $this->config->getValueInt('core', 'lastcron');
+		return [
+			'mode' => SupportReport::backgroundMode($this->config),
+			'lastRunSecondsAgo' => $last > 0 ? max(0, $now - $last) : null,
+			'interval' => $previous > 0 && $last > $previous ? $last - $previous : null,
+		];
 	}
 
 	/** @return int how many jobs ran before the queue ran dry or the time was up */
