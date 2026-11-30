@@ -99,7 +99,7 @@ class TroubleshootingTest extends TestCase {
 			self::assertNull($this->pageSays('queue'), 'without ffmpeg the browser makes them');
 			return;
 		}
-		$mode = $this->nc->ocs('GET', '/admin/report')['data']['backgroundJobs']['mode'];
+		$jobs = $this->nc->ocs('GET', '/admin/report')['data']['backgroundJobs'];
 		$set = fn (string $app, string $key, string $value) => $this->nc->ocsForm('POST', "/ocs/v2.php/apps/provisioning_api/api/v1/config/apps/$app/$key", ['value' => $value]);
 		// No worker said it is there
 		$set('deliver', 'worker_until', '0');
@@ -109,25 +109,37 @@ class TroubleshootingTest extends TestCase {
 				self::assertSame($each, $this->pageSays('queue')['mode']);
 			}
 			// How often cron runs, from its last two turns at the queue (#328)
-			$set('deliver', 'cron_previous', (string)(time() - 420));
-			$set('deliver', 'cron_last', (string)(time() - 120));
+			$now = time();
+			$set('deliver', 'cron_previous', (string)($now - 420));
+			$set('deliver', 'cron_last', (string)($now - 120));
+			$set('core', 'lastcron', (string)($now - 600));
 			$queue = $this->pageSays('queue');
 			self::assertSame(300, $queue['interval']);
 			self::assertEqualsWithDelta(120, $queue['lastRunSecondsAgo'], 5);
+			self::assertFalse($queue['running']);
+			// While a long job holds the queue's turn, cron's own runs still count
+			$set('core', 'lastcron', (string)(time() - 30));
+			self::assertEqualsWithDelta(30, $this->pageSays('queue')['lastRunSecondsAgo'], 5);
+			$set('core', 'lastcron', (string)(time() - 600));
 
 			// Cron's next turn moves them on
 			exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\ProcessDerivedMedia' --output=json", $listed);
 			exec('php /var/www/html/occ background-job:execute ' . json_decode(implode('', $listed), true)[0]['id'] . ' --force-execute 2>&1');
+			// A run that stops when the queue is empty says nothing of later
 			exec('php /var/www/html/occ deliver:worker --once 2>&1');
 			// The web server keeps app config for three seconds; what the command line wrote shows after that
 			sleep(4);
-			self::assertSame('worker', $this->pageSays('queue')['mode'], 'a worker that ran just now takes what is queued without cron');
-			$set('deliver', 'worker_until', '0');
 			$queue = $this->pageSays('queue');
+			self::assertSame('cron', $queue['mode']);
 			self::assertEqualsWithDelta(120, $queue['interval'], 5);
 			self::assertLessThan(10, $queue['lastRunSecondsAgo']);
+
+			exec('timeout 3 php /var/www/html/occ deliver:worker --sleep 1 2>&1');
+			sleep(4);
+			self::assertSame('worker', $this->pageSays('queue')['mode'], 'a worker that keeps running takes what is queued without cron');
 		} finally {
-			$set('core', 'backgroundjobs_mode', $mode);
+			$set('core', 'backgroundjobs_mode', $jobs['mode']);
+			$set('core', 'lastcron', (string)($jobs['lastRunSecondsAgo'] === null ? 0 : time() - $jobs['lastRunSecondsAgo']));
 			$set('deliver', 'worker_until', '0');
 		}
 	}

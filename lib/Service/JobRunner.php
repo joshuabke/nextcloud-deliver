@@ -101,23 +101,28 @@ class JobRunner {
 	/**
 	 * What queued derived media wait for: a running worker, else Nextcloud's
 	 * background jobs as the admin set them up, with how long ago cron last
-	 * came to the queue and how far apart its last two turns were
+	 * ran, how far apart its last two turns at the queue were, and whether a
+	 * job runs on the server right now (then the queue moves, however long
+	 * since cron came to it)
 	 *
-	 * @return array{mode: string, lastRunSecondsAgo: ?int, interval: ?int} mode 'worker', 'cron', 'webcron' or 'ajax'
+	 * @return array{mode: string, lastRunSecondsAgo: ?int, interval: ?int, running: bool} mode 'worker', 'cron', 'webcron' or 'ajax'
 	 */
 	public function waitsFor(): array {
 		$now = $this->time->getTime();
+		$running = $this->jobs->countRunningOnServer() > 0;
 		// ponytail: a worker inside one job beats no more, so after two minutes of a long one this says cron's wait; beat from the job's progress if that misleads
 		if ($this->config->getValueInt(Application::APP_ID, self::WORKER_UNTIL, lazy: true) >= $now) {
-			return ['mode' => 'worker', 'lastRunSecondsAgo' => null, 'interval' => null];
+			return ['mode' => 'worker', 'lastRunSecondsAgo' => null, 'interval' => null, 'running' => $running];
 		}
 		$previous = $this->config->getValueInt(Application::APP_ID, self::CRON_PREVIOUS, lazy: true);
-		// Before cron's first turn at the queue, the end of its last run
-		$last = $this->config->getValueInt(Application::APP_ID, self::CRON_LAST, lazy: true) ?: $this->config->getValueInt('core', 'lastcron');
+		$turn = $this->config->getValueInt(Application::APP_ID, self::CRON_LAST, lazy: true);
+		// Cron also runs while a long job holds the queue's turn: the end of its last run counts too, as for Nextcloud's own check
+		$last = max($turn, $this->config->getValueInt('core', 'lastcron'));
 		return [
 			'mode' => SupportReport::backgroundMode($this->config),
 			'lastRunSecondsAgo' => $last > 0 ? max(0, $now - $last) : null,
-			'interval' => $previous > 0 && $last > $previous ? $last - $previous : null,
+			'interval' => $previous > 0 && $turn > $previous ? $turn - $previous : null,
+			'running' => $running,
 		];
 	}
 

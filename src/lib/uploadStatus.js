@@ -59,9 +59,9 @@ export function timeLeft(seconds) {
 }
 
 /**
- * @param {?{mode: string, lastRunSecondsAgo: ?number, interval: ?number, loadedAt: number}} queue - what queued derived media
- *   wait for, as the page was told when it loaded: mode 'worker', 'cron', 'webcron' or 'ajax', how long ago cron last came
- *   to the queue and how far apart its last two turns were (#328); null without ffmpeg
+ * @param {?{mode: string, lastRunSecondsAgo: ?number, interval: ?number, running: boolean, loadedAt: number}} queue - what queued
+ *   derived media wait for, as the page was told when it loaded: mode 'worker', 'cron', 'webcron' or 'ajax', how long ago cron
+ *   last ran, how far apart its last two turns at the queue were, and whether a job ran on the server then (#328); null without ffmpeg
  * @param {number} now - milliseconds, as Date.now()
  * @return {?string} when the server's ffmpeg gets to them, or null without ffmpeg, where the browser makes them
  */
@@ -79,8 +79,9 @@ export function waitFor(queue, now = Date.now()) {
 	const ago = queue.lastRunSecondsAgo + Math.max(0, now - queue.loadedAt) / 1000
 	const minutes = (seconds) => Math.max(1, Math.round(seconds / 60))
 	const last = { minutes: minutes(ago) }
+	// Judged by what the server saw when the page loaded: the page is not told of the runs since, and a running job moves the queue.
 	// ponytail: an hour without a second turn reads as stopped; a cron set to run less often than that reads so too
-	if (ago > (queue.interval === null ? 3600 : Math.max(3 * queue.interval, 15 * 60))) {
+	if (!queue.running && queue.lastRunSecondsAgo > (queue.interval === null ? 3600 : Math.max(3 * queue.interval, 15 * 60))) {
 		return t('deliver', 'Waiting for ffmpeg, but cron seems not to run (last cron run {minutes} min ago)', last)
 	}
 	if (queue.interval === null) {

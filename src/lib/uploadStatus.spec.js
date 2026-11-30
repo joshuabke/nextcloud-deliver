@@ -138,7 +138,7 @@ describe('advance', () => {
 	})
 
 	it('takes how often cron runs from its last two turns at the queue, and says when it seems to have stopped (#328)', () => {
-		const cron = (lastRunSecondsAgo, interval = null) => ({ mode: 'cron', lastRunSecondsAgo, interval, loadedAt: 1_000_000 })
+		const cron = (lastRunSecondsAgo, interval = null, running = false) => ({ mode: 'cron', lastRunSecondsAgo, interval, running, loadedAt: 1_000_000 })
 		expect(waitFor(cron(120, 300), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 3 min)')
 		// The page has been open for two minutes since
 		expect(waitFor(cron(120, 300), 1_120_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 1 min)')
@@ -151,6 +151,10 @@ describe('advance', () => {
 		expect(waitFor(cron(1200, 300), 1_000_000)).toBe('Waiting for ffmpeg, but cron seems not to run (last cron run 20 min ago)')
 		expect(waitFor(cron(5400), 1_000_000)).toBe('Waiting for ffmpeg, but cron seems not to run (last cron run 90 min ago)')
 		expect(waitFor(cron(null), 1_000_000)).toBe('Waiting for ffmpeg, but cron seems not to run')
+		// The page knows only the runs before it loaded: open for 14 minutes it keeps the beat, not a verdict
+		expect(waitFor(cron(120, 300), 1_840_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 4 min)')
+		// A job running on the server moves the queue, however long since cron came to it
+		expect(waitFor(cron(1800, 300, true), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 5 min)')
 	})
 
 	it('names in the Review view what waits for ffmpeg, and nothing while none does (#328)', () => {
