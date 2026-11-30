@@ -445,6 +445,20 @@ class DerivedMediaTest extends TestCase {
 		return $output;
 	}
 
+	public function testTheCardTellsDerivedMediaThatOnlyWaitFromOnesBeingMade(): void {
+		$this->makeFixture();
+		$this->nc->put("{$this->root}/master.mov", (string)file_get_contents($this->fixture));
+		$card = fn () => $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'][0];
+		$versionId = $card()['id'];
+		self::assertSame(['progress' => null, 'running' => false], $card()['processing'], 'not read yet: all of it waits');
+		// The probe, which queues the rest
+		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\JobRunner::class)->runNext("test");');
+		self::assertSame(['progress' => null, 'running' => false], $card()['processing'], 'queued only: the card says what it waits for (#328)');
+
+		$this->inNextcloud('$q = \\OCP\\Server::get(\\OCP\\IDBConnection::class)->getQueryBuilder(); $q->update("deliver_versions")->set("thumbs_state", $q->createNamedParameter("running"))->where($q->expr()->eq("id", $q->createNamedParameter(' . $versionId . ')))->executeStatement();');
+		self::assertTrue($card()['processing']['running']);
+	}
+
 	public function testRegeneratingDeletesTheDerivedMediaAndMakesItAgain(): void {
 		$this->makeFixture();
 		$this->nc->put("{$this->root}/master.mov", (string)file_get_contents($this->fixture));

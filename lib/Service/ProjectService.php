@@ -1433,11 +1433,14 @@ class ProjectService {
 					'scrubUrl' => $version->getScrubState() === DerivedMedia::STATE_READY
 						? $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => 'scrub'])
 						: null,
-					// Queued or running derived media, with the running job's progress
+					// Queued or running derived media, or the probe not done yet, with the running job's progress; while none runs, the card says what the queue waits for (#328)
 					'processing' => array_intersect(
 						[$version->getProxyState(), $version->getThumbsState(), $version->getWaveformState()],
 						[DerivedMedia::STATE_QUEUED, DerivedMedia::STATE_RUNNING],
-					) === [] ? null : ['progress' => $this->progress($version)],
+					) === [] && !$this->unread($version) ? null : [
+						'progress' => $this->progress($version),
+						'running' => in_array(DerivedMedia::STATE_RUNNING, [$version->getProxyState(), $version->getThumbsState(), $version->getWaveformState()], true),
+					],
 					// Its card says so, and a Member with write access starts it again (story 140); a failed probe leaves only its error
 					'processingFailed' => in_array(
 						DerivedMedia::STATE_FAILED,
@@ -1604,5 +1607,10 @@ class ProjectService {
 			'timecodeMode' => $defaults->getTimecodeMode(),
 			'createdAt' => 0,
 		];
+	}
+
+	/** Not read by the probe yet, so nothing of it is made; a failed probe leaves its error, a Missing Version stays unread */
+	private function unread(Version $version): bool {
+		return $version->getPlayable() === null && $version->getDerivedError() === null && $version->getState() !== Version::STATE_MISSING;
 	}
 }

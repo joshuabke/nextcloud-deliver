@@ -1934,7 +1934,8 @@ test.describe('Menus on a phone', () => {
 		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
 		projectId = (await created.json()).ocs.data.id
 		const assets = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data.assets
-		// Ready, so that the menus offer what they offer for a ready video
+		// Ready, so that the menus offer what they offer for a ready video: read and made, which no page load here starts
+		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
 		await expect.poll(async () => (await assets()).filter((asset) => asset.versions[0].state === 'ready' && !asset.versions[0].processing).length, { timeout: 30000 }).toBe(2)
 		const long = (await assets()).find((asset) => asset.versions[0].name === NAME)
 		expect((await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${long.versions[0].id}/comments?format=json`, { data: { inFrame: 1, body: 'one' } })).ok()).toBe(true)
