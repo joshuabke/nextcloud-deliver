@@ -27,6 +27,8 @@ const DONE = 'deliver.processing:'
 const CANCEL = 'deliver.upload-cancel'
 /** Whether the server has ffmpeg (story 138); without it the uploading browser decodes the Waveform */
 export const hasFfmpeg = loadState('deliver', 'ffmpeg', true)
+/** What queued derived media wait for: 'worker', 'cron', 'webcron' or 'ajax'; null without ffmpeg (#328) */
+export const queueMode = loadState('deliver', 'queue', null)
 /** The Proxy resolution, the Proxy bitrate threshold and the Thumbnail Strip cap, for the Proxies this browser makes without ffmpeg (ADR 0019) */
 export const proxySettings = loadState('deliver', 'proxy')
 /**

@@ -20,8 +20,8 @@ import { n, t } from '../lib/l10n.js'
 import { decisionOf } from '../lib/listView.js'
 import { isStill } from '../lib/media.js'
 import { runtime } from '../lib/timecode.js'
-import { proxyLine } from '../lib/uploadStatus.js'
-import { useUploadsStore } from '../store/uploads.js'
+import { proxyLine, waitFor } from '../lib/uploadStatus.js'
+import { queueMode, useUploadsStore } from '../store/uploads.js'
 
 const props = defineProps({
 	/** An Asset with its Version Stack, newest first */
@@ -105,6 +105,11 @@ const status = computed(() => {
 	if (newest.value.processingFailed) {
 		return { text: t('deliver', 'Processing failed'), kind: 'warning' }
 	}
+	// Only queued: when the server's ffmpeg gets to it, in full on hover (#328)
+	const wait = newest.value.processing && !newest.value.processing.running && waitFor(queueMode)
+	if (wait) {
+		return { text: t('deliver', 'Waiting for ffmpeg'), title: wait, kind: 'info' }
+	}
 	if (newest.value.processing) {
 		return {
 			text: newest.value.processing.progress === null
@@ -154,7 +159,11 @@ const status = computed(() => {
 					<NcIconSvgWrapper :svg="decision.icon" :size="14" inline />
 				</span>
 				<template v-if="!list">
-					<span v-if="status" class="deliver-card__status" :class="`deliver-card__status--${status.kind}`">{{ status.text }}</span>
+					<span
+						v-if="status"
+						class="deliver-card__status"
+						:class="`deliver-card__status--${status.kind}`"
+						:title="status.title">{{ status.text }}</span>
 					<span v-else-if="length" class="deliver-card__status">{{ length }}</span>
 				</template>
 			</div>
@@ -166,7 +175,11 @@ const status = computed(() => {
 			<!-- What the badges on the still say, in the row's own line -->
 			<div v-if="list" class="deliver-card__facts">
 				<span class="deliver-card__fact deliver-card__fact--bold">{{ t('deliver', 'V{number}', { number: newest.number }) }}</span>
-				<span v-if="status" class="deliver-card__fact" :class="`deliver-card__fact--${status.kind}`">{{ status.text }}</span>
+				<span
+					v-if="status"
+					class="deliver-card__fact"
+					:class="`deliver-card__fact--${status.kind}`"
+					:title="status.title">{{ status.text }}</span>
 				<span v-else-if="length" class="deliver-card__fact">{{ length }}</span>
 				<span
 					v-if="decision"

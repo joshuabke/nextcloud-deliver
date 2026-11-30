@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advance, encodingEta, handOver, processingFailed, processingOf, proxyLine, settled, statusOf, timeLeft } from './uploadStatus.js'
+import { advance, encodingEta, handOver, processingFailed, processingOf, proxyLine, settled, statusOf, timeLeft, waitFor, waitingOf } from './uploadStatus.js'
 
 const done = (version) => ({ status: 'done', loaded: 10, size: 10, version })
 const derived = (states, fields = {}) => ({ playable: true, derived: { error: null, progress: null, ...Object.fromEntries(Object.entries(states).map(([kind, state]) => [kind, { state }])) }, ...fields })
@@ -119,5 +119,28 @@ describe('advance', () => {
 		advance(status, 80, 100)
 		advance(status, 5, 900)
 		expect(status).toEqual({ progress: 5, since: 900 })
+	})
+
+	it('says what queued derived media wait for, by how the server runs ffmpeg (#328)', () => {
+		expect(waitFor('cron')).toBe('Waiting for the next ffmpeg run by cron (every 5 minutes)')
+		expect(waitFor('ajax')).toBe('Waiting for ffmpeg, which runs only while someone has a Nextcloud page open')
+		expect(waitFor('worker')).toBe('Waiting for ffmpeg, starts in a moment')
+		expect(waitFor(null)).toBeNull()
+
+		const queued = done(derived({ proxy: 'running', thumbs: 'queued' }))
+		expect(processingOf(queued, 'cron').find((line) => line.kind === 'thumbs').text).toBe(waitFor('cron'))
+		expect(statusOf(done(derived({}, { playable: null })), 'webcron')).toBe(`Uploaded · ${waitFor('webcron')}`)
+		// Without ffmpeg the browser makes them, and the words stay as they were
+		expect(processingOf(queued).find((line) => line.kind === 'thumbs').text).toBe('Waiting, starts with the next background job')
+		expect(statusOf(done(derived({}, { playable: null })))).toBe('Uploaded, waiting for the server to read it. That starts with the next background job.')
+	})
+
+	it('names in the Review view what waits for ffmpeg, and nothing while none does (#328)', () => {
+		const version = derived({ proxy: 'queued', thumbs: 'running', waveform: 'queued' })
+		expect(waitingOf(version, 'cron')).toBe(`Proxy, Waveform: ${waitFor('cron')}`)
+		expect(waitingOf(version, null)).toBeNull()
+		expect(waitingOf(derived({ thumbs: 'running' }), 'cron')).toBeNull()
+		expect(waitingOf(derived({}, { playable: null }), 'ajax')).toBe(waitFor('ajax'))
+		expect(waitingOf(derived({ thumbs: 'queued' }, { state: 'missing' }), 'cron')).toBeNull()
 	})
 })

@@ -6,6 +6,7 @@ namespace OCA\Deliver\Controller;
 
 use OCA\Deliver\AppInfo\Application;
 use OCA\Deliver\Service\Ffmpeg;
+use OCA\Deliver\Service\JobRunner;
 use OCA\Deliver\Service\PipelineSettings;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -23,6 +24,7 @@ class PageController extends Controller {
 		private IInitialState $initialState,
 		private Ffmpeg $ffmpeg,
 		private PipelineSettings $settings,
+		private JobRunner $runner,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -33,6 +35,8 @@ class PageController extends Controller {
 		Util::addScript(Application::APP_ID, 'deliver-main');
 		// The Uploads dialog says which formats need ffmpeg (story 138)
 		$this->initialState->provideInitialState('ffmpeg', $this->ffmpeg->available());
+		// What queued derived media wait for, so the page says when they start (#328); without ffmpeg the browser makes them
+		$this->initialState->provideInitialState('queue', $this->ffmpeg->available() ? $this->runner->waitsFor() : null);
 		// Where "New Project" makes its folder unless the Member picks another place (story 98)
 		$this->initialState->provideInitialState('projectFolder', $this->settings->get()['projectFolder']);
 		// Without ffmpeg the uploading browser makes Proxies to the server's rules (ADR 0019)

@@ -14,7 +14,7 @@ import NameText from './NameText.vue'
 import UploadRename from './UploadRename.vue'
 import { n, t } from '../lib/l10n.js'
 import { processingFailed, processingOf, settled, statusOf, timeLeft } from '../lib/uploadStatus.js'
-import { hasFfmpeg, useUploadsStore } from '../store/uploads.js'
+import { hasFfmpeg, queueMode, useUploadsStore } from '../store/uploads.js'
 
 const store = useUploadsStore()
 const isMobile = useIsMobile()
@@ -215,11 +215,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 							:id="`deliver-upload-reason-${item.id}`"
 							class="deliver-uploads__status"
 							:class="{ 'deliver-uploads__status--error': item.status === 'failed' || processingFailed(item) || (item.status === 'interrupted' && item.error) }">
-							{{ item.status === 'interrupted' && item.error ? item.error : statusOf(item) }}
+							{{ item.status === 'interrupted' && item.error ? item.error : statusOf(item, queueMode) }}
 						</span>
 						<!-- What is made sits at the end of the status line; only what is still going on takes a line of its own -->
 						<span
-							v-for="line in processingOf(item).filter((each) => each.done)"
+							v-for="line in processingOf(item, queueMode).filter((each) => each.done)"
 							:key="line.kind"
 							class="deliver-uploads__made">
 							<NcIconSvgWrapper :svg="doneIcon" :size="16" />
@@ -227,8 +227,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 						</span>
 					</div>
 					<UploadRename v-if="item.taken" ref="renames" :item="item" />
-					<ul v-if="processingOf(item).some((line) => !line.done)" class="deliver-uploads__processing">
-						<li v-for="line in processingOf(item).filter((each) => !each.done)" :key="line.kind">
+					<ul v-if="processingOf(item, queueMode).some((line) => !line.done)" class="deliver-uploads__processing">
+						<li v-for="line in processingOf(item, queueMode).filter((each) => !each.done)" :key="line.kind">
 							<span>{{ line.label }}</span>
 							<span>{{ line.text }}</span>
 						</li>

@@ -59,10 +59,43 @@ export function timeLeft(seconds) {
 }
 
 /**
+ * @param {?string} queue - what queued derived media wait for, as the page was told: 'worker', 'cron', 'webcron' or 'ajax'; null without ffmpeg
+ * @return {?string} when the server's ffmpeg gets to them (#328), or null without ffmpeg, where the browser makes them
+ */
+export function waitFor(queue) {
+	return {
+		worker: t('deliver', 'Waiting for ffmpeg, starts in a moment'),
+		cron: t('deliver', 'Waiting for the next ffmpeg run by cron (every 5 minutes)'),
+		webcron: t('deliver', 'Waiting for the next ffmpeg run, when the webcron service calls in'),
+		ajax: t('deliver', 'Waiting for ffmpeg, which runs only while someone has a Nextcloud page open'),
+	}[queue] ?? null
+}
+
+/**
+ * @param {?object} version - as the API gives it
+ * @param {?string} queue - as for waitFor
+ * @return {?string} what of it waits for ffmpeg and until when, for the Review view; null while nothing does
+ */
+export function waitingOf(version, queue) {
+	const wait = waitFor(queue)
+	if (!version || !wait || version.state === 'missing') {
+		return null
+	}
+	// Not read yet: nothing else is known, so only the wait
+	if (version.playable === null && !version.derived?.error) {
+		return wait
+	}
+	const labels = { proxy: t('deliver', 'Proxy'), thumbs: t('deliver', 'Thumbnail Strip'), waveform: t('deliver', 'Waveform') }
+	const queued = Object.keys(labels).filter((kind) => version.derived?.[kind]?.state === 'queued')
+	return queued.length ? `${queued.map((kind) => labels[kind]).join(', ')}: ${wait}` : null
+}
+
+/**
  * @param {object} item - an upload
+ * @param {?string} queue - as for waitFor
  * @return {string} what it is doing
  */
-export function statusOf(item) {
+export function statusOf(item, queue = null) {
 	switch (item.status) {
 		case 'waiting': return t('deliver', 'Waiting')
 		case 'checking': return t('deliver', 'Checking whether this browser can convert it')
@@ -83,7 +116,7 @@ export function statusOf(item) {
 		return t('deliver', 'Processing failed')
 	}
 	if (item.version.playable === null) {
-		return t('deliver', 'Uploaded, waiting for the server to read it. That starts with the next background job.')
+		return waitFor(queue) ? `${t('deliver', 'Uploaded')} · ${waitFor(queue)}` : t('deliver', 'Uploaded, waiting for the server to read it. That starts with the next background job.')
 	}
 	return settled(item) ? t('deliver', 'Ready') : t('deliver', 'Uploaded')
 }
@@ -170,9 +203,10 @@ export function proxyLine(proxy) {
 
 /**
  * @param {object} item - a finished upload
+ * @param {?string} queue - as for waitFor
  * @return {Array<{kind: string, label: string, text: string, done: boolean}>} its derived media and how far each is (story 136)
  */
-export function processingOf(item) {
+export function processingOf(item, queue = null) {
 	const labels = {
 		waveform: t('deliver', 'Waveform'),
 		proxy: t('deliver', 'Proxy'),
@@ -208,7 +242,7 @@ export function processingOf(item) {
 			kind,
 			label: labels[kind],
 			text: {
-				queued: t('deliver', 'Waiting, starts with the next background job'),
+				queued: waitFor(queue) ?? t('deliver', 'Waiting, starts with the next background job'),
 				running: derived.progress === null ? t('deliver', 'Running') : `${derived.progress} %`,
 				ready: t('deliver', 'Done'),
 				failed: t('deliver', 'Failed'),

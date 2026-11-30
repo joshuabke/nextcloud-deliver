@@ -20,6 +20,8 @@ class JobRunner {
 	private const STALE_AFTER = 2 * 3600;
 	/** A job a request claimed has lost its request after this long: the probe gives up after two minutes, a Waveform in a request after seconds */
 	private const REQUEST_STALE_AFTER = 5 * 60;
+	/** Until when a running `occ deliver:worker` said it comes back to the queue */
+	private const WORKER_UNTIL = 'worker_until';
 
 	public function __construct(
 		private JobMapper $jobs,
@@ -69,6 +71,32 @@ class JobRunner {
 			$this->media->pauseIdleWaveforms();
 		}
 		return true;
+	}
+
+	/**
+	 * A worker says it is there, at most once a minute, so a page can tell
+	 * that what is queued starts without waiting for cron
+	 *
+	 * @param int $sleep seconds it waits when the queue is empty
+	 */
+	public function beat(int $sleep): void {
+		$now = $this->time->getTime();
+		if ($this->config->getValueInt(Application::APP_ID, self::WORKER_UNTIL, lazy: true) < $now + $sleep + 60) {
+			$this->config->setValueInt(Application::APP_ID, self::WORKER_UNTIL, $now + $sleep + 120, lazy: true);
+		}
+	}
+
+	/**
+	 * What queued derived media wait for: a running worker, else Nextcloud's
+	 * background jobs as the admin set them up
+	 *
+	 * @return string 'worker', 'cron', 'webcron' or 'ajax'
+	 */
+	public function waitsFor(): string {
+		// ponytail: a worker inside one job beats no more, so after two minutes of a long one this says cron's wait; beat from the job's progress if that misleads
+		return $this->config->getValueInt(Application::APP_ID, self::WORKER_UNTIL, lazy: true) >= $this->time->getTime()
+			? 'worker'
+			: SupportReport::backgroundMode($this->config);
 	}
 
 	/** @return int how many jobs ran before the queue ran dry or the time was up */

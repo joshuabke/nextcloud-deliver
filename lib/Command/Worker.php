@@ -29,6 +29,7 @@ class Worker extends Command {
 		$name = 'occ:' . gethostname() . ':' . (int)getmypid();
 		$sleep = max(1, (int)$input->getOption('sleep'));
 		while (true) {
+			$this->runner->beat($sleep);
 			if ($this->runner->runNext($name)) {
 				$output->writeln('<info>ran a job</info>', OutputInterface::VERBOSITY_VERBOSE);
 			} elseif ($input->getOption('once')) {

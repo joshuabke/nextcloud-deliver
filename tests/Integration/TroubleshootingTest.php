@@ -94,10 +94,36 @@ class TroubleshootingTest extends TestCase {
 		self::assertTrue($this->pageSaysFfmpeg());
 	}
 
+	public function testTheAppPageSaysWhatQueuedMediaWaitFor(): void {
+		if (!$this->pageSays('ffmpeg')) {
+			self::assertNull($this->pageSays('queue'), 'without ffmpeg the browser makes them');
+			return;
+		}
+		$mode = $this->nc->ocs('GET', '/admin/report')['data']['backgroundJobs']['mode'];
+		$set = fn (string $app, string $key, string $value) => $this->nc->ocsForm('POST', "/ocs/v2.php/apps/provisioning_api/api/v1/config/apps/$app/$key", ['value' => $value]);
+		// No worker said it is there
+		$set('deliver', 'worker_until', '0');
+		try {
+			foreach (['ajax', 'webcron', 'cron'] as $each) {
+				$set('core', 'backgroundjobs_mode', $each);
+				self::assertSame($each, $this->pageSays('queue'));
+			}
+			exec('php /var/www/html/occ deliver:worker --once 2>&1');
+			self::assertSame('worker', $this->pageSays('queue'), 'a worker that ran just now takes what is queued without cron');
+		} finally {
+			$set('core', 'backgroundjobs_mode', $mode);
+			$set('deliver', 'worker_until', '0');
+		}
+	}
+
 	private function pageSaysFfmpeg(): bool {
+		return $this->pageSays('ffmpeg');
+	}
+
+	private function pageSays(string $key): mixed {
 		$page = $this->nc->request('GET', '/index.php/apps/deliver/');
 		self::assertSame(200, $page['status']);
-		self::assertSame(1, preg_match('/id="initial-state-deliver-ffmpeg" value="([^"]*)"/', $page['body'], $match));
+		self::assertSame(1, preg_match('/id="initial-state-deliver-' . $key . '" value="([^"]*)"/', $page['body'], $match));
 		return json_decode(base64_decode($match[1]));
 	}
 }

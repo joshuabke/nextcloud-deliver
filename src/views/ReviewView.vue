@@ -40,7 +40,8 @@ import { fpsValue } from '../lib/timecode.js'
 import { decodeWaveform } from '../lib/waveform.js'
 import { useCommentsStore } from '../store/comments.js'
 import { useProjectsStore } from '../store/projects.js'
-import { useUploadsStore } from '../store/uploads.js'
+import { waitingOf } from '../lib/uploadStatus.js'
+import { queueMode, useUploadsStore } from '../store/uploads.js'
 
 const props = defineProps({
 	id: { type: Number, required: true },
@@ -65,6 +66,8 @@ const sharing = ref(false)
 const members = ref([])
 
 const version = computed(() => context.value?.versions.find((each) => each.id === props.id) ?? null)
+/** What of the Version waits for the server's ffmpeg, and until when (#328) */
+const waiting = computed(() => waitingOf(version.value, queueMode))
 const projectName = computed(() => context.value?.project.none ? t('deliver', 'No Project') : context.value?.project.name)
 
 /** The Project's Assets in the order the Project view shows them, to step through */
@@ -309,6 +312,9 @@ function upload(event) {
 			</NcNoteCard>
 			<NcNoteCard v-if="version?.state === 'missing'" type="warning" class="deliver-layout__notice">
 				{{ t('deliver', 'The file of this Version is gone from the Project folder. Its Comments are kept.') }}
+			</NcNoteCard>
+			<NcNoteCard v-if="waiting" type="info" class="deliver-layout__notice">
+				{{ waiting }}
 			</NcNoteCard>
 		</template>
 
