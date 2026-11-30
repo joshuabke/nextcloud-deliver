@@ -108,9 +108,13 @@ export const useUploadsStore = defineStore('uploads', {
 		converting: (state) => [...state.items.map((item) => item.proxy), ...Object.values(state.proxies)].some((proxy) => busy(proxy?.state)),
 		/**
 		 * @param {object} state - the store's
-		 * @return {(versionId: number) => boolean} whether this tab's pass makes derived media of the Version, the card's or an upload's
+		 * @return {(versionId: number) => ?object} the status of this tab's pass over the Version, the card's or an upload's while it runs, null without one
 		 */
-		passing: (state) => (versionId) => Boolean(state.proxies[versionId]) || state.items.some((item) => item.version?.id === versionId && busy(item.proxy?.state)),
+		passFor: (state) => (versionId) => state.proxies[versionId] ?? state.items.find((item) => item.version?.id === versionId && busy(item.proxy?.state))?.proxy ?? null,
+		/** @return {(versionId: number) => boolean} whether this tab's pass makes derived media of the Version */
+		passing() {
+			return (versionId) => Boolean(this.passFor(versionId))
+		},
 		/** Whether the card may be closed: nothing sends, here or in another tab, and nothing is being made */
 		closable() {
 			return this.active.length === 0 && this.items.every((item) => item.status !== 'elsewhere' && (item.status !== 'done' || settled(item)))

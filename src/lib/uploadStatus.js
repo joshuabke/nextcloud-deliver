@@ -200,7 +200,9 @@ export function processingOf(item) {
 	const derived = item.version?.derived
 	for (const kind of derived ? KINDS : []) {
 		const state = derived[kind]?.state
-		const fromBrowser = { waveform: item.waveform, proxy: item.proxy }[kind]
+		// What this browser's pass makes shows as its pass; beside ffmpeg that is the Thumbnail Strip and Waveform alone (ADR 0023)
+		const pass = item.proxy
+		const fromBrowser = { waveform: item.waveform ?? (pass?.waveform && pass), thumbs: pass?.thumbs && pass, proxy: pass?.proxy !== false && pass }[kind]
 		if (state === 'none' || state === undefined || (fromBrowser && state !== 'ready')) {
 			continue
 		}

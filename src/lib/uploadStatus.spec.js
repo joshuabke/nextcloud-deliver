@@ -66,6 +66,13 @@ describe('upload status', () => {
 		expect(processingOf(there).map(({ kind }) => kind)).toEqual(['proxy'])
 		expect(settled(there)).toBe(true)
 	})
+
+	it('shows the Thumbnail Strip and Waveform this browser makes beside ffmpeg as its pass, and ffmpeg\'s Proxy as queued (ADR 0023)', () => {
+		const making = { ...done(derived({ proxy: 'queued', thumbs: 'queued', waveform: 'queued' })), proxy: { progress: 40, state: 'running', proxy: false, thumbs: true, waveform: true } }
+		expect(processingOf(making).map(({ kind, text }) => [kind, text])).toEqual([['browserProxy', 'Encoding 40 %'], ['proxy', 'Waiting, starts with the next background job']])
+		const handedIn = { ...making, version: derived({ proxy: 'queued', thumbs: 'ready', waveform: 'ready' }), proxy: { progress: 100, state: 'ready', proxy: false, thumbs: true, waveform: true } }
+		expect(processingOf(handedIn).map(({ kind, done }) => [kind, done])).toEqual([['browserProxy', true], ['waveform', true], ['proxy', false], ['thumbs', true]])
+	})
 })
 
 describe('proxyLine', () => {

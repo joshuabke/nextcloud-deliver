@@ -96,8 +96,8 @@ const status = computed(() => {
 	if (newest.value.state === 'missing') {
 		return { text: t('deliver', 'Missing'), kind: 'warning' }
 	}
-	// Its Proxy, made in this browser (ADR 0019)
-	const making = uploads.proxies[newest.value.id]
+	// What this browser makes of it, from the card or its upload, also beside ffmpeg rather than the queue's wait (ADR 0019, 0023)
+	const making = uploads.passFor(newest.value.id)
 	const line = proxyLine(making)
 	if (line) {
 		return { text: line, kind: 'info' }
