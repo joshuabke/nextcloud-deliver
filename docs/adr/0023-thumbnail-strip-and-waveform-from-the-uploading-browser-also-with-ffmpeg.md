@@ -20,4 +20,6 @@ What the browser handed in stays. Taking it withdraws ffmpeg's job for it: a que
 - The Asset card's "Make missing derived media in this browser" stays without ffmpeg (`derivedFromBrowser`).
 - Audio keeps ADR 0022: with ffmpeg its Waveform comes from the request, not from the browser.
 - A browser that cannot decode the video (DNxHD) makes nothing, and ffmpeg makes both.
-- This supersedes ADR 0019's "Only without ffmpeg" for the Thumbnail Strip and the Waveform of a video.
+- A delivering tool that may write the file and hands in a video's peaks with ffmpeg also takes the place of ffmpeg's Waveform, which it got 409 for before.
+- A hand-in that comes while ffmpeg's job is storing its own gets 409, as does one for a Proxy by hand (ADR 0020): ffmpeg finishes first.
+- This supersedes ADR 0019's "Only without ffmpeg" for the Thumbnail Strip and the Waveform of a video, and ADR 0012's "one the server makes later replaces theirs" for a video's Waveform.
