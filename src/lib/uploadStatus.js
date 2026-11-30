@@ -59,10 +59,67 @@ export function timeLeft(seconds) {
 }
 
 /**
+ * @param {?{mode: string, lastRunSecondsAgo: ?number, lastTurnSecondsAgo: ?number, interval: ?number, running: boolean, loadedAt: number}} queue
+ *   - what queued derived media wait for, as the page was told when it loaded: mode 'worker', 'cron', 'webcron' or 'ajax', how long
+ *   ago cron last ran, how long ago its last turn at the queue started, how far apart its last two turns there were, and whether a job ran on the server then (#328); null without ffmpeg
+ * @param {number} now - milliseconds, as Date.now()
+ * @return {?string} when the server's ffmpeg gets to them, or null without ffmpeg, where the browser makes them
+ */
+export function waitFor(queue, now = Date.now()) {
+	if (queue?.mode !== 'cron') {
+		return {
+			worker: t('deliver', 'Waiting for ffmpeg, starts in a moment'),
+			webcron: t('deliver', 'Waiting for the next ffmpeg run, when the webcron service calls in'),
+			ajax: t('deliver', 'Waiting for ffmpeg, which runs only while someone has a Nextcloud page open'),
+		}[queue?.mode] ?? null
+	}
+	if (queue.lastRunSecondsAgo === null) {
+		return t('deliver', 'Waiting for ffmpeg, but cron seems not to run')
+	}
+	const open = Math.max(0, now - queue.loadedAt) / 1000
+	const ago = queue.lastRunSecondsAgo + open
+	const minutes = (seconds) => Math.max(1, Math.round(seconds / 60))
+	const last = { minutes: minutes(ago) }
+	// Judged by what the server saw when the page loaded: the page is not told of the runs since, and a running job moves the queue.
+	// ponytail: an hour without a second turn reads as stopped; a cron set to run less often than that reads so too
+	if (!queue.running && queue.lastRunSecondsAgo > (queue.interval === null ? 3600 : Math.max(3 * queue.interval, 15 * 60))) {
+		return t('deliver', 'Waiting for ffmpeg, but cron seems not to run (last cron run {minutes} min ago)', last)
+	}
+	if (queue.interval === null) {
+		return t('deliver', 'Waiting for the next ffmpeg run by cron (last cron run {minutes} min ago)', last)
+	}
+	return t('deliver', 'Waiting for the next ffmpeg run by cron (about every {interval} min, next in about {next} min)', {
+		interval: minutes(queue.interval),
+		// From the turn's start: cron's run may end minutes later, after its queue work
+		next: minutes(queue.interval - ((queue.lastTurnSecondsAgo + open) % queue.interval)),
+	})
+}
+
+/**
+ * @param {?object} version - as the API gives it
+ * @param {?object} queue - as for waitFor
+ * @return {?string} what of it waits for ffmpeg and until when, for the Review view; null while nothing does
+ */
+export function waitingOf(version, queue) {
+	const wait = waitFor(queue)
+	if (!version || !wait || version.state === 'missing') {
+		return null
+	}
+	// Not read yet: nothing else is known, so only the wait
+	if (version.playable === null && !version.derived?.error) {
+		return wait
+	}
+	const labels = { proxy: t('deliver', 'Proxy'), thumbs: t('deliver', 'Thumbnail Strip'), waveform: t('deliver', 'Waveform') }
+	const queued = Object.keys(labels).filter((kind) => version.derived?.[kind]?.state === 'queued')
+	return queued.length ? `${queued.map((kind) => labels[kind]).join(', ')}: ${wait}` : null
+}
+
+/**
  * @param {object} item - an upload
+ * @param {?object} queue - as for waitFor
  * @return {string} what it is doing
  */
-export function statusOf(item) {
+export function statusOf(item, queue = null) {
 	switch (item.status) {
 		case 'waiting': return t('deliver', 'Waiting')
 		case 'checking': return t('deliver', 'Checking whether this browser can convert it')
@@ -83,7 +140,7 @@ export function statusOf(item) {
 		return t('deliver', 'Processing failed')
 	}
 	if (item.version.playable === null) {
-		return t('deliver', 'Uploaded, waiting for the server to read it. That starts with the next background job.')
+		return waitFor(queue) ? `${t('deliver', 'Uploaded')} · ${waitFor(queue)}` : t('deliver', 'Uploaded, waiting for the server to read it. That starts with the next background job.')
 	}
 	return settled(item) ? t('deliver', 'Ready') : t('deliver', 'Uploaded')
 }
@@ -170,9 +227,10 @@ export function proxyLine(proxy) {
 
 /**
  * @param {object} item - a finished upload
+ * @param {?object} queue - as for waitFor
  * @return {Array<{kind: string, label: string, text: string, done: boolean}>} its derived media and how far each is (story 136)
  */
-export function processingOf(item) {
+export function processingOf(item, queue = null) {
 	const labels = {
 		waveform: t('deliver', 'Waveform'),
 		proxy: t('deliver', 'Proxy'),
@@ -210,7 +268,7 @@ export function processingOf(item) {
 			kind,
 			label: labels[kind],
 			text: {
-				queued: t('deliver', 'Waiting, starts with the next background job'),
+				queued: waitFor(queue) ?? t('deliver', 'Waiting, starts with the next background job'),
 				running: derived.progress === null ? t('deliver', 'Running') : `${derived.progress} %`,
 				ready: t('deliver', 'Done'),
 				failed: t('deliver', 'Failed'),

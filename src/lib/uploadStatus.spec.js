@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advance, encodingEta, handOver, processingFailed, processingOf, proxyLine, settled, statusOf, timeLeft } from './uploadStatus.js'
+import { advance, encodingEta, handOver, processingFailed, processingOf, proxyLine, settled, statusOf, timeLeft, waitFor, waitingOf } from './uploadStatus.js'
 
 const done = (version) => ({ status: 'done', loaded: 10, size: 10, version })
 const derived = (states, fields = {}) => ({ playable: true, derived: { error: null, progress: null, ...Object.fromEntries(Object.entries(states).map(([kind, state]) => [kind, { state }])) }, ...fields })
@@ -126,5 +126,53 @@ describe('advance', () => {
 		advance(status, 80, 100)
 		advance(status, 5, 900)
 		expect(status).toEqual({ progress: 5, since: 900 })
+	})
+
+	it('says what queued derived media wait for, by how the server runs ffmpeg (#328)', () => {
+		const mode = (name) => ({ mode: name, lastRunSecondsAgo: null, interval: null, loadedAt: 0 })
+		expect(waitFor(mode('ajax'))).toBe('Waiting for ffmpeg, which runs only while someone has a Nextcloud page open')
+		expect(waitFor(mode('webcron'))).toBe('Waiting for the next ffmpeg run, when the webcron service calls in')
+		expect(waitFor(mode('worker'))).toBe('Waiting for ffmpeg, starts in a moment')
+		expect(waitFor(null)).toBeNull()
+
+		const ajax = mode('ajax')
+		const queued = done(derived({ proxy: 'running', thumbs: 'queued' }))
+		expect(processingOf(queued, ajax).find((line) => line.kind === 'thumbs').text).toBe(waitFor(ajax))
+		expect(statusOf(done(derived({}, { playable: null })), ajax)).toBe(`Uploaded · ${waitFor(ajax)}`)
+		// Without ffmpeg the browser makes them, and the words stay as they were
+		expect(processingOf(queued).find((line) => line.kind === 'thumbs').text).toBe('Waiting, starts with the next background job')
+		expect(statusOf(done(derived({}, { playable: null })))).toBe('Uploaded, waiting for the server to read it. That starts with the next background job.')
+	})
+
+	it('takes how often cron runs from its last two turns at the queue, and says when it seems to have stopped (#328)', () => {
+		const cron = (lastRunSecondsAgo, interval = null, running = false, lastTurnSecondsAgo = lastRunSecondsAgo) => ({ mode: 'cron', lastRunSecondsAgo, lastTurnSecondsAgo, interval, running, loadedAt: 1_000_000 })
+		expect(waitFor(cron(120, 300), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 3 min)')
+		// The page has been open for two minutes since
+		expect(waitFor(cron(120, 300), 1_120_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 1 min)')
+		// A turn it missed: the next falls on the same beat
+		expect(waitFor(cron(420, 300), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 3 min)')
+		// A run that ended 20 s ago after four minutes of queue work: the next turn comes 5 min after this one started
+		expect(waitFor(cron(20, 300, false, 270), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 1 min)')
+		expect(waitFor(cron(30, 60), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 1 min, next in about 1 min)')
+		// Only one turn seen: when it was
+		expect(waitFor(cron(600), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (last cron run 10 min ago)')
+		// Long past three turns, or an hour after the only one
+		expect(waitFor(cron(1200, 300), 1_000_000)).toBe('Waiting for ffmpeg, but cron seems not to run (last cron run 20 min ago)')
+		expect(waitFor(cron(5400), 1_000_000)).toBe('Waiting for ffmpeg, but cron seems not to run (last cron run 90 min ago)')
+		expect(waitFor(cron(null), 1_000_000)).toBe('Waiting for ffmpeg, but cron seems not to run')
+		// The page knows only the runs before it loaded: open for 14 minutes it keeps the beat, not a verdict
+		expect(waitFor(cron(120, 300), 1_840_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 4 min)')
+		// A job running on the server moves the queue, however long since cron came to it
+		expect(waitFor(cron(1800, 300, true), 1_000_000)).toBe('Waiting for the next ffmpeg run by cron (about every 5 min, next in about 5 min)')
+	})
+
+	it('names in the Review view what waits for ffmpeg, and nothing while none does (#328)', () => {
+		const ajax = { mode: 'ajax', lastRunSecondsAgo: null, interval: null, loadedAt: 0 }
+		const version = derived({ proxy: 'queued', thumbs: 'running', waveform: 'queued' })
+		expect(waitingOf(version, ajax)).toBe(`Proxy, Waveform: ${waitFor(ajax)}`)
+		expect(waitingOf(version, null)).toBeNull()
+		expect(waitingOf(derived({ thumbs: 'running' }), ajax)).toBeNull()
+		expect(waitingOf(derived({}, { playable: null }), ajax)).toBe(waitFor(ajax))
+		expect(waitingOf(derived({ thumbs: 'queued' }, { state: 'missing' }), ajax)).toBeNull()
 	})
 })
