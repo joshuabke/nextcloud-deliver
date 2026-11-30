@@ -212,9 +212,10 @@ export const DERIVED = ['proxy', 'thumbs', 'waveform', 'scrub']
 
 /**
  * @param {?object} seen - what inspect() found of an upload, null when it could not look
- * @return {string[]} what its Version lacks: everything, the Proxy only where it gets one
+ * @param {boolean} ffmpeg - whether the server has ffmpeg, which then makes the Proxy and Scrub Proxy (ADR 0023)
+ * @return {string[]} what this browser makes of it: without ffmpeg everything, the Proxy only where it gets one; with ffmpeg the Thumbnail Strip and Waveform
  */
-export const atUpload = (seen) => seen ? DERIVED.filter((kind) => kind !== 'proxy' || seen.needsProxy) : []
+export const atUpload = (seen, ffmpeg = false) => seen ? DERIVED.filter((kind) => ffmpeg ? ['thumbs', 'waveform'].includes(kind) : kind !== 'proxy' || seen.needsProxy) : []
 
 /**
  * What one pass of this browser makes of a video (#168): the Proxy where it

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advance, encodingEta, handOver, processingFailed, processingOf, proxyLine, settled, statusOf, timeLeft, waitFor, waitingOf } from './uploadStatus.js'
+import { advance, encodingEta, handOver, holdsTab, processingFailed, processingOf, proxyLine, settled, statusOf, timeLeft, waitFor, waitingOf } from './uploadStatus.js'
 
 const done = (version) => ({ status: 'done', loaded: 10, size: 10, version })
 const derived = (states, fields = {}) => ({ playable: true, derived: { error: null, progress: null, ...Object.fromEntries(Object.entries(states).map(([kind, state]) => [kind, { state }])) }, ...fields })
@@ -65,6 +65,24 @@ describe('upload status', () => {
 		const there = { ...done(derived({ proxy: 'ready' })), proxy: { progress: 100, state: 'ready' } }
 		expect(processingOf(there).map(({ kind }) => kind)).toEqual(['proxy'])
 		expect(settled(there)).toBe(true)
+	})
+
+	it('shows the Thumbnail Strip and Waveform this browser makes beside ffmpeg as its pass, and ffmpeg\'s Proxy as queued (ADR 0023)', () => {
+		const making = { ...done(derived({ proxy: 'queued', thumbs: 'queued', waveform: 'queued' })), proxy: { progress: 40, state: 'running', proxy: false, thumbs: true, waveform: true } }
+		expect(processingOf(making).map(({ kind, text }) => [kind, text])).toEqual([['browserProxy', 'Encoding 40 %'], ['proxy', 'Waiting, starts with the next background job']])
+		const handedIn = { ...making, version: derived({ proxy: 'queued', thumbs: 'ready', waveform: 'ready' }), proxy: { progress: 100, state: 'ready', proxy: false, thumbs: true, waveform: true } }
+		expect(processingOf(handedIn).map(({ kind, done }) => [kind, done])).toEqual([['browserProxy', true], ['waveform', true], ['proxy', false], ['thumbs', true]])
+	})
+})
+
+describe('holdsTab', () => {
+	it('holds the tab for what only this browser makes, not for a pass beside ffmpeg (ADR 0023)', () => {
+		expect(holdsTab({ state: 'running', proxy: true, thumbs: true }, false)).toBe(true)
+		expect(holdsTab({ state: 'handing', proxy: false, thumbs: true }, true)).toBe(false)
+		// A Proxy by hand goes up with ffmpeg too
+		expect(holdsTab({ state: 'uploading', progress: 10 }, true)).toBe(true)
+		expect(holdsTab({ state: 'ready', thumbs: true }, false)).toBe(false)
+		expect(holdsTab(undefined, false)).toBe(false)
 	})
 })
 
@@ -167,5 +185,8 @@ describe('advance', () => {
 		expect(waitingOf(derived({ thumbs: 'running' }), ajax)).toBeNull()
 		expect(waitingOf(derived({}, { playable: null }), ajax)).toBe(waitFor(ajax))
 		expect(waitingOf(derived({ thumbs: 'queued' }, { state: 'missing' }), ajax)).toBeNull()
+		// What this tab's pass makes beside ffmpeg waits for nothing (ADR 0023)
+		const pass = { state: 'running', proxy: false, thumbs: true, waveform: true }
+		expect(waitingOf(derived({ proxy: 'queued', thumbs: 'queued', waveform: 'queued' }), ajax, pass)).toBe(`Proxy: ${waitFor(ajax)}`)
 	})
 })

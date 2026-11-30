@@ -269,6 +269,11 @@ class DerivedMedia {
 		if ($kind === Job::KIND_PROXY && $this->versions->find($versionId)?->getProxyHandedIn()) {
 			return;
 		}
+		// A video's Thumbnail Strip and Waveform from a browser stay: ffmpeg makes no other, also on a retry (ADR 0023)
+		if (in_array($kind, [Job::KIND_THUMBS, Job::KIND_WAVEFORM], true) && ($version = $this->versions->find($versionId))?->getHasVideo()
+			&& ($kind === Job::KIND_THUMBS ? $version->getThumbsState() : $version->getWaveformState()) === self::STATE_READY) {
+			return;
+		}
 		$job = new Job();
 		$job->setKind($kind);
 		$job->setVersionId($versionId);
@@ -312,6 +317,7 @@ class DerivedMedia {
 			$this->jobs->delete($job);
 		} catch (\Throwable $e) {
 			if ($this->withdrawn($job)) {
+				$this->settle($version->getId(), (string)$job->getKind());
 				return;
 			}
 			if ($this->inRequest && $e->getCode() === self::TO_QUEUE) {
@@ -339,6 +345,36 @@ class DerivedMedia {
 	 */
 	private function withdrawn(Job $job): bool {
 		return $this->jobs->find($job->getId()) === null;
+	}
+
+	/**
+	 * A job withdrawn right after its claim marks its kind running after
+	 * whatever withdrew it marked it: then it is ready where its file is,
+	 * else none, unless another job or a browser's is at it
+	 */
+	private function settle(int $versionId, string $kind): void {
+		$version = $this->versions->find($versionId);
+		if ($version === null || self::stateOf($version, $kind) !== self::STATE_RUNNING || $this->jobs->findPending($versionId, $kind) !== null) {
+			return;
+		}
+		try {
+			$this->file($version, $kind);
+			$there = true;
+		} catch (NotFoundException) {
+			$there = false;
+		}
+		$this->mark($versionId, $kind, $there ? self::STATE_READY : self::STATE_NONE);
+	}
+
+	/** @return ?string the state of one kind on the Version, null for a kind without one */
+	private static function stateOf(?Version $version, string $kind): ?string {
+		return match ($kind) {
+			Job::KIND_PROXY => $version?->getProxyState(),
+			Job::KIND_THUMBS => $version?->getThumbsState(),
+			Job::KIND_WAVEFORM => $version?->getWaveformState(),
+			Job::KIND_SCRUB => $version?->getScrubState(),
+			default => null,
+		};
 	}
 
 	/** @throws \RuntimeException before the running job writes anything, when it has been withdrawn */
@@ -661,17 +697,17 @@ class DerivedMedia {
 	 * 0019): a WebP grid in the shape runThumbs makes (a JPEG one from a
 	 * browser that encodes no WebP), a picture every so many seconds, each 160
 	 * wide. The browser measured the length itself, so
-	 * its spacing and count may be one off the server's. Only taken while the
-	 * Version has none and none is on its way: a server-made one wins, and
-	 * replaces it on regeneration.
+	 * its spacing and count may be one off the server's. Taken until the
+	 * Version has one, also with ffmpeg (ADR 0023): its job for it is
+	 * withdrawn, so it replaces nothing; one ffmpeg finished first wins.
 	 *
 	 * @throws InvalidRequestException the image or its grid is out of shape
-	 * @throws ProjectConflictException the Version has no picture, cannot be read now, or has its Thumbnail Strip or is getting one
+	 * @throws ProjectConflictException the Version has no picture, cannot be read now, or has its Thumbnail Strip
 	 */
 	public function acceptThumbs(Version $version, string $image, int $every, int $count): void {
 		// Without a Proxy before it, a browser's pass may be quicker than the background job that reads the original (#168)
 		$version = $this->readNow($version);
-		if (!$version->getHasVideo() || $version->getThumbsState() !== self::STATE_NONE) {
+		if (!$version->getHasVideo() || $version->getThumbsState() === self::STATE_READY) {
 			throw new ProjectConflictException('This Version takes no Thumbnail Strip from the browser');
 		}
 		$duration = $this->durationSeconds($version);
@@ -688,9 +724,27 @@ class DerivedMedia {
 			|| $tile * $rows !== $size[1] || $tile < 2 || $tile % 2 !== 0 || $tile > 4 * self::THUMB_WIDTH) {
 			throw new InvalidRequestException('A Thumbnail Strip is a WebP or JPEG of ' . $columns . ' by ' . $rows . ' pictures, each ' . self::THUMB_WIDTH . ' wide and of even height');
 		}
+		$this->withdraw($version, Job::KIND_THUMBS);
 		$this->put($version, 'thumbs', $image, $size[2] === IMAGETYPE_JPEG ? self::THUMBS_JPEG : null);
 		$this->putThumbsIndex($version, $every, $count);
 		$this->mark($version->getId(), Job::KIND_THUMBS, self::STATE_READY);
+	}
+
+	/**
+	 * Withdraws the server's job for what is handed in (ADR 0020, 0023): a
+	 * queued one never runs, a running one finds itself withdrawn before it
+	 * stores anything (put). One already storing, or done since the Version
+	 * was read, is ffmpeg's to finish.
+	 *
+	 * @return bool whether there was one
+	 * @throws ProjectConflictException ffmpeg is storing its own, or has
+	 */
+	private function withdraw(Version $version, string $kind): bool {
+		$job = $this->jobs->findPending($version->getId(), $kind);
+		if ($job !== null ? !$this->jobs->withdraw($job) : self::stateOf($this->versions->find($version->getId()), $kind) === self::STATE_READY) {
+			throw new ProjectConflictException('The server is storing its own right now');
+		}
+		return $job !== null;
 	}
 
 	/** The Thumbnail Strip cap, which browsers keep to as well */
@@ -927,20 +981,25 @@ class DerivedMedia {
 	/**
 	 * A Waveform and duration the browser worked out by decoding the file,
 	 * where the server has no ffmpeg to do it, or the delivering tool had
-	 * anyway (ADR 0012). Only taken when there is no Waveform and nothing on
-	 * its way: neither ever overrides the server, while a Waveform the server
-	 * makes later (ffmpeg's, a WAV's PCM) replaces theirs. The duration counts
-	 * Frames of the Version, for audio milliseconds also before the probe.
+	 * anyway (ADR 0012), and for a video also where ffmpeg is about to (ADR
+	 * 0023). Taken where there is no Waveform and nothing on its way; of a
+	 * video, from whoever may write its file, also while ffmpeg's job for it
+	 * waits or runs, which is withdrawn, so the server never overrides it and a
+	 * Waveform ffmpeg finished first wins. A Waveform the server makes later
+	 * of a file not read yet (ffmpeg's, a WAV's PCM) replaces it. The
+	 * duration counts Frames of the Version, for audio milliseconds also
+	 * before the probe.
 	 *
 	 * @param mixed $peaks one byte a peak in base64, as the Waveform stores them
 	 * @param int $rate peaks a second, as waveformRate() has it for the duration
 	 * @param mixed $loudness optional, as loudnessOf() has it (A5)
 	 * @param ?string $etag optional: the ETag of the content decoded, as its upload came back with it
+	 * @param bool $writes whether whoever hands it in may write the file, so it may take the place of ffmpeg's
 	 * @throws InvalidRequestException peaks, rate, duration or loudness out of shape
-	 * @throws ProjectConflictException the Version has a Waveform or is getting one
+	 * @throws ProjectConflictException the Version has a Waveform, or is getting one other than a video's from whoever may write its file
 	 * @return Version as it is now, read where it was a video not read yet
 	 */
-	public function acceptWaveform(Version $version, mixed $peaks, int $rate, int $durationFrames, mixed $loudness = null, ?string $etag = null): Version {
+	public function acceptWaveform(Version $version, mixed $peaks, int $rate, int $durationFrames, mixed $loudness = null, ?string $etag = null, bool $writes = false): Version {
 		$loudness = self::handedLoudness($loudness);
 		// The uploading browser names what it decoded; a file written again since has another Waveform
 		if ($etag !== null && $etag !== '') {
@@ -956,7 +1015,8 @@ class DerivedMedia {
 			$version = $this->readNow($version);
 		}
 		// Also before the probe ran (playable is still unknown then), so a delivering tool can hand in its peaks with the upload
-		if (!$version->getHasAudio() && $version->getPlayable() !== null || $version->getWaveformState() !== self::STATE_NONE) {
+		$state = $version->getWaveformState();
+		if (!$version->getHasAudio() && $version->getPlayable() !== null || $state === self::STATE_READY || $state !== self::STATE_NONE && !($writes && $version->getHasVideo())) {
 			throw new ProjectConflictException('This Version has its Waveform from the server');
 		}
 		// The Version's own length once read; where it has a rate but no length (an MKV without Duration), the one handed in, in its Frames; before it is read, in milliseconds, as a delivering tool hands in audio
@@ -966,13 +1026,19 @@ class DerivedMedia {
 		if ($rate !== $expected) {
 			throw new InvalidRequestException('A Waveform of this duration has ' . $expected . ' peaks a second');
 		}
+		$withdrawn = $this->withdraw($version, Job::KIND_WAVEFORM);
 		// Sound that runs on past the length, as a decoder may find, or a video's past its picture, is left out
 		$this->put($version, 'waveform', self::waveformJson($rate, substr($bytes, 0, max(1, (int)ceil($seconds * $rate))), $loudness));
 		if ($version->getDurationFrames() === null) {
 			$version->setDurationFrames($durationFrames);
 		}
 		$version->setWaveformState(self::STATE_READY);
-		return $this->versions->update($version);
+		$version = $this->versions->update($version);
+		// ffmpeg's Waveform would have brought its loudness, which this one did not (A5)
+		if ($withdrawn && $loudness === null) {
+			$this->enqueue($version->getId(), Job::KIND_LOUDNESS);
+		}
+		return $version;
 	}
 
 	/** Whether the server lacks ffmpeg, so browsers make Waveforms and Proxies (ADRs 0012, 0019); ffmpeg may have come since the last look */
@@ -1136,7 +1202,7 @@ class DerivedMedia {
 		// A browser's goes last, so that the Proxy still lapses should this request die (HAND_IN_LAPSE)
 		$browsers = $job?->getClaimedBy() === Job::BROWSER;
 		if ($job !== null && !$browsers) {
-			$this->jobs->delete($job);
+			$this->withdraw($version, Job::KIND_PROXY);
 		}
 		$stream = $upload->fopen('r');
 		try {
@@ -1437,7 +1503,9 @@ class DerivedMedia {
 	/**
 	 * Writes under a name of its own first and gives it its name only when
 	 * the running job still stands: copying a large Proxy takes a while, in
-	 * which a Proxy handed in or a regeneration may withdraw the job.
+	 * which a Proxy handed in or a regeneration may withdraw the job. Before
+	 * that look the job is reserved, so a hand-in after it gets 409 instead of
+	 * landing under what the job moves in (withdraw).
 	 *
 	 * @param string|resource $content
 	 */
@@ -1447,6 +1515,10 @@ class DerivedMedia {
 		$written = $this->folder($version->getId())->newFile('.' . $name . '.' . bin2hex(random_bytes(4)));
 		try {
 			$written->putContent($content);
+			// From here on no hand-in withdraws the running job, so nothing lands between this look and the move
+			if ($this->running !== null) {
+				$this->jobs->reserve($this->running['job']->getId(), $this->time->getTime());
+			}
 			$this->guard();
 			$node = $this->root->get($this->root->getAppDataDirectoryName() . '/' . Application::APP_ID . '/' . $version->getId() . '/' . $written->getName());
 			$node->move(dirname($node->getPath()) . '/' . $name);

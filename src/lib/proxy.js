@@ -555,12 +555,12 @@ let converting = Promise.resolve()
  * @param {Blob|string} source - the file, or its URL
  * @param {{maxHeight: number, maxBitrate: number, thumbCap: number}} settings - the server's Proxy resolution, threshold and Thumbnail Strip cap
  * @param {{proxy: boolean, thumbs: boolean, waveform: boolean, scrub: boolean}} want - what to make, from passOf
- * @param {{state: string, progress: number, error: ?string, since?: number, proxy?: boolean}} status - kept up to date: running (since: when the pass that is running began), then failed if it does; proxy: whether it makes a Proxy
+ * @param {{state: string, progress: number, error: ?string, since?: number, proxy?: boolean, thumbs?: boolean, waveform?: boolean}} status - kept up to date: running (since: when the pass that is running began), then failed if it does; proxy, thumbs, waveform: whether it makes each
  * @param {AbortSignal} signal - stops it
  * @return {Promise<?object>} what convert() returns, null when it failed or was stopped
  */
 export function convertInTurn(source, settings, want, status, signal) {
-	Object.assign(status, { state: 'running', progress: 0, error: null, proxy: want.proxy })
+	Object.assign(status, { state: 'running', progress: 0, error: null, proxy: want.proxy, thumbs: want.thumbs, waveform: want.waveform })
 	const turn = converting.then(() => signal.aborted
 		? Promise.reject(new Error('cancelled'))
 		: makePass(source, settings, want, {

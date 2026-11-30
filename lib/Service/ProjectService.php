@@ -113,12 +113,13 @@ class ProjectService {
 	}
 
 	/**
-	 * Whether the browser makes the Proxies of the videos the Files app
-	 * uploads into a folder (ADR 0019): Auto Intake of the Folder Project
-	 * above it takes them in, the Member manages that Project, and the server
-	 * has no ffmpeg. Asked once per folder, before the upload has a file.
+	 * Whether the browser makes derived media of the videos the Files app
+	 * uploads into a folder (ADR 0019, 0023): Auto Intake of the Folder
+	 * Project above it takes them in, and the Member manages that Project;
+	 * with ffmpeg only their Thumbnail Strip and Waveform. Asked once per
+	 * folder, before the upload has a file.
 	 *
-	 * @return array{proxy: ?array{maxHeight: int, maxBitrate: int, thumbCap: int}} the Proxy resolution and threshold to make them with, and the Thumbnail Strip cap, null when the browser makes none
+	 * @return array{proxy: ?array{maxHeight: int, maxBitrate: int, thumbCap: int}, ffmpeg: bool} the Proxy resolution and threshold to make them with, and the Thumbnail Strip cap, null when the browser makes none; whether the server has ffmpeg
 	 * @throws NotFoundException the folder is out of reach
 	 */
 	public function intake(string $uid, int $folderId): array {
@@ -129,9 +130,8 @@ class ProjectService {
 		}
 		$project = $this->projects->findAbove($folder);
 		$makes = $project !== null && !$project->isDeleted() && $project->getAutoIntake()
-			&& $this->mayEdit($project, $this->access->folderOf($project, $home), $uid)
-			&& $this->media->withoutFfmpeg();
-		return ['proxy' => $makes ? $this->settings->proxy() : null];
+			&& $this->mayEdit($project, $this->access->folderOf($project, $home), $uid);
+		return ['proxy' => $makes ? $this->settings->proxy() : null, 'ffmpeg' => !$this->media->withoutFfmpeg()];
 	}
 
 	/**
@@ -690,7 +690,7 @@ class ProjectService {
 		return [];
 	}
 
-	/** What a Member's browser decoded where the server has no ffmpeg (ADR 0003) */
+	/** What a Member's browser decoded where the server has no ffmpeg (ADR 0003), or for a video before ffmpeg (ADR 0023) */
 	public function giveWaveform(string $uid, int $versionId, mixed $peaks, int $rate, int $durationFrames, mixed $loudness = null, ?string $etag = null): array {
 		[$version, $file] = $this->reachVersion($uid, $versionId);
 		$writes = $file !== null && Access::canWrite($file);
@@ -705,7 +705,7 @@ class ProjectService {
 		if (!$writes) {
 			$loudness = null;
 		}
-		return $this->versionPayload($this->media->acceptWaveform($version, $peaks, $rate, $durationFrames, $loudness, $etag), $uid);
+		return $this->versionPayload($this->media->acceptWaveform($version, $peaks, $rate, $durationFrames, $loudness, $etag, $writes), $uid);
 	}
 
 	/**

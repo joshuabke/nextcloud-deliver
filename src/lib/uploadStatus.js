@@ -17,6 +17,13 @@ const BUSY = ['running', 'uploading', 'handing']
 export const busy = (state) => BUSY.includes(state)
 
 /**
+ * @param {?{state: string, thumbs?: boolean}} status - of a Proxy or pass this browser makes or uploads
+ * @param {boolean} ffmpeg - whether the server has ffmpeg
+ * @return {boolean} whether a closed tab would lose it: not a pass beside ffmpeg (convertInTurn sets `thumbs`), whose jobs ffmpeg still has (ADR 0023)
+ */
+export const holdsTab = (status, ffmpeg) => busy(status?.state) && !(ffmpeg && status.thumbs !== undefined)
+
+/**
  * @param {object} item - an upload
  * @return {boolean} whether its derived media are all made or failed, so nothing is left to watch
  */
@@ -96,11 +103,19 @@ export function waitFor(queue, now = Date.now()) {
 }
 
 /**
+ * @param {?{proxy?: boolean, thumbs?: boolean, waveform?: boolean}} pass - the status of a pass this browser makes, as convertInTurn keeps it
+ * @param {string} kind - a derived medium, from KINDS
+ * @return {boolean} whether the pass makes it; beside ffmpeg only the Thumbnail Strip and Waveform (ADR 0023)
+ */
+const makes = (pass, kind) => Boolean(pass && (kind === 'proxy' ? pass.proxy !== false : pass[kind]))
+
+/**
  * @param {?object} version - as the API gives it
  * @param {?object} queue - as for waitFor
+ * @param {?object} pass - this tab's pass over it, as for makes: what it makes waits for nothing
  * @return {?string} what of it waits for ffmpeg and until when, for the Review view; null while nothing does
  */
-export function waitingOf(version, queue) {
+export function waitingOf(version, queue, pass = null) {
 	const wait = waitFor(queue)
 	if (!version || !wait || version.state === 'missing') {
 		return null
@@ -110,7 +125,7 @@ export function waitingOf(version, queue) {
 		return wait
 	}
 	const labels = { proxy: t('deliver', 'Proxy'), thumbs: t('deliver', 'Thumbnail Strip'), waveform: t('deliver', 'Waveform') }
-	const queued = Object.keys(labels).filter((kind) => version.derived?.[kind]?.state === 'queued')
+	const queued = Object.keys(labels).filter((kind) => version.derived?.[kind]?.state === 'queued' && !makes(pass, kind))
 	return queued.length ? `${queued.map((kind) => labels[kind]).join(', ')}: ${wait}` : null
 }
 
@@ -258,7 +273,8 @@ export function processingOf(item, queue = null) {
 	const derived = item.version?.derived
 	for (const kind of derived ? KINDS : []) {
 		const state = derived[kind]?.state
-		const fromBrowser = { waveform: item.waveform, proxy: item.proxy }[kind]
+		// What this browser's pass makes shows as its pass
+		const fromBrowser = (kind === 'waveform' && item.waveform) || makes(item.proxy, kind)
 		if (state === 'none' || state === undefined || (fromBrowser && state !== 'ready')) {
 			continue
 		}

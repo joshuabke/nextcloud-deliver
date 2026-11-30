@@ -136,6 +136,12 @@ describe('the pass of the browser for derived media (#168)', () => {
 		expect(passOf(seen, atUpload(seen))).toEqual({ proxy: false, thumbs: true, waveform: true, scrub: true })
 	})
 
+	it('makes only the Thumbnail Strip and Waveform where the server has ffmpeg (ADR 0023), also without an encoder', () => {
+		expect(atUpload({ ...seen, needsProxy: true }, true)).toEqual(['thumbs', 'waveform'])
+		expect(atUpload(null, true)).toEqual([])
+		expect(passOf({ ...seen, reason: 'encoder', convertible: false, scrubbable: false, needsProxy: true }, atUpload(seen, true))).toEqual({ proxy: false, thumbs: true, waveform: true, scrub: false })
+	})
+
 	it('makes only what the Version lacks, and nothing when it lacks nothing', () => {
 		expect(passOf(seen, ['scrub'])).toEqual({ proxy: false, thumbs: false, waveform: false, scrub: true })
 		expect(passOf(seen, [])).toBe(null)

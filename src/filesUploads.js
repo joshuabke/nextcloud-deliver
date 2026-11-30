@@ -1,10 +1,10 @@
 /**
  * Uploads in the Files app. Its uploader tells only when an upload is over,
- * so Deliver also looks at its queue for new ones: where the server has no
- * ffmpeg, a video that Auto Intake takes into a Folder Project gets its
- * Thumbnail Strip, Waveform and Scrub Proxy, and its Proxy where it needs
- * one, from this browser in one pass while it uploads (ADR 0019, #168), and
- * audio its Waveform once it is up (ADR 0012).
+ * so Deliver also looks at its queue for new ones: a video that Auto Intake
+ * takes into a Folder Project gets from this browser, in one pass while it
+ * uploads, its Thumbnail Strip and Waveform, and where the server has no
+ * ffmpeg also its Scrub Proxy, and its Proxy where it needs one (ADR 0019,
+ * 0023, #168); audio without ffmpeg its Waveform once it is up (ADR 0012).
  *
  * The Files app bundles @nextcloud/upload 1.x and keeps its uploader on
  * window._nc_uploader, made when its upload menu mounts, which can be after
@@ -25,13 +25,13 @@ import { uploaded } from './lib/waveform.js'
 /** The passes this tab makes of uploads, by file id once the file is there, for Deliver's sidebar tab */
 export const proxiesByFile = reactive({})
 
-/** Per folder uploaded into, what the server said: the Proxy settings, or null where the browser makes no Proxies */
+/** Per folder uploaded into, what the server said: the Proxy settings, or null where the browser makes nothing, and whether it has ffmpeg */
 const folders = new Map()
 /** Uploads looked at, and the pass of those that get one from this browser */
 const jobs = new WeakMap()
 /** The uploads whose pass waits for them to finish */
 const waiting = new Map()
-/** The passes being made, which a closed tab would lose */
+/** The passes being made, which a closed tab would lose: none beside ffmpeg */
 const making = new Set()
 
 let uploader
@@ -54,12 +54,13 @@ function start(upload) {
 		return
 	}
 	if (!folders.has(folder.fileid)) {
-		folders.set(folder.fileid, getIntake(folder.fileid).then(({ proxy }) => proxy, () => null))
+		folders.set(folder.fileid, getIntake(folder.fileid).catch(() => ({ proxy: null })))
 	}
 	const job = { status: reactive({ state: 'checking', progress: 0, error: null }), controller: new AbortController() }
-	job.settings = folders.get(folder.fileid).then(async (settings) => {
+	job.settings = folders.get(folder.fileid).then(async ({ proxy: settings, ffmpeg }) => {
+		job.ffmpeg = ffmpeg
 		const seen = settings && await inspect(file, file.size, settings).catch(() => null)
-		job.want = passOf(seen, atUpload(seen))
+		job.want = passOf(seen, atUpload(seen, ffmpeg))
 		return job.want ? settings : null
 	})
 	job.making = job.settings.then((settings) => {
@@ -82,7 +83,10 @@ function start(upload) {
  * @param {{status: object, controller: AbortController, want: object}} job - its pass
  */
 function follow(name, job) {
-	making.add(job.status)
+	// Beside ffmpeg nothing is lost with the tab: ffmpeg still has its jobs (ADR 0023)
+	if (!job.ffmpeg) {
+		making.add(job.status)
+	}
 	const text = document.createElement('span')
 	const toast = showMessage(text, { timeout: TOAST_PERMANENT_TIMEOUT })
 	const stop = watchEffect(() => {

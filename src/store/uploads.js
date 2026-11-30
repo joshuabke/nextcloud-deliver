@@ -10,7 +10,7 @@ import { refusal } from '../lib/unsupported.js'
 import { browserEnv, current, folderOf, goesOn, HEARTBEAT, retrying, sameFile, uploadFile } from '../lib/upload.js'
 import { ACTIVE, mergeBoard, totals } from '../lib/uploadBoard.js'
 import { freeName, nameRefused } from '../lib/uploadName.js'
-import { busy, handOver, settled } from '../lib/uploadStatus.js'
+import { busy, handOver, holdsTab, settled } from '../lib/uploadStatus.js'
 import { versionNames } from '../lib/versionName.js'
 import { useProjectsStore } from './projects.js'
 
@@ -106,14 +106,18 @@ export const useUploadsStore = defineStore('uploads', {
 		totals: (state) => totals(state.items, state.speed),
 		/**
 		 * @param {object} state - the store's
-		 * @return {boolean} whether this browser is making or uploading a Proxy, which a closed tab would lose
+		 * @return {boolean} whether this browser is making or uploading a Proxy or pass that a closed tab would lose (holdsTab)
 		 */
-		converting: (state) => [...state.items.map((item) => item.proxy), ...Object.values(state.proxies)].some((proxy) => busy(proxy?.state)),
+		converting: (state) => [...state.items.map((item) => item.proxy), ...Object.values(state.proxies)].some((proxy) => holdsTab(proxy, hasFfmpeg)),
 		/**
 		 * @param {object} state - the store's
-		 * @return {(versionId: number) => boolean} whether this tab's pass makes derived media of the Version, the card's or an upload's
+		 * @return {(versionId: number) => ?object} the status of this tab's pass over the Version, the card's or an upload's while it runs, null without one
 		 */
-		passing: (state) => (versionId) => Boolean(state.proxies[versionId]) || state.items.some((item) => item.version?.id === versionId && busy(item.proxy?.state)),
+		passFor: (state) => (versionId) => state.proxies[versionId] ?? state.items.find((item) => item.version?.id === versionId && busy(item.proxy?.state))?.proxy ?? null,
+		/** @return {(versionId: number) => boolean} whether this tab's pass makes derived media of the Version */
+		passing() {
+			return (versionId) => Boolean(this.passFor(versionId))
+		},
 		/** Whether the card may be closed: nothing sends, here or in another tab, and nothing is being made */
 		closable() {
 			return this.active.length === 0 && this.items.every((item) => item.status !== 'elsewhere' && (item.status !== 'done' || settled(item)))
@@ -360,8 +364,8 @@ export const useUploadsStore = defineStore('uploads', {
 		 * @param {object} item - the upload to send now
 		 */
 		async send(item) {
-			// Without ffmpeg, what this browser can neither play nor convert is refused before it goes up (ADR 0019)
-			if (!hasFfmpeg && !item.fileId && /^(video|audio)\//.test(item.type) && !item.seen) {
+			// Without ffmpeg, what this browser can neither play nor convert is refused before it goes up (ADR 0019); with ffmpeg a video is only looked at for its pass (ADR 0023)
+			if (!item.fileId && (hasFfmpeg ? /^video\//.test(item.type) : /^(video|audio)\//.test(item.type)) && !item.seen) {
 				item.status = 'checking'
 				// Cancel can come while Mediabunny loads, so the controller is there before
 				item.controller = new AbortController()
@@ -369,7 +373,7 @@ export const useUploadsStore = defineStore('uploads', {
 				if (item.controller.signal.aborted) {
 					return
 				}
-				const why = refusal(item.seen, item.type, (type) => document.createElement(type.startsWith('audio/') ? 'audio' : 'video').canPlayType(type), { userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints, secure: window.isSecureContext })
+				const why = !hasFfmpeg && refusal(item.seen, item.type, (type) => document.createElement(type.startsWith('audio/') ? 'audio' : 'video').canPlayType(type), { userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints, secure: window.isSecureContext })
 				if (why) {
 					Object.assign(item, { status: 'failed', error: why, file: null })
 					return
@@ -397,8 +401,8 @@ export const useUploadsStore = defineStore('uploads', {
 				this.remember(item)
 				return item.target
 			}
-			// ... and a video gets its Thumbnail Strip, Waveform and Scrub Proxy, and its Proxy where it needs one, in one pass while it goes up (#168)
-			const want = !hasFfmpeg && item.type.startsWith('video/') && !item.proxying && passOf(item.seen, atUpload(item.seen))
+			// ... and a video gets its Thumbnail Strip, Waveform and Scrub Proxy, and its Proxy where it needs one, in one pass while it goes up (#168); with ffmpeg its Thumbnail Strip and Waveform (ADR 0023)
+			const want = item.type.startsWith('video/') && !item.proxying && passOf(item.seen, atUpload(item.seen, hasFfmpeg))
 			if (want) {
 				item.proxy = {}
 				item.proxyController = new AbortController()

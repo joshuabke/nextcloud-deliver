@@ -316,7 +316,7 @@ class WithoutFfmpegTest extends TestCase {
 		$this->nc->mkdir("{$this->root}/day1");
 		$intake = $this->nc->ocs('GET', '/folders/' . $this->nc->fileId("{$this->root}/day1") . '/intake');
 		self::assertSame(200, $intake['status'], json_encode($intake['data']));
-		self::assertSame(['maxHeight' => 1080, 'maxBitrate' => 20, 'thumbCap' => 600], $intake['data']['proxy'], 'below the Folder Project, with the settings to make them and their Thumbnail Strip to');
+		self::assertSame(['proxy' => ['maxHeight' => 1080, 'maxBitrate' => 20, 'thumbCap' => 600], 'ffmpeg' => false], $intake['data'], 'below the Folder Project, with the settings to make them and their Thumbnail Strip to');
 
 		$elsewhere = 'deliver-test-' . bin2hex(random_bytes(4));
 		$this->nc->mkdir($elsewhere);
@@ -329,7 +329,7 @@ class WithoutFfmpegTest extends TestCase {
 		self::assertNull($this->nc->ocs('GET', '/folders/' . $this->nc->fileId($this->root) . '/intake')['data']['proxy'], 'without Auto Intake they become no Assets');
 		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
 		self::assertSame(200, $this->nc->ocs('PUT', "/projects/{$this->projectId}", ['autoIntake' => true])['status']);
-		self::assertNull($this->nc->ocs('GET', '/folders/' . $this->nc->fileId($this->root) . '/intake')['data']['proxy'], 'ffmpeg makes them');
+		self::assertSame(['proxy' => ['maxHeight' => 1080, 'maxBitrate' => 20, 'thumbCap' => 600], 'ffmpeg' => true], $this->nc->ocs('GET', '/folders/' . $this->nc->fileId($this->root) . '/intake')['data'], 'ffmpeg makes the Proxy, the browser still the Thumbnail Strip and Waveform (ADR 0023)');
 	}
 
 	public function testOnlyWhoManagesTheFolderProjectMakesProxiesOfUploadsIntoIt(): void {
@@ -555,11 +555,115 @@ class WithoutFfmpegTest extends TestCase {
 		self::assertSame(['thumbs', 'scrub'], $this->fromBrowser($silent), 'no sound, no Waveform');
 	}
 
-	public function testAThumbnailStripTheServerMakesWins(): void {
+	/** @return list<string> the kinds of the jobs the Version has in the queue */
+	private function queued(int $versionId): array {
+		$kinds = json_decode($this->inNextcloud('echo json_encode(\\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeQuery("SELECT kind FROM *PREFIX*deliver_jobs WHERE version_id = ' . $versionId . ' ORDER BY kind")->fetchAll(\\PDO::FETCH_COLUMN));'), true);
+		self::assertIsArray($kinds);
+		return $kinds;
+	}
+
+	public function testWithFfmpegTheUploadingBrowsersThumbnailStripAndWaveformStay(): void {
 		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
 		$this->make(self::PRORES);
-		$version = $this->upload('master.mov');
-		self::assertSame(409, $this->nc->ocs('POST', "/versions/{$version['id']}/thumbs", ['image' => $this->image('320x90'), 'every' => 1, 'count' => 2])['status'], 'ffmpeg queued its own');
+		// Before cron: the probe ran in the hand-in, ffmpeg's jobs wait
+		$this->nc->put("{$this->root}/master.mov", (string)file_get_contents($this->fixture));
+		$id = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'][0]['id'];
+
+		$thumbs = $this->nc->ocs('POST', "/versions/$id/thumbs", ['image' => $this->image('320x90'), 'every' => 1, 'count' => 2]);
+		self::assertSame(200, $thumbs['status'], json_encode($thumbs['data']));
+		$waveform = $this->nc->ocs('POST', "/versions/$id/waveform", ['loudness' => ['integrated' => -20.5, 'peak' => -3.25]] + NextcloudClient::handIn(array_fill(0, 100, 60), 50));
+		self::assertSame(200, $waveform['status'], json_encode($waveform['data']));
+		self::assertSame(['proxy', 'scrub'], $this->queued($id), 'ffmpeg makes only what the browser did not');
+		self::assertSame(409, $this->nc->ocs('POST', "/versions/$id/proxy/progress", ['percent' => 5])['status'], 'the Proxy stays with ffmpeg');
+		$scrub = $this->proxyFrom('-f lavfi -i testsrc=size=320x180:rate=25:duration=2 -c:v libx264 -pix_fmt yuv420p -g 25 -b:v 250k')[0];
+		self::assertSame(409, $this->nc->ocs('POST', "/versions/$id/scrub", ['fileId' => $scrub])['status'], 'so does the Scrub Proxy');
+
+		$this->worker();
+		$version = $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0];
+		self::assertSame(['ready', 'ready', 'ready', 'ready'], [$version['derived']['proxy']['state'], $version['derived']['thumbs']['state'], $version['derived']['waveform']['state'], $version['derived']['scrub']['state']]);
+		self::assertSame([], $this->queued($id));
+		self::assertSame([60, 60], array_slice($this->nc->waveform($version['derived']['waveform']['url'])['peaks'], 0, 2), 'the browser\'s peaks');
+		self::assertSame(['integrated' => -20.5, 'peak' => -3.3], json_decode($this->nc->request('GET', $version['derived']['waveform']['url'])['body'], true)['loudness']);
+		self::assertSame(409, $this->nc->ocs('POST', "/versions/$id/thumbs", ['image' => $this->image('320x90'), 'every' => 1, 'count' => 2])['status'], 'once is enough');
+	}
+
+	public function testWithFfmpegWhatFfmpegFinishedFirstWins(): void {
+		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
+		$this->make(self::PRORES);
+		// The queue ran before the browser handed anything in
+		$id = $this->upload('master.mov')['id'];
+		self::assertSame([], $this->queued($id));
+		self::assertSame(409, $this->nc->ocs('POST', "/versions/$id/thumbs", ['image' => $this->image('320x90'), 'every' => 1, 'count' => 2])['status']);
+		self::assertSame(409, $this->nc->ocs('POST', "/versions/$id/waveform", NextcloudClient::handIn(array_fill(0, 100, 60), 50))['status']);
+	}
+
+	public function testWithFfmpegARetryLeavesTheBrowsersThumbnailStrip(): void {
+		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
+		$this->make(self::PRORES);
+		$this->nc->put("{$this->root}/master.mov", (string)file_get_contents($this->fixture));
+		$id = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'][0]['id'];
+		// One out of shape still has the original read, which queues ffmpeg's jobs; then ffmpeg's Thumbnail Strip fails
+		self::assertSame(400, $this->nc->ocs('POST', "/versions/$id/thumbs", ['image' => $this->image('100x90'), 'every' => 1, 'count' => 2])['status']);
+		$this->inNextcloud('$db = \\OCP\\Server::get(\\OCP\\IDBConnection::class); $db->executeStatement("UPDATE *PREFIX*deliver_jobs SET state = \'failed\' WHERE kind = \'thumbs\' AND version_id = ' . $id . '"); $db->executeStatement("UPDATE *PREFIX*deliver_versions SET thumbs_state = \'failed\' WHERE id = ' . $id . '");');
+		$strip = $this->image('320x90', 'mjpeg');
+		self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/thumbs", ['image' => $strip, 'every' => 1, 'count' => 2])['status'], 'the browser\'s takes the place of the failed one');
+
+		self::assertSame(200, $this->nc->ocs('POST', '/admin/jobs/retry')['status']);
+		self::assertNotContains('thumbs', $this->queued($id), 'ffmpeg makes no other');
+		$this->worker();
+		$version = $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0];
+		self::assertSame('ready', $version['derived']['thumbs']['state']);
+		self::assertSame(base64_decode($strip), $this->nc->request('GET', $version['derived']['thumbs']['url'])['body'], 'the browser\'s stays');
+	}
+
+	/** @return int the Version, read, with ffmpeg's jobs queued */
+	private function readWithFfmpeg(): int {
+		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
+		$this->make(self::PRORES);
+		$this->nc->put("{$this->root}/master.mov", (string)file_get_contents($this->fixture));
+		$id = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'][0]['id'];
+		// One out of shape still has the original read, which queues ffmpeg's jobs
+		self::assertSame(400, $this->nc->ocs('POST', "/versions/$id/thumbs", ['image' => $this->image('100x90'), 'every' => 1, 'count' => 2])['status']);
+		return $id;
+	}
+
+	public function testWithFfmpegAJobWithdrawnRightAfterItsClaimLeavesTheBrowsersThumbnailStripReady(): void {
+		$id = $this->readWithFfmpeg();
+		$job = (int)$this->inNextcloud('$db = \\OCP\\Server::get(\\OCP\\IDBConnection::class); $db->executeStatement("UPDATE *PREFIX*deliver_jobs SET state = \'running\', claimed_by = \'test\', started_at = " . time() . " WHERE kind = \'thumbs\' AND version_id = ' . $id . '"); echo $db->executeQuery("SELECT id FROM *PREFIX*deliver_jobs WHERE kind = \'thumbs\' AND version_id = ' . $id . '")->fetchOne();');
+		$strip = $this->image('320x90', 'mjpeg');
+		self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/thumbs", ['image' => $strip, 'every' => 1, 'count' => 2])['status']);
+		// The worker that claimed it only now gets to it
+		$this->inNextcloud('$job = new \\OCA\\Deliver\\Db\\Job(); $job->setId(' . $job . '); $job->setKind("thumbs"); $job->setVersionId(' . $id . '); \\OCP\\Server::get(\\OCA\\Deliver\\Service\\DerivedMedia::class)->process($job);');
+		$version = $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0];
+		self::assertSame('ready', $version['derived']['thumbs']['state'], 'not left running');
+		self::assertSame(base64_decode($strip), $this->nc->request('GET', $version['derived']['thumbs']['url'])['body']);
+	}
+
+	public function testWithFfmpegAJobStoringItsOwnRefusesTheBrowsers(): void {
+		$id = $this->readWithFfmpeg();
+		// ffmpeg's job has begun to store what it made
+		$this->inNextcloud('\\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeStatement("UPDATE *PREFIX*deliver_jobs SET state = \'running\', claimed_by = \'test\', finished_at = " . time() . " WHERE kind IN (\'thumbs\', \'waveform\') AND version_id = ' . $id . '");');
+		self::assertSame(409, $this->nc->ocs('POST', "/versions/$id/thumbs", ['image' => $this->image('320x90'), 'every' => 1, 'count' => 2])['status']);
+		self::assertSame(409, $this->nc->ocs('POST', "/versions/$id/waveform", NextcloudClient::handIn(array_fill(0, 100, 60), 50))['status']);
+		self::assertSame(['proxy', 'scrub', 'thumbs', 'waveform'], $this->queued($id), 'ffmpeg finishes its own');
+	}
+
+	public function testWithFfmpegOnlyWhoMayWriteAVideoTakesItsWaveformFromFfmpeg(): void {
+		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
+		$this->make(self::PRORES);
+		$this->nc->put("{$this->root}/master.mov", (string)file_get_contents($this->fixture));
+		$id = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'][0]['id'];
+		$user = 'deliver-viewer-' . bin2hex(random_bytes(3));
+		$this->users[] = $user;
+		$this->nc->ocsForm('POST', '/ocs/v2.php/cloud/users', ['userid' => $user, 'password' => 'Viewer-pass-123!']);
+		self::assertSame(200, $this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => $this->root, 'shareType' => 0, 'shareWith' => $user, 'permissions' => 1])['status']);
+		$viewer = $this->nc->withUser($user, 'Viewer-pass-123!');
+		self::assertSame(409, $viewer->ocs('POST', "/versions/$id/waveform", NextcloudClient::handIn(array_fill(0, 100, 60), 50))['status'], 'ffmpeg\'s is on its way');
+		self::assertContains('waveform', $this->queued($id));
+
+		$given = $this->nc->ocs('POST', "/versions/$id/waveform", NextcloudClient::handIn(array_fill(0, 100, 60), 50));
+		self::assertSame(200, $given['status'], json_encode($given['data']));
+		self::assertContains('loudness', $this->queued($id), 'measured by ffmpeg, as the browser brought none');
 	}
 
 	/** Runs PHP inside this Nextcloud, for what no API does: the minutes passing */
