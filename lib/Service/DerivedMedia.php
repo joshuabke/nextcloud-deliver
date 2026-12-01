@@ -1521,7 +1521,17 @@ class DerivedMedia {
 			}
 			$this->guard();
 			$node = $this->root->get($this->root->getAppDataDirectoryName() . '/' . Application::APP_ID . '/' . $version->getId() . '/' . $written->getName());
-			$node->move(dirname($node->getPath()) . '/' . $name);
+			$moved = $node->move(dirname($node->getPath()) . '/' . $name);
+			// A regeneration or a file written again withdraws even a job that is storing and deletes the folder (forget):
+			// what moved in after that deletion went over would stay next to what comes since, so it goes here
+			if ($this->running !== null && $this->withdrawn($this->running['job'])) {
+				try {
+					$moved->delete();
+				} catch (\Throwable) {
+					// gone with its folder
+				}
+				throw new \RuntimeException('Withdrawn while storing');
+			}
 		} catch (\Throwable $e) {
 			try {
 				$written->delete();

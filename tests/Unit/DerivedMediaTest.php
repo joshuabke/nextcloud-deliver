@@ -36,6 +36,16 @@ class DerivedMediaTest extends TestCase {
 		self::assertLessThan($named, $guarded, 'before the file takes its name');
 	}
 
+	/** A regeneration that withdraws a job between its last look and its move leaves nothing of the old content behind (#330) */
+	public function testAJobWithdrawnWhileItMovesDeletesWhatItMoved(): void {
+		$code = (string)file_get_contents(__DIR__ . '/../../lib/Service/DerivedMedia.php');
+		self::assertSame(1, preg_match('/private function put\(.*?\n\t}\n/s', $code, $put));
+		$named = (int)strpos($put[0], '->move(');
+		$looked = strpos($put[0], '$this->withdrawn(', $named);
+		self::assertNotFalse($looked, 'the job is checked again after the move');
+		self::assertNotFalse(strpos($put[0], '$moved->delete()', (int)$looked), 'and what it moved is deleted when it was withdrawn');
+	}
+
 	public function testPeaksAreTheLoudestSampleOfEachShareOfASecondWhateverThePieces(): void {
 		// Two seconds and a bit at 4 samples a second, 2 peaks a second, mono
 		$pcm = pack('s*', 0, 100, -32767, 5, 16384, -2, 0, 0, 3277);
