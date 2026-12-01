@@ -32,22 +32,22 @@ if [ "$(docker inspect -f '{{.State.Running}}' "$chrome" 2>/dev/null)" != true ]
 	image=${DELIVER_CHROME_IMAGE:-chromedp/headless-shell}
 	# CI takes the newest Chrome of the image on every run
 	docker pull -q "$image" >/dev/null || true
-	docker run -d --name "$chrome" --memory=3g --shm-size=1g --network host \
-		--entrypoint /headless-shell/headless-shell "$image" \
-		--no-sandbox --use-gl=angle --use-angle=swiftshader \
-		--remote-debugging-address=127.0.0.1 --remote-debugging-port="$port" >/dev/null
+	# Chrome takes a free port of its own and socat puts it on DELIVER_CDP's, as the image's own
+	# start does: attached to Chrome directly, "Comparing sound" lost a looped Range's passes here
+	# (red 6 of 6 runs, through socat 0 of 6). socat is the container's process, so a port that is
+	# taken after all ends the container.
+	docker run -d --name "$chrome" --memory=3g --shm-size=1g --network host --entrypoint sh "$image" -c "
+		/headless-shell/headless-shell --no-sandbox --use-gl=angle --use-angle=swiftshader \
+			--remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --user-data-dir=/tmp/profile &
+		until [ -s /tmp/profile/DevToolsActivePort ]; do sleep 0.2; done
+		exec socat TCP4-LISTEN:$port,bind=127.0.0.1,fork TCP4:127.0.0.1:\$(head -n 1 /tmp/profile/DevToolsActivePort)" >/dev/null
 	tries=0
 	until curl -sf -o /dev/null "$cdp/json/version"; do
 		tries=$((tries + 1))
-		[ "$tries" -lt 60 ] || { echo "Chrome $chrome does not answer on $cdp" >&2; exit 1; }
+		[ "$tries" -lt 60 ] && [ "$(docker inspect -f '{{.State.Running}}' "$chrome")" = true ] \
+			|| { echo "Chrome $chrome does not answer on $cdp:" >&2; docker logs "$chrome" 2>&1 | tail -n 5 >&2; exit 1; }
 		sleep 0.5
 	done
-fi
-# Chrome that finds its port taken listens elsewhere and leaves the answers to whatever has it
-if docker logs "$chrome" 2>&1 | grep -q 'bind() failed'; then
-	echo "Port $port of DELIVER_CDP is taken by something else; pick another in .env" >&2
-	docker rm -f "$chrome" >/dev/null
-	exit 1
 fi
 
 DELIVER_TEST_URL=$url DELIVER_BROWSER_URL=$url DELIVER_CDP=$cdp exec npx playwright test --reporter=line "$@"
