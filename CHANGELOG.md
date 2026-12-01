@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.0 – 2026-12-01
+
+### Added
+
+- Say that missing derived media wait for the next ffmpeg run.
+- Make the Thumbnail Strip and Waveform in the uploading browser also with ffmpeg.
+
+### Fixed
+
+- Leave no old derived media behind when regenerating during a store.
+
 ## 0.20.0 – 2026-11-29
 
 ### Added
