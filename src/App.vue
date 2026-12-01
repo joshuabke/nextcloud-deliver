@@ -10,6 +10,9 @@ import UploadsPanel from './components/UploadsPanel.vue'
 		<NcAppContent>
 			<RouterView />
 		</NcAppContent>
-		<UploadsPanel />
+		<!-- Off the body, as the Review view is, which would cover the card in the corner otherwise (#265) -->
+		<Teleport to="body">
+			<UploadsPanel />
+		</Teleport>
 	</NcContent>
 </template>

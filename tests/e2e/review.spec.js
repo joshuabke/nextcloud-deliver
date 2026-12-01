@@ -5298,6 +5298,31 @@ test.describe('Uploads whose name is taken', () => {
 		await expect(said).toHaveText('A file with this name is already in the folder.')
 		expect((await versions()).flat().map(([name]) => name).sort()).toEqual(['lost.wav', 'mix.wav'])
 	})
+
+	test('a refused name is settled in the card above the Review view, on a desktop and on a phone', async () => {
+		const id = (await assets())[0].versions[0].id
+		// The mix's name is taken, and Nextcloud refuses the numbered one it goes on to
+		const refuse = (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 400 }) : route.continue()
+		for (const [name, device] of [['desk', {}], ['phone', PHONE]]) {
+			await context.close()
+			context = await browser.newContext({ baseURL: BROWSER_URL, ...device })
+			page = await context.newPage()
+			await login(page)
+			await page.route(/\/mix_v\d+\.wav$/, refuse)
+			await page.goto(`/apps/deliver/versions/${id}`)
+			await page.locator('.deliver-layout input[type=file][accept="audio/*"]').setInputFiles({ name: 'mix.wav', mimeType: 'audio/wav', buffer: other })
+			const corner = page.locator('.deliver-uploads-card')
+			await expect(corner.getByLabel('New name')).toBeVisible()
+			// The card lies above the layout, which fills the window, and keeps within it (#265)
+			expect(await corner.evaluate((element) => {
+				const box = element.getBoundingClientRect()
+				return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) && element.scrollWidth === element.clientWidth
+			})).toBe(true)
+			await corner.getByLabel('New name').fill(`${name} cut.wav`)
+			await corner.getByRole('button', { name: 'Rename and upload' }).click()
+			await expect.poll(async () => (await versions()).flat().map(([each]) => each)).toContain(`${name} cut.wav`)
+		}
+	})
 })
 
 test.describe('Uploads without ffmpeg', () => {

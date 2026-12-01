@@ -438,6 +438,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 	box-shadow: 0 0 12px var(--color-box-shadow);
 }
 
+/* Off the body, it lacks the border-box Nextcloud gives everything in the content area */
+.deliver-uploads-card,
+.deliver-uploads-card :deep(*) {
+	box-sizing: border-box;
+}
+
 .deliver-uploads-card--bar {
 	inset-inline: 0;
 	inset-block-end: 0;
