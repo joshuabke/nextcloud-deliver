@@ -2,8 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 /**
  * Browser tests run against the dev container (see docs/development.md). They need no
- * local Chrome: they attach to a headless one over CDP:
- * docker run -d --name deliver-chrome --shm-size=1g -p 127.0.0.1:9222:9222 chromedp/headless-shell
+ * local Chrome: they attach to a headless one over CDP, which dev/e2e.sh starts.
  */
 export default defineConfig({
 	testDir: './tests/e2e',
