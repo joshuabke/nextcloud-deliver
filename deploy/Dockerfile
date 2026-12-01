@@ -14,10 +14,15 @@ RUN apt-get update \
 # instance on install, so no app store is needed; it ships disabled
 # (`occ app:enable groupfolders`). A release fits one Nextcloud major only:
 # 21.x for 33, 22.x for 34.
+# GitHub answers CI runners now and then with a 403 or a download that stalls
+# and breaks off, so it is fetched to a file, tried again and only then unpacked.
 ARG GROUPFOLDERS_VERSION=
 RUN if [ -n "$GROUPFOLDERS_VERSION" ]; then \
-		curl -fsSL "https://github.com/nextcloud-releases/groupfolders/releases/download/v${GROUPFOLDERS_VERSION}/groupfolders-v${GROUPFOLDERS_VERSION}.tar.gz" \
-		| tar -xz -C /usr/src/nextcloud/apps; \
+		curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --speed-limit 10000 --speed-time 30 \
+			-o /tmp/groupfolders.tar.gz \
+			"https://github.com/nextcloud-releases/groupfolders/releases/download/v${GROUPFOLDERS_VERSION}/groupfolders-v${GROUPFOLDERS_VERSION}.tar.gz" \
+		&& tar -xzf /tmp/groupfolders.tar.gz -C /usr/src/nextcloud/apps \
+		&& rm /tmp/groupfolders.tar.gz; \
 	fi
 
 # The group that owns /dev/dri/renderD128 on the host (`stat -c %g /dev/dri/renderD128`).
