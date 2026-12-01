@@ -1221,6 +1221,8 @@ class DerivedMedia {
 		$version = $this->versions->find($version->getId()) ?? throw new \RuntimeException('The Version is gone');
 		$version->setProxyHandedIn(true);
 		$version->setProxyState(self::STATE_READY);
+		// Should it go again, the Managers are told again
+		$version->setBrowserPassTold(null);
 		$this->versions->update($version);
 		if ($job !== null && $browsers) {
 			$this->jobs->delete($job);
@@ -1251,8 +1253,13 @@ class DerivedMedia {
 		if ($file === null || $version->getState() !== Version::STATE_READY || $this->projects->isDeleted($version->getProjectId())) {
 			return self::ASK_LATER;
 		}
-		if ($this->proxyFromBrowser($version, (int)$file->getSize())) {
+		// Once per content of the file: reading the same again, as a regeneration does, tells nobody anew (#205).
+		// Not by its ETag, which a lock or unlock changes too (ADR 0018)
+		$content = $file->getMTime() . ':' . $file->getSize();
+		if ($this->proxyFromBrowser($version, (int)$file->getSize()) && $version->getBrowserPassTold() !== $content) {
 			$this->browserPassMail->needed($version, $this->notifications->browserPassNeeded($version));
+			$version->setBrowserPassTold($content);
+			$this->versions->update($version);
 		}
 		return null;
 	}
