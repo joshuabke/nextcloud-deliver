@@ -9,11 +9,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
+import BottomSheet from './BottomSheet.vue'
 import DeliverDialog from './DeliverDialog.vue'
 import NameText from './NameText.vue'
 import UploadRename from './UploadRename.vue'
-import { n, t } from '../lib/l10n.js'
-import { processingFailed, processingOf, settled, statusOf, timeLeft } from '../lib/uploadStatus.js'
+import { t } from '../lib/l10n.js'
+import { processingFailed, processingOf, settled, statusOf } from '../lib/uploadStatus.js'
 import { ffmpegQueue, hasFfmpeg, useUploadsStore } from '../store/uploads.js'
 
 const store = useUploadsStore()
@@ -27,30 +28,13 @@ const dragging = ref(false)
 /** Where to read what a server without ffmpeg can do about it (story 138) */
 const FFMPEG_HELP = 'https://github.com/joshuabke/nextcloud-deliver/blob/main/docs/admin.md#derived-media'
 
-/** One line for the card and the dialog: how far the queue is */
-const summary = computed(() => {
-	// The uploads of every tab, as the tab that sends them shows them
-	const sending = store.sending.length
-	if (sending > 0) {
-		return [n('deliver', '%n upload', '%n uploads', sending), `${store.totals.percent} %`, timeLeft(store.totals.eta)].filter(Boolean).join(' · ')
-	}
-	if (store.items.some((item) => item.status === 'done' && !settled(item))) {
-		return t('deliver', 'Processing')
-	}
-	if (store.items.some((item) => item.status === 'interrupted')) {
-		return t('deliver', 'Uploads interrupted')
-	}
-	if (store.items.some((item) => item.status === 'failed' || processingFailed(item))) {
-		return t('deliver', 'Something failed')
-	}
-	return t('deliver', 'All done')
-})
+/** Whether any upload is done and processed, for "Hide finished" */
+const finished = computed(() => store.items.some((item) => item.status === 'done' && settled(item)))
 
-/** The first upload that asks for another name, which the card shows */
-const refused = computed(() => store.items.find((item) => item.taken))
-
-/** What the minimised card has to say */
-const said = computed(() => [summary.value, refused.value?.renamed ?? refused.value?.name, refused.value?.error].filter(Boolean).join('. '))
+/** Back to the card, or in the Review view to its button */
+function collapse() {
+	store.expanded = false
+}
 
 /** The fields of the dialog that ask for another name */
 const renames = ref([])
@@ -67,7 +51,8 @@ watch(() => store.expanded, async (expanded) => {
  */
 function addHere(files) {
 	if (store.target) {
-		store.add(files, store.target)
+		// One file is the next Version, more would stack on it all at once
+		store.add(store.target.assetId ? files.slice(0, 1) : files, store.target)
 	}
 }
 
@@ -128,11 +113,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 </script>
 
 <template>
-	<DeliverDialog
+	<!-- A dialog, on a phone a sheet from below that a stroke down or a tap above it closes (#265) -->
+	<component
+		:is="isMobile ? BottomSheet : DeliverDialog"
 		v-if="store.expanded"
-		:name="t('deliver', 'Uploads')"
-		size="normal"
-		@closing="store.expanded = false">
+		v-bind="isMobile ? { label: t('deliver', 'Uploads') } : { name: t('deliver', 'Uploads'), size: 'normal' }"
+		v-on="isMobile ? { close: collapse } : { closing: collapse }">
+		<template v-if="isMobile" #header>
+			{{ t('deliver', 'Uploads') }}
+		</template>
 		<div class="deliver-uploads">
 			<div
 				v-if="store.target"
@@ -144,21 +133,23 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 				<!-- Phones have no dropping, only the button (story 109) -->
 				<template v-if="!isMobile">
 					<NcIconSvgWrapper :svg="uploadIcon" :size="32" />
-					<span>{{ t('deliver', 'Drop files here to upload them into {where}', { where: store.target.where }) }}</span>
+					<!-- In the Review view the next Version of the Asset on screen -->
+					<span v-if="store.target.assetId">{{ t('deliver', 'Drop a file here to upload it as a new Version of {where}', { where: store.target.where }) }}</span>
+					<span v-else>{{ t('deliver', 'Drop files here to upload them into {where}', { where: store.target.where }) }}</span>
 				</template>
 				<NcButton variant="primary" @click="picker.click()">
-					{{ t('deliver', 'Choose files') }}
+					{{ store.target.assetId ? t('deliver', 'Choose a file') : t('deliver', 'Choose files') }}
 				</NcButton>
 				<input
 					ref="picker"
 					type="file"
 					accept="video/*,audio/*,image/*"
-					multiple
+					:multiple="!store.target.assetId"
 					hidden
 					@change="picked">
 			</div>
 			<p v-if="store.sending.length" class="deliver-uploads__summary">
-				{{ summary }}<template v-if="store.totals.speed > 0">
+				{{ store.summary }}<template v-if="store.totals.speed > 0">
 					· {{ t('deliver', '{speed}/s', { speed: formatFileSize(store.totals.speed) }) }}
 				</template>
 			</p>
@@ -260,26 +251,32 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 					<a :href="FFMPEG_HELP" target="_blank" rel="noopener noreferrer">{{ t('deliver', 'What can be done without ffmpeg ↗') }}</a>
 				</p>
 			</details>
+			<!-- What the dialog has at its foot; leaving the sheet is its own gesture, which drops nothing -->
+			<div v-if="isMobile && finished" class="deliver-uploads__actions">
+				<NcButton variant="tertiary" @click="store.hideFinished()">
+					{{ t('deliver', 'Hide finished') }}
+				</NcButton>
+			</div>
 		</div>
-		<template #actions>
-			<NcButton v-if="store.items.some((item) => item.status === 'done' && settled(item))" variant="tertiary" @click="store.hideFinished()">
+		<template v-if="!isMobile" #actions>
+			<NcButton v-if="finished" variant="tertiary" @click="store.hideFinished()">
 				{{ t('deliver', 'Hide finished') }}
 			</NcButton>
-			<NcButton variant="secondary" @click="store.expanded = false">
+			<NcButton variant="secondary" @click="collapse">
 				{{ store.sending.length ? t('deliver', 'Continue in the background') : t('deliver', 'Close') }}
 			</NcButton>
 		</template>
-	</DeliverDialog>
-	<!-- Minimised: a card in the corner, a bar on phones, on every view (story 134) -->
+	</component>
+	<!-- Minimised: a card in the corner, a bar on phones, on every view but the Review view, whose button stands for it (story 134) -->
 	<div
-		v-else-if="store.items.length"
+		v-else-if="store.items.length && !store.inBar"
 		class="deliver-uploads-card"
 		:class="{ 'deliver-uploads-card--bar': isMobile }"
 		tabindex="-1">
-		<span class="hidden-visually" role="status">{{ said }}</span>
+		<span class="hidden-visually" role="status">{{ store.said }}</span>
 		<button type="button" class="deliver-uploads-card__open" @click="store.expanded = true">
 			<NcIconSvgWrapper :svg="store.sending.length ? uploadIcon : doneIcon" :size="20" />
-			<span class="deliver-uploads-card__text">{{ summary }}</span>
+			<span class="deliver-uploads-card__text">{{ store.summary }}</span>
 			<NcIconSvgWrapper :svg="expandIcon" :size="20" />
 		</button>
 		<NcButton
@@ -292,10 +289,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 			</template>
 		</NcButton>
 		<!-- A refused name is settled right here too, one upload after the other -->
-		<div v-if="refused" :key="refused.id" class="deliver-uploads-card__refused">
-			<NameText class="deliver-uploads-card__text" :name="refused.renamed ?? refused.name" :title="refused.renamed ?? refused.name" />
-			<span :id="`deliver-upload-reason-${refused.id}`" class="deliver-uploads__status--error">{{ refused.error }}</span>
-			<UploadRename :item="refused" />
+		<div v-if="store.refused" :key="store.refused.id" class="deliver-uploads-card__refused">
+			<NameText class="deliver-uploads-card__text" :name="store.refused.renamed ?? store.refused.name" :title="store.refused.renamed ?? store.refused.name" />
+			<span :id="`deliver-upload-reason-${store.refused.id}`" class="deliver-uploads__status--error">{{ store.refused.error }}</span>
+			<UploadRename :item="store.refused" />
 		</div>
 		<NcProgressBar v-if="store.sending.length" class="deliver-uploads-card__progress" :value="store.totals.percent" />
 	</div>
@@ -312,6 +309,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 	flex-direction: column;
 	gap: calc(3 * var(--default-grid-baseline));
 	padding-bottom: calc(2 * var(--default-grid-baseline));
+}
+
+.deliver-uploads__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: calc(2 * var(--default-grid-baseline));
 }
 
 .deliver-uploads__drop {
@@ -436,6 +439,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 	border-radius: var(--border-radius-large);
 	background: var(--color-main-background);
 	box-shadow: 0 0 12px var(--color-box-shadow);
+}
+
+/* Off the body, it lacks the border-box Nextcloud gives everything in the content area */
+.deliver-uploads-card,
+.deliver-uploads-card :deep(*) {
+	box-sizing: border-box;
 }
 
 .deliver-uploads-card--bar {

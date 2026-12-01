@@ -5149,11 +5149,14 @@ test.describe('Uploads whose name is taken', () => {
 		}, [...other])
 		await expect.poll(async () => (await versions()).find((names) => names.length === 3)?.[0][0]).toBe('mix_v4.wav')
 
-		// The button in the Review view, where a name that is free stays as it is
+		// The button in the Review view, where a name that is free stays as it is; with an upload still
+		// interrupted it opens the dialog, which uploads the next Version of the Asset there (#265)
 		const newest = (await assets()).find((asset) => asset.versions.length === 3).versions[0]
 		await page.goto(`/apps/deliver/versions/${newest.id}`)
-		chooser = page.waitForEvent('filechooser')
 		await page.getByRole('button', { name: 'New Version' }).click()
+		await expect(uploads).toContainText('Drop a file here to upload it as a new Version of')
+		chooser = page.waitForEvent('filechooser')
+		await uploads.getByRole('button', { name: 'Choose a file' }).click()
 		await (await chooser).setFiles({ name: 'master.wav', mimeType: 'audio/wav', buffer: other })
 		await expect.poll(async () => (await versions()).find((names) => names.length === 4)?.[0][0]).toBe('master.wav')
 	})
@@ -5299,6 +5302,89 @@ test.describe('Uploads whose name is taken', () => {
 		}
 		await expect(said).toHaveText('A file with this name is already in the folder.')
 		expect((await versions()).flat().map(([name]) => name).sort()).toEqual(['lost.wav', 'mix.wav'])
+	})
+
+	test('in the Review view the New Version button stands for the card: its bar, its stats, its window and a refused name, on a desktop and on a phone', async () => {
+		const id = (await assets())[0].versions[0].id
+		for (const [name, device] of [['desk', {}], ['phone', PHONE]]) {
+			await context.close()
+			context = await browser.newContext({ baseURL: BROWSER_URL, ...device })
+			page = await context.newPage()
+			await login(page)
+			// The mix's name is taken, and Nextcloud holds the numbered one it goes on to, then refuses it
+			let release
+			const held = new Promise((resolve) => {
+				release = resolve
+			})
+			await page.route(/\/mix_v\d+\.wav$/, async (route) => {
+				if (route.request().method() !== 'PUT') {
+					return route.continue()
+				}
+				await held
+				return route.fulfill({ status: 400 })
+			})
+			await page.goto(`/apps/deliver/versions/${id}`)
+			const bar = page.locator('.deliver-uploads-button')
+			const button = bar.getByRole('button')
+			// Idle, a phone has it in its menu only
+			await expect(bar).toHaveCount(name === 'phone' ? 0 : 1)
+			const file = { name: 'mix.wav', mimeType: 'audio/wav', buffer: other }
+			if (name === 'phone') {
+				await page.locator('.deliver-layout input[type=file][accept="audio/*"]').setInputFiles(file)
+			} else {
+				// On a desktop, idle, it picks the next Version at once
+				await expect(button).toHaveAttribute('title', 'Upload a new cut and stack it on top')
+				const chooser = page.waitForEvent('filechooser')
+				await button.click()
+				await (await chooser).setFiles(file)
+			}
+			await expect(bar.getByRole('progressbar')).toBeVisible()
+			await expect(button).toHaveAttribute('title', /^1 upload · /)
+			release()
+
+			// Refused, it turns red and takes the focus from nobody; no card covers the Comment field (#265)
+			await expect(button).toHaveAttribute('title', /^Something failed\. mix_v\d+\.wav\. This name is not allowed\.$/)
+			await expect(button).toHaveClass(/button-vue--error/)
+			await expect(page.locator('.deliver-uploads-card')).toHaveCount(0)
+			expect(await page.locator('#deliver-comment-body').evaluate((field) => {
+				const box = field.getBoundingClientRect()
+				return field.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+			})).toBe(true)
+
+			// A click or tap opens the window with the stats, at the field that asks for another name; on a phone a sheet from below, with no ✕ up at the top
+			await button.click()
+			const uploads = page.getByRole('dialog', { name: 'Uploads' })
+			const field = uploads.getByLabel('New name')
+			await expect(field).toBeFocused()
+			await expect(page.locator('.deliver-sheet')).toHaveCount(name === 'phone' ? 1 : 0)
+			// Every way out only closes the window, the sheet's gesture and the dialog's ✕, Close and Escape alike: the refused
+			// upload stays, renamable, the button red, and the focus goes back to it; the field takes the first Escape itself
+			const escape = async () => {
+				await page.keyboard.press('Escape')
+				await page.keyboard.press('Escape')
+			}
+			const closes = name === 'phone'
+				? [async () => page.touchscreen.tap(195, (await uploads.boundingBox()).y / 2), escape]
+				: [() => uploads.getByRole('button', { name: 'Close' }).last().click(), () => uploads.getByRole('button', { name: 'Close' }).first().click(), escape]
+			await expect(uploads.getByRole('button', { name: 'Close' })).toHaveCount(name === 'phone' ? 0 : 2)
+			for (const close of closes) {
+				await close()
+				await expect(uploads).toHaveCount(0)
+				await expect(button).toHaveClass(/button-vue--error/)
+				await expect(button).toBeFocused()
+				await button.click()
+				await expect(field).toBeFocused()
+			}
+			await field.fill(`${name} cut.wav`)
+			await page.keyboard.press('Enter')
+			await expect.poll(async () => (await versions()).flat().map(([each]) => each)).toContain(`${name} cut.wav`)
+			if (name === 'phone') {
+				// A tap on the strip above the sheet closes it
+				const panel = await uploads.boundingBox()
+				await page.touchscreen.tap(195, panel.y / 2)
+				await expect(uploads).toHaveCount(0)
+			}
+		}
 	})
 })
 

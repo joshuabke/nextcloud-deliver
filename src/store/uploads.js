@@ -2,7 +2,7 @@ import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
 import { defineStore } from 'pinia'
 import { chunkSizeFor, decodeInTurn, enableFile, errorMessage, getVersion, giveAudioWaveform, giveLoudness, measureWavInTurn, regenerateVersion, uploadsUrl } from '../api.js'
-import { t } from '../lib/l10n.js'
+import { n, t } from '../lib/l10n.js'
 import { mediaKind, reviewable, stackKind } from '../lib/media.js'
 import { cannotConvert, clearProxies, convertInTurn, dropProxy, handInPass, inspect, uploadProxy } from '../lib/proxy.js'
 import { atUpload, lightest, passOf } from '../lib/proxyPlan.js'
@@ -10,7 +10,7 @@ import { refusal } from '../lib/unsupported.js'
 import { browserEnv, current, folderOf, goesOn, HEARTBEAT, retrying, sameFile, uploadFile } from '../lib/upload.js'
 import { ACTIVE, mergeBoard, totals } from '../lib/uploadBoard.js'
 import { freeName, nameRefused } from '../lib/uploadName.js'
-import { busy, handOver, holdsTab, settled } from '../lib/uploadStatus.js'
+import { busy, handOver, holdsTab, processingFailed, settled, timeLeft } from '../lib/uploadStatus.js'
 import { versionNames } from '../lib/versionName.js'
 import { useProjectsStore } from './projects.js'
 
@@ -80,8 +80,10 @@ export const useUploadsStore = defineStore('uploads', {
 		items: [],
 		/** Whether the dialog is open; closed, the card sits in the corner while there are uploads */
 		expanded: false,
-		/** The folder of the view on screen that the dialog uploads into: { folderUrl, projectId, where }, or null */
+		/** The folder of the view on screen that the dialog uploads into: { folderUrl, projectId, where }, in the Review view with what add() takes for the next Version too; or null */
 		target: null,
+		/** Whether the view on screen shows the uploads in its own button instead of the card: the Review view (#265) */
+		inBar: false,
 		/** Bytes per second, smoothed */
 		speed: 0,
 		running: false,
@@ -118,6 +120,38 @@ export const useUploadsStore = defineStore('uploads', {
 		passing() {
 			return (versionId) => Boolean(this.passFor(versionId))
 		},
+		/** One line for the card, the dialog and the button in the Review view: how far the queue is */
+		summary() {
+			// The uploads of every tab, as the tab that sends them shows them
+			const sending = this.sending.length
+			if (sending > 0) {
+				return [n('deliver', '%n upload', '%n uploads', sending), `${this.totals.percent} %`, timeLeft(this.totals.eta)].filter(Boolean).join(' · ')
+			}
+			if (this.items.some((item) => item.status === 'done' && !settled(item))) {
+				return t('deliver', 'Processing')
+			}
+			if (this.items.some((item) => item.status === 'interrupted')) {
+				return t('deliver', 'Uploads interrupted')
+			}
+			if (this.items.some((item) => item.status === 'failed' || processingFailed(item))) {
+				return t('deliver', 'Something failed')
+			}
+			return t('deliver', 'All done')
+		},
+		/**
+		 * @param {object} state - the store's
+		 * @return {?object} the first upload that asks for another name, which the card shows
+		 */
+		refused: (state) => state.items.find((item) => item.taken),
+		/** What the card or the button has to say */
+		said() {
+			return [this.summary, this.refused?.renamed ?? this.refused?.name, this.refused?.error].filter(Boolean).join('. ')
+		},
+		/**
+		 * @param {object} state - the store's
+		 * @return {boolean} whether any upload is still going, being processed, or asks for something
+		 */
+		unsettled: (state) => state.items.some((item) => item.status !== 'done' || !settled(item)),
 		/** Whether the card may be closed: nothing sends, here or in another tab, and nothing is being made */
 		closable() {
 			return this.active.length === 0 && this.items.every((item) => item.status !== 'elsewhere' && (item.status !== 'done' || settled(item)))
