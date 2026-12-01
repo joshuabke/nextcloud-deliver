@@ -4488,12 +4488,14 @@ test.describe('Comparing sound', () => {
 					if (performance.now() - start < 1500) {
 						requestAnimationFrame(tick)
 					} else {
-						resolve(Math.max(...found))
+						resolve(found)
 					}
 				}
 				requestAnimationFrame(tick)
 			}))
-			expect(apart).toBeLessThan(0.005)
+			// A side started late stays that far apart; a single reading apart is told by the rest (#255)
+			const sorted = apart.toSorted((x, y) => x - y)
+			expect(sorted.at(-1), `${pair === cut ? 'video' : 'audio'}: ${apart.filter((each) => each >= 0.005).length} of ${apart.length} readings 5 ms or more apart, median ${sorted[apart.length >> 1]}`).toBeLessThan(0.005)
 			expect(await fresh.evaluate(() => window.seeks)).toEqual([1, 1])
 			await fresh.close()
 		}
