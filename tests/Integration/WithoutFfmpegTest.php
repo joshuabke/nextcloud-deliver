@@ -790,6 +790,10 @@ class WithoutFfmpegTest extends TestCase {
 		$this->cron($id);
 		self::assertSame([1, 1], $this->told($address));
 		foreach (['once', 'twice'] as $times) {
+			// The first Comment locks the file and its deletion unlocks it (ADR 0018): a new ETag each time, the same content
+			$comment = $this->nc->ocs('POST', "/versions/$id/comments", ['inFrame' => 0, 'body' => 'here']);
+			self::assertSame(201, $comment['status'], json_encode($comment['data']));
+			self::assertSame(200, $this->nc->ocs('DELETE', "/comments/{$comment['data']['id']}")['status']);
 			self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/regenerate")['status']);
 			$this->worker();
 			$this->cron($id);

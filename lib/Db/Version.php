@@ -95,7 +95,7 @@ class Version extends Entity {
 	protected string $proxyState = 'none';
 	/** Whether its Proxy came in through the API, from a browser or made by hand, not from ffmpeg (ADR 0020) */
 	protected ?bool $proxyHandedIn = null;
-	/** The ETag of the file the Managers were told a browser has to make its Proxy of (ADR 0019), so that they hear once per content */
+	/** The modification time and size ("mtime:size") of the file the Managers were told a browser has to make its Proxy of (ADR 0019), so that they hear once per content */
 	protected ?string $browserPassTold = null;
 	protected string $thumbsState = 'none';
 	protected string $waveformState = 'none';

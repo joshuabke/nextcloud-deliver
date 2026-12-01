@@ -1253,10 +1253,12 @@ class DerivedMedia {
 		if ($file === null || $version->getState() !== Version::STATE_READY || $this->projects->isDeleted($version->getProjectId())) {
 			return self::ASK_LATER;
 		}
-		// Once per content of the file: reading the same again, as a regeneration does, tells nobody anew (#205)
-		if ($this->proxyFromBrowser($version, (int)$file->getSize()) && $version->getBrowserPassTold() !== $file->getEtag()) {
+		// Once per content of the file: reading the same again, as a regeneration does, tells nobody anew (#205).
+		// Not by its ETag, which a lock or unlock changes too (ADR 0018)
+		$content = $file->getMTime() . ':' . $file->getSize();
+		if ($this->proxyFromBrowser($version, (int)$file->getSize()) && $version->getBrowserPassTold() !== $content) {
 			$this->browserPassMail->needed($version, $this->notifications->browserPassNeeded($version));
-			$version->setBrowserPassTold($file->getEtag());
+			$version->setBrowserPassTold($content);
 			$this->versions->update($version);
 		}
 		return null;
