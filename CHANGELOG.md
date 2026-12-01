@@ -2,9 +2,14 @@
 
 ## 0.21.1 – 2026-12-01
 
+### Changed
+
+- Show uploads in the Review view in its New Version button, and the uploads window as a sheet on a phone.
+
+### Fixed
+
 - Tell the Managers once per file content that a browser has to make its Proxy.
 - Redraw nothing on a Comment poll that brings no change.
-- Show uploads above the Review view, in its New Version button.
 
 ## 0.21.0 – 2026-12-01
 
