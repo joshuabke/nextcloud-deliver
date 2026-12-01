@@ -20,6 +20,11 @@ describe('polling merge', () => {
 		expect(merged.map((c) => c.id)).toEqual([2])
 	})
 
+	it('gives the same list back when a poll brings no change, so nothing that watches it draws again', () => {
+		const current = [comment(1, 10), comment(2, 20)]
+		expect(mergeComments(current, [], [2, 1])).toBe(current)
+	})
+
 	it('keeps everything when no id list came with the answer', () => {
 		const merged = mergeComments([comment(1, 10), comment(2, 20)], [], null)
 		expect(merged).toHaveLength(2)
