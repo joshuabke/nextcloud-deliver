@@ -42,6 +42,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setProxyState(string $proxyState)
  * @method ?bool getProxyHandedIn()
  * @method void setProxyHandedIn(bool $proxyHandedIn)
+ * @method ?string getBrowserPassTold()
+ * @method void setBrowserPassTold(?string $browserPassTold)
  * @method string getThumbsState()
  * @method void setThumbsState(string $thumbsState)
  * @method string getScrubState()
@@ -93,6 +95,8 @@ class Version extends Entity {
 	protected string $proxyState = 'none';
 	/** Whether its Proxy came in through the API, from a browser or made by hand, not from ffmpeg (ADR 0020) */
 	protected ?bool $proxyHandedIn = null;
+	/** The modification time and size ("mtime:size") of the file the Managers were told a browser has to make its Proxy of (ADR 0019), so that they hear once per content */
+	protected ?string $browserPassTold = null;
 	protected string $thumbsState = 'none';
 	protected string $waveformState = 'none';
 	protected string $scrubState = 'none';

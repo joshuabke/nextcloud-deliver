@@ -125,6 +125,8 @@ class NotificationService {
 	 */
 	public function browserPassNeeded(Version $version): array {
 		$told = array_values(array_diff($this->members->managersOf($version), $this->mutes->mutedBy($version->getProjectId() ?? 0)));
+		// One for new content takes the place of the last
+		$this->dismiss('browserpass', (string)$version->getId());
 		$this->send($version, self::BROWSER_PASS, 'browserpass', (string)$version->getId(), [], $told);
 		return $told;
 	}
