@@ -5147,11 +5147,14 @@ test.describe('Uploads whose name is taken', () => {
 		}, [...other])
 		await expect.poll(async () => (await versions()).find((names) => names.length === 3)?.[0][0]).toBe('mix_v4.wav')
 
-		// The button in the Review view, where a name that is free stays as it is
+		// The button in the Review view, where a name that is free stays as it is; with an upload still
+		// interrupted it opens the dialog, which uploads the next Version of the Asset there (#265)
 		const newest = (await assets()).find((asset) => asset.versions.length === 3).versions[0]
 		await page.goto(`/apps/deliver/versions/${newest.id}`)
-		chooser = page.waitForEvent('filechooser')
 		await page.getByRole('button', { name: 'New Version' }).click()
+		await expect(uploads).toContainText('Drop a file here to upload it as a new Version of')
+		chooser = page.waitForEvent('filechooser')
+		await uploads.getByRole('button', { name: 'Choose a file' }).click()
 		await (await chooser).setFiles({ name: 'master.wav', mimeType: 'audio/wav', buffer: other })
 		await expect.poll(async () => (await versions()).find((names) => names.length === 4)?.[0][0]).toBe('master.wav')
 	})
