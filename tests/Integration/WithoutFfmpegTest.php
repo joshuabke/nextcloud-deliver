@@ -783,6 +783,31 @@ class WithoutFfmpegTest extends TestCase {
 		self::assertSame([1, 0], $this->told($address), 'the notification goes with the Proxy');
 	}
 
+	public function testTheManagersAreMailedOncePerContentOfTheFile(): void {
+		$this->make(self::PRORES);
+		$id = (int)$this->upload('master.mov')['id'];
+		$address = $this->listen();
+		$this->cron($id);
+		self::assertSame([1, 1], $this->told($address));
+		foreach (['once', 'twice'] as $times) {
+			self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/regenerate")['status']);
+			$this->worker();
+			$this->cron($id);
+			self::assertSame([1, 1], $this->told($address), "the same file read again $times: the notification stands in its place, no new mail");
+		}
+
+		self::assertSame(204, $this->nc->davStatus('PUT', "{$this->root}/master.mov", (string)file_get_contents($this->fixture)));
+		$this->worker();
+		$this->cron($id);
+		self::assertSame([2, 1], $this->told($address), 'the file written again in place');
+
+		self::assertSame(200, $this->handInProxy($id));
+		self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/regenerate")['status']);
+		$this->worker();
+		$this->cron($id);
+		self::assertSame([3, 1], $this->told($address), 'its Proxy handed in and gone again');
+	}
+
 	public function testNobodyIsToldWhileTheServerTakesTheProxyUnlessItsRequestDied(): void {
 		$this->make(self::PRORES);
 		$id = (int)$this->upload('master.mov')['id'];
