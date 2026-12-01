@@ -5340,14 +5340,22 @@ test.describe('Uploads whose name is taken', () => {
 				return field.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
 			})).toBe(true)
 
-			// A click or tap opens the window with the stats, at the field that asks for another name
+			// A click or tap opens the window with the stats, at the field that asks for another name; on a phone a sheet from below, with no ✕ up at the top
 			await button.click()
 			const uploads = page.getByRole('dialog', { name: 'Uploads' })
 			const field = uploads.getByLabel('New name')
 			await expect(field).toBeFocused()
+			await expect(page.locator('.deliver-sheet')).toHaveCount(name === 'phone' ? 1 : 0)
 			await field.fill(`${name} cut.wav`)
 			await page.keyboard.press('Enter')
 			await expect.poll(async () => (await versions()).flat().map(([each]) => each)).toContain(`${name} cut.wav`)
+			if (name === 'phone') {
+				await expect(uploads.getByRole('button', { name: 'Close' })).toHaveCount(0)
+				// A tap on the strip above the sheet closes it
+				const panel = await uploads.boundingBox()
+				await page.touchscreen.tap(195, panel.y / 2)
+				await expect(uploads).toHaveCount(0)
+			}
 		}
 	})
 })

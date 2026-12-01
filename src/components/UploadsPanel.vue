@@ -5,10 +5,11 @@ import closeIcon from '@mdi/svg/svg/close.svg?raw'
 import uploadIcon from '@mdi/svg/svg/tray-arrow-up.svg?raw'
 import { formatFileSize } from '@nextcloud/files'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
+import BottomSheet from './BottomSheet.vue'
 import DeliverDialog from './DeliverDialog.vue'
 import NameText from './NameText.vue'
 import UploadRename from './UploadRename.vue'
@@ -26,6 +27,14 @@ const dragging = ref(false)
 
 /** Where to read what a server without ffmpeg can do about it (story 138) */
 const FFMPEG_HELP = 'https://github.com/joshuabke/nextcloud-deliver/blob/main/docs/admin.md#derived-media'
+
+/** Whether any upload is done and processed, for "Hide finished" */
+const finished = computed(() => store.items.some((item) => item.status === 'done' && settled(item)))
+
+/** Back to the card, or in the Review view to its button */
+function collapse() {
+	store.expanded = false
+}
 
 /** The fields of the dialog that ask for another name */
 const renames = ref([])
@@ -104,11 +113,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 </script>
 
 <template>
-	<DeliverDialog
+	<!-- A dialog, on a phone a sheet from below that a stroke down or a tap above it closes (#265) -->
+	<component
+		:is="isMobile ? BottomSheet : DeliverDialog"
 		v-if="store.expanded"
-		:name="t('deliver', 'Uploads')"
-		size="normal"
-		@closing="store.expanded = false">
+		v-bind="isMobile ? { label: t('deliver', 'Uploads') } : { name: t('deliver', 'Uploads'), size: 'normal' }"
+		v-on="isMobile ? { close: collapse } : { closing: collapse }">
+		<template v-if="isMobile" #header>
+			{{ t('deliver', 'Uploads') }}
+		</template>
 		<div class="deliver-uploads">
 			<div
 				v-if="store.target"
@@ -238,17 +251,26 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 					<a :href="FFMPEG_HELP" target="_blank" rel="noopener noreferrer">{{ t('deliver', 'What can be done without ffmpeg ↗') }}</a>
 				</p>
 			</details>
+			<!-- What the dialog has at its foot; leaving the sheet is its own gesture -->
+			<div v-if="isMobile && (finished || store.inBar && store.closable)" class="deliver-uploads__actions">
+				<NcButton v-if="finished" variant="tertiary" @click="store.hideFinished()">
+					{{ t('deliver', 'Hide finished') }}
+				</NcButton>
+				<NcButton v-if="store.inBar && store.closable" variant="secondary" @click="store.close()">
+					{{ t('deliver', 'Close') }}
+				</NcButton>
+			</div>
 		</div>
-		<template #actions>
-			<NcButton v-if="store.items.some((item) => item.status === 'done' && settled(item))" variant="tertiary" @click="store.hideFinished()">
+		<template v-if="!isMobile" #actions>
+			<NcButton v-if="finished" variant="tertiary" @click="store.hideFinished()">
 				{{ t('deliver', 'Hide finished') }}
 			</NcButton>
 			<!-- Without the card, closing the dialog when everything is over is what the card's ✕ does -->
-			<NcButton variant="secondary" @click="store.inBar && store.closable ? store.close() : store.expanded = false">
+			<NcButton variant="secondary" @click="store.inBar && store.closable ? store.close() : collapse()">
 				{{ store.sending.length ? t('deliver', 'Continue in the background') : t('deliver', 'Close') }}
 			</NcButton>
 		</template>
-	</DeliverDialog>
+	</component>
 	<!-- Minimised: a card in the corner, a bar on phones, on every view but the Review view, whose button stands for it (story 134) -->
 	<div
 		v-else-if="store.items.length && !store.inBar"
@@ -291,6 +313,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 	flex-direction: column;
 	gap: calc(3 * var(--default-grid-baseline));
 	padding-bottom: calc(2 * var(--default-grid-baseline));
+}
+
+.deliver-uploads__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: calc(2 * var(--default-grid-baseline));
 }
 
 .deliver-uploads__drop {
