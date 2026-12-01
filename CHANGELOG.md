@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.1 – 2026-12-01
+
+- Tell the Managers once per file content that a browser has to make its Proxy.
+- Redraw nothing on a Comment poll that brings no change.
+- Show uploads above the Review view, in its New Version button.
+
 ## 0.21.0 – 2026-12-01
 
 ### Added
