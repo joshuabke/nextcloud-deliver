@@ -7,7 +7,7 @@ import compareIcon from '@mdi/svg/svg/compare.svg?raw'
 import shareIcon from '@mdi/svg/svg/share-variant-outline.svg?raw'
 import uploadIcon from '@mdi/svg/svg/tray-arrow-up.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -27,6 +27,7 @@ import ImageViewer from '../components/ImageViewer.vue'
 import NameText from '../components/NameText.vue'
 import ReviewLayout from '../components/ReviewLayout.vue'
 import ReviewLinks from '../components/ReviewLinks.vue'
+import UploadsButton from '../components/UploadsButton.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
 import { errorMessage, getVersion, giveWaveform, listMembers, updateAsset } from '../api.js'
@@ -83,6 +84,7 @@ const compareWith = computed(() => {
 	return (stack[index + 1] ?? stack[0])?.id
 })
 const folderUrl = computed(() => uploadFolder(context.value?.versions ?? []))
+const mayUpload = computed(() => Boolean(context.value?.manages && context.value.filesWrite && folderUrl.value))
 
 const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
 	version,
@@ -157,29 +159,41 @@ function step(by) {
 }
 
 /**
- * Uploads the picked file as the next Version, with the card in the corner
- * (story 134), and opens it once it is there, unless the Member moved on
+ * Where a file picked here, or in the Uploads dialog, goes: the next Version,
+ * opened once it is there, unless the Member moved on
+ */
+watchEffect(() => {
+	const from = props.id
+	uploads.target = mayUpload.value
+		? {
+				folderUrl: folderUrl.value,
+				projectId: context.value.project.id,
+				assetId: context.value.asset.id,
+				versions: context.value.versions,
+				where: context.value.asset.name,
+				onDone: (versionId) => {
+					if (props.id === from && router.currentRoute.value.path === `/versions/${from}`) {
+						router.push(`/versions/${versionId}`)
+					}
+				},
+			}
+		: null
+})
+onBeforeUnmount(() => {
+	uploads.target = null
+})
+
+/**
+ * Uploads the picked file as the next Version, shown by the button in the bar (story 134)
  *
  * @param {Event} event - the file input's change event
  */
 function upload(event) {
 	const file = event.target.files?.[0]
 	event.target.value = ''
-	if (!file) {
-		return
+	if (file) {
+		uploads.add([file], uploads.target)
 	}
-	const from = props.id
-	uploads.add([file], {
-		folderUrl: folderUrl.value,
-		projectId: context.value.project.id,
-		assetId: context.value.asset.id,
-		versions: context.value.versions,
-		onDone: (versionId) => {
-			if (props.id === from && router.currentRoute.value.path === `/versions/${from}`) {
-				router.push(`/versions/${versionId}`)
-			}
-		},
-	})
 }
 </script>
 
@@ -244,16 +258,8 @@ function upload(event) {
 				</template>
 			</NcButton>
 			<VersionPicker :versions="context.versions" :current="id" @select="$router.push(`/versions/${$event}`)" />
-			<template v-if="context.manages && context.filesWrite">
-				<NcButton
-					v-if="folderUrl && !isMobile"
-					:title="t('deliver', 'Upload a new cut and stack it on top')"
-					@click="fileInput.click()">
-					<template #icon>
-						<NcIconSvgWrapper :svg="uploadIcon" />
-					</template>
-					{{ t('deliver', 'New Version') }}
-				</NcButton>
+			<UploadsButton :canPick="mayUpload" @pick="fileInput.click()" />
+			<template v-if="mayUpload">
 				<input
 					ref="fileInput"
 					type="file"
@@ -290,7 +296,7 @@ function upload(event) {
 				{{ t('deliver', 'Next Asset') }}
 			</NcActionButton>
 			<NcActionButton
-				v-if="context.manages && context.filesWrite && folderUrl"
+				v-if="mayUpload"
 				closeAfterClick
 				@click="fileInput.click()">
 				<template #icon>

@@ -490,6 +490,8 @@ OC.L10N.register(
 		"Close": "Schließen",
 		"Continue in the background": "Im Hintergrund weiter",
 		"Drop files here to upload them into {where}": "Legen Sie Dateien hier ab, um sie nach {where} hochzuladen",
+		"Drop a file here to upload it as a new Version of {where}": "Legen Sie eine Datei hier ab, um sie als neue Version von {where} hochzuladen",
+		"Choose a file": "Datei auswählen",
 		"Everything else ffmpeg reads, such as ProRes, H.265, MXF or AVI, plays as a Proxy.": "Alles andere, was ffmpeg liest, etwa ProRes, H.265, MXF oder AVI, spielt als Proxy.",
 		"Failed": "Fehlgeschlagen",
 		"Hide finished": "Fertige ausblenden",

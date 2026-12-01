@@ -275,11 +275,6 @@ test.describe('Review view', () => {
 	})
 
 	test('comments on a Frame and on a Range, resolves and replies', async () => {
-		// The uploads before are still processing, and their card in the corner covers the Send button (#265): a fresh tab has none
-		await context.close()
-		context = await browser.newContext({ baseURL: BROWSER_URL })
-		page = await context.newPage()
-		await login(page)
 		await page.goto(`/apps/deliver/versions/${versionId}`)
 		await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
 
@@ -5304,27 +5299,51 @@ test.describe('Uploads whose name is taken', () => {
 		expect((await versions()).flat().map(([name]) => name).sort()).toEqual(['lost.wav', 'mix.wav'])
 	})
 
-	test('a refused name is settled in the card above the Review view, on a desktop and on a phone', async () => {
+	test('in the Review view the New Version button stands for the card: its bar, its stats, its window and a refused name, on a desktop and on a phone', async () => {
 		const id = (await assets())[0].versions[0].id
-		// The mix's name is taken, and Nextcloud refuses the numbered one it goes on to
-		const refuse = (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 400 }) : route.continue()
 		for (const [name, device] of [['desk', {}], ['phone', PHONE]]) {
 			await context.close()
 			context = await browser.newContext({ baseURL: BROWSER_URL, ...device })
 			page = await context.newPage()
 			await login(page)
-			await page.route(/\/mix_v\d+\.wav$/, refuse)
+			// The mix's name is taken, and Nextcloud holds the numbered one it goes on to, then refuses it
+			let release
+			const held = new Promise((resolve) => {
+				release = resolve
+			})
+			await page.route(/\/mix_v\d+\.wav$/, async (route) => {
+				if (route.request().method() !== 'PUT') {
+					return route.continue()
+				}
+				await held
+				return route.fulfill({ status: 400 })
+			})
 			await page.goto(`/apps/deliver/versions/${id}`)
+			const bar = page.locator('.deliver-uploads-button')
+			const button = bar.getByRole('button')
+			// Idle, a phone has it in its menu only
+			await expect(bar).toHaveCount(name === 'phone' ? 0 : 1)
 			await page.locator('.deliver-layout input[type=file][accept="audio/*"]').setInputFiles({ name: 'mix.wav', mimeType: 'audio/wav', buffer: other })
-			const corner = page.locator('.deliver-uploads-card')
-			await expect(corner.getByLabel('New name')).toBeVisible()
-			// The card lies above the layout, which fills the window, and keeps within it (#265)
-			expect(await corner.evaluate((element) => {
-				const box = element.getBoundingClientRect()
-				return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) && element.scrollWidth === element.clientWidth
+			await expect(bar.getByRole('progressbar')).toBeVisible()
+			await expect(button).toHaveAttribute('title', /^1 upload · /)
+			release()
+
+			// Refused, it turns red and takes the focus from nobody; no card covers the Comment field (#265)
+			await expect(button).toHaveAttribute('title', /^Something failed\. mix_v\d+\.wav\. This name is not allowed\.$/)
+			await expect(button).toHaveClass(/button-vue--error/)
+			await expect(page.locator('.deliver-uploads-card')).toHaveCount(0)
+			expect(await page.locator('#deliver-comment-body').evaluate((field) => {
+				const box = field.getBoundingClientRect()
+				return field.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
 			})).toBe(true)
-			await corner.getByLabel('New name').fill(`${name} cut.wav`)
-			await corner.getByRole('button', { name: 'Rename and upload' }).click()
+
+			// A click or tap opens the window with the stats, at the field that asks for another name
+			await button.click()
+			const uploads = page.getByRole('dialog', { name: 'Uploads' })
+			const field = uploads.getByLabel('New name')
+			await expect(field).toBeFocused()
+			await field.fill(`${name} cut.wav`)
+			await page.keyboard.press('Enter')
 			await expect.poll(async () => (await versions()).flat().map(([each]) => each)).toContain(`${name} cut.wav`)
 		}
 	})
