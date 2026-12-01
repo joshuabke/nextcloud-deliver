@@ -275,6 +275,11 @@ test.describe('Review view', () => {
 	})
 
 	test('comments on a Frame and on a Range, resolves and replies', async () => {
+		// The uploads before are still processing, and their card in the corner covers the Send button (#265): a fresh tab has none
+		await context.close()
+		context = await browser.newContext({ baseURL: BROWSER_URL })
+		page = await context.newPage()
+		await login(page)
 		await page.goto(`/apps/deliver/versions/${versionId}`)
 		await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
 
