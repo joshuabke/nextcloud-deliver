@@ -25,11 +25,15 @@ if ! curl -sf -o /dev/null "$url/status.php"; then
 fi
 if ! curl -sf -o /dev/null "$cdp/json/version"; then
 	docker rm -f "$chrome" >/dev/null 2>&1 || true
-	# Its own entrypoint would listen on 9222 on every address; this one listens on DELIVER_CDP's port, here only
-	docker run -d --name "$chrome" --memory=3g --shm-size=1g --network host \
-		--entrypoint /headless-shell/headless-shell "${DELIVER_CHROME_IMAGE:-chromedp/headless-shell}" \
-		--no-sandbox --use-gl=angle --use-angle=swiftshader \
-		--remote-debugging-address=127.0.0.1 --remote-debugging-port="${cdp##*:}" >/dev/null
+	# The image's own start, but on DELIVER_CDP's port and this machine only, where it listens on
+	# 9222 on every address. Keep socat in front: attached to Chrome directly, looped Ranges in
+	# "Comparing sound" stalled (2 of 2 runs of the block, 0 of 2 through socat).
+	port=${cdp##*:}
+	image=${DELIVER_CHROME_IMAGE:-chromedp/headless-shell}
+	# CI takes the newest Chrome of the image on every run
+	docker pull -q "$image" >/dev/null || true
+	docker run -d --name "$chrome" --memory=3g --shm-size=1g --network host --entrypoint sh \
+		"$image" -c "socat TCP4-LISTEN:$port,bind=127.0.0.1,fork TCP4:127.0.0.1:$((port + 1)) & exec /headless-shell/headless-shell --no-sandbox --use-gl=angle --use-angle=swiftshader --remote-debugging-address=127.0.0.1 --remote-debugging-port=$((port + 1))" >/dev/null
 	tries=0
 	until curl -sf -o /dev/null "$cdp/json/version"; do
 		tries=$((tries + 1))
