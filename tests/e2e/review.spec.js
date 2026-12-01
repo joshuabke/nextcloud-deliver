@@ -5326,7 +5326,16 @@ test.describe('Uploads whose name is taken', () => {
 			const button = bar.getByRole('button')
 			// Idle, a phone has it in its menu only
 			await expect(bar).toHaveCount(name === 'phone' ? 0 : 1)
-			await page.locator('.deliver-layout input[type=file][accept="audio/*"]').setInputFiles({ name: 'mix.wav', mimeType: 'audio/wav', buffer: other })
+			const file = { name: 'mix.wav', mimeType: 'audio/wav', buffer: other }
+			if (name === 'phone') {
+				await page.locator('.deliver-layout input[type=file][accept="audio/*"]').setInputFiles(file)
+			} else {
+				// On a desktop, idle, it picks the next Version at once
+				await expect(button).toHaveAttribute('title', 'Upload a new cut and stack it on top')
+				const chooser = page.waitForEvent('filechooser')
+				await button.click()
+				await (await chooser).setFiles(file)
+			}
 			await expect(bar.getByRole('progressbar')).toBeVisible()
 			await expect(button).toHaveAttribute('title', /^1 upload · /)
 			release()
@@ -5346,11 +5355,28 @@ test.describe('Uploads whose name is taken', () => {
 			const field = uploads.getByLabel('New name')
 			await expect(field).toBeFocused()
 			await expect(page.locator('.deliver-sheet')).toHaveCount(name === 'phone' ? 1 : 0)
+			// Every way out only closes the window, the sheet's gesture and the dialog's ✕, Close and Escape alike: the refused
+			// upload stays, renamable, the button red, and the focus goes back to it; the field takes the first Escape itself
+			const escape = async () => {
+				await page.keyboard.press('Escape')
+				await page.keyboard.press('Escape')
+			}
+			const closes = name === 'phone'
+				? [async () => page.touchscreen.tap(195, (await uploads.boundingBox()).y / 2), escape]
+				: [() => uploads.getByRole('button', { name: 'Close' }).last().click(), () => uploads.getByRole('button', { name: 'Close' }).first().click(), escape]
+			await expect(uploads.getByRole('button', { name: 'Close' })).toHaveCount(name === 'phone' ? 0 : 2)
+			for (const close of closes) {
+				await close()
+				await expect(uploads).toHaveCount(0)
+				await expect(button).toHaveClass(/button-vue--error/)
+				await expect(button).toBeFocused()
+				await button.click()
+				await expect(field).toBeFocused()
+			}
 			await field.fill(`${name} cut.wav`)
 			await page.keyboard.press('Enter')
 			await expect.poll(async () => (await versions()).flat().map(([each]) => each)).toContain(`${name} cut.wav`)
 			if (name === 'phone') {
-				await expect(uploads.getByRole('button', { name: 'Close' })).toHaveCount(0)
 				// A tap on the strip above the sheet closes it
 				const panel = await uploads.boundingBox()
 				await page.touchscreen.tap(195, panel.y / 2)

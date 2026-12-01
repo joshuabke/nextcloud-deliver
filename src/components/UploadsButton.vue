@@ -1,7 +1,7 @@
 <script setup>
 import uploadIcon from '@mdi/svg/svg/tray-arrow-up.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { onBeforeUnmount, onMounted } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
@@ -22,6 +22,27 @@ const emit = defineEmits(['pick'])
  */
 const store = useUploadsStore()
 const isMobile = useIsMobile()
+const root = ref(null)
+/** Whether this button opened the window, so the focus comes back here when it closes */
+let opened = false
+watch(() => store.expanded, async (expanded) => {
+	if (!expanded && opened) {
+		opened = false
+		await nextTick()
+		root.value?.querySelector('button')?.focus()
+	}
+})
+
+/** Opens the window while anything is unsettled, else picks the next Version */
+function click() {
+	if (store.unsettled) {
+		opened = true
+		store.expanded = true
+	} else {
+		emit('pick')
+	}
+}
+
 onMounted(() => {
 	store.inBar = true
 })
@@ -31,14 +52,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-	<div v-if="store.unsettled || (canPick && !isMobile)" class="deliver-uploads-button">
+	<div v-if="store.unsettled || (canPick && !isMobile)" ref="root" class="deliver-uploads-button">
 		<span class="hidden-visually" role="status">{{ store.unsettled ? store.said : '' }}</span>
 		<NcButton
 			:variant="store.refused ? 'error' : isMobile ? 'tertiary' : undefined"
 			:size="isMobile ? undefined : 'large'"
 			:aria-label="isMobile ? t('deliver', 'Uploads') : undefined"
 			:title="store.unsettled ? store.said : t('deliver', 'Upload a new cut and stack it on top')"
-			@click="store.unsettled ? store.expanded = true : emit('pick')">
+			@click="click">
 			<template #icon>
 				<NcIconSvgWrapper :svg="uploadIcon" />
 			</template>

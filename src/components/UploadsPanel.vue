@@ -251,13 +251,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 					<a :href="FFMPEG_HELP" target="_blank" rel="noopener noreferrer">{{ t('deliver', 'What can be done without ffmpeg ↗') }}</a>
 				</p>
 			</details>
-			<!-- What the dialog has at its foot; leaving the sheet is its own gesture -->
-			<div v-if="isMobile && (finished || store.inBar && store.closable)" class="deliver-uploads__actions">
-				<NcButton v-if="finished" variant="tertiary" @click="store.hideFinished()">
+			<!-- What the dialog has at its foot; leaving the sheet is its own gesture, which drops nothing -->
+			<div v-if="isMobile && finished" class="deliver-uploads__actions">
+				<NcButton variant="tertiary" @click="store.hideFinished()">
 					{{ t('deliver', 'Hide finished') }}
-				</NcButton>
-				<NcButton v-if="store.inBar && store.closable" variant="secondary" @click="store.close()">
-					{{ t('deliver', 'Close') }}
 				</NcButton>
 			</div>
 		</div>
@@ -265,8 +262,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 			<NcButton v-if="finished" variant="tertiary" @click="store.hideFinished()">
 				{{ t('deliver', 'Hide finished') }}
 			</NcButton>
-			<!-- Without the card, closing the dialog when everything is over is what the card's ✕ does -->
-			<NcButton variant="secondary" @click="store.inBar && store.closable ? store.close() : collapse()">
+			<NcButton variant="secondary" @click="collapse">
 				{{ store.sending.length ? t('deliver', 'Continue in the background') : t('deliver', 'Close') }}
 			</NcButton>
 		</template>
