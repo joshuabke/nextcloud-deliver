@@ -22,7 +22,7 @@ make build            # npm ci && vite build → js/
 npm run watch         # rebuild on change
 make test-integration # PHPUnit over the HTTP API, run inside the Nextcloud container
 npm run test:unit     # vitest, pure client logic only
-npm run test:e2e      # playwright against the dev instance
+dev/e2e.sh            # playwright against the dev instance, with a headless Chrome in Docker
 npm run lint          # eslint
 make lint-php         # PHP coding standard and Psalm; make fix-php applies the standard
 make occ ARGS="deliver:worker --once"  # any occ command inside the dev container
@@ -51,18 +51,20 @@ To reach the dev instance under another host name or address, put it into a giti
 
 `tests/Integration` is PHPUnit talking to the running dev instance over WebDAV and the OCS API, as a person or client would. `make test-integration` installs PHPUnit into `vendor/` through the Composer Docker image and runs it inside the Nextcloud container, where the instance is reachable as `http://localhost`. Override the target with the `DELIVER_TEST_URL`, `DELIVER_TEST_USER` and `DELIVER_TEST_PASSWORD` environment variables in `phpunit.xml`.
 
-`tests/e2e` drives a real browser through the same instance with Playwright. Without a Chrome on the machine, run one in Docker and let the tests attach to it over CDP:
+`tests/e2e` drives a real browser through the same instance with Playwright. `dev/e2e.sh` runs them in one call, its arguments going to `playwright test`:
 
 ```sh
-docker run -d --name deliver-chrome --shm-size=1g -p 127.0.0.1:9222:9222 chromedp/headless-shell
-DELIVER_BROWSER_URL=http://<address the container can reach>:8080 npm run test:e2e
+dev/e2e.sh -g "dashed line"                 # the tests whose title matches
+dev/e2e.sh tests/e2e/review.spec.js:4396   # one test by its line
 ```
 
-`DELIVER_CDP` points at the browser (default `http://127.0.0.1:9222`), `DELIVER_BROWSER_URL` at Nextcloud **as the browser sees it** — inside a container that is not `localhost`. The tests' own API calls go to `DELIVER_TEST_URL` (default `http://localhost:8080`), so an instance on another port needs that one too. The media fixtures are generated on first run by the ffmpeg of the dev container into the gitignored `tests/e2e/media/`; they are WebM because open-source Chromium builds carry no H.264 decoder.
+In a fresh checkout it installs and builds first (rebuilding after a change stays yours). It runs `make up` unless the instance answers, starts a headless Chrome in Docker (`chromedp/headless-shell`, or `DELIVER_CHROME_IMAGE`) on the host's network unless one answers, and runs the tests in the foreground. It needs a `.env` naming the checkout's `COMPOSE_PROJECT_NAME`, the instance's address `DELIVER_URL` (e.g. `http://localhost:8096`) and the Chrome's `DELIVER_CDP` (e.g. `http://127.0.0.1:9231`), and takes them from there alone, so a checkout never runs into another's defaults, instance or browser; a second checkout with its own project name and ports keeps apart. It stops when one of the three is exported with another value, and when the browser on that Chrome port is not its own Chrome (`deliver-chrome-<project>-<port>`). The Chrome opens Nextcloud as `localhost`, as in CI, because only a secure origin has WebCodecs, which the tests of uploads without ffmpeg need.
+
+The tests read `DELIVER_CDP` (the browser), `DELIVER_BROWSER_URL` (Nextcloud as the browser sees it) and `DELIVER_TEST_URL` (Nextcloud for their own API calls, default `http://localhost:8080`); `npm run test:e2e` runs them with whatever these say. The media fixtures are generated on first run by the ffmpeg of the dev container into the gitignored `tests/e2e/media/`; they are WebM because open-source Chromium builds carry no H.264 decoder.
 
 `npm run test:unit` is vitest on pure client logic only (timecode math, the keyboard map, the polling merge, the filename convention). Component rendering is covered by the browser tests instead; `vitest.config.js` keeps it to `src/`.
 
-PHPUnit has two tiers: `tests/Unit` for pure PHP (filename convention, timecode, export writers, pipeline arithmetic) and `tests/Integration` for everything that needs a running Nextcloud. `make test-integration` runs both; `--testsuite Unit` runs the fast one alone. `make test-integration SHARD=2/3` runs one of three shards of the integration tests (`dev/shard.php`); CI runs the three side by side, each against its own instance, and the browser tests in a fourth job, so that it takes about a third as long.
+PHPUnit has two tiers: `tests/Unit` for pure PHP (filename convention, timecode, export writers, pipeline arithmetic) and `tests/Integration` for everything that needs a running Nextcloud. `make test-integration` runs both; `--testsuite Unit` runs the fast one alone. `make test-integration SHARD=2/3` runs one of three shards of the integration tests (`dev/shard.php`); CI runs the three side by side, each against its own instance, and the browser tests in a fourth job, so that it takes about 15 minutes, the browser job the longest.
 
 ## Packaging and releases
 
