@@ -2033,6 +2033,13 @@ test.describe('Menus on a phone', () => {
 			await expect(dialog.locator('.deliver-sheet__header')).toHaveText(name)
 			await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0)
 			await expect(dialog.locator('.deliver-sheet__footer').getByRole('button')).toHaveText(action ? [action] : [])
+			if (action) {
+				// An Escape a field inside took already leaves the sheet open, as a dialog does
+				await dialog.locator('.v-select input').focus()
+				await dialog.locator('.deliver-sheet__body').evaluate((element) => element.addEventListener('keydown', (event) => event.preventDefault(), { once: true }))
+				await page.keyboard.press('Escape')
+				await expect(dialog).toBeVisible()
+			}
 			await page.keyboard.press('Escape')
 			await expect(dialog).toHaveCount(0)
 		}
@@ -2066,10 +2073,21 @@ test.describe('Menus on a phone', () => {
 		await page.keyboard.press('Escape')
 		await expect(settings).toHaveCount(0)
 
-		// A Review Link's settings, and its Activity as a sheet on top, which Escape closes alone
+		// A sheet from the open navigation takes the focus from it: Escape closes the sheet alone, and the focus goes back to its button
 		await page.getByRole('button', { name: 'Open navigation' }).tap()
-		await page.locator('.app-navigation').getByRole('button', { name: 'Create Review Link' }).tap()
+		const navigation = page.locator('.app-navigation')
+		const create = navigation.getByRole('button', { name: 'Create Review Link' })
+		await create.tap()
 		const link = page.locator('.deliver-sheet').getByRole('dialog').first()
+		await sheetReady(link)
+		await expect(link).toBeFocused()
+		await page.keyboard.press('Escape')
+		await expect(link).toHaveCount(0)
+		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
+		await expect(create).toBeFocused()
+
+		// A Review Link's settings, and its Activity as a sheet on top, which Escape closes alone
+		await navigation.locator('.app-navigation-entry').filter({ hasText: 'Whole Project' }).first().tap()
 		await sheetReady(link)
 		const activity = link.locator('.deliver-sheet__footer').getByRole('button', { name: 'Activity' })
 		await activity.tap()
@@ -2080,9 +2098,9 @@ test.describe('Menus on a phone', () => {
 		await expect(activity).toBeFocused()
 		await page.keyboard.press('Escape')
 		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
+		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
 
 		// A form: the sheet stands on a phone's keyboard, the field one writes in and Invite above it, and Invite saves
-		await page.getByRole('button', { name: 'Open navigation' }).tap()
 		await page.locator('.app-navigation').getByRole('button', { name: 'Invite a Reviewer' }).tap()
 		const invite = sheet('Invite a Reviewer')
 		await sheetReady(invite)
@@ -2134,6 +2152,25 @@ test.describe('Menus on a phone', () => {
 			return field.y >= room.y && field.y + field.height <= room.y + room.height
 		}).toBe(true)
 		await expect(name).toBeFocused()
+		// Its suggestions stay above the keyboard too
+		const run = randomBytes(3).toString('hex')
+		const cards = [0, 1, 2, 3, 4].map((index) => `/remote.php/dav/addressbooks/users/${USER}/contacts/deliver-e2e-${run}-${index}.vcf`)
+		for (const [index, card] of cards.entries()) {
+			const vcard = `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:deliver-e2e-${run}-${index}\r\nFN:Quill ${run} ${index}\r\nEMAIL:q${index}@studio.test\r\nEND:VCARD\r\n`
+			expect((await api.fetch(card, { method: 'PUT', data: vcard, headers: { 'Content-Type': 'text/vcard' } })).status()).toBe(201)
+		}
+		await keyboard(300)
+		await name.pressSequentially(run)
+		await expect(page.getByRole('option')).toHaveCount(5)
+		const suggestions = await page.getByRole('listbox').boundingBox()
+		expect(suggestions.y + suggestions.height).toBeLessThanOrEqual(300)
+		await name.press('Escape')
+		await expect(page.getByRole('listbox')).toHaveCount(0)
+		await expect(invite).toBeVisible()
+		for (const card of cards) {
+			await api.fetch(card, { method: 'DELETE' })
+		}
+		await keyboard(room)
 		const who = 'Rhea ' + randomBytes(3).toString('hex')
 		await name.fill(who)
 		await submit.tap()

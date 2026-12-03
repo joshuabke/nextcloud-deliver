@@ -1,4 +1,5 @@
 <script setup>
+import { createFocusTrap } from 'focus-trap'
 import { nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 
 // A sheet from below on a phone, as high as what it holds and at most up to a strip of the page:
@@ -14,6 +15,8 @@ const emit = defineEmits(['close'])
 // What is inside lays its form out as the sheet's rows (#343): inject('deliverSheet', false)
 provide('deliverSheet', true)
 
+/** The sheet with its strip, where the focus stays */
+const root = ref(null)
 const panel = ref(null)
 /** The part that scrolls */
 const body = ref(null)
@@ -93,35 +96,37 @@ function strokeEnd() {
 }
 
 /**
- * Escape closes, Tab stays inside the sheet
+ * Escape closes, unless something in the sheet took it already (an open list, a field of its own)
  *
  * @param {KeyboardEvent} event - the key
  */
 function onKey(event) {
-	if (event.key === 'Escape') {
+	if (event.key === 'Escape' && !event.defaultPrevented) {
 		event.preventDefault()
 		event.stopPropagation()
 		emit('close')
-	} else if (event.key === 'Tab') {
-		const focusable = [...panel.value.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-		if (!focusable.length) {
-			event.preventDefault()
-			return
-		}
-		const [first, last] = [focusable[0], focusable.at(-1)]
-		if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.value)) {
-			event.preventDefault()
-			last.focus()
-		} else if (!event.shiftKey && document.activeElement === last) {
-			event.preventDefault()
-			first.focus()
-		}
 	}
 }
+
+/**
+ * Tab stays inside the sheet. The trap joins `@nextcloud/vue`'s shared stack, as NcModal's does:
+ * a trap under the sheet (the app navigation's on a phone) pauses while it is open, and one
+ * over it (a confirmation) hands the focus back to it
+ */
+let trap = null
 
 onMounted(async () => {
 	viewport?.addEventListener('resize', onViewport)
 	viewport?.addEventListener('scroll', onViewport)
+	trap = createFocusTrap(root.value, {
+		trapStack: (window._nc_focus_trap ??= []),
+		initialFocus: false,
+		fallbackFocus: panel.value,
+		allowOutsideClick: true,
+		escapeDeactivates: false,
+		returnFocusOnDeactivate: false,
+	})
+	trap.activate()
 	await nextTick()
 	panel.value?.focus({ preventScroll: true })
 })
@@ -129,6 +134,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
 	viewport?.removeEventListener('resize', onViewport)
 	viewport?.removeEventListener('scroll', onViewport)
+	trap?.deactivate()
 	if (opener?.isConnected) {
 		opener.focus({ preventScroll: true })
 	}
@@ -138,6 +144,7 @@ onBeforeUnmount(() => {
 <template>
 	<Teleport to="body">
 		<div
+			ref="root"
 			class="deliver-sheet"
 			:style="keyboardRoom"
 			@pointerdown.capture="downOnStrip = $event.target === $event.currentTarget"
