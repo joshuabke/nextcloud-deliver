@@ -224,8 +224,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 				</li>
 			</ul>
 			<!-- Facts, not errors: what Deliver takes and what plays here (story 138) -->
-			<details class="deliver-uploads__formats" :open="store.items.length === 0">
-				<summary>{{ t('deliver', 'Which files Deliver takes') }}</summary>
+			<details class="deliver-uploads__formats">
+				<summary>{{ t('deliver', 'Supported formats') }}</summary>
 				<dl>
 					<dt>{{ t('deliver', 'Video') }}</dt>
 					<dd>

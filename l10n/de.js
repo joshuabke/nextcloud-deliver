@@ -531,7 +531,7 @@ OC.L10N.register(
 		"WAV, FLAC, MP3, AAC and Ogg play as they are.": "WAV, FLAC, MP3, AAC und Ogg spielen, wie sie sind.",
 		"Waveform": "Wellenform",
 		"What can be done without ffmpeg ↗": "Was sich ohne ffmpeg tun lässt ↗",
-		"Which files Deliver takes": "Welche Dateien Deliver nimmt",
+		"Supported formats": "Unterstützte Formate",
 		"{hours} h {minutes} min left": "noch {hours} h {minutes} min",
 		"{speed}/s": "{speed}/s",
 		"_Delete this Asset?_::_Delete %n Assets?_": [
@@ -683,6 +683,7 @@ OC.L10N.register(
 		"Mail me when a video needs its Proxy made in a browser": "Mir eine E-Mail schicken, wenn ein Video seinen Proxy im Browser erzeugen muss",
 		"{asset}, Version {number}, needs its Proxy made in a browser": "{asset}, Version {number}, braucht seinen Proxy im Browser",
 		"Open the Version": "Version öffnen",
+		"Deliver has no ffmpeg on this server, and this video goes above the Proxy bitrate threshold of {max} Mbit/s: it plays in browsers, but slowly on a weak connection. Open it in a browser and choose \"Make missing derived media in this browser\" in its menu, so that it gets a lighter Proxy. The browser needs the file on hand, and the tab has to stay open until it is done.": "Auf diesem Server ist kein ffmpeg, und dieses Video liegt über der Proxy-Bitratengrenze von {max} Mbit/s: Es spielt in Browsern ab, aber bei einer schwachen Verbindung nur langsam. Öffne es in einem Browser und wähle in seinem Menü „Fehlende abgeleitete Medien in diesem Browser erzeugen“, damit es einen leichteren Proxy bekommt. Der Browser braucht die Datei lokal, und der Tab muss offen bleiben, bis er fertig ist.",
 		"Deliver has no ffmpeg on this server, and this video does not play in browsers as it is. Open it in a browser and choose \"Make missing derived media in this browser\" in its menu, so that it can be reviewed. The browser needs the file on hand, and the tab has to stay open until it is done.": "Auf diesem Server ist kein ffmpeg, und dieses Video spielt in Browsern so nicht ab. Öffne es in einem Browser und wähle in seinem Menü „Fehlende abgeleitete Medien in diesem Browser erzeugen“, damit es geprüft werden kann. Der Browser braucht die Datei lokal, und der Tab muss offen bleiben, bis er fertig ist.",
 		"Make missing derived media from a file on this computer": "Fehlende abgeleitete Medien aus einer Datei auf diesem Computer erzeugen",
 		"This file is not the original of this Version: its size or date differs.": "Diese Datei ist nicht das Original dieser Version: Größe oder Datum weichen ab.",
