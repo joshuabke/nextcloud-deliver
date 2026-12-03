@@ -126,6 +126,19 @@ class VersionMapper extends Mapper {
 		return $this->findEntities($qb);
 	}
 
+	/**
+	 * Notes that the Managers were told a browser has to make the Proxy of this content of the file, unless the
+	 * Proxy came meanwhile: its hand-in cleared the note, and writing it back would keep a later one from being told
+	 */
+	public function setBrowserPassTold(int $id, string $content): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('browser_pass_told', $qb->createNamedParameter($content))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->neq('proxy_state', $qb->createNamedParameter('ready')))
+			->executeStatement();
+	}
+
 	/** Copies an Asset's Project onto its Versions */
 	public function setProjectOfAsset(int $assetId, ?int $projectId): void {
 		$qb = $this->db->getQueryBuilder();

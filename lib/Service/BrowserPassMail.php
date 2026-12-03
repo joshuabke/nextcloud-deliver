@@ -30,6 +30,7 @@ class BrowserPassMail {
 		private IFactory $l10n,
 		private IURLGenerator $urls,
 		private LoggerInterface $logger,
+		private PipelineSettings $settings,
 	) {
 	}
 
@@ -65,7 +66,10 @@ class BrowserPassMail {
 			$template->setSubject($subject);
 			$template->addHeader();
 			$template->addHeading($subject);
-			$template->addBodyText($l->t('Deliver has no ffmpeg on this server, and this video does not play in browsers as it is. Open it in a browser and choose "Make missing derived media in this browser" in its menu, so that it can be reviewed. The browser needs the file on hand, and the tab has to stay open until it is done.'));
+			// A Proxy is asked for a video browsers do not play, or for one that plays above the Proxy bitrate threshold (ADR 0019)
+			$template->addBodyText($version->getPlayable() === true
+				? strtr($l->t('Deliver has no ffmpeg on this server, and this video goes above the Proxy bitrate threshold of {max} Mbit/s: it plays in browsers, but slowly on a weak connection. Open it in a browser and choose "Make missing derived media in this browser" in its menu, so that it gets a lighter Proxy. The browser needs the file on hand, and the tab has to stay open until it is done.'), ['{max}' => (string)$this->settings->proxy()['maxBitrate']])
+				: $l->t('Deliver has no ffmpeg on this server, and this video does not play in browsers as it is. Open it in a browser and choose "Make missing derived media in this browser" in its menu, so that it can be reviewed. The browser needs the file on hand, and the tab has to stay open until it is done.'));
 			$template->addBodyButton($l->t('Open the Version'), $link);
 			$template->addFooter('', $l->getLanguageCode());
 			try {
