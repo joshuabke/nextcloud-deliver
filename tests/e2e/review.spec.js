@@ -2308,19 +2308,28 @@ test.describe('Menus on a phone', () => {
 		await sheet.locator('.deliver-menu-sheet__still').tap()
 		await expect(sheet).toContainText('Keep the extension .webm.')
 		await expect(field).toHaveValue('other kept.mov')
-		// Download tapped while renaming fetches the file under its new name, once that is saved
+		// An entry tapped while renaming saves the name and stays open for a fresh tap, which a file picker or a download
+		// needs the browser's leave for: Download then fetches the file under its new name
 		await field.fill('other dl.webm')
+		const downloadEntry = sheet.getByRole('menuitem', { name: 'Download', exact: true })
+		await downloadEntry.tap()
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other dl.webm')
+		await expect(card(page, 'other dl')).toBeVisible()
+		await expect(sheet).toBeVisible()
 		const download = page.waitForEvent('download')
-		await sheet.getByRole('menuitem', { name: 'Download', exact: true }).tap()
+		await downloadEntry.tap()
 		expect((await download).url()).toMatch(/other%20dl\.webm$/)
 		await expect(sheet).toHaveCount(0)
-		await expect(card(page, 'other dl')).toBeVisible()
 
-		// A tap on an entry while renaming saves the name and does what the entry does
+		// So does Select, which the second tap then does
 		await more.tap()
 		await sheetReady(sheet)
 		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
 		await field.fill('other.webm')
+		await sheet.getByRole('menuitem', { name: 'Select', exact: true }).tap()
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other.webm')
 		await sheet.getByRole('menuitem', { name: 'Select', exact: true }).tap()
 		await expect(sheet).toHaveCount(0)
 		const box = card(page, 'other').getByRole('checkbox', { name: 'Select other' })
@@ -2385,13 +2394,23 @@ test.describe('Menus on a phone', () => {
 		await expect(sheet).toHaveCount(0)
 		await page.getByRole('button', { name: 'More', exact: true }).tap()
 		await sheetReady(sheet)
-		// Renamed there, the bar takes the new name
+		// Renamed there, the bar takes the new name. New Version tapped while renaming saves it and waits for a
+		// fresh tap, which the file picker needs: after the wait for the server the tap's leave is spent
 		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
 		const field = sheet.getByRole('textbox', { name: 'Name' })
 		await field.fill('other cut.webm')
-		await field.press('Enter')
+		const newVersion = sheet.getByRole('menuitem', { name: 'New Version' })
+		await newVersion.tap()
+		await expect(field).toHaveCount(0)
 		await expect(sheet.locator('.deliver-menu-sheet__name')).toHaveText('other cut.webm')
 		await expect(page.locator('.deliver-review__title')).toContainText('other cut')
+		await expect(sheet).toBeVisible()
+		const chooser = page.waitForEvent('filechooser')
+		await newVersion.tap()
+		await chooser
+		await expect(sheet).toHaveCount(0)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		await sheetReady(sheet)
 		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
 		await field.fill('other.webm')
 		await field.press('Enter')

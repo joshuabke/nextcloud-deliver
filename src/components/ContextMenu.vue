@@ -192,21 +192,19 @@ async function setDue(value) {
 }
 
 /**
- * An entry tapped while the name is a field waits for its save: refused, it
- * does nothing and the field stays with what went wrong; saved, the entry as
- * the head's change left it runs, so Download fetches the file by its new name
+ * An entry tapped while the name is a field only saves it, and the sheet
+ * stays for a fresh tap on the entry as the head's change left it (Download
+ * by the new name): a file picker or a download needs the leave a tap gives,
+ * which the wait for the server would spend. Refused, the field stays with
+ * what went wrong.
  *
  * @param {MouseEvent} event - the click on the entry
  * @param {object} item - the entry
  */
-async function onEntry(event, item) {
+function onEntry(event, item) {
 	if (editing.value) {
 		event.preventDefault()
-		if (await saveName(true)) {
-			await nextTick()
-			const entries = [...(menu.value?.querySelectorAll('[role=menuitem]') ?? [])]
-			entries.find((each) => each.textContent.trim() === item.label)?.click()
-		}
+		saveName(true)
 		return
 	}
 	if (item.href) {
