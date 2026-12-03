@@ -2431,6 +2431,129 @@ test.describe('Menus on a phone', () => {
 		await phone.close()
 	})
 
+	test('the Project list takes the display options, kept for it alone, on a desktop and a phone (#345)', async ({ playwright }) => {
+		// A Project with badges: 12 Unseen Comments and 3 Assets with changes requested, by a Reviewer
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const busy = 'deliver-e2e-busy-' + randomBytes(3).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${busy}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		for (const name of ['alpha.webm', 'bravo.webm', 'charlie.webm']) {
+			expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		const busyId = (await (await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data.id
+		const versions = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${busyId}?format=json`)).json()).ocs.data.assets.map((asset) => asset.versions[0].id)
+		const { token } = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${busyId}/links?format=json`)).json()).ocs.data
+		const reviewer = await playwright.request.newContext({ baseURL: URL })
+		expect((await reviewer.post(`/apps/deliver/s/${token}/api/reviewer`, { data: { name: 'Mara' } })).ok()).toBe(true)
+		for (const version of versions) {
+			expect((await reviewer.put(`/apps/deliver/s/${token}/api/versions/${version}/approval`, { data: { status: 'changes' } })).ok()).toBe(true)
+			for (let frame = 0; frame < 4; frame++) {
+				expect((await reviewer.post(`/apps/deliver/s/${token}/api/versions/${version}/comments`, { data: { inFrame: frame, body: 'here' } })).ok()).toBe(true)
+			}
+		}
+		await reviewer.dispose()
+		/**
+		 * @param {import('@playwright/test').Page} page - the Project list
+		 * @return {Promise<object[]>} the busy Project's badges: their text, and whether each lies whole inside the still, or the row on a list
+		 */
+		const badges = (page) => page.locator('.deliver-project-card', { hasText: busy }).locator('.deliver-project-card__badge').evaluateAll((all) => all.map((badge) => {
+			const own = badge.getBoundingClientRect()
+			const box = (badge.closest('.deliver-card__still') ?? badge.closest('.deliver-card__link')).getBoundingClientRect()
+			const inside = own.width > 0 && own.height <= 24 && own.left >= box.left - 0.5 && own.right <= box.right + 0.5 && own.top >= box.top - 0.5 && own.bottom <= box.bottom + 0.5
+			return { text: badge.textContent.trim(), inside }
+		}))
+		const whole = [{ text: '12', inside: true }, { text: '3', inside: true }]
+
+		// A still for every tile, which this instance does not render from a WebM
+		const still = (context) => context.route(/\/core\/preview/, (route) => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }))
+
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		await still(desktop)
+		const page = watched(await desktop.newPage())
+		await login(page)
+		await page.goto('/apps/deliver/')
+		const tile = page.locator('.deliver-project-card', { hasText: folder })
+		const grid = page.locator('.deliver-projects__grid')
+		const columns = () => grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)
+		// Cards until someone picks the rows
+		const listToggle = page.getByRole('button', { name: 'Show the Projects as a list' })
+		await expect(listToggle).toHaveAttribute('aria-pressed', 'false')
+		await expect(tile).not.toHaveClass(/deliver-card--row/)
+		await expect(tile.locator('.deliver-card__meta')).toContainText('2 Assets')
+		// The list's own defaults keep its look from before: the still fills its tile, 260 px wide at least
+		await expect(tile.locator('.deliver-card__still img')).toHaveCSS('object-fit', 'cover')
+		expect((await tile.boundingBox()).width).toBeGreaterThanOrEqual(260)
+
+		await page.getByRole('button', { name: 'Display options' }).click()
+		const popover = page.getByRole('dialog', { name: 'Display options' })
+		await expect(popover.getByLabel('Show card info')).toBeVisible()
+		// A Project list has no folders to collapse
+		await expect(popover.getByLabel('Collapse folders')).toHaveCount(0)
+		await expect.poll(() => badges(page)).toEqual(whole)
+		const medium = await columns()
+		await popover.getByRole('group', { name: 'Card size' }).getByText('L', { exact: true }).click()
+		await expect.poll(columns).toBeLessThan(medium)
+		await popover.getByRole('group', { name: 'Card size' }).getByText('S', { exact: true }).click()
+		await expect.poll(columns).toBeGreaterThan(medium)
+		await expect.poll(() => badges(page)).toEqual(whole)
+		await popover.getByRole('group', { name: 'Aspect ratio' }).getByText('Square', { exact: true }).click()
+		await expect.poll(() => tile.locator('.deliver-card__still').evaluate((element) => {
+			const box = element.getBoundingClientRect()
+			return Math.round(box.width - box.height)
+		})).toBe(0)
+		await popover.getByRole('group', { name: 'Title lines' }).getByText('1', { exact: true }).click()
+		await expect(tile.locator('.deliver-card__name')).toHaveClass(/deliver-name--one/)
+		await popover.getByText('Show card info').click()
+		await expect(tile.locator('.deliver-card__meta')).toHaveCount(0)
+		await page.keyboard.press('Escape')
+
+		// Rows: the facts beside the name, the menu kept, and the two tiles that make a Project are rows too
+		await listToggle.click()
+		await expect(tile).toHaveClass(/deliver-card--row/)
+		await expect(tile.locator('.deliver-card__facts')).toContainText('2 Assets')
+		await expect(page.getByRole('button', { name: `Actions for ${folder}` })).toBeVisible()
+		// The badges go into the row's line, as the small still has no room for them
+		await expect.poll(() => badges(page)).toEqual(whole)
+		for (const height of await page.locator('.deliver-projects__new').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height))) {
+			expect(height).toBeLessThan(80)
+		}
+		// Kept in this browser for the Project list alone, not for its Projects
+		await page.reload()
+		await expect(tile).toHaveClass(/deliver-card--row/)
+		expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => /^deliver\.(layout|grid)\./.test(key)).sort()))
+			.toEqual(['deliver.grid.projects', 'deliver.layout.projects'])
+		await desktop.close()
+
+		// A phone, untouched: one column at M with filled stills, as the list always had, and the same options in a sheet
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		await still(phone)
+		const phonePage = watched(await phone.newPage())
+		await login(phonePage)
+		await phonePage.goto('/apps/deliver/')
+		const phoneGrid = phonePage.locator('.deliver-projects__grid')
+		const phoneColumns = () => phoneGrid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)
+		await expect.poll(phoneColumns).toBe(1)
+		await expect(phonePage.locator('.deliver-project-card', { hasText: folder }).locator('.deliver-card__still img')).toHaveCSS('object-fit', 'cover')
+		await expect.poll(() => badges(phonePage)).toEqual(whole)
+		await phonePage.getByRole('button', { name: 'Display options' }).tap()
+		const display = phonePage.getByRole('dialog', { name: 'Display options' })
+		await expect(display.getByLabel('Show card info')).toBeVisible()
+		await expect(display.getByLabel('Collapse folders')).toHaveCount(0)
+		// Three columns at S, where the badges stack on the small still
+		await display.getByText('S', { exact: true }).tap()
+		await expect.poll(phoneColumns).toBe(3)
+		await expect.poll(() => badges(phonePage)).toEqual(whole)
+		await display.getByText('List', { exact: true }).tap()
+		await phonePage.keyboard.press('Escape')
+		await expect(phonePage.locator('.deliver-project-card', { hasText: folder })).toHaveClass(/deliver-card--row/)
+		await expect.poll(() => badges(phonePage)).toEqual(whole)
+		expect(await phonePage.locator('.deliver-projects').evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+		await phone.close()
+		await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${busyId}?format=json`)
+		await api.fetch(dav, { method: 'DELETE' })
+		await api.dispose()
+	})
+
 	test('on a phone cards stand in two columns by default, and display, sort and filter open as sheets; desktop keeps its toolbar (#302)', async () => {
 		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
 		const page = watched(await phone.newPage())
