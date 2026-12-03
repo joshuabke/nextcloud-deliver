@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browserEnv, chunkPlan, current, etagOf, goesOn, HEARTBEAT, parseChunks, sameFile, sentElsewhere, uploadFile } from './upload.js'
 
+/** When the test runs, in seconds, and when the picked file was last changed, in milliseconds */
+const NOW = Date.UTC(2026, 11, 3) / 1000
+const MODIFIED = Date.UTC(2026, 10, 30, 12, 0, 0, 500)
+
 /**
  * Nextcloud's WebDAV, as far as an upload sees it: files by URL, upload
  * folders with numbered chunks, and a MOVE of .file that joins them.
@@ -9,6 +13,8 @@ import { browserEnv, chunkPlan, current, etagOf, goesOn, HEARTBEAT, parseChunks,
  */
 function fakeDav(trouble = {}) {
 	const files = new Map()
+	// Modification times in seconds, as X-OC-Mtime set them; a file put there otherwise has the time of the test
+	const mtimes = new Map()
 	const folders = new Map()
 	const log = []
 	let browserOnline = true
@@ -24,7 +30,8 @@ function fakeDav(trouble = {}) {
 		}
 		if (method === 'PROPFIND') {
 			if (files.has(url)) {
-				return { data: '<d:multistatus><d:response><d:propstat><d:prop><oc:fileid>43</oc:fileid></d:prop></d:propstat></d:response></d:multistatus>' }
+				const modified = new Date((mtimes.get(url) ?? NOW) * 1000).toUTCString()
+				return { data: `<d:multistatus><d:response><d:propstat><d:prop><oc:fileid>43</oc:fileid><d:getcontentlength>${files.get(url).size}</d:getcontentlength><d:getlastmodified>${modified}</d:getlastmodified></d:prop></d:propstat></d:response></d:multistatus>` }
 			}
 			const chunks = folders.get(url)
 			return chunks
@@ -52,6 +59,7 @@ function fakeDav(trouble = {}) {
 				return fail(412)
 			}
 			files.set(url, data)
+			mtimes.set(url, Number(headers['X-OC-Mtime']) || NOW)
 			if (trouble.lostPut) {
 				delete trouble.lostPut
 				return fail(undefined)
@@ -66,6 +74,7 @@ function fakeDav(trouble = {}) {
 			const chunks = [...folders.get(folder)].sort(([a], [b]) => a - b).map(([, blob]) => blob)
 			folders.delete(folder)
 			files.set(headers.Destination, new Blob(chunks))
+			mtimes.set(headers.Destination, Number(headers['X-OC-Mtime']) || NOW)
 			if (trouble.lostMove) {
 				// A proxy gives up while the server joins the chunks, and the answer never comes
 				delete trouble.lostMove
@@ -87,7 +96,7 @@ function fakeDav(trouble = {}) {
 
 const TARGET = 'https://cloud/remote.php/dav/files/ana/Cut/cut.mov'
 const UPLOADS = 'https://cloud/remote.php/dav/uploads/ana'
-const file = (size) => new File([new Uint8Array(size).map((_, i) => i % 251)], 'cut.mov', { lastModified: 1000 })
+const file = (size) => new File([new Uint8Array(size).map((_, i) => i % 251)], 'cut.mov', { lastModified: MODIFIED })
 const bytes = async (blob) => [...new Uint8Array(await blob.arrayBuffer())]
 
 describe('chunks', () => {
@@ -101,12 +110,12 @@ describe('chunks', () => {
 	})
 
 	it('knows the same file again by name, size and modification time', () => {
-		expect(sameFile({ name: 'cut.mov', size: 25, lastModified: 1000 }, file(25))).toBe(true)
-		expect(sameFile({ name: 'cut.mov', size: 24, lastModified: 1000 }, file(25))).toBe(false)
+		expect(sameFile({ name: 'cut.mov', size: 25, lastModified: MODIFIED }, file(25))).toBe(true)
+		expect(sameFile({ name: 'cut.mov', size: 24, lastModified: MODIFIED }, file(25))).toBe(false)
 	})
 
 	it('goes on with it in its folder and on its Version Stack only, also under the name its upload took there', () => {
-		const stopped = { status: 'interrupted', name: 'cut.mov', size: 25, lastModified: 1000, assetId: 7, target: `${UPLOADS}/Cut/cut_v2.mov` }
+		const stopped = { status: 'interrupted', name: 'cut.mov', size: 25, lastModified: MODIFIED, assetId: 7, target: `${UPLOADS}/Cut/cut_v2.mov` }
 		expect(goesOn(stopped, `${UPLOADS}/Cut`, 7, file(25))).toBe(true)
 		expect(goesOn(stopped, `${UPLOADS}/Cut/sub`, 7, file(25))).toBe(false)
 		expect(goesOn(stopped, `${UPLOADS}/Cut`, 8, file(25))).toBe(false)
@@ -183,6 +192,40 @@ describe('an upload', () => {
 		const dav = fakeDav({ lostMove: true })
 		expect(await uploadFile({ request: dav.request, file: file(25), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env: dav.env })).toBe(43)
 		expect(dav.log.filter((line) => line.startsWith('MOVE'))).toHaveLength(1)
+	})
+
+	it('takes the file at its name after a lost answer only where it has this upload\'s size and modification time (#262)', async () => {
+		// The MOVE fails as another file of the same size came first, and that answer is lost too
+		const dav = fakeDav()
+		const racing = (config) => {
+			if (config.method === 'MOVE' && !dav.files.has(TARGET)) {
+				dav.files.set(TARGET, new Blob([new Uint8Array(25)]))
+				return dav.request(config).catch(() => Promise.reject(new Error('lost')))
+			}
+			return dav.request(config)
+		}
+		await expect(uploadFile({ request: racing, file: file(25), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env: dav.env })).rejects.toMatchObject({ response: { status: 412 }, unsure: true })
+		// Its own file has the time of the picked one, to the second
+		const own = fakeDav({ lostMove: true })
+		await uploadFile({ request: own.request, file: file(25), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env: own.env })
+		expect(own.log.filter((line) => line.startsWith('MOVE'))).toHaveLength(1)
+	})
+
+	it('asks again whether the name is free where the server gave no answer, and counts only a 404 as free (#262)', async () => {
+		for (const [status, refused] of [[503, 412], [undefined, 412], [401, 401]]) {
+			const dav = fakeDav()
+			dav.files.set(TARGET, new Blob(['someone else']))
+			let failed = false
+			const flaky = (config) => {
+				if (config.method === 'HEAD' && !failed) {
+					failed = true
+					return Promise.reject(Object.assign(new Error('head'), status ? { response: { status } } : {}))
+				}
+				return dav.request(config)
+			}
+			await expect(uploadFile({ request: flaky, file: file(25), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env: dav.env })).rejects.toMatchObject({ response: { status: refused } })
+			expect(dav.log.filter((line) => !line.startsWith('HEAD'))).toEqual([])
+		}
 	})
 
 	it('fails when another file took the name while it uploaded, rather than taking that file for its own', async () => {

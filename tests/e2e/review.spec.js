@@ -5304,6 +5304,57 @@ test.describe('Uploads whose name is taken', () => {
 		expect((await versions()).flat().map(([name]) => name).sort()).toEqual(['lost.wav', 'mix.wav'])
 	})
 
+	test('a chunked upload whose last answer was lost is taken only where the file there has its size and modification time (#262)', async ({ playwright }) => {
+		const admin = await playwright.request.newContext({ baseURL: URL, httpCredentials: { username: ADMIN, password: ADMIN_PASSWORD, send: 'always' }, extraHTTPHeaders: ocsHeaders })
+		// Chunks of 5 MiB, the least Deliver sends, so a WAV of 6 MB goes up in two and is joined by a MOVE
+		const chunks = '/ocs/v2.php/apps/provisioning_api/api/v1/config/apps/files/max_chunk_size?format=json'
+		expect((await admin.post(chunks, { form: { value: String(5 * 1024 * 1024) } })).ok()).toBe(true)
+		try {
+			const bytes = 6 * 1000 * 1000
+			const big = Buffer.alloc(44 + bytes)
+			big.write('RIFF', 0)
+			big.writeUInt32LE(36 + bytes, 4)
+			big.write('WAVEfmt ', 8)
+			big.writeUInt32LE(16, 16)
+			big.writeUInt16LE(1, 20)
+			big.writeUInt16LE(2, 22)
+			big.writeUInt32LE(48000, 24)
+			big.writeUInt32LE(192000, 28)
+			big.writeUInt16LE(4, 32)
+			big.writeUInt16LE(16, 34)
+			big.write('data', 36)
+			big.writeUInt32LE(bytes, 40)
+			await page.reload()
+			// The first MOVE to each name reaches the server, its answer does not; before it, another file of the same size takes the second name
+			const lost = new Set()
+			await page.route('**/.file', async (route) => {
+				const destination = route.request().headers().destination
+				if (route.request().method() === 'MOVE' && !lost.has(destination)) {
+					lost.add(destination)
+					if (destination.endsWith('/theirs.wav')) {
+						expect((await api.fetch(`${dav}/theirs.wav`, { method: 'PUT', data: big, headers: { 'X-OC-Mtime': '1700000000' } })).status()).toBe(201)
+					}
+					await route.fetch().catch(() => null)
+					return route.abort()
+				}
+				return route.continue()
+			})
+			await page.getByRole('button', { name: 'Upload', exact: true }).click()
+			const uploads = page.getByRole('dialog', { name: 'Uploads' })
+			await uploads.locator('input[type=file][multiple]').setInputFiles({ name: 'ours.wav', mimeType: 'audio/wav', buffer: big })
+			await expect(uploads.getByText('Open', { exact: true })).toBeVisible({ timeout: 30000 })
+			await uploads.locator('input[type=file][multiple]').setInputFiles({ name: 'theirs.wav', mimeType: 'audio/wav', buffer: big })
+			await expect(uploads.locator('.deliver-uploads__status--error')).toHaveText('A file with this name is already in the folder.', { timeout: 60000 })
+			await expect(uploads.getByRole('button', { name: 'Try again' })).toBeVisible()
+			await expect(uploads.getByLabel('New name')).toHaveCount(0)
+			// The other file stays as it was
+			expect((await api.fetch(`${dav}/theirs.wav`, { method: 'HEAD' })).headers()['last-modified']).toBe(new Date(1700000000 * 1000).toUTCString())
+		} finally {
+			await admin.delete(chunks)
+			await admin.dispose()
+		}
+	})
+
 	test('in the Review view the New Version button stands for the card: its bar, its stats, its window and a refused name, on a desktop and on a phone', async () => {
 		const id = (await assets())[0].versions[0].id
 		for (const [name, device] of [['desk', {}], ['phone', PHONE]]) {
