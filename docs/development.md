@@ -58,7 +58,18 @@ dev/e2e.sh -g "dashed line"                 # the tests whose title matches
 dev/e2e.sh tests/e2e/review.spec.js:4396   # one test by its line
 ```
 
-In a fresh checkout it installs and builds first (rebuilding after a change stays yours). It runs `make up` unless the instance answers, starts a headless Chrome in Docker (`chromedp/headless-shell`, or `DELIVER_CHROME_IMAGE`) on the host's network unless one answers, and runs the tests in the foreground. It needs a `.env` naming the checkout's `COMPOSE_PROJECT_NAME`, the instance's address `DELIVER_URL` (e.g. `http://localhost:8096`) and the Chrome's `DELIVER_CDP` (e.g. `http://127.0.0.1:9231`), and takes them from there alone, so a checkout never runs into another's defaults, instance or browser; a second checkout with its own project name and ports keeps apart. It stops when one of the three is exported with another value, and when the browser on that Chrome port is not its own Chrome (`deliver-chrome-<project>-<port>`). The Chrome opens Nextcloud as `localhost`, as in CI, because only a secure origin has WebCodecs, which the tests of uploads without ffmpeg need.
+In a fresh checkout it installs and builds first (rebuilding after a change stays yours). It runs `make up` unless the instance answers, starts a headless Chrome in Docker (`chromedp/headless-shell`, or `DELIVER_CHROME_IMAGE`) on the host's network unless one answers, and runs the tests in the foreground. It needs a `.env` naming the checkout's `COMPOSE_PROJECT_NAME`, the instance's address `DELIVER_URL` (e.g. `http://localhost:8096`) and the Chrome's `DELIVER_CDP` (e.g. `http://127.0.0.1:9231`), and takes them from there alone (quoted or followed by a ` #` comment, as Compose reads them), so a checkout never runs into another's defaults, instance or browser. It stops when one of the three is exported with another value, and when the browser on that Chrome port is not its own Chrome (`deliver-chrome-<project>-<port>`). The Chrome opens Nextcloud as `localhost`, as in CI, because only a secure origin has WebCodecs, which the tests of uploads without ffmpeg need.
+
+A second checkout keeps apart with its own project name and ports, and that includes the ports Compose publishes: `docker-compose.yml` binds Nextcloud to 8080 and Mailpit to 8025 in every checkout, so the second one names its own in a gitignored `docker-compose.override.yml` (here for `DELIVER_URL=http://localhost:8096`, without the Mailpit inbox on the host):
+
+```yaml
+services:
+  nextcloud:
+    ports: !override
+      - 127.0.0.1:8096:80
+  mail:
+    ports: !reset []
+```
 
 The tests read `DELIVER_CDP` (the browser), `DELIVER_BROWSER_URL` (Nextcloud as the browser sees it) and `DELIVER_TEST_URL` (Nextcloud for their own API calls, default `http://localhost:8080`); `npm run test:e2e` runs them with whatever these say. The media fixtures are generated on first run by the ffmpeg of the dev container into the gitignored `tests/e2e/media/`; they are WebM because open-source Chromium builds carry no H.264 decoder.
 
