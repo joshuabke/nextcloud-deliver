@@ -83,25 +83,29 @@ function position() {
 	}
 }
 
-// The list follows the field while the dialog scrolls or the window changes size
+/** What is seen moved or shrank (a phone's keyboard, Safari moving the page under it): placed once a sheet standing on it has followed */
+const follow = () => nextTick(position)
+
+/** @param {boolean} on - whether the list follows the field */
+function listen(on) {
+	const how = on ? 'addEventListener' : 'removeEventListener'
+	window[how]('scroll', position, true)
+	window[how]('resize', position)
+	window.visualViewport?.[how]('resize', follow)
+	window.visualViewport?.[how]('scroll', follow)
+}
+
+// The list follows the field while the dialog scrolls or the window or what is seen of it changes
 watch(open, async (opened) => {
-	window.removeEventListener('scroll', position, true)
-	window.removeEventListener('resize', position)
-	window.visualViewport?.removeEventListener('resize', position)
+	listen(false)
 	if (opened) {
-		window.addEventListener('scroll', position, true)
-		window.addEventListener('resize', position)
-		window.visualViewport?.addEventListener('resize', position)
+		listen(true)
 		position()
 		await nextTick()
 		position()
 	}
 })
-onBeforeUnmount(() => {
-	window.removeEventListener('scroll', position, true)
-	window.removeEventListener('resize', position)
-	window.visualViewport?.removeEventListener('resize', position)
-})
+onBeforeUnmount(() => listen(false))
 
 /**
  * @param {{name: string, email: string}} contact - the row picked

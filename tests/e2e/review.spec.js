@@ -2182,6 +2182,18 @@ test.describe('Menus on a phone', () => {
 		await expect(page.getByRole('option')).toHaveCount(5)
 		const suggestions = await page.getByRole('listbox').boundingBox()
 		expect(suggestions.y + suggestions.height).toBeLessThanOrEqual(300)
+		// Safari moves what is seen without resizing it: the sheet and the suggestions under the field follow
+		const scrolled = (offsetTop) => page.evaluate((offsetTop) => {
+			Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, get: () => offsetTop })
+			window.visualViewport.dispatchEvent(new Event('scroll'))
+		}, offsetTop)
+		for (const offsetTop of [120, 0]) {
+			await scrolled(offsetTop)
+			await expect.poll(async () => {
+				const [list, field] = [await page.getByRole('listbox').boundingBox(), await name.boundingBox()]
+				return list.y >= field.y + field.height && list.y + list.height <= offsetTop + 300
+			}).toBe(true)
+		}
 		await name.press('Escape')
 		await expect(page.getByRole('listbox')).toHaveCount(0)
 		await expect(invite).toBeVisible()
