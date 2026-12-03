@@ -6062,7 +6062,15 @@ test.describe('Uploads whose name is taken', () => {
 
 	test('a chunked upload whose last answer was lost is taken only where the file there has its size and the time the upload started (#262)', async () => {
 		// Chunks of 5 MiB, the least Deliver sends, so a WAV of 6 MB goes up in two and is joined by a MOVE
-		const occ = (...args) => execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'config:system:' + args[0], 'files.chunked_upload.max_size', ...args.slice(1)])
+		const occ = (...args) => execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'config:system:' + args[0], 'files.chunked_upload.max_size', ...args.slice(1)], { stdio: 'pipe' })
+		// An instance's own value comes back afterwards; get fails where there is none
+		const before = (() => {
+			try {
+				return JSON.parse(occ('get', '--output=json').toString())
+			} catch {
+				return null
+			}
+		})()
 		occ('set', '--value', String(5 * 1024 * 1024), '--type', 'integer')
 		try {
 			const bytes = 6 * 1000 * 1000
@@ -6110,7 +6118,11 @@ test.describe('Uploads whose name is taken', () => {
 			// The other file stays as it was
 			expect((await api.fetch(`${dav}/theirs.wav`, { method: 'HEAD' })).headers()['last-modified']).toBe(new Date(1700000000 * 1000).toUTCString())
 		} finally {
-			occ('delete')
+			if (before === null) {
+				occ('delete')
+			} else {
+				occ('set', '--value', String(before), '--type', { number: Number.isInteger(before) ? 'integer' : 'double', boolean: 'boolean' }[typeof before] ?? 'string')
+			}
 		}
 	})
 
