@@ -812,6 +812,40 @@ class WithoutFfmpegTest extends TestCase {
 		self::assertSame([3, 1], $this->told($address), 'its Proxy handed in and gone again');
 	}
 
+	public function testAProxyHandedInWhileTheManagersAreToldIsNotUndone(): void {
+		$this->make(self::PRORES);
+		$id = (int)$this->upload('master.mov')['id'];
+		$address = $this->listen();
+		$user = getenv('DELIVER_TEST_USER') ?: 'admin';
+		$handIn = implode(' ', array_map('escapeshellarg', [
+			'curl', '-s', '-o', '/dev/null', '-u', "$user:" . (getenv('DELIVER_TEST_PASSWORD') ?: 'adminadmin123'), '-H', 'OCS-APIRequest: true', '-H', 'Content-Type: application/json',
+			'-d', json_encode(['converted' => true, 'fileId' => $this->proxyFrom(self::PROXY)[0]]), (getenv('DELIVER_TEST_URL') ?: 'http://localhost') . "/ocs/v2.php/apps/deliver/api/v1/versions/$id/proxy",
+		]));
+
+		// The Proxy comes while cron tells the Managers: a notification app of this test hands it in right then
+		$this->inNextcloud('\\OC_App::loadApps();
+			class HandsInTheProxy implements \\OCP\\Notification\\IApp {
+				private bool $done = false;
+				public function notify(\\OCP\\Notification\\INotification $notification): void {
+					if (!$this->done) {
+						$this->done = true;
+						exec(' . var_export($handIn, true) . ');
+					}
+				}
+				public function markProcessed(\\OCP\\Notification\\INotification $notification): void {}
+				public function getCount(\\OCP\\Notification\\INotification $notification): int { return 0; }
+			}
+			\\OCP\\Server::get(\\OCP\\Notification\\IManager::class)->registerApp(HandsInTheProxy::class);
+			\\OCP\\Server::get(\\OCA\\Deliver\\Service\\DerivedMedia::class)->askBrowserPass(' . $id . ');');
+		self::assertSame('ready', $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0]['derived']['proxy']['state']);
+		self::assertSame([1, 0], $this->told($address), 'told, and the notification went with the Proxy');
+
+		self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/regenerate")['status']);
+		$this->worker();
+		$this->cron($id);
+		self::assertSame([2, 1], $this->told($address), 'its Proxy gone again, they are told again');
+	}
+
 	public function testNobodyIsToldWhileTheServerTakesTheProxyUnlessItsRequestDied(): void {
 		$this->make(self::PRORES);
 		$id = (int)$this->upload('master.mov')['id'];
