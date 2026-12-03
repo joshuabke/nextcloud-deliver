@@ -5028,6 +5028,31 @@ async function expectDivider(on) {
 	}
 }
 
+/**
+ * Holds a page's first Play to how far apart the sides stand on each reading (#255). A side started late stays that far
+ * apart, so an offset counts only when two readings in a row show it: on CI a single reading came two of the output's
+ * buffers apart (5.3 ms), as the output took them between the readings of A and B.
+ */
+function expectInStep(apart, what) {
+	const sorted = apart.toSorted((x, y) => x - y)
+	let run = 0
+	let longest = 0
+	for (const each of apart) {
+		run = each >= 0.005 ? run + 1 : 0
+		longest = Math.max(longest, run)
+	}
+	expect(longest, `${what}: ${apart.filter((each) => each >= 0.005).length} of ${apart.length} readings 5 ms or more apart, median ${sorted[apart.length >> 1]}, at most ${longest} in a row, the most ${sorted.at(-1)}`).toBeLessThan(2)
+}
+
+test('a page\'s first Play counts an offset only when two readings in a row show it', () => {
+	const steady = Array(90).fill(0)
+	expectInStep(steady.with(40, 0.0053), 'one reading apart')
+	expect(() => expectInStep(steady.with(40, 0.0053).with(41, 0.0053), 'two in a row')).toThrow(/two in a row: 2 of 90 readings 5 ms or more apart, median 0, at most 2 in a row/)
+	expect(() => expectInStep(steady.with(89, 0.006).with(88, 0.006).with(20, 0.006), 'two at the end')).toThrow(/at most 2 in a row/)
+	// A side started late
+	expect(() => expectInStep(Array(90).fill(0.008), 'late')).toThrow(/90 of 90/)
+})
+
 test.describe('Comparing sound', () => {
 	let browser
 	let context
@@ -5249,9 +5274,7 @@ test.describe('Comparing sound', () => {
 				}
 				requestAnimationFrame(tick)
 			}))
-			// A side started late stays that far apart; a single reading apart is told by the rest (#255)
-			const sorted = apart.toSorted((x, y) => x - y)
-			expect(sorted.at(-1), `${pair === cut ? 'video' : 'audio'}: ${apart.filter((each) => each >= 0.005).length} of ${apart.length} readings 5 ms or more apart, median ${sorted[apart.length >> 1]}`).toBeLessThan(0.005)
+			expectInStep(apart, pair === cut ? 'video' : 'audio')
 			expect(await fresh.evaluate(() => window.seeks)).toEqual([1, 1])
 			await fresh.close()
 		}
