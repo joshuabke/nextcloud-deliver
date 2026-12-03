@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +36,9 @@ export const HAND_PROXY = join(FIXTURES, 'master-dnxhr-proxy.mp4')
  * machine running the tests needs one of its own.
  */
 export default function globalSetup() {
+	// The test users' passwords, one per run: the workers start after this and inherit them, so all of them log in alike (#337)
+	process.env.DELIVER_E2E_PASSWORD ??= randomBytes(12).toString('hex')
+	process.env.DELIVER_E2E_MATE_PASSWORD ??= randomBytes(12).toString('hex')
 	mkdirSync(FIXTURES, { recursive: true })
 	const make = (file, args) => existsSync(file) || execFileSync('docker', [
 		'compose',

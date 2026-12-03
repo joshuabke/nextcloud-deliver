@@ -18,7 +18,7 @@ const emit = defineEmits(['pick'])
  * The Review view's upload button stands for the card in the corner, which
  * would cover the Comment field there (#265): while uploads go on, are processed
  * or ask for something, it shows how far they are, says it on hover, and opens
- * the Uploads dialog; a refused name turns it red, without taking the focus
+ * the Uploads dialog; a refused name or anything failed turns it red, without taking the focus
  */
 const store = useUploadsStore()
 const isMobile = useIsMobile()
@@ -55,7 +55,7 @@ onBeforeUnmount(() => {
 	<div v-if="store.unsettled || (canPick && !isMobile)" ref="root" class="deliver-uploads-button">
 		<span class="hidden-visually" role="status">{{ store.unsettled ? store.said : '' }}</span>
 		<NcButton
-			:variant="store.refused ? 'error' : isMobile ? 'tertiary' : undefined"
+			:variant="store.failing ? 'error' : isMobile ? 'tertiary' : undefined"
 			:size="isMobile ? undefined : 'large'"
 			:aria-label="isMobile ? t('deliver', 'Uploads') : undefined"
 			:title="store.unsettled ? store.said : t('deliver', 'Upload a new cut and stack it on top')"

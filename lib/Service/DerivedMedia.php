@@ -1258,8 +1258,7 @@ class DerivedMedia {
 		$content = $file->getMTime() . ':' . $file->getSize();
 		if ($this->proxyFromBrowser($version, (int)$file->getSize()) && $version->getBrowserPassTold() !== $content) {
 			$this->browserPassMail->needed($version, $this->notifications->browserPassNeeded($version));
-			$version->setBrowserPassTold($content);
-			$this->versions->update($version);
+			$this->versions->setBrowserPassTold($version->getId(), $content);
 		}
 		return null;
 	}

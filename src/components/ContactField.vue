@@ -54,8 +54,8 @@ const layer = ref(null)
 const place = ref({})
 
 onMounted(() => {
-	// Inside the dialog's mask the list stays within its focus trap
-	layer.value = field.value.closest('.modal-mask') ?? document.body
+	// Inside the dialog's mask or the sheet the list stays within its focus trap
+	layer.value = field.value.closest('.modal-mask, .deliver-sheet') ?? document.body
 })
 
 /** Five rows of 48px and the list's padding, as the style below caps it */
@@ -68,12 +68,14 @@ function position() {
 		return
 	}
 	const gap = 4
-	const room = window.innerHeight - rect.bottom - 2 * gap
+	// What is seen of the window: above a phone's keyboard, and below where the page was scrolled to under it
+	const [top, bottom] = window.visualViewport ? [window.visualViewport.offsetTop, window.visualViewport.offsetTop + window.visualViewport.height] : [0, window.innerHeight]
+	const room = bottom - rect.bottom - 2 * gap
 	// What the list wants, up to its five rows, whatever height it was cut to before
 	const wanted = Math.min(list.value?.scrollHeight ?? 0, ROWS_HEIGHT)
-	const above = wanted > room && rect.top > room
+	const above = wanted > room && rect.top - top > room
 	place.value = {
-		'--deliver-contact-room': `${above ? rect.top - 2 * gap : room}px`,
+		'--deliver-contact-room': `${above ? rect.top - top - 2 * gap : room}px`,
 		left: `${rect.left}px`,
 		minWidth: `${rect.width}px`,
 		maxWidth: `${window.innerWidth - rect.left - 2 * gap}px`,
@@ -81,22 +83,29 @@ function position() {
 	}
 }
 
-// The list follows the field while the dialog scrolls or the window changes size
+/** What is seen moved or shrank (a phone's keyboard, Safari moving the page under it): placed once a sheet standing on it has followed */
+const follow = () => nextTick(position)
+
+/** @param {boolean} on - whether the list follows the field */
+function listen(on) {
+	const how = on ? 'addEventListener' : 'removeEventListener'
+	window[how]('scroll', position, true)
+	window[how]('resize', position)
+	window.visualViewport?.[how]('resize', follow)
+	window.visualViewport?.[how]('scroll', follow)
+}
+
+// The list follows the field while the dialog scrolls or the window or what is seen of it changes
 watch(open, async (opened) => {
-	window.removeEventListener('scroll', position, true)
-	window.removeEventListener('resize', position)
+	listen(false)
 	if (opened) {
-		window.addEventListener('scroll', position, true)
-		window.addEventListener('resize', position)
+		listen(true)
 		position()
 		await nextTick()
 		position()
 	}
 })
-onBeforeUnmount(() => {
-	window.removeEventListener('scroll', position, true)
-	window.removeEventListener('resize', position)
-})
+onBeforeUnmount(() => listen(false))
 
 /**
  * @param {{name: string, email: string}} contact - the row picked
@@ -187,6 +196,8 @@ function onKey(event) {
 
 .deliver-contact-field__list {
 	position: fixed;
+	/* The room it is given is for the whole list, its padding too */
+	box-sizing: border-box;
 	/* Over the dialog it may belong to */
 	z-index: 10000;
 	width: max-content;

@@ -10,10 +10,11 @@ const ADMIN = process.env.DELIVER_TEST_USER ?? 'admin'
 const ADMIN_PASSWORD = process.env.DELIVER_TEST_PASSWORD ?? 'adminadmin123'
 /** A user of its own, in English: the tests find buttons by their names, whatever language the admin speaks */
 const USER = 'deliver-e2e'
-const PASSWORD = 'deliver-e2e-' + randomBytes(12).toString('hex')
+/** Drawn once per run in globalSetup, so a worker that sets it again leaves the others logged in (#337) */
+const PASSWORD = 'deliver-e2e-' + (process.env.DELIVER_E2E_PASSWORD ?? randomBytes(12).toString('hex'))
 /** A second Member, someone to mention */
 const MATE = 'deliver-e2e-mate'
-const MATE_PASSWORD = 'mate-' + randomBytes(12).toString('hex')
+const MATE_PASSWORD = 'mate-' + (process.env.DELIVER_E2E_MATE_PASSWORD ?? randomBytes(12).toString('hex'))
 const CDP = process.env.DELIVER_CDP ?? 'http://127.0.0.1:9222'
 /** The browser may sit in its own container, where localhost is not Nextcloud */
 const BROWSER_URL = process.env.DELIVER_BROWSER_URL ?? URL
@@ -525,14 +526,13 @@ test.describe('Review view', () => {
 		const page = await phone.newPage()
 		await login(page)
 		await page.goto(`/apps/deliver/projects/${projectId}`)
-		// A card's menu has a button of its own on a phone, with the Due Date in it
+		// A card's menu has a button of its own on a phone, with the Due Date in its head (#342)
 		const clip = page.locator('.deliver-card', { hasText: 'clip' })
 		await clip.locator('.deliver-card__more').tap()
-		await page.getByRole('menuitem', { name: /Due Date/ }).tap()
-		const due = page.getByRole('dialog', { name: 'Due Date' })
-		await due.getByLabel('Due Date').fill('2030-02-20')
-		await due.getByRole('button', { name: 'Save' }).tap()
+		await page.getByRole('button', { name: /^Set a Due Date$|^Due |^Was due/ }).tap()
+		await page.locator('.deliver-sheet').getByLabel('Due Date', { exact: true }).fill('2030-02-20')
 		await expect(clip.locator('.deliver-due')).toContainText('20')
+		await page.keyboard.press('Escape')
 
 		// The Version Stack is managed from the same menu, upright and sideways (#299)
 		for (const viewport of [PHONE.viewport, { width: PHONE.viewport.height, height: PHONE.viewport.width }]) {
@@ -754,14 +754,14 @@ test.describe('Review view', () => {
 			const level = mate.getByLabel('Access level of Mara Mate')
 			// Read access in Files gives Comment, and no Approve
 			await expect(level).toHaveValue('comment')
-			await expect(mate.getByRole('checkbox', { name: 'Approve' })).not.toBeChecked()
+			await expect(mate.getByRole('switch', { name: 'Approve' })).not.toBeChecked()
 
 			await mate.getByText('Approve', { exact: true }).click()
 			await expect.poll(async () => (await listed()).stored).toEqual({ level: 'comment', share: false, approve: true })
 			await level.selectOption('view')
 			// A View cannot approve, so the switch goes off and is fixed
 			await expect.poll(async () => (await listed()).stored).toEqual({ level: 'view', share: false, approve: false })
-			await expect(mate.getByRole('checkbox', { name: 'Approve' })).toBeDisabled()
+			await expect(mate.getByRole('switch', { name: 'Approve' })).toBeDisabled()
 
 			// The owner is marked and cannot be lowered
 			const me = dialog.locator('.deliver-members__row', { hasText: USER })
@@ -1823,7 +1823,8 @@ test.describe('The bar on a phone', () => {
 		await expect(page.locator('.deliver-layout--upright')).toHaveCount(1)
 		expect(await page.locator('.deliver-review__title .deliver-name__head').evaluate((head) => head.scrollWidth > head.clientWidth)).toBe(true)
 		await share.tap()
-		const links = page.getByRole('dialog', { name: /^Review Links on/ })
+		// A sheet from below (#343)
+		const links = page.locator('.deliver-sheet').getByRole('dialog', { name: /^Review Links on/ })
 		await expect(links).toBeVisible()
 		await page.keyboard.press('Escape')
 		await expect(links).toBeHidden()
@@ -1850,6 +1851,150 @@ test.describe('The bar on a phone', () => {
 		await expect(page.locator('.deliver-player--fullscreen')).toHaveCount(0)
 		await expect.poll(() => reachable(share)).toBe(true)
 		await phone.close()
+	})
+
+	test('on a phone the Approval, the Version picker, the Comment filter, a Comment\'s ⋯ and a Version\'s ⋯ in the Version Stack open as sheets with the entries of the desktop\'s menus (#343)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const comment = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${versions[0].id}/comments?format=json`, { data: { inFrame: 1, body: 'menus' } })).json()).ocs.data
+		/**
+		 * @param {import('@playwright/test').Page} page - a page with one menu or sheet open
+		 * @return {Promise<Array>} its entries in their order: role, text, checked and disabled
+		 */
+		const entries = (page) => page.locator('[role^=menuitem]').evaluateAll((all) => all.filter((each) => each.checkVisibility())
+			.map((each) => [each.getAttribute('role'), each.innerText.replace(/\s+/g, ' ').trim(), each.getAttribute('aria-checked'), each.disabled || each.getAttribute('aria-disabled') === 'true']))
+		const approval = (page) => page.locator('.deliver-approval').getByRole('button')
+		const picker = (page) => page.locator('.deliver-layout__bar .deliver-version-picker').getByRole('button')
+		const filter = (page) => page.locator('button.deliver-comments__show, .deliver-comments__show button')
+		const commentMenu = (page) => page.locator('.deliver-comment', { hasText: 'menus' }).locator('.deliver-comment__head').getByRole('button', { name: /^(Actions|More)$/ })
+		/**
+		 * @param {import('@playwright/test').Page} page - logged in
+		 * @return {Promise<import('@playwright/test').Locator>} the ⋯ of Version 1 in the Asset's Version Stack, its dialog or sheet open
+		 */
+		async function stackMenu(page) {
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await card(page, NAME).locator('.deliver-card__more').click()
+			await page.getByRole('menuitem', { name: 'Manage Versions' }).click()
+			return page.getByRole('dialog', { name: `Versions of ${NAME}` }).locator('.deliver-stack__item', { hasText: 'Version 1' }).getByRole('button', { name: /^(Actions|More)$/ })
+		}
+
+		// What the desktop's menus offer, before and after deciding
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const desk = await desktop.newPage()
+		await login(desk)
+		await desk.goto(`/apps/deliver/versions/${versions[0].id}`)
+		const onDesktop = {}
+		for (const [name, opener] of [['undecided', approval], ['picker', picker], ['filter', filter], ['comment', commentMenu]]) {
+			await opener(desk).click()
+			await expect(desk.locator('[role^=menuitem]').first()).toBeVisible()
+			onDesktop[name] = await entries(desk)
+			await desk.keyboard.press('Escape')
+			await expect(desk.locator('[role^=menuitem]:visible')).toHaveCount(0)
+		}
+		await approval(desk).click()
+		await desk.getByRole('menuitemradio', { name: 'Approve this Version' }).click()
+		await expect(approval(desk)).toContainText('Approved')
+		await approval(desk).click()
+		onDesktop.approved = await entries(desk)
+		await desk.getByRole('menuitem', { name: 'Take my decision back' }).click()
+		await expect(approval(desk)).not.toContainText('Approved')
+		await (await stackMenu(desk)).click()
+		// With the Version Number's field, the desktop's popover is a dialog of buttons
+		const popover = desk.getByRole('dialog', { name: 'Actions' })
+		await expect(popover.getByRole('spinbutton', { name: 'Version Number' })).toHaveValue('1')
+		onDesktop.stack = (await popover.getByRole('button').evaluateAll((all) => all.map((each) => [each.innerText.trim(), each.disabled]))).filter(([text]) => text) // the field's submit is an icon
+		// The desktop's are menus, no sheets
+		await expect(desk.locator('.deliver-sheet')).toHaveCount(0)
+		await desktop.close()
+		expect(onDesktop.undecided.map(([role, , checked]) => [role, checked])).toEqual([['menuitemradio', 'false'], ['menuitemradio', 'false']])
+		expect(onDesktop.picker).toHaveLength(2)
+		expect(onDesktop.comment.map(([, text]) => text)).toEqual(['Edit', 'Delete'])
+		expect(onDesktop.stack.map(([text]) => text)).toContain('Unstack into its own Asset')
+
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: { width: 393, height: 852 } })
+		const page = await phone.newPage()
+		await login(page)
+		await page.goto(`/apps/deliver/versions/${versions[0].id}`)
+		/**
+		 * @param {string} name - the sheet's name
+		 * @return {import('@playwright/test').Locator} the sheet from below of that name
+		 */
+		const sheet = (name) => page.locator('.deliver-sheet').getByRole('dialog', { name })
+
+		// The Approval: a sheet with its choices marked; a choice closes it and the focus goes back to the button
+		await approval(page).tap()
+		await expect(sheet('Approval')).toBeVisible()
+		expect(await entries(page)).toEqual(onDesktop.undecided)
+		await page.getByRole('menuitemradio', { name: 'Approve this Version' }).tap()
+		await expect(sheet('Approval')).toHaveCount(0)
+		await expect(approval(page)).toHaveAccessibleName('Approved')
+		await expect(approval(page)).toBeFocused()
+		await approval(page).tap()
+		expect(await entries(page)).toEqual(onDesktop.approved)
+		await expect(sheet('Approval').locator('[aria-checked=true] .icon-vue')).toHaveCount(2)
+		await page.getByRole('menuitem', { name: 'Take my decision back' }).tap()
+		await expect(approval(page)).toHaveAccessibleName('Approve')
+
+		// The Version picker: each Version with who delivered it, the shown one marked; another opens it
+		await picker(page).tap()
+		await expect(sheet('Version')).toBeVisible()
+		expect(await entries(page)).toEqual(onDesktop.picker)
+		await page.getByRole('menuitemradio', { name: /^Version 1/ }).tap()
+		await expect(page).toHaveURL(new RegExp(`/versions/${versions[1].id}$`))
+		await page.goto(`/apps/deliver/versions/${versions[0].id}`)
+
+		// The Comment filter and a Comment's ⋯, from the list pulled up
+		const grabber = page.locator('.deliver-layout__grabber')
+		await grabber.tap()
+		await grabber.tap()
+		await expect(page.locator('.deliver-layout--up')).toHaveCount(1)
+		await filter(page).tap()
+		await expect(sheet('Filter')).toBeVisible()
+		expect(await entries(page)).toEqual(onDesktop.filter)
+		await page.getByRole('menuitemradio', { name: 'Resolved', exact: true }).tap()
+		await expect(sheet('Filter')).toHaveCount(0)
+		await expect(filter(page)).toHaveText('Resolved')
+		await expect(page.locator('.deliver-comment', { hasText: 'menus' })).toHaveCount(0)
+		await filter(page).tap()
+		await page.getByRole('menuitemradio', { name: 'All Comments' }).tap()
+		await commentMenu(page).tap()
+		await expect(sheet(/^Comment #/)).toBeVisible()
+		expect(await entries(page)).toEqual(onDesktop.comment)
+		await page.getByRole('menuitem', { name: 'Edit' }).tap()
+		await expect(sheet(/^Comment #/)).toHaveCount(0)
+		await expect(page.locator('.deliver-comment', { has: page.locator('textarea') })).toHaveCount(1)
+
+		// A Version's ⋯ in the Version Stack's sheet: a sheet on top of it, Escape and Tab stay in the upper one
+		const more = await stackMenu(page)
+		const stack = sheet(`Versions of ${NAME}`)
+		await more.tap()
+		const version = sheet('Version 1')
+		await expect(version).toBeVisible()
+		await expect(version).toHaveCSS('transform', 'none')
+		expect((await entries(page)).map(([, text, , disabled]) => [text, disabled])).toEqual(onDesktop.stack)
+		const box = await version.boundingBox()
+		expect(await version.evaluate((element, [x, y]) => element.contains(document.elementFromPoint(x, y)), [box.x + box.width / 2, box.y + box.height / 2])).toBe(true)
+		for (let i = 0; i < 5; i++) {
+			await page.keyboard.press('Tab')
+			expect(await version.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+		}
+		await page.keyboard.press('Escape')
+		await expect(version).toHaveCount(0)
+		await expect(stack).toBeVisible()
+		await expect(more).toBeFocused()
+		// The Version Number from its field: refused below 1, the Stack's sheet says why
+		await more.tap()
+		const number = version.getByRole('spinbutton', { name: 'Version Number' })
+		await expect(number).toHaveValue('1')
+		await number.fill('0')
+		await number.press('Enter')
+		await expect(version).toHaveCount(0)
+		await expect(stack).toContainText('A Version Number is a whole number from 1 up.')
+		await page.keyboard.press('Escape')
+		await expect(stack).toHaveCount(0)
+		await phone.close()
+		await api.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${comment.id}?format=json`)
+		await api.dispose()
 	})
 
 	test('a Reviewer\'s link and Compare keep their bar sideways, with the Comments button in it (#285)', async () => {
@@ -1921,6 +2066,8 @@ test.describe('Menus on a phone', () => {
 		expect(errors).toEqual([])
 	})
 	const SIDEWAYS = { width: 852, height: 393 }
+	/** The Version of the other Asset, which the tests of the sheet's head rename and date */
+	let otherVersion
 
 	test.beforeAll(async ({ playwright }) => {
 		await testUser(playwright)
@@ -1938,6 +2085,7 @@ test.describe('Menus on a phone', () => {
 		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
 		await expect.poll(async () => (await assets()).filter((asset) => asset.versions[0].state === 'ready' && !asset.versions[0].processing).length, { timeout: 30000 }).toBe(2)
 		const long = (await assets()).find((asset) => asset.versions[0].name === NAME)
+		otherVersion = (await assets()).find((asset) => asset.versions[0].name === 'other.webm').versions[0].id
 		expect((await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${long.versions[0].id}/comments?format=json`, { data: { inFrame: 1, body: 'one' } })).ok()).toBe(true)
 		await api.dispose()
 		browser = await chromium.connectOverCDP(CDP)
@@ -2013,6 +2161,219 @@ test.describe('Menus on a phone', () => {
 		await touch.detach()
 	}
 
+	test('on a phone the dialogs open as sheets with their actions at the foot, and what opens from one lies on top (#343)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		const sheet = (name) => page.locator('.deliver-sheet').getByRole('dialog', { name })
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+
+		// From the Asset's menu: its name on top, no ✕, the action at the foot below what scrolls
+		const other = card(page, 'other')
+		for (const [item, name, action] of [['Manage Versions', 'Versions of other', null], ['Move to Project…', 'Move other to another Project', 'Move']]) {
+			await other.locator('.deliver-card__more').tap()
+			await page.getByRole('menuitem', { name: item }).tap()
+			const dialog = sheet(name)
+			await sheetReady(dialog)
+			await expect(dialog.locator('.deliver-sheet__header')).toHaveText(name)
+			await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0)
+			await expect(dialog.locator('.deliver-sheet__footer').getByRole('button')).toHaveText(action ? [action] : [])
+			if (action) {
+				// An Escape a field inside took already leaves the sheet open, as a dialog does
+				await dialog.locator('.v-select input').focus()
+				await dialog.locator('.deliver-sheet__body').evaluate((element) => element.addEventListener('keydown', (event) => event.preventDefault(), { once: true }))
+				await page.keyboard.press('Escape')
+				await expect(dialog).toBeVisible()
+			}
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+		}
+
+		// A confirmation from the settings' sheet lies on top of it, and the sheet is still there after it
+		await page.getByRole('button', { name: 'Project settings' }).tap()
+		const settings = sheet(`Settings of ${folder}`)
+		await sheetReady(settings)
+		// Rows as in the Asset's sheet: in a group, the text first and the switch at the end
+		const mute = settings.locator('.deliver-sheet__group > .checkbox-radio-switch', { hasText: 'Mute notifications' })
+		const [text, knob] = [await mute.locator('.checkbox-radio-switch__text').boundingBox(), await mute.locator('.checkbox-radio-switch__icon').boundingBox()]
+		expect(text.x + text.width).toBeLessThanOrEqual(knob.x)
+		// Every on/off setting a switch, the Members' Share and Approve too
+		await expect(settings.getByRole('checkbox')).toHaveCount(0)
+		await expect(settings.locator('.deliver-members__row').first().getByRole('switch', { name: 'Share' })).toBeVisible()
+		// The phone's own pickers, side by side, and a pick saves
+		const [rate, shown] = [settings.getByLabel('Default frame rate'), settings.getByLabel('Show time as')]
+		expect(await rate.evaluate((element) => element.tagName)).toBe('SELECT')
+		expect((await rate.boundingBox()).y).toBe((await shown.boundingBox()).y)
+		const fps = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data.fps
+		const before = await fps()
+		await rate.selectOption('50/1')
+		await expect.poll(async () => (await fps()).num).toBe(50)
+		await rate.selectOption(`${before.num}/${before.den}`)
+		await expect.poll(async () => (await fps()).num).toBe(before.num)
+		// A pick the server refuses goes back to what is stored: the save's end renders the select again, and Vue sets its value from the Project
+		const projectUrl = (url) => url.pathname.endsWith(`/api/v1/projects/${projectId}`)
+		await page.route(projectUrl, (route) => route.request().method() === 'GET' ? route.continue() : route.fulfill({ status: 500 }))
+		await rate.selectOption('50/1')
+		await expect(settings.locator('.notecard--error')).toBeVisible()
+		await expect(rate).toHaveValue(`${before.num}/${before.den}`)
+		await page.unroute(projectUrl)
+		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
+		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
+		// Taken in: the focus goes back from where the confirmation took it
+		await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused()
+		await confirm.getByRole('button', { name: 'Cancel' }).tap()
+		await expect(confirm).toHaveCount(0)
+		await expect(settings.getByRole('button', { name: 'Delete Project' })).toBeFocused()
+		await expect(settings).toBeVisible()
+		await page.keyboard.press('Escape')
+		await expect(settings).toHaveCount(0)
+
+		// A sheet from the open navigation takes the focus from it: Escape closes the sheet alone, and the focus goes back to its button
+		await page.getByRole('button', { name: 'Open navigation' }).tap()
+		const navigation = page.locator('.app-navigation')
+		const create = navigation.getByRole('button', { name: 'Create Review Link' })
+		await create.tap()
+		const link = page.locator('.deliver-sheet').getByRole('dialog').first()
+		await sheetReady(link)
+		await expect(link).toBeFocused()
+		await page.keyboard.press('Escape')
+		await expect(link).toHaveCount(0)
+		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
+		await expect(create).toBeFocused()
+
+		// A Review Link's settings, and its Activity as a sheet on top, which Escape closes alone
+		await navigation.locator('.app-navigation-entry').filter({ hasText: 'Whole Project' }).first().tap()
+		await sheetReady(link)
+		// Named once, on top; copying first and deleting last as rows; on/off as switches, what it shows as radios
+		await expect(link.locator('.deliver-link__head')).toHaveCount(0)
+		const rows = link.locator('.deliver-sheet__item')
+		await expect(rows.first()).toHaveText('Copy link')
+		await expect(rows.last()).toHaveText('Delete link')
+		await expect(link.getByRole('checkbox')).toHaveCount(0)
+		await expect(link.getByRole('radio')).toHaveCount(2)
+		const activity = link.locator('.deliver-sheet__footer').getByRole('button', { name: 'Activity' })
+		await activity.tap()
+		await sheetReady(sheet('Activity'))
+		await expect(page.locator('.deliver-sheet')).toHaveCount(2)
+		await page.keyboard.press('Escape')
+		await expect(sheet('Activity')).toHaveCount(0)
+		await expect(activity).toBeFocused()
+		await page.keyboard.press('Escape')
+		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
+		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
+
+		// A form: the sheet stands on a phone's keyboard, the field one writes in and Invite above it, and Invite saves
+		await page.locator('.app-navigation').getByRole('button', { name: 'Invite a Reviewer' }).tap()
+		const invite = sheet('Invite a Reviewer')
+		await sheetReady(invite)
+		const name = invite.getByRole('combobox', { name: 'Name' })
+		await expect(invite.getByRole('checkbox')).toHaveCount(0)
+		// One field below the other on a phone
+		const [nameBox, emailBox] = [await name.boundingBox(), await invite.getByLabel('Email (optional)').boundingBox()]
+		expect(emailBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height)
+		await name.tap()
+		const body = invite.locator('.deliver-sheet__body')
+		const submit = invite.locator('.deliver-sheet__footer').getByRole('button', { name: 'Invite', exact: true })
+		/** An iPhone's keyboard with its suggestions, in CSS pixels */
+		const KEYBOARD = 336
+		/**
+		 * The visual viewport as a keyboard leaves it; the layout viewport stays (iOS, Chrome's default)
+		 *
+		 * @param {number} height - what is left of the window above the keyboard
+		 * @param {number} offsetTop - how far the browser scrolled the page up under it
+		 */
+		const keyboard = (height, offsetTop = 0) => page.evaluate(([height, offsetTop]) => {
+			Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => height })
+			Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, get: () => offsetTop })
+			window.visualViewport.dispatchEvent(new Event('resize'))
+		}, [height, offsetTop])
+		const sheetEdges = async () => {
+			const [box, button] = [await invite.boundingBox(), await submit.boundingBox()]
+			return [Math.round(box.y), Math.round(box.y + box.height), Math.round(button.y + button.height)]
+		}
+		const room = UPRIGHT.height - KEYBOARD
+		await keyboard(room)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
+		expect((await sheetEdges())[2]).toBeLessThanOrEqual(room)
+		// Safari scrolled the page by 120 px under the keyboard: the sheet follows to the keyboard's edge, below the top of what is seen
+		await keyboard(room, 120)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(120 + room)
+		expect((await sheetEdges())[0]).toBeGreaterThanOrEqual(120)
+		// Chrome told to resize the page (interactive-widget=resizes-content): the window itself shrinks, and the sheet is not lifted twice
+		await page.setViewportSize({ width: UPRIGHT.width, height: room })
+		await keyboard(room)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
+		await page.setViewportSize(UPRIGHT)
+		await keyboard(room)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
+		// Out of sight in the body, the field comes back as the keyboard moves
+		await body.evaluate((element) => {
+			element.scrollTop = element.scrollHeight
+		})
+		expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+		await keyboard(room - 20)
+		await expect.poll(async () => {
+			const [room, field] = [await body.boundingBox(), await name.boundingBox()]
+			return field.y >= room.y && field.y + field.height <= room.y + room.height
+		}).toBe(true)
+		await expect(name).toBeFocused()
+		// Its suggestions stay above the keyboard too
+		const run = randomBytes(3).toString('hex')
+		const cards = [0, 1, 2, 3, 4].map((index) => `/remote.php/dav/addressbooks/users/${USER}/contacts/deliver-e2e-${run}-${index}.vcf`)
+		for (const [index, card] of cards.entries()) {
+			const vcard = `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:deliver-e2e-${run}-${index}\r\nFN:Quill ${run} ${index}\r\nEMAIL:q${index}@studio.test\r\nEND:VCARD\r\n`
+			expect((await api.fetch(card, { method: 'PUT', data: vcard, headers: { 'Content-Type': 'text/vcard' } })).status()).toBe(201)
+		}
+		await keyboard(300)
+		await name.pressSequentially(run)
+		await expect(page.getByRole('option')).toHaveCount(5)
+		const suggestions = await page.getByRole('listbox').boundingBox()
+		expect(suggestions.y + suggestions.height).toBeLessThanOrEqual(300)
+		// Safari moves what is seen without resizing it: the sheet and the suggestions under the field follow
+		const scrolled = (offsetTop) => page.evaluate((offsetTop) => {
+			Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, get: () => offsetTop })
+			window.visualViewport.dispatchEvent(new Event('scroll'))
+		}, offsetTop)
+		for (const offsetTop of [120, 0]) {
+			await scrolled(offsetTop)
+			await expect.poll(async () => {
+				const [list, field] = [await page.getByRole('listbox').boundingBox(), await name.boundingBox()]
+				return list.y >= field.y + field.height && list.y + list.height <= offsetTop + 300
+			}).toBe(true)
+		}
+		await name.press('Escape')
+		await expect(page.getByRole('listbox')).toHaveCount(0)
+		await expect(invite).toBeVisible()
+		for (const card of cards) {
+			await api.fetch(card, { method: 'DELETE' })
+		}
+		await keyboard(room)
+		const who = 'Rhea ' + randomBytes(3).toString('hex')
+		await name.fill(who)
+		await submit.tap()
+		await expect(invite).toHaveCount(0)
+		const listed = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()
+		expect(listed.ocs.data.reviewers.map((each) => each.name)).toContain(who)
+		await api.dispose()
+		await phone.close()
+	})
+
+	test('on a desktop the dialogs stay dialogs (#343)', async () => {
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		const settings = page.getByRole('dialog', { name: `Settings of ${folder}` })
+		await expect(settings.getByRole('button', { name: 'Delete Project' })).toBeVisible()
+		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
+		await settings.getByRole('button', { name: 'Close' }).click()
+		await expect(settings).toHaveCount(0)
+		await desktop.close()
+	})
+
 	test('on a desktop the menu stays a menu, and the click outside that closes it only closes it', async () => {
 		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
 		const page = watched(await desktop.newPage())
@@ -2082,8 +2443,8 @@ test.describe('Menus on a phone', () => {
 			expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true)
 			await expect(sheet.locator('.deliver-menu-sheet__still')).toContainText('1')
 			await expect(sheet.locator('.deliver-menu-sheet__line')).toContainText('V1')
-			// The same entries as on a desktop, in groups, Delete last in red
-			expect(await labels(sheet)).toEqual(await desktopLabels())
+			// The same entries as on a desktop, in groups, Delete last in red; Rename and the Due Date are in the head (#342)
+			expect(await labels(sheet)).toEqual((await desktopLabels()).filter((label) => !['Rename…', 'Set a Due Date'].includes(label)))
 			expect(await sheet.getByRole('group').count()).toBeGreaterThan(2)
 			const remove = sheet.getByRole('menuitem', { name: 'Delete', exact: true })
 			expect(await remove.evaluate((element) => getComputedStyle(element).color)).toBe(await page.evaluate(() => {
@@ -2150,7 +2511,11 @@ test.describe('Menus on a phone', () => {
 
 		await more.tap()
 		await expect(sheet).toBeFocused()
-		// Arrow keys walk the entries, as in the menu on a desktop
+		// The head's pencil and calendar come first (#342), then arrow keys walk the entries, as in the menu on a desktop
+		await page.keyboard.press('Tab')
+		await expect(sheet.getByRole('button', { name: 'Rename', exact: true })).toBeFocused()
+		await page.keyboard.press('Tab')
+		await expect(sheet.getByRole('button', { name: /Due Date$/ })).toBeFocused()
 		await page.keyboard.press('Tab')
 		await expect(sheet.getByRole('menuitem').first()).toBeFocused()
 		await page.keyboard.press('ArrowDown')
@@ -2178,10 +2543,9 @@ test.describe('Menus on a phone', () => {
 
 		// An entry does what it does on a desktop
 		await more.tap()
-		await sheet.getByRole('menuitem', { name: 'Rename…' }).tap()
+		await sheet.getByRole('menuitem', { name: 'Manage Versions' }).tap()
 		await expect(sheet).toHaveCount(0)
-		const rename = page.getByRole('dialog', { name: 'Rename file' })
-		await expect(rename.getByRole('textbox')).toBeFocused()
+		await expect(page.getByRole('dialog', { name: /^Versions of the-final-mix/ })).toBeVisible()
 		await page.goto(`/apps/deliver/projects/${projectId}`)
 
 		// Cards open the same sheet
@@ -2200,6 +2564,275 @@ test.describe('Menus on a phone', () => {
 		await phone.close()
 	})
 
+	test('on a phone the pencil in the sheet\'s head renames the Asset, and the head stays above the keyboard (#342)', async () => {
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: /^Actions for other/ }).tap()
+		const sheet = page.getByRole('dialog', { name: /^other/ })
+		await sheetReady(sheet)
+		await expect(sheet.getByRole('menuitem', { name: 'Rename…' })).toHaveCount(0)
+		const name = sheet.locator('.deliver-menu-sheet__name')
+		const field = sheet.getByRole('textbox', { name: 'Name' })
+		// The name becomes the field, the part before its extension selected; Escape leaves it, and the sheet open
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await expect(field).toBeFocused()
+		expect(await field.evaluate((input) => [input.selectionStart, input.selectionEnd])).toEqual([0, 5])
+		await expect(sheet).toContainText('actively being worked on')
+		await page.keyboard.press('Escape')
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other.webm')
+		// The focus goes back to the pencil, so a second Escape closes the sheet as ever
+		await expect(sheet.getByRole('button', { name: 'Rename', exact: true })).toBeFocused()
+		// A new extension is refused in place
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other.mov')
+		await field.press('Enter')
+		await expect(sheet).toContainText('Keep the extension .webm.')
+		await expect(field).toBeVisible()
+		// Enter saves: the head, the card and the entries follow the new name
+		await field.fill('other cut.webm')
+		await field.press('Enter')
+		await expect(name).toHaveText('other cut.webm')
+		await expect(card(page, 'other cut')).toBeVisible()
+		await expect(sheet.getByRole('menuitem', { name: 'Download', exact: true })).toHaveAttribute('download', 'other cut.webm')
+
+		// A keyboard leaves a short window: with the entries scrolled to their end, the still and the field stay in sight
+		await page.setViewportSize({ width: UPRIGHT.width, height: 420 })
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await expect(field).toBeFocused()
+		await sheet.locator('.deliver-sheet__body').evaluate((body) => {
+			body.scrollTop = body.scrollHeight
+		})
+		await expect(sheet.getByRole('menuitem', { name: 'Delete', exact: true })).toBeInViewport()
+		await expect(sheet.locator('.deliver-menu-sheet__still')).toBeInViewport({ ratio: 1 })
+		await expect(field).toBeInViewport({ ratio: 1 })
+		// A tap on something else in the sheet saves too
+		await field.fill('other.webm')
+		await sheet.locator('.deliver-menu-sheet__still').tap()
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other.webm')
+		await expect(card(page, 'other')).toBeVisible()
+		await page.setViewportSize(UPRIGHT)
+
+		// A taken name is told under the field, which stays
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill(NAME)
+		await field.press('Enter')
+		await expect(sheet).toContainText('A file with this name is already in the folder.')
+		await expect(field).toBeVisible()
+		// Focus going nowhere, as a phone's keyboard put away, saves nothing and leaves the field
+		await field.fill('other kept.webm')
+		await field.blur()
+		await expect(field).toBeVisible()
+		// The check saves it
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await expect(name).toHaveText('other kept.webm')
+		await expect(card(page, 'other kept')).toBeVisible()
+
+		// Closing the sheet renames nothing, as it does nothing else: by a tap on the strip, and by a stroke down (story 185)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other gone.webm')
+		const panel = await sheet.boundingBox()
+		await page.touchscreen.tap(UPRIGHT.width / 2, panel.y / 2)
+		await expect(sheet).toHaveCount(0)
+		// As after any tap on the strip, a moment before the next one (#298)
+		await page.waitForTimeout(300)
+		const more = page.getByRole('button', { name: /^Actions for other/ })
+		await more.tap()
+		await sheetReady(sheet)
+		await expect(name).toHaveText('other kept.webm')
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other gone.webm')
+		await strokeDown(page, sheet.locator('.deliver-sheet__grabber'), 200)
+		await expect(sheet).toHaveCount(0)
+		// Read again from the server: nothing was renamed
+		await page.waitForTimeout(500)
+		await page.reload()
+		await expect(card(page, 'other kept')).toBeVisible()
+		await expect(card(page, 'other gone')).toHaveCount(0)
+
+		// A name the server refuses keeps the field, its text and the error; the entry tapped waits for the save and does nothing
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill(NAME)
+		await sheet.getByRole('menuitem', { name: 'Select', exact: true }).tap()
+		await expect(sheet).toContainText('A file with this name is already in the folder.')
+		await expect(field).toHaveValue(NAME)
+		await expect(card(page, 'other kept').getByRole('checkbox', { name: 'Select other kept' })).not.toBeChecked()
+		// A new extension is refused on a tap elsewhere in the sheet too, the field kept
+		await field.fill('other kept.mov')
+		await sheet.locator('.deliver-menu-sheet__still').tap()
+		await expect(sheet).toContainText('Keep the extension .webm.')
+		await expect(field).toHaveValue('other kept.mov')
+		// An entry tapped while renaming saves the name and stays open for a fresh tap, which a file picker or a download
+		// needs the browser's leave for: Download then fetches the file under its new name
+		await field.fill('other dl.webm')
+		const downloadEntry = sheet.getByRole('menuitem', { name: 'Download', exact: true })
+		await downloadEntry.tap()
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other dl.webm')
+		await expect(card(page, 'other dl')).toBeVisible()
+		await expect(sheet).toBeVisible()
+		const download = page.waitForEvent('download')
+		await downloadEntry.tap()
+		expect((await download).url()).toMatch(/other%20dl\.webm$/)
+		await expect(sheet).toHaveCount(0)
+
+		// So does Select, which the second tap then does
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other.webm')
+		await sheet.getByRole('menuitem', { name: 'Select', exact: true }).tap()
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other.webm')
+		await sheet.getByRole('menuitem', { name: 'Select', exact: true }).tap()
+		await expect(sheet).toHaveCount(0)
+		const box = card(page, 'other').getByRole('checkbox', { name: 'Select other' })
+		await expect(box).toBeChecked()
+		await box.tap()
+		await expect(box).not.toBeChecked()
+
+		// Renamed, but the Project not read again: the sheet closes and says why, so no entry is left with the old name
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other late.webm')
+		const project = new RegExp(`/api/v1/projects/${projectId}(\\?|$)`)
+		await page.route(project, (route) => route.request().method() === 'GET'
+			? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ ocs: { meta: { message: 'The Project could not be read' } } }) })
+			: route.fallback())
+		await field.press('Enter')
+		await expect(sheet).toHaveCount(0)
+		await expect(page.getByText('The Project could not be read')).toBeVisible()
+		await page.unroute(project)
+		await page.reload()
+		await expect(card(page, 'other late')).toBeVisible()
+		// Back to its name for the tests after this one
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other.webm')
+		await field.press('Enter')
+		await expect(name).toHaveText('other.webm')
+		await phone.close()
+	})
+
+	test('on a phone the calendar in the sheet\'s head sets, changes and clears the Due Date (#342)', async () => {
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: /^Actions for other/ }).tap()
+		const sheet = page.getByRole('dialog', { name: /^other/ })
+		await sheetReady(sheet)
+		await expect(sheet.getByRole('menuitem', { name: /Due Date/ })).toHaveCount(0)
+		const day = sheet.getByLabel('Due Date', { exact: true })
+		await sheet.getByRole('button', { name: 'Set a Due Date' }).tap()
+		await day.fill('2030-03-15')
+		// Picking a day saves it and closes the field; the head and the card show it
+		await expect(day).toHaveCount(0)
+		await expect(sheet.locator('.deliver-due')).toContainText('15')
+		await expect(card(page, 'other').locator('.deliver-due')).toContainText('15')
+		await sheet.getByRole('button', { name: /^Due / }).tap()
+		await expect(day).toHaveValue('2030-03-15')
+		await day.fill('2030-03-16')
+		await expect(card(page, 'other').locator('.deliver-due')).toContainText('16')
+		// The Due Date stands in the line under the name, the calendar alone where none is set
+		await expect(sheet.locator('.deliver-menu-sheet__line .deliver-due')).toContainText('16')
+		// The date field's own clear empties it, which clears the Due Date
+		await sheet.getByRole('button', { name: /^Due / }).tap()
+		await day.fill('')
+		await expect(card(page, 'other').locator('.deliver-due')).toHaveCount(0)
+		await sheet.getByRole('button', { name: 'Set a Due Date' }).tap()
+		await day.fill('2030-03-16')
+		await sheet.getByRole('button', { name: /^Due / }).tap()
+		await sheet.getByRole('button', { name: 'Clear the Due Date' }).tap()
+		await expect(sheet.locator('.deliver-due')).toHaveCount(0)
+		await expect(card(page, 'other').locator('.deliver-due')).toHaveCount(0)
+		await expect(sheet.getByRole('button', { name: 'Set a Due Date' })).toBeVisible()
+		await phone.close()
+	})
+
+	test('on a phone the Review view\'s ⋯ opens the same sheet, with the pencil and the calendar in its head (#342)', async () => {
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/versions/${otherVersion}`)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		const sheet = page.getByRole('dialog', { name: /^other/ })
+		await sheetReady(sheet)
+		await expect(sheet.locator('.deliver-menu-sheet__line')).toContainText('V1')
+		expect(await labels(sheet)).toEqual(['Previous Asset', 'Next Asset', 'New Version'])
+		// Turned sideways the sheet goes, and turned upright again it stays closed until ⋯ is tapped
+		await page.setViewportSize({ width: UPRIGHT.height, height: UPRIGHT.width })
+		await expect(sheet).toHaveCount(0)
+		await page.setViewportSize(UPRIGHT)
+		await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible()
+		await page.waitForTimeout(500)
+		await expect(sheet).toHaveCount(0)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		await sheetReady(sheet)
+		// Renamed there, the bar takes the new name. New Version tapped while renaming saves it and waits for a
+		// fresh tap, which the file picker needs: after the wait for the server the tap's leave is spent
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		const field = sheet.getByRole('textbox', { name: 'Name' })
+		await field.fill('other cut.webm')
+		const newVersion = sheet.getByRole('menuitem', { name: 'New Version' })
+		await newVersion.tap()
+		await expect(field).toHaveCount(0)
+		await expect(sheet.locator('.deliver-menu-sheet__name')).toHaveText('other cut.webm')
+		await expect(page.locator('.deliver-review__title')).toContainText('other cut')
+		await expect(sheet).toBeVisible()
+		const chooser = page.waitForEvent('filechooser')
+		await newVersion.tap()
+		await chooser
+		await expect(sheet).toHaveCount(0)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other.webm')
+		await field.press('Enter')
+		await expect(page.locator('.deliver-review__title')).not.toContainText('cut')
+		// The Due Date set there shows in the bar, and goes again
+		await sheet.getByRole('button', { name: 'Set a Due Date' }).tap()
+		await sheet.getByLabel('Due Date', { exact: true }).fill('2030-04-20')
+		await expect(page.locator('.deliver-layout__bar .deliver-due')).toContainText('20')
+		await sheet.getByRole('button', { name: /^Due / }).tap()
+		await sheet.getByRole('button', { name: 'Clear the Due Date' }).tap()
+		await expect(page.locator('.deliver-layout__bar .deliver-due')).toHaveCount(0)
+		// An entry does its own: the next Asset opens, the one after "other" by name
+		await sheet.getByRole('menuitem', { name: 'Next Asset' }).tap()
+		await expect(sheet).toHaveCount(0)
+		await expect(page).not.toHaveURL(new RegExp(`/versions/${otherVersion}$`))
+		await phone.close()
+	})
+
+	test('on a phone the Review view\'s sheet closes and says so when the view cannot be read again after a rename from its head (#343)', async ({ playwright }) => {
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/versions/${otherVersion}`)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		const sheet = page.getByRole('dialog', { name: /^other/ })
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await sheet.getByRole('textbox', { name: 'Name' }).fill('other unread.webm')
+		// Renamed, but the Version cannot be read again
+		await page.route(/\/api\/v1\/versions\/\d+(\?|$)/, (route) => route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { ocs: { meta: { status: 'failure', message: 'Read in vain' }, data: [] } } }) : route.continue())
+		await page.keyboard.press('Enter')
+		await expect(sheet).toHaveCount(0)
+		await expect(page.locator('.deliver-layout__notice').first()).toBeVisible()
+		await phone.close()
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth })
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		expect((await api.fetch(`${dav}/other%20unread.webm`, { method: 'MOVE', headers: { Destination: `${URL}${dav}/other.webm` } })).status()).toBe(201)
+		await api.dispose()
+	})
+
 	test('on a phone a Project\'s menu opens as a sheet with its icon and its Assets', async () => {
 		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
 		const page = watched(await phone.newPage())
@@ -2216,6 +2849,129 @@ test.describe('Menus on a phone', () => {
 		await expect(sheet).toHaveCount(0)
 		await expect(page).toHaveURL(/\/apps\/deliver\/?$/)
 		await phone.close()
+	})
+
+	test('the Project list takes the display options, kept for it alone, on a desktop and a phone (#345)', async ({ playwright }) => {
+		// A Project with badges: 12 Unseen Comments and 3 Assets with changes requested, by a Reviewer
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const busy = 'deliver-e2e-busy-' + randomBytes(3).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${busy}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		for (const name of ['alpha.webm', 'bravo.webm', 'charlie.webm']) {
+			expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		const busyId = (await (await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data.id
+		const versions = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${busyId}?format=json`)).json()).ocs.data.assets.map((asset) => asset.versions[0].id)
+		const { token } = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${busyId}/links?format=json`)).json()).ocs.data
+		const reviewer = await playwright.request.newContext({ baseURL: URL })
+		expect((await reviewer.post(`/apps/deliver/s/${token}/api/reviewer`, { data: { name: 'Mara' } })).ok()).toBe(true)
+		for (const version of versions) {
+			expect((await reviewer.put(`/apps/deliver/s/${token}/api/versions/${version}/approval`, { data: { status: 'changes' } })).ok()).toBe(true)
+			for (let frame = 0; frame < 4; frame++) {
+				expect((await reviewer.post(`/apps/deliver/s/${token}/api/versions/${version}/comments`, { data: { inFrame: frame, body: 'here' } })).ok()).toBe(true)
+			}
+		}
+		await reviewer.dispose()
+		/**
+		 * @param {import('@playwright/test').Page} page - the Project list
+		 * @return {Promise<object[]>} the busy Project's badges: their text, and whether each lies whole inside the still, or the row on a list
+		 */
+		const badges = (page) => page.locator('.deliver-project-card', { hasText: busy }).locator('.deliver-project-card__badge').evaluateAll((all) => all.map((badge) => {
+			const own = badge.getBoundingClientRect()
+			const box = (badge.closest('.deliver-card__still') ?? badge.closest('.deliver-card__link')).getBoundingClientRect()
+			const inside = own.width > 0 && own.height <= 24 && own.left >= box.left - 0.5 && own.right <= box.right + 0.5 && own.top >= box.top - 0.5 && own.bottom <= box.bottom + 0.5
+			return { text: badge.textContent.trim(), inside }
+		}))
+		const whole = [{ text: '12', inside: true }, { text: '3', inside: true }]
+
+		// A still for every tile, which this instance does not render from a WebM
+		const still = (context) => context.route(/\/core\/preview/, (route) => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }))
+
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		await still(desktop)
+		const page = watched(await desktop.newPage())
+		await login(page)
+		await page.goto('/apps/deliver/')
+		const tile = page.locator('.deliver-project-card', { hasText: folder })
+		const grid = page.locator('.deliver-projects__grid')
+		const columns = () => grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)
+		// Cards until someone picks the rows
+		const listToggle = page.getByRole('button', { name: 'Show the Projects as a list' })
+		await expect(listToggle).toHaveAttribute('aria-pressed', 'false')
+		await expect(tile).not.toHaveClass(/deliver-card--row/)
+		await expect(tile.locator('.deliver-card__meta')).toContainText('2 Assets')
+		// The list's own defaults keep its look from before: the still fills its tile, 260 px wide at least
+		await expect(tile.locator('.deliver-card__still img')).toHaveCSS('object-fit', 'cover')
+		expect((await tile.boundingBox()).width).toBeGreaterThanOrEqual(260)
+
+		await page.getByRole('button', { name: 'Display options' }).click()
+		const popover = page.getByRole('dialog', { name: 'Display options' })
+		await expect(popover.getByLabel('Show card info')).toBeVisible()
+		// A Project list has no folders to collapse
+		await expect(popover.getByLabel('Collapse folders')).toHaveCount(0)
+		await expect.poll(() => badges(page)).toEqual(whole)
+		const medium = await columns()
+		await popover.getByRole('group', { name: 'Card size' }).getByText('L', { exact: true }).click()
+		await expect.poll(columns).toBeLessThan(medium)
+		await popover.getByRole('group', { name: 'Card size' }).getByText('S', { exact: true }).click()
+		await expect.poll(columns).toBeGreaterThan(medium)
+		await expect.poll(() => badges(page)).toEqual(whole)
+		await popover.getByRole('group', { name: 'Aspect ratio' }).getByText('Square', { exact: true }).click()
+		await expect.poll(() => tile.locator('.deliver-card__still').evaluate((element) => {
+			const box = element.getBoundingClientRect()
+			return Math.round(box.width - box.height)
+		})).toBe(0)
+		await popover.getByRole('group', { name: 'Title lines' }).getByText('1', { exact: true }).click()
+		await expect(tile.locator('.deliver-card__name')).toHaveClass(/deliver-name--one/)
+		await popover.getByText('Show card info').click()
+		await expect(tile.locator('.deliver-card__meta')).toHaveCount(0)
+		await page.keyboard.press('Escape')
+
+		// Rows: the facts beside the name, the menu kept, and the two tiles that make a Project are rows too
+		await listToggle.click()
+		await expect(tile).toHaveClass(/deliver-card--row/)
+		await expect(tile.locator('.deliver-card__facts')).toContainText('2 Assets')
+		await expect(page.getByRole('button', { name: `Actions for ${folder}` })).toBeVisible()
+		// The badges go into the row's line, as the small still has no room for them
+		await expect.poll(() => badges(page)).toEqual(whole)
+		for (const height of await page.locator('.deliver-projects__new').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height))) {
+			expect(height).toBeLessThan(80)
+		}
+		// Kept in this browser for the Project list alone, not for its Projects
+		await page.reload()
+		await expect(tile).toHaveClass(/deliver-card--row/)
+		expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => /^deliver\.(layout|grid)\./.test(key)).sort()))
+			.toEqual(['deliver.grid.projects', 'deliver.layout.projects'])
+		await desktop.close()
+
+		// A phone, untouched: one column at M with filled stills, as the list always had, and the same options in a sheet
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		await still(phone)
+		const phonePage = watched(await phone.newPage())
+		await login(phonePage)
+		await phonePage.goto('/apps/deliver/')
+		const phoneGrid = phonePage.locator('.deliver-projects__grid')
+		const phoneColumns = () => phoneGrid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)
+		await expect.poll(phoneColumns).toBe(1)
+		await expect(phonePage.locator('.deliver-project-card', { hasText: folder }).locator('.deliver-card__still img')).toHaveCSS('object-fit', 'cover')
+		await expect.poll(() => badges(phonePage)).toEqual(whole)
+		await phonePage.getByRole('button', { name: 'Display options' }).tap()
+		const display = phonePage.getByRole('dialog', { name: 'Display options' })
+		await expect(display.getByLabel('Show card info')).toBeVisible()
+		await expect(display.getByLabel('Collapse folders')).toHaveCount(0)
+		// Three columns at S, where the badges stack on the small still
+		await display.getByText('S', { exact: true }).tap()
+		await expect.poll(phoneColumns).toBe(3)
+		await expect.poll(() => badges(phonePage)).toEqual(whole)
+		await display.getByText('List', { exact: true }).tap()
+		await phonePage.keyboard.press('Escape')
+		await expect(phonePage.locator('.deliver-project-card', { hasText: folder })).toHaveClass(/deliver-card--row/)
+		await expect.poll(() => badges(phonePage)).toEqual(whole)
+		expect(await phonePage.locator('.deliver-projects').evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+		await phone.close()
+		await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${busyId}?format=json`)
+		await api.fetch(dav, { method: 'DELETE' })
+		await api.dispose()
 	})
 
 	test('on a phone cards stand in two columns by default, and display, sort and filter open as sheets; desktop keeps its toolbar (#302)', async () => {
@@ -5435,6 +6191,72 @@ test.describe('Uploads whose name is taken', () => {
 			}
 		}
 	})
+
+	test('in the Review view a failed Processing keeps the New Version button red and its window at hand until it is hidden, on a desktop and on a phone', async () => {
+		const id = (await assets())[0].versions[0].id
+		for (const [name, device] of [['desk', {}], ['phone', PHONE]]) {
+			await context.close()
+			context = await browser.newContext({ baseURL: BROWSER_URL, ...device })
+			page = await context.newPage()
+			await login(page)
+			// The Waveform of the new Version fails, as the server tells it
+			await page.route(/\/api\/v1\/versions\/\d+(\?|$)/, async (route) => {
+				if (route.request().method() !== 'GET') {
+					return route.continue()
+				}
+				const response = await route.fetch()
+				const json = await response.json()
+				for (const version of json.ocs.data.versions) {
+					if (version.id !== id && version.derived?.waveform) {
+						version.derived.waveform.state = 'failed'
+					}
+				}
+				return route.fulfill({ response, json })
+			})
+			await page.goto(`/apps/deliver/versions/${id}`)
+			const bar = page.locator('.deliver-uploads-button')
+			const button = bar.getByRole('button')
+			const file = { name: 'mix.wav', mimeType: 'audio/wav', buffer: other }
+			if (name === 'phone') {
+				await page.locator('.deliver-layout input[type=file][accept="audio/*"]').setInputFiles(file)
+			} else {
+				const chooser = page.waitForEvent('filechooser')
+				await button.click()
+				await (await chooser).setFiles(file)
+			}
+
+			// Uploaded and processed, nothing runs any more, yet the button stays red and opens the window, where it can be processed again
+			await expect(button).toHaveAttribute('title', /^Something failed/)
+			await expect(button).toHaveClass(/button-vue--error/)
+			await expect(bar.getByRole('progressbar')).toHaveCount(0)
+			await button.click()
+			const uploads = page.getByRole('dialog', { name: 'Uploads' })
+			await expect(uploads.getByRole('button', { name: 'Process again' })).toBeVisible()
+			if (name === 'phone') {
+				// The name keeps its line, whole: Process again and Open go below it (#343)
+				const item = uploads.locator('.deliver-uploads__item', { has: page.getByRole('button', { name: 'Process again' }) })
+				await expect(uploads).toHaveCSS('transform', 'none')
+				const nameBox = await item.locator('.deliver-uploads__name').boundingBox()
+				expect((await item.getByRole('button', { name: 'Process again' }).boundingBox()).y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height)
+				expect(await item.locator('.deliver-uploads__name').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+			}
+
+			// Hidden, the button is idle again: on a phone in its menu only
+			await uploads.getByRole('button', { name: 'Hide finished' }).click()
+			await expect(uploads.getByRole('button', { name: 'Process again' })).toHaveCount(0)
+			if (name === 'phone') {
+				await page.touchscreen.tap(195, (await uploads.boundingBox()).y / 2)
+			} else {
+				await uploads.getByRole('button', { name: 'Close' }).last().click()
+			}
+			await expect(uploads).toHaveCount(0)
+			await expect(bar).toHaveCount(name === 'phone' ? 0 : 1)
+			if (name === 'desk') {
+				await expect(button).toHaveAttribute('title', 'Upload a new cut and stack it on top')
+				await expect(button).not.toHaveClass(/button-vue--error/)
+			}
+		}
+	})
 })
 
 test.describe('Uploads without ffmpeg', () => {
@@ -5713,7 +6535,7 @@ test.describe('Uploads without ffmpeg', () => {
 })
 
 /**
- * Creates the test user, or sets a fresh password on it, and keeps it in English
+ * Creates the test user, or sets its password again, and keeps it in English
  *
  * @param {import('@playwright/test').PlaywrightWorkerArgs['playwright']} playwright - to talk to the API as admin
  */

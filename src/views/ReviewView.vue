@@ -9,7 +9,6 @@ import uploadIcon from '@mdi/svg/svg/tray-arrow-up.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
-import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -30,13 +29,14 @@ import ReviewLinks from '../components/ReviewLinks.vue'
 import UploadsButton from '../components/UploadsButton.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
-import { errorMessage, getVersion, giveWaveform, listMembers, updateAsset } from '../api.js'
+import { errorMessage, getVersion, giveWaveform, listMembers, renameFile, updateAsset } from '../api.js'
 import { useLiveUpdates } from '../composables/live.js'
-import { listOutOfSight, usePanelOpen } from '../composables/panel.js'
+import { landscape, listOutOfSight, usePanelOpen } from '../composables/panel.js'
 import { useReview } from '../composables/review.js'
 import { folderOrder, uploadFolder } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
 import { acceptFor } from '../lib/media.js'
+import { versionHead } from '../lib/menu.js'
 import { fpsValue } from '../lib/timecode.js'
 import { waitingOf } from '../lib/uploadStatus.js'
 import { decodeWaveform } from '../lib/waveform.js'
@@ -59,7 +59,8 @@ const context = ref(null)
 const error = ref(null)
 const uploads = useUploadsStore()
 const fileInput = ref(null)
-/** The phone's date picker for a first Due Date; once set, the date in the bar changes it */
+const layout = ref(null)
+/** The phone's date picker for a first Due Date sideways; once set, the date in the bar changes it */
 const pickingDue = ref(false)
 /** The Review Links of this Version's Asset, in a dialog */
 const sharing = ref(false)
@@ -139,14 +140,64 @@ watch(version, async (each) => {
 /**
  * @param {string|null} dueDate - the new Due Date, or null
  */
+async function saveDue(dueDate) {
+	context.value.asset.dueDate = (await updateAsset(context.value.asset.id, { dueDate })).dueDate
+	projects.fetch(context.value.project.id).catch(() => {})
+}
+
+/**
+ * @param {string|null} dueDate - the new Due Date, or null
+ */
 async function setDue(dueDate) {
 	try {
-		context.value.asset.dueDate = (await updateAsset(context.value.asset.id, { dueDate })).dueDate
-		projects.fetch(context.value.project.id).catch(() => {})
+		await saveDue(dueDate)
 	} catch (e) {
 		error.value = errorMessage(e)
 	}
 }
+
+/**
+ * Renames the Asset's newest file, which names the Asset, from the head of the menu's sheet
+ *
+ * @param {string} name - the new name
+ */
+async function rename(name) {
+	await renameFile(context.value.versions[0].fileId, name)
+	projects.fetch(context.value.project.id).catch(() => {})
+	try {
+		await reload()
+	} catch (e) {
+		// Renamed all the same: the sheet goes rather than keep its field with an error, and the view says why it shows the old name (#343)
+		layout.value?.closeMenu()
+		error.value = errorMessage(e)
+	}
+}
+
+/**
+ * On a phone, what does not fit into the bar: upright a sheet with the Asset's head, as on its card,
+ * where the pencil renames it and the calendar sets its Due Date (#342); sideways icons in the bar
+ */
+const menu = computed(() => {
+	if (!context.value) {
+		return null
+	}
+	const newest = context.value.versions[0]
+	return {
+		head: {
+			...versionHead(newest),
+			// filesWrite is the shown Version's file: the pencil only where that is the newest, whose name the Asset has
+			rename: context.value.manages && context.value.filesWrite && newest.url && props.id === newest.id ? rename : null,
+			due: context.value.manages ? { value: context.value.asset.dueDate, set: saveDue } : null,
+		},
+		items: [
+			{ label: t('deliver', 'Previous Asset'), icon: previousIcon, disabled: assetIndex.value <= 0, action: () => step(-1) },
+			{ label: t('deliver', 'Next Asset'), icon: nextIcon, disabled: assetIndex.value < 0 || assetIndex.value >= assets.value.length - 1, action: () => step(1) },
+			mayUpload.value && { label: t('deliver', 'New Version'), icon: uploadIcon, action: () => fileInput.value.click() },
+			// Upright the sheet's head has the calendar
+			landscape.value && context.value.manages && !context.value.asset.dueDate && { label: t('deliver', 'Set a Due Date'), icon: dueIcon, action: () => { pickingDue.value = true } },
+		].filter(Boolean),
+	}
+})
 
 /**
  * @param {number} by - -1 for the previous Asset, 1 for the next
@@ -208,7 +259,9 @@ function upload(event) {
 	</NcEmptyContent>
 	<ReviewLayout
 		v-else
+		ref="layout"
 		v-model:panelOpen="panelOpen"
+		:menu="menu"
 		class="deliver-review">
 		<template #start>
 			<NcButton
@@ -280,36 +333,6 @@ function upload(event) {
 					{{ t('deliver', 'Share') }}
 				</template>
 			</NcButton>
-		</template>
-
-		<template #menu>
-			<NcActionButton :disabled="assetIndex <= 0" closeAfterClick @click="step(-1)">
-				<template #icon>
-					<NcIconSvgWrapper :svg="previousIcon" />
-				</template>
-				{{ t('deliver', 'Previous Asset') }}
-			</NcActionButton>
-			<NcActionButton :disabled="assetIndex < 0 || assetIndex >= assets.length - 1" closeAfterClick @click="step(1)">
-				<template #icon>
-					<NcIconSvgWrapper :svg="nextIcon" />
-				</template>
-				{{ t('deliver', 'Next Asset') }}
-			</NcActionButton>
-			<NcActionButton
-				v-if="mayUpload"
-				closeAfterClick
-				@click="fileInput.click()">
-				<template #icon>
-					<NcIconSvgWrapper :svg="uploadIcon" />
-				</template>
-				{{ t('deliver', 'New Version') }}
-			</NcActionButton>
-			<NcActionButton v-if="context.manages && !context.asset.dueDate" closeAfterClick @click="pickingDue = true">
-				<template #icon>
-					<NcIconSvgWrapper :svg="dueIcon" />
-				</template>
-				{{ t('deliver', 'Set a Due Date') }}
-			</NcActionButton>
 		</template>
 
 		<template #notice>
@@ -393,6 +416,7 @@ function upload(event) {
 		@close="pickingDue = false" />
 	<DeliverDialog
 		v-if="sharing && version"
+		sheet
 		:name="t('deliver', 'Review Links on {name}', { name: context.asset.name })"
 		size="normal"
 		@closing="sharing = false">

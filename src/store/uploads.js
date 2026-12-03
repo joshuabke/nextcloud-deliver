@@ -149,9 +149,14 @@ export const useUploadsStore = defineStore('uploads', {
 		},
 		/**
 		 * @param {object} state - the store's
-		 * @return {boolean} whether any upload is still going, being processed, or asks for something
+		 * @return {boolean} whether any upload is still going, being processed, or asks for something, also to be processed again
 		 */
-		unsettled: (state) => state.items.some((item) => item.status !== 'done' || !settled(item)),
+		unsettled: (state) => state.items.some((item) => item.status !== 'done' || !settled(item) || processingFailed(item)),
+		/**
+		 * @param {object} state - the store's
+		 * @return {boolean} whether an upload or its Processing failed, a refused name too
+		 */
+		failing: (state) => state.items.some((item) => item.status === 'failed' || processingFailed(item)),
 		/** Whether the card may be closed: nothing sends, here or in another tab, and nothing is being made */
 		closable() {
 			return this.active.length === 0 && this.items.every((item) => item.status !== 'elsewhere' && (item.status !== 'done' || settled(item)))

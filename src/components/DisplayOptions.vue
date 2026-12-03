@@ -21,6 +21,8 @@ const options = defineModel('options', { type: Object, required: true })
 defineProps({
 	/** Rendered inside a phone BottomSheet: the same rows, touch-sized (#309); otherwise desktop-sized for a popover (#323) */
 	sheet: { type: Boolean, default: false },
+	/** On the Project list, which has no folders to collapse */
+	projects: { type: Boolean, default: false },
 })
 
 const id = useId()
@@ -232,7 +234,7 @@ const collapseFolders = computed({
 						type="switch"
 						:aria-label="t('deliver', 'Show card info')" />
 				</div>
-				<div class="deliver-sheet__row">
+				<div v-if="!projects" class="deliver-sheet__row">
 					<label :for="collapseId" class="deliver-sheet__label">{{ t('deliver', 'Collapse folders') }}</label>
 					<NcCheckboxRadioSwitch
 						:id="collapseId"

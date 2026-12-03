@@ -1,3 +1,31 @@
+import assetIcon from '@mdi/svg/svg/filmstrip.svg?raw'
+import audioIcon from '@mdi/svg/svg/waveform.svg?raw'
+import { t } from './l10n.js'
+import { isStill } from './media.js'
+import { runtime } from './timecode.js'
+
+/**
+ * What a phone's sheet shows above the menu of an Asset: its newest Version's
+ * still, file name, number and who delivered it, from the Project's or the
+ * Review view's payload alike
+ *
+ * @param {object} newest - the Asset's newest Version
+ * @return {object} the sheet's head
+ */
+export function versionHead(newest) {
+	const audio = newest.mimeType?.startsWith('audio/')
+	return {
+		name: newest.name,
+		icon: audio ? audioIcon : assetIcon,
+		fileId: !audio && newest.state === 'ready' ? newest.fileId : null,
+		scrubUrl: newest.scrubUrl ?? newest.derived?.scrub?.url ?? null,
+		comments: newest.comments,
+		runtime: isStill(newest) ? null : runtime(newest.durationFrames, newest.fps),
+		line: [t('deliver', 'V{number}', { number: newest.number }), newest.deliveredBy?.name].filter(Boolean).join(' · '),
+		timestamp: newest.createdAt,
+	}
+}
+
 /**
  * The entries of a menu in the groups a phone's sheet shows them in: an
  * entry with a group of its own begins a new group, one without stays with
