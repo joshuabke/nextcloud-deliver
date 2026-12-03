@@ -11,7 +11,19 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-env_value() { sed -n "s/^$1=//p" .env | tail -n 1; }
+# The last value of a key in .env, read as Compose reads it: without the blanks before it, a quoted one without
+# its quotes and what follows them, an unquoted one without an inline " #" comment and the blanks at its end
+env_value() {
+	value=$(sed -n "s/^$1=//p" .env | tail -n 1)
+	value=${value#"${value%%[![:space:]]*}"}
+	case $value in
+	\#*) value= ;;
+	\"*) value=${value#\"} value=${value%%\"*} ;;
+	\'*) value=${value#\'} value=${value%%\'*} ;;
+	*) value=${value%%[[:space:]]#*} value=${value%"${value##*[![:space:]]}"} ;;
+	esac
+	printf '%s\n' "$value"
+}
 [ -f .env ] || { echo ".env is missing: set COMPOSE_PROJECT_NAME, DELIVER_URL and DELIVER_CDP of this checkout's own (docs/development.md)" >&2; exit 1; }
 project=$(env_value COMPOSE_PROJECT_NAME)
 url=$(env_value DELIVER_URL)
