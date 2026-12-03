@@ -639,8 +639,7 @@ function close() {
 	font-size: 13px;
 }
 
-.deliver-menu-sheet__line,
-.deliver-menu-sheet__title {
+.deliver-menu-sheet__line {
 	color: var(--color-text-maxcontrast);
 }
 
@@ -693,8 +692,10 @@ function close() {
 	margin-bottom: calc(3 * var(--default-grid-baseline));
 }
 
+/* The sheet's name, as a dialog's sheet has it on top */
 .deliver-menu-sheet__title {
 	padding: 0 0 calc(3 * var(--default-grid-baseline));
+	color: var(--color-main-text);
 	font-weight: bold;
 	text-align: center;
 }
