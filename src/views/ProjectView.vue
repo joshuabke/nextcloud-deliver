@@ -61,12 +61,12 @@ import { addToSelection, allMissing, between, canSelect, FILTER_LABELS, FILTERS,
 import { folderLevel, groupByFolder, inFolder, projectDavPath, projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
 import { gridStyle, mediaFit } from '../lib/listView.js'
-import { acceptFor, isStill, mediaKind, stackKind } from '../lib/media.js'
+import { acceptFor, mediaKind, stackKind } from '../lib/media.js'
+import { versionHead } from '../lib/menu.js'
 import { isOriginal } from '../lib/original.js'
 import { cannotConvert, inspect } from '../lib/proxy.js'
 import { offer } from '../lib/proxyPlan.js'
 import { stackSuggestions } from '../lib/suggestions.js'
-import { runtime } from '../lib/timecode.js'
 import { useProjectsStore } from '../store/projects.js'
 import { hasFfmpeg, proxySettings, useUploadsStore } from '../store/uploads.js'
 
@@ -92,6 +92,8 @@ let proxyFor = null
 const menu = ref(null)
 /** The Asset whose own menu is open, so it can show what the browser found out meanwhile */
 let menuFor = null
+/** Opens the open menu again from the Project read anew, after its sheet's head renamed or dated what it shows (#342) */
+let menuAgain = null
 /** The Assets whose Due Date is being set */
 const dueFor = ref(null)
 /** The Version whose Captions the dialog adds and removes */
@@ -350,7 +352,8 @@ function stackOptionsFor(file) {
 function fileItems(url, name, fileId, mayRename) {
 	return [
 		{ label: t('deliver', 'Download'), icon: downloadIcon, group: 'file', href: url, download: name },
-		mayRename && { label: t('deliver', 'Rename…'), icon: renameIcon, action: () => { renaming.value = { name, fileId } } },
+		// On a phone the pencil in the sheet's head renames it (#342)
+		mayRename && !isMobile.value && { label: t('deliver', 'Rename…'), icon: renameIcon, action: () => { renaming.value = { name, fileId } } },
 	]
 }
 
@@ -376,13 +379,63 @@ function openFileMenu(event, file) {
 	menu.value = {
 		x: event.clientX,
 		y: event.clientY,
-		head: { name: file.name, icon: file.mimeType.startsWith('audio/') ? audioIcon : assetIcon, line: file.path || project.value.name },
+		head: {
+			name: file.name,
+			icon: file.mimeType.startsWith('audio/') ? audioIcon : assetIcon,
+			line: file.path || project.value.name,
+			rename: canAdd ? (name) => renameHere(file.fileId, name) : null,
+		},
 		items: [
 			canAdd && { label: t('deliver', 'Add for review'), icon: addIcon, action: () => add(file) },
 			canAdd && stackOptionsFor(file).length > 0 && { label: t('deliver', 'Add as a new Version of…'), icon: newVersionIcon, action: () => openStacking(file) },
 			...fileItems(davFolder(file.path) + '/' + encodeURIComponent(file.name), file.name, file.fileId, canAdd),
 			{ label: t('deliver', 'Show in Files'), icon: filesIcon, href: generateUrl('/apps/files/files/{fileId}', { fileId: file.fileId }) + '?' + new URLSearchParams({ dir, opendetails: 'true' }) },
 		].filter(Boolean),
+	}
+	menuAgain = () => {
+		const fresh = project.value.notEnabled?.find((each) => each.fileId === file.fileId)
+		if (fresh) {
+			openFileMenu({ clientX: menu.value.x, clientY: menu.value.y }, fresh)
+		}
+	}
+}
+
+/**
+ * Renames a file from the head of a phone's sheet, which shows any error itself
+ *
+ * @param {number} fileId - the file
+ * @param {string} name - its new name
+ */
+async function renameHere(fileId, name) {
+	await renameFile(fileId, name)
+	await showAgain()
+}
+
+/**
+ * Sets the Due Date from the head of a phone's sheet, which shows any error itself
+ *
+ * @param {object} asset - the Asset
+ * @param {string|null} dueDate - the new Due Date, or null
+ */
+async function dueHere(asset, dueDate) {
+	await updateAsset(asset.id, { dueDate })
+	await showAgain()
+}
+
+/**
+ * Reads the Project again and shows the menu still open with what changed;
+ * read in vain, the menu closes and says why, so no entry keeps the old name
+ */
+async function showAgain() {
+	try {
+		await store.fetch(props.id)
+	} catch (e) {
+		menu.value = null
+		error.value = errorMessage(e)
+		return
+	}
+	if (menu.value) {
+		menuAgain?.()
 	}
 }
 
@@ -466,6 +519,12 @@ function openMenu(event, asset) {
 		head: many ? null : assetHead(asset),
 		items: (many ? selectionItems() : assetItems(asset)).filter(Boolean),
 	}
+	menuAgain = () => {
+		const fresh = project.value.assets.find((each) => each.id === asset.id)
+		if (fresh) {
+			openMenu({ clientX: menu.value.x, clientY: menu.value.y }, fresh)
+		}
+	}
 }
 
 /**
@@ -474,16 +533,11 @@ function openMenu(event, asset) {
  */
 function assetHead(asset) {
 	const newest = asset.versions[0]
-	const audio = newest.mimeType?.startsWith('audio/')
 	return {
-		name: newest.name,
-		icon: audio ? audioIcon : assetIcon,
-		fileId: !audio && newest.state === 'ready' ? newest.fileId : null,
-		scrubUrl: newest.scrubUrl,
-		comments: newest.comments,
-		runtime: isStill(newest) ? null : runtime(newest.durationFrames, newest.fps),
-		line: [t('deliver', 'V{number}', { number: newest.number }), newest.deliveredBy?.name].filter(Boolean).join(' · '),
-		timestamp: newest.createdAt,
+		...versionHead(newest),
+		// A pencil and a calendar there in place of Rename and the Due Date among the entries (#342)
+		rename: asset.manages && asset.filesWrite && newest.url ? (name) => renameHere(newest.fileId, name) : null,
+		due: asset.manages ? { value: asset.dueDate, set: (dueDate) => dueHere(asset, dueDate) } : null,
 	}
 }
 
@@ -656,7 +710,7 @@ function assetItems(asset) {
 		asset.manages && newest.takesProxy && newest.url && !uploads.proxies[newest.id] && { label: t('deliver', 'Upload Proxy…'), icon: uploadProxyIcon, group: 'media', action: () => pickProxy(newest) },
 		asset.manages && newest.proxyHandedIn && !uploads.proxies[newest.id] && { label: t('deliver', 'Remove Proxy'), icon: removeProxyIcon, group: 'media', action: () => dropHandedIn(newest) },
 		asset.manages && asset.filesWrite && newest.url && newest.mimeType?.startsWith('video/') && { label: t('deliver', 'Add Captions…'), icon: captionsIcon, group: 'media', action: () => { captionsFor.value = newest } },
-		asset.manages && { label: asset.dueDate ? t('deliver', 'Change the Due Date') : t('deliver', 'Set a Due Date'), icon: dueIcon, group: 'review', action: () => { dueFor.value = [asset] } },
+		asset.manages && !isMobile.value && { label: asset.dueDate ? t('deliver', 'Change the Due Date') : t('deliver', 'Set a Due Date'), icon: dueIcon, group: 'review', action: () => { dueFor.value = [asset] } },
 		asset.manages && { label: t('deliver', 'Manage Versions'), icon: stackIcon, action: () => { managing.value = asset.id } },
 		asset.manages && { label: t('deliver', 'Move to Project…'), icon: moveIcon, action: () => openAssign([asset]) },
 		...(newest.url ? fileItems(newest.url, newest.name, newest.fileId, asset.manages && asset.filesWrite) : []),

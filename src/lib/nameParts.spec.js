@@ -18,6 +18,10 @@ describe('nameParts', () => {
 		expect(nameParts('.hidden_settings')).toEqual({ head: '.hidden_se', tail: 'ttings' })
 	})
 
+	it('leave no space at the start of the tail, where it would stand after the ellipsis', () => {
+		expect(nameParts('Interview take 3 final grade.webm')).toEqual({ head: 'Interview take 3 final ', tail: 'grade.webm' })
+	})
+
 	it('split no short stem', () => {
 		expect(nameParts('mix.mp3')).toEqual({ head: '', tail: 'mix.mp3' })
 		expect(nameParts('V2_end.mov')).toEqual({ head: '', tail: 'V2_end.mov' })

@@ -1,11 +1,20 @@
 <script setup>
+import calendarIcon from '@mdi/svg/svg/calendar-clock.svg?raw'
+import checkIcon from '@mdi/svg/svg/check.svg?raw'
 import commentIcon from '@mdi/svg/svg/comment-outline.svg?raw'
+import renameIcon from '@mdi/svg/svg/pencil-outline.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDateTime from '@nextcloud/vue/components/NcDateTime'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import BottomSheet from './BottomSheet.vue'
+import DueDate from './DueDate.vue'
 import MediaStill from './MediaStill.vue'
+import NameText from './NameText.vue'
+import { errorMessage } from '../api.js'
+import { t } from '../lib/l10n.js'
+import { extensionOf } from '../lib/media.js'
 import { groupItems } from '../lib/menu.js'
 
 const props = defineProps({
@@ -16,7 +25,10 @@ const props = defineProps({
 	items: { type: Array, required: true },
 	/** A heading above the entries, saying what they act on */
 	title: { type: String, default: null },
-	/** What a phone shows above the entries: { name, icon, line, timestamp, fileId and scrubUrl for a still, comments, runtime } */
+	/**
+	 * What a phone shows above the entries: { name, icon, line, timestamp, fileId and scrubUrl for a still, comments, runtime },
+	 * with rename(name) for a pencil at the still and due: { value, set(date or null) } for a calendar (#342); both reject with what went wrong
+	 */
 	head: { type: Object, default: null },
 })
 
@@ -28,6 +40,182 @@ const sheet = useIsMobile().value
 const groups = computed(() => groupItems(props.items))
 const left = ref(props.x)
 const top = ref(props.y)
+
+/** The name in the head while it is being renamed there */
+const editing = ref(false)
+const newName = ref('')
+const field = ref(null)
+/** The pencil and the calendar, which take the focus back from the field they opened, so Escape still closes the sheet */
+const pencil = ref(null)
+const calendar = ref(null)
+/** The name just saved, shown until the head brings it */
+const renamed = ref(null)
+/** While a new name is being saved; the field stays meanwhile */
+const saving = ref(false)
+/** The save under way, which a tapped entry waits for */
+let pending = null
+/** Whether the Due Date's field is open in the head */
+const picking = ref(false)
+/** What went wrong in the head */
+const fault = ref(null)
+const shownName = computed(() => renamed.value ?? props.head?.name)
+const extension = computed(() => extensionOf(props.head?.name ?? ''))
+const keepsExtension = computed(() => extensionOf(newName.value.trim()) === extension.value)
+watch(() => props.head?.name, () => {
+	renamed.value = null
+})
+
+/** The name becomes the field, its part before the extension selected, as Files does it */
+async function startRename() {
+	newName.value = shownName.value
+	fault.value = null
+	picking.value = false
+	editing.value = true
+	await nextTick()
+	const dot = newName.value.lastIndexOf('.')
+	field.value.focus()
+	field.value.setSelectionRange(0, dot > 0 ? dot : newName.value.length)
+}
+
+/**
+ * Enter, the check and a tap on something else in the sheet save the name; a
+ * new extension is refused, the field kept with its text, however it is left.
+ * Closing the sheet saves nothing, as it does nothing else (story 185).
+ *
+ * @param {boolean} leaving - the focus went to something else in the sheet
+ * @return {Promise<boolean>} whether the field is done with, saved or unchanged
+ */
+function saveName(leaving) {
+	if (!editing.value) {
+		return Promise.resolve(true)
+	}
+	if (!keepsExtension.value) {
+		return Promise.resolve(false)
+	}
+	pending ??= storeName(leaving).finally(() => {
+		pending = null
+	})
+	return pending
+}
+
+/**
+ * @param {boolean} leaving - the focus went to something else in the sheet
+ * @return {Promise<boolean>} whether it was saved, or needed no saving
+ */
+async function storeName(leaving) {
+	const name = newName.value.trim()
+	saving.value = true
+	fault.value = null
+	try {
+		if (keepsExtension.value && name && name !== shownName.value) {
+			await props.head.rename(name)
+			renamed.value = name
+		} else {
+			// The field stays until the tap that left it has landed, so the entry under the finger does not move away
+			await new Promise((resolve) => setTimeout(resolve))
+		}
+		editing.value = false
+		if (!leaving) {
+			focusAfter(pencil)
+		}
+		return true
+	} catch (e) {
+		// The field stays, with what went wrong under it
+		fault.value = errorMessage(e)
+		return false
+	} finally {
+		saving.value = false
+	}
+}
+
+/**
+ * Leaving the field for something else in the sheet saves it; for nothing
+ * (a phone's keyboard put away, a tap on the strip, the sheet going) it waits
+ *
+ * @param {FocusEvent} event - the field lost the focus
+ */
+function leaveField(event) {
+	const to = event.relatedTarget
+	if (to && event.target.closest('[role=dialog]')?.contains(to) && !event.target.form?.contains(to)) {
+		saveName(true)
+	}
+}
+
+/**
+ * A tap on anything else in the sheet saves the name, on its click: iOS moves no
+ * focus to a tapped link or button, so the field's blur says nothing there, and
+ * the click has landed on its target, so an entry still does its own
+ *
+ * @param {MouseEvent} event - a click in the head or on an entry
+ */
+function tapInSheet(event) {
+	if (editing.value && !event.target.closest('.deliver-menu-sheet__rename')) {
+		saveName(true)
+	}
+}
+
+/** Escape leaves the name as it was, and the sheet open */
+function cancelRename() {
+	editing.value = false
+	focusAfter(pencil)
+}
+
+/**
+ * @param {import('vue').Ref<HTMLElement>} button - where the focus goes once the field has gone
+ */
+async function focusAfter(button) {
+	await nextTick()
+	button.value?.focus()
+}
+
+/**
+ * @param {string} value - the date field's day, empty where its own picker cleared it
+ */
+function pickDay(value) {
+	if (value || props.head.due.value) {
+		setDue(value || null)
+	}
+}
+
+/**
+ * @param {string|null} value - the new Due Date, or null to clear it
+ */
+async function setDue(value) {
+	picking.value = false
+	fault.value = null
+	focusAfter(calendar)
+	try {
+		await props.head.due.set(value)
+	} catch (e) {
+		fault.value = errorMessage(e)
+	}
+}
+
+/**
+ * An entry tapped while the name is a field only saves it, and the sheet
+ * stays for a fresh tap on the entry as the head's change left it (Download
+ * by the new name): a file picker or a download needs the leave a tap gives,
+ * which the wait for the server would spend. Refused, the field stays with
+ * what went wrong.
+ *
+ * @param {MouseEvent} event - the click on the entry
+ * @param {object} item - the entry
+ */
+function onEntry(event, item) {
+	if (editing.value) {
+		event.preventDefault()
+		saveName(true)
+		return
+	}
+	if (item.href) {
+		emit('close')
+	} else {
+		event.preventDefault()
+		if (!item.disabled) {
+			choose(item)
+		}
+	}
+}
 
 /**
  * @param {object} item - the chosen entry
@@ -122,7 +310,11 @@ function close() {
 
 <template>
 	<BottomSheet v-if="sheet" :label="head?.name ?? title ?? ''" @close="emit('close')">
-		<div v-if="head" class="deliver-menu-sheet__head">
+		<div
+			v-if="head"
+			class="deliver-menu-sheet__head"
+			:class="{ 'deliver-menu-sheet__head--editing': editing }"
+			@click.capture="tapInSheet">
 			<div class="deliver-menu-sheet__still">
 				<NcIconSvgWrapper :svg="head.icon" :size="40" />
 				<MediaStill
@@ -135,15 +327,86 @@ function close() {
 					{{ head.comments }}
 				</span>
 				<span v-if="head.runtime" class="deliver-menu-sheet__badge deliver-menu-sheet__badge--end">{{ head.runtime }}</span>
+				<button
+					v-if="head.rename && !editing"
+					ref="pencil"
+					type="button"
+					class="deliver-menu-sheet__tool deliver-menu-sheet__pencil"
+					:aria-label="t('deliver', 'Rename')"
+					:title="t('deliver', 'Rename')"
+					@click="startRename">
+					<NcIconSvgWrapper :svg="renameIcon" :size="20" />
+				</button>
 			</div>
-			<div class="deliver-menu-sheet__name">
-				{{ head.name }}
+			<form v-if="editing" class="deliver-menu-sheet__rename" @submit.prevent="saveName(false)">
+				<div class="deliver-menu-sheet__pick">
+					<input
+						ref="field"
+						v-model="newName"
+						class="deliver-menu-sheet__field"
+						:aria-label="t('deliver', 'Name')"
+						:aria-invalid="!keepsExtension || undefined"
+						:readonly="saving"
+						enterkeyhint="done"
+						@keydown.esc.stop.prevent="cancelRename"
+						@blur="leaveField">
+					<button
+						type="submit"
+						class="deliver-menu-sheet__tool"
+						:aria-label="t('deliver', 'Rename')"
+						:title="t('deliver', 'Rename')"
+						:disabled="saving">
+						<NcIconSvgWrapper :svg="checkIcon" :size="20" />
+					</button>
+				</div>
+				<p v-if="!keepsExtension" class="deliver-menu-sheet__fault">
+					{{ t('deliver', 'Keep the extension {extension}.', { extension }) }}
+				</p>
+				<p class="deliver-menu-sheet__hint">
+					{{ t('deliver', 'Don\'t rename files that are actively being worked on outside of Deliver.') }}
+				</p>
+			</form>
+			<!-- Two lines at most, cut shortly before the extension as on the cards; the field shows it whole -->
+			<div v-else class="deliver-menu-sheet__name">
+				<NameText :name="shownName" :lines="2" />
 			</div>
-			<div v-if="head.line || head.timestamp" class="deliver-menu-sheet__line">
-				{{ head.line }}<template v-if="head.line && head.timestamp">
+			<div v-if="head.line || head.timestamp || head.due" class="deliver-menu-sheet__line">
+				<span>{{ head.line }}<template v-if="head.line && head.timestamp">
 					·
-				</template><NcDateTime v-if="head.timestamp" :timestamp="head.timestamp * 1000" />
+				</template><NcDateTime v-if="head.timestamp" :timestamp="head.timestamp * 1000" /></span>
+				<!-- The Due Date where one is set, a calendar alone where none is; either opens the date field -->
+				<button
+					v-if="head.due"
+					ref="calendar"
+					type="button"
+					class="deliver-menu-sheet__when"
+					:aria-label="head.due.value ? undefined : t('deliver', 'Set a Due Date')"
+					:title="head.due.value ? t('deliver', 'Change the Due Date') : t('deliver', 'Set a Due Date')"
+					:aria-expanded="picking ? 'true' : 'false'"
+					@click="picking = !picking">
+					<DueDate v-if="head.due.value" :modelValue="head.due.value" />
+					<NcIconSvgWrapper v-else :svg="calendarIcon" :size="20" />
+				</button>
 			</div>
+			<!-- A visible date field: Safari opens no picker for a hidden one; picking a day saves it -->
+			<div v-if="picking" class="deliver-menu-sheet__picker">
+				<div class="deliver-menu-sheet__pick">
+					<input
+						type="date"
+						:value="head.due.value ?? ''"
+						:aria-label="t('deliver', 'Due Date')"
+						@change="pickDay($event.target.value)">
+					<NcButton v-if="head.due.value" @click="setDue(null)">
+						{{ t('deliver', 'Clear the Due Date') }}
+					</NcButton>
+				</div>
+				<p class="deliver-menu-sheet__hint">
+					{{ t('deliver', 'Members are reminded the day before and on the day.') }}
+				</p>
+			</div>
+			<p v-if="fault" class="deliver-menu-sheet__fault" role="alert">
+				{{ fault }}
+			</p>
 		</div>
 		<div v-if="title" class="deliver-menu-sheet__title">
 			{{ title }}
@@ -168,7 +431,7 @@ function close() {
 					class="deliver-sheet__item"
 					:class="{ 'deliver-sheet__item--danger': item.danger, 'deliver-sheet__item--disabled': item.disabled }"
 					:aria-disabled="item.disabled || undefined"
-					@click="item.href ? emit('close') : ($event.preventDefault(), item.disabled || choose(item))">
+					@click="onEntry($event, item)">
 					<NcIconSvgWrapper :svg="item.icon" :size="24" />
 					<span class="deliver-sheet__label">{{ item.label }}</span>
 				</a>
@@ -212,7 +475,8 @@ function close() {
 	flex-direction: column;
 	align-items: center;
 	gap: var(--default-grid-baseline);
-	padding-bottom: calc(4 * var(--default-grid-baseline));
+	/* Clear of the body's scrollbar at either side */
+	padding: 0 calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
 	text-align: center;
 }
 
@@ -262,13 +526,138 @@ function close() {
 	overflow-wrap: anywhere;
 }
 
+/* While the name is a field, the head stays in sight above the entries, which scroll under it, and so above a keyboard (#342) */
+.deliver-menu-sheet__head--editing {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: var(--color-main-background);
+}
+
+/* The pencil and the calendar: small round buttons; the resets keep Nextcloud's button style away */
+.deliver-menu-sheet__head .deliver-menu-sheet__tool {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--default-clickable-area);
+	height: var(--default-clickable-area);
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: var(--color-background-hover);
+	color: var(--color-main-text);
+	cursor: pointer;
+}
+
+.deliver-menu-sheet__tool :deep(.icon-vue) {
+	opacity: 1;
+}
+
+.deliver-menu-sheet__head .deliver-menu-sheet__pencil {
+	position: absolute;
+	top: 6px;
+	inset-inline-end: 6px;
+	background: rgba(0, 0, 0, 0.7);
+	color: #fff;
+}
+
+.deliver-menu-sheet__rename,
+.deliver-menu-sheet__picker {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--default-grid-baseline);
+	width: 100%;
+}
+
+.deliver-menu-sheet__rename .deliver-menu-sheet__field {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: var(--default-clickable-area);
+	margin: 0;
+	font-size: 18px;
+	font-weight: bold;
+	text-align: center;
+}
+
+.deliver-menu-sheet__pick {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: calc(2 * var(--default-grid-baseline));
+}
+
+.deliver-menu-sheet__rename .deliver-menu-sheet__field {
+	flex: 1;
+	min-width: 0;
+}
+
+.deliver-menu-sheet__pick input[type=date] {
+	-webkit-appearance: none;
+	appearance: none;
+	box-sizing: border-box;
+	flex: 1;
+	/* Safari on iOS gives a date field a native width of its own that overflows */
+	min-width: 0;
+	max-width: 220px;
+	min-height: var(--default-clickable-area);
+	margin: 0;
+}
+
+.deliver-menu-sheet__hint {
+	color: var(--color-text-maxcontrast);
+	font-size: 13px;
+}
+
+.deliver-menu-sheet__fault {
+	color: var(--color-error-text);
+	font-size: 13px;
+}
+
 .deliver-menu-sheet__line,
 .deliver-menu-sheet__title {
 	color: var(--color-text-maxcontrast);
 }
 
 .deliver-menu-sheet__line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
 	font-size: var(--default-font-size, 15px);
+}
+
+/* A name cut before its end stays in the middle, as the whole one */
+.deliver-menu-sheet__name :deep(.deliver-name__line) {
+	justify-content: center;
+}
+
+/* The Due Date in the line, or a calendar alone; the resets keep Nextcloud's button style away */
+.deliver-menu-sheet__line .deliver-menu-sheet__when {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 32px;
+	min-height: 32px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--border-radius-pill);
+	background: none;
+	color: var(--color-main-text);
+	font-weight: normal;
+	cursor: pointer;
+}
+
+/* The icon's own box would take a button's height, its picture at the top of it: as high as the picture, it sits in the middle of the line */
+.deliver-menu-sheet__when :deep(.icon-vue) {
+	min-width: 0;
+	min-height: 0;
+	height: auto;
+	opacity: 1;
 }
 
 .deliver-menu-sheet__title {

@@ -1,16 +1,25 @@
 <script setup>
 import commentsIcon from '@mdi/svg/svg/comment-text-multiple-outline.svg?raw'
 import panelIcon from '@mdi/svg/svg/dock-right.svg?raw'
+import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, onBeforeUnmount, onMounted } from 'vue'
-import NcActions from '@nextcloud/vue/components/NcActions'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import ContextMenu from './ContextMenu.vue'
 import { landscape, sheet } from '../composables/panel.js'
 import { t } from '../lib/l10n.js'
 
 /** Whether the panel beside the player is open; on a phone it always is, under the player */
 const panelOpen = defineModel('panelOpen', { type: Boolean, default: true })
+
+defineProps({
+	/** What does not fit into a phone's bar: { items, head, title } as ContextMenu takes them, or null */
+	menu: { type: Object, default: null },
+})
+
+/** Whether the menu's sheet is open; turned sideways it goes, and stays closed when upright again */
+const menuOpen = ref(false)
 
 /**
  * Below 1024 px a phone: upright, the picture takes the room and only the
@@ -20,6 +29,9 @@ const panelOpen = defineModel('panelOpen', { type: Boolean, default: true })
 const isMobile = useIsMobile()
 const sideways = computed(() => isMobile.value && landscape.value)
 const upright = computed(() => isMobile.value && !landscape.value)
+watch(upright, () => {
+	menuOpen.value = false
+})
 const { level, aside, writing } = sheet
 /**
  * The Review view takes the whole window; Nextcloud's header and footer step
@@ -105,14 +117,40 @@ function step() {
 				</div>
 				<div class="deliver-layout__end">
 					<slot name="end" />
-					<!-- What does not fit into a phone's bar upright; sideways the bar is wide enough for all of it as icons -->
-					<NcActions
-						v-if="isMobile && $slots.menu"
-						variant="tertiary"
-						:inline="sideways ? Infinity : 0"
-						:aria-label="t('deliver', 'More')">
-						<slot name="menu" />
-					</NcActions>
+					<!-- What does not fit into a phone's bar upright, in the same sheet as an Asset's menu (#342); sideways the bar is wide enough for all of it as icons -->
+					<template v-if="isMobile && menu?.items.length">
+						<template v-if="sideways">
+							<NcButton
+								v-for="item in menu.items"
+								:key="item.label"
+								variant="tertiary"
+								:href="item.href"
+								:download="item.download"
+								:disabled="item.disabled"
+								:aria-label="item.label"
+								:title="item.label"
+								@click="item.action?.()">
+								<template #icon>
+									<NcIconSvgWrapper :svg="item.icon" />
+								</template>
+							</NcButton>
+						</template>
+						<NcButton
+							v-else
+							variant="tertiary"
+							:aria-label="t('deliver', 'More')"
+							@click="menuOpen = true">
+							<template #icon>
+								<NcIconSvgWrapper :svg="moreIcon" />
+							</template>
+						</NcButton>
+						<ContextMenu
+							v-if="menuOpen && upright"
+							:x="0"
+							:y="0"
+							v-bind="menu"
+							@close="menuOpen = false" />
+					</template>
 					<!-- Sideways the list beside the picture, from the bar: over the picture the button covered it -->
 					<NcButton
 						v-if="sideways"

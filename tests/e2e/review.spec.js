@@ -526,14 +526,13 @@ test.describe('Review view', () => {
 		const page = await phone.newPage()
 		await login(page)
 		await page.goto(`/apps/deliver/projects/${projectId}`)
-		// A card's menu has a button of its own on a phone, with the Due Date in it
+		// A card's menu has a button of its own on a phone, with the Due Date in its head (#342)
 		const clip = page.locator('.deliver-card', { hasText: 'clip' })
 		await clip.locator('.deliver-card__more').tap()
-		await page.getByRole('menuitem', { name: /Due Date/ }).tap()
-		const due = page.getByRole('dialog', { name: 'Due Date' })
-		await due.getByLabel('Due Date').fill('2030-02-20')
-		await due.getByRole('button', { name: 'Save' }).tap()
+		await page.getByRole('button', { name: /^Set a Due Date$|^Due |^Was due/ }).tap()
+		await page.locator('.deliver-sheet').getByLabel('Due Date', { exact: true }).fill('2030-02-20')
 		await expect(clip.locator('.deliver-due')).toContainText('20')
+		await page.keyboard.press('Escape')
 
 		// The Version Stack is managed from the same menu, upright and sideways (#299)
 		for (const viewport of [PHONE.viewport, { width: PHONE.viewport.height, height: PHONE.viewport.width }]) {
@@ -1923,6 +1922,8 @@ test.describe('Menus on a phone', () => {
 		expect(errors).toEqual([])
 	})
 	const SIDEWAYS = { width: 852, height: 393 }
+	/** The Version of the other Asset, which the tests of the sheet's head rename and date */
+	let otherVersion
 
 	test.beforeAll(async ({ playwright }) => {
 		await testUser(playwright)
@@ -1940,6 +1941,7 @@ test.describe('Menus on a phone', () => {
 		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
 		await expect.poll(async () => (await assets()).filter((asset) => asset.versions[0].state === 'ready' && !asset.versions[0].processing).length, { timeout: 30000 }).toBe(2)
 		const long = (await assets()).find((asset) => asset.versions[0].name === NAME)
+		otherVersion = (await assets()).find((asset) => asset.versions[0].name === 'other.webm').versions[0].id
 		expect((await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${long.versions[0].id}/comments?format=json`, { data: { inFrame: 1, body: 'one' } })).ok()).toBe(true)
 		await api.dispose()
 		browser = await chromium.connectOverCDP(CDP)
@@ -2295,8 +2297,8 @@ test.describe('Menus on a phone', () => {
 			expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true)
 			await expect(sheet.locator('.deliver-menu-sheet__still')).toContainText('1')
 			await expect(sheet.locator('.deliver-menu-sheet__line')).toContainText('V1')
-			// The same entries as on a desktop, in groups, Delete last in red
-			expect(await labels(sheet)).toEqual(await desktopLabels())
+			// The same entries as on a desktop, in groups, Delete last in red; Rename and the Due Date are in the head (#342)
+			expect(await labels(sheet)).toEqual((await desktopLabels()).filter((label) => !['Rename…', 'Set a Due Date'].includes(label)))
 			expect(await sheet.getByRole('group').count()).toBeGreaterThan(2)
 			const remove = sheet.getByRole('menuitem', { name: 'Delete', exact: true })
 			expect(await remove.evaluate((element) => getComputedStyle(element).color)).toBe(await page.evaluate(() => {
@@ -2363,7 +2365,11 @@ test.describe('Menus on a phone', () => {
 
 		await more.tap()
 		await expect(sheet).toBeFocused()
-		// Arrow keys walk the entries, as in the menu on a desktop
+		// The head's pencil and calendar come first (#342), then arrow keys walk the entries, as in the menu on a desktop
+		await page.keyboard.press('Tab')
+		await expect(sheet.getByRole('button', { name: 'Rename', exact: true })).toBeFocused()
+		await page.keyboard.press('Tab')
+		await expect(sheet.getByRole('button', { name: /Due Date$/ })).toBeFocused()
 		await page.keyboard.press('Tab')
 		await expect(sheet.getByRole('menuitem').first()).toBeFocused()
 		await page.keyboard.press('ArrowDown')
@@ -2391,10 +2397,9 @@ test.describe('Menus on a phone', () => {
 
 		// An entry does what it does on a desktop
 		await more.tap()
-		await sheet.getByRole('menuitem', { name: 'Rename…' }).tap()
+		await sheet.getByRole('menuitem', { name: 'Manage Versions' }).tap()
 		await expect(sheet).toHaveCount(0)
-		const rename = page.getByRole('dialog', { name: 'Rename file' })
-		await expect(rename.getByRole('textbox')).toBeFocused()
+		await expect(page.getByRole('dialog', { name: /^Versions of the-final-mix/ })).toBeVisible()
 		await page.goto(`/apps/deliver/projects/${projectId}`)
 
 		// Cards open the same sheet
@@ -2410,6 +2415,253 @@ test.describe('Menus on a phone', () => {
 		await page.getByRole('button', { name: 'Display options' }).tap()
 		await display.getByText('List', { exact: true }).tap()
 		await page.keyboard.press('Escape')
+		await phone.close()
+	})
+
+	test('on a phone the pencil in the sheet\'s head renames the Asset, and the head stays above the keyboard (#342)', async () => {
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: /^Actions for other/ }).tap()
+		const sheet = page.getByRole('dialog', { name: /^other/ })
+		await sheetReady(sheet)
+		await expect(sheet.getByRole('menuitem', { name: 'Rename…' })).toHaveCount(0)
+		const name = sheet.locator('.deliver-menu-sheet__name')
+		const field = sheet.getByRole('textbox', { name: 'Name' })
+		// The name becomes the field, the part before its extension selected; Escape leaves it, and the sheet open
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await expect(field).toBeFocused()
+		expect(await field.evaluate((input) => [input.selectionStart, input.selectionEnd])).toEqual([0, 5])
+		await expect(sheet).toContainText('actively being worked on')
+		await page.keyboard.press('Escape')
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other.webm')
+		// The focus goes back to the pencil, so a second Escape closes the sheet as ever
+		await expect(sheet.getByRole('button', { name: 'Rename', exact: true })).toBeFocused()
+		// A new extension is refused in place
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other.mov')
+		await field.press('Enter')
+		await expect(sheet).toContainText('Keep the extension .webm.')
+		await expect(field).toBeVisible()
+		// Enter saves: the head, the card and the entries follow the new name
+		await field.fill('other cut.webm')
+		await field.press('Enter')
+		await expect(name).toHaveText('other cut.webm')
+		await expect(card(page, 'other cut')).toBeVisible()
+		await expect(sheet.getByRole('menuitem', { name: 'Download', exact: true })).toHaveAttribute('download', 'other cut.webm')
+
+		// A keyboard leaves a short window: with the entries scrolled to their end, the still and the field stay in sight
+		await page.setViewportSize({ width: UPRIGHT.width, height: 420 })
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await expect(field).toBeFocused()
+		await sheet.locator('.deliver-sheet__body').evaluate((body) => {
+			body.scrollTop = body.scrollHeight
+		})
+		await expect(sheet.getByRole('menuitem', { name: 'Delete', exact: true })).toBeInViewport()
+		await expect(sheet.locator('.deliver-menu-sheet__still')).toBeInViewport({ ratio: 1 })
+		await expect(field).toBeInViewport({ ratio: 1 })
+		// A tap on something else in the sheet saves too
+		await field.fill('other.webm')
+		await sheet.locator('.deliver-menu-sheet__still').tap()
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other.webm')
+		await expect(card(page, 'other')).toBeVisible()
+		await page.setViewportSize(UPRIGHT)
+
+		// A taken name is told under the field, which stays
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill(NAME)
+		await field.press('Enter')
+		await expect(sheet).toContainText('A file with this name is already in the folder.')
+		await expect(field).toBeVisible()
+		// Focus going nowhere, as a phone's keyboard put away, saves nothing and leaves the field
+		await field.fill('other kept.webm')
+		await field.blur()
+		await expect(field).toBeVisible()
+		// The check saves it
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await expect(name).toHaveText('other kept.webm')
+		await expect(card(page, 'other kept')).toBeVisible()
+
+		// Closing the sheet renames nothing, as it does nothing else: by a tap on the strip, and by a stroke down (story 185)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other gone.webm')
+		const panel = await sheet.boundingBox()
+		await page.touchscreen.tap(UPRIGHT.width / 2, panel.y / 2)
+		await expect(sheet).toHaveCount(0)
+		// As after any tap on the strip, a moment before the next one (#298)
+		await page.waitForTimeout(300)
+		const more = page.getByRole('button', { name: /^Actions for other/ })
+		await more.tap()
+		await sheetReady(sheet)
+		await expect(name).toHaveText('other kept.webm')
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other gone.webm')
+		await strokeDown(page, sheet.locator('.deliver-sheet__grabber'), 200)
+		await expect(sheet).toHaveCount(0)
+		// Read again from the server: nothing was renamed
+		await page.waitForTimeout(500)
+		await page.reload()
+		await expect(card(page, 'other kept')).toBeVisible()
+		await expect(card(page, 'other gone')).toHaveCount(0)
+
+		// A name the server refuses keeps the field, its text and the error; the entry tapped waits for the save and does nothing
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill(NAME)
+		await sheet.getByRole('menuitem', { name: 'Select', exact: true }).tap()
+		await expect(sheet).toContainText('A file with this name is already in the folder.')
+		await expect(field).toHaveValue(NAME)
+		await expect(card(page, 'other kept').getByRole('checkbox', { name: 'Select other kept' })).not.toBeChecked()
+		// A new extension is refused on a tap elsewhere in the sheet too, the field kept
+		await field.fill('other kept.mov')
+		await sheet.locator('.deliver-menu-sheet__still').tap()
+		await expect(sheet).toContainText('Keep the extension .webm.')
+		await expect(field).toHaveValue('other kept.mov')
+		// An entry tapped while renaming saves the name and stays open for a fresh tap, which a file picker or a download
+		// needs the browser's leave for: Download then fetches the file under its new name
+		await field.fill('other dl.webm')
+		const downloadEntry = sheet.getByRole('menuitem', { name: 'Download', exact: true })
+		await downloadEntry.tap()
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other dl.webm')
+		await expect(card(page, 'other dl')).toBeVisible()
+		await expect(sheet).toBeVisible()
+		const download = page.waitForEvent('download')
+		await downloadEntry.tap()
+		expect((await download).url()).toMatch(/other%20dl\.webm$/)
+		await expect(sheet).toHaveCount(0)
+
+		// So does Select, which the second tap then does
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other.webm')
+		await sheet.getByRole('menuitem', { name: 'Select', exact: true }).tap()
+		await expect(field).toHaveCount(0)
+		await expect(name).toHaveText('other.webm')
+		await sheet.getByRole('menuitem', { name: 'Select', exact: true }).tap()
+		await expect(sheet).toHaveCount(0)
+		const box = card(page, 'other').getByRole('checkbox', { name: 'Select other' })
+		await expect(box).toBeChecked()
+		await box.tap()
+		await expect(box).not.toBeChecked()
+
+		// Renamed, but the Project not read again: the sheet closes and says why, so no entry is left with the old name
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other late.webm')
+		const project = new RegExp(`/api/v1/projects/${projectId}(\\?|$)`)
+		await page.route(project, (route) => route.request().method() === 'GET'
+			? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ ocs: { meta: { message: 'The Project could not be read' } } }) })
+			: route.fallback())
+		await field.press('Enter')
+		await expect(sheet).toHaveCount(0)
+		await expect(page.getByText('The Project could not be read')).toBeVisible()
+		await page.unroute(project)
+		await page.reload()
+		await expect(card(page, 'other late')).toBeVisible()
+		// Back to its name for the tests after this one
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other.webm')
+		await field.press('Enter')
+		await expect(name).toHaveText('other.webm')
+		await phone.close()
+	})
+
+	test('on a phone the calendar in the sheet\'s head sets, changes and clears the Due Date (#342)', async () => {
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: /^Actions for other/ }).tap()
+		const sheet = page.getByRole('dialog', { name: /^other/ })
+		await sheetReady(sheet)
+		await expect(sheet.getByRole('menuitem', { name: /Due Date/ })).toHaveCount(0)
+		const day = sheet.getByLabel('Due Date', { exact: true })
+		await sheet.getByRole('button', { name: 'Set a Due Date' }).tap()
+		await day.fill('2030-03-15')
+		// Picking a day saves it and closes the field; the head and the card show it
+		await expect(day).toHaveCount(0)
+		await expect(sheet.locator('.deliver-due')).toContainText('15')
+		await expect(card(page, 'other').locator('.deliver-due')).toContainText('15')
+		await sheet.getByRole('button', { name: /^Due / }).tap()
+		await expect(day).toHaveValue('2030-03-15')
+		await day.fill('2030-03-16')
+		await expect(card(page, 'other').locator('.deliver-due')).toContainText('16')
+		// The Due Date stands in the line under the name, the calendar alone where none is set
+		await expect(sheet.locator('.deliver-menu-sheet__line .deliver-due')).toContainText('16')
+		// The date field's own clear empties it, which clears the Due Date
+		await sheet.getByRole('button', { name: /^Due / }).tap()
+		await day.fill('')
+		await expect(card(page, 'other').locator('.deliver-due')).toHaveCount(0)
+		await sheet.getByRole('button', { name: 'Set a Due Date' }).tap()
+		await day.fill('2030-03-16')
+		await sheet.getByRole('button', { name: /^Due / }).tap()
+		await sheet.getByRole('button', { name: 'Clear the Due Date' }).tap()
+		await expect(sheet.locator('.deliver-due')).toHaveCount(0)
+		await expect(card(page, 'other').locator('.deliver-due')).toHaveCount(0)
+		await expect(sheet.getByRole('button', { name: 'Set a Due Date' })).toBeVisible()
+		await phone.close()
+	})
+
+	test('on a phone the Review view\'s ⋯ opens the same sheet, with the pencil and the calendar in its head (#342)', async () => {
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/versions/${otherVersion}`)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		const sheet = page.getByRole('dialog', { name: /^other/ })
+		await sheetReady(sheet)
+		await expect(sheet.locator('.deliver-menu-sheet__line')).toContainText('V1')
+		expect(await labels(sheet)).toEqual(['Previous Asset', 'Next Asset', 'New Version'])
+		// Turned sideways the sheet goes, and turned upright again it stays closed until ⋯ is tapped
+		await page.setViewportSize({ width: UPRIGHT.height, height: UPRIGHT.width })
+		await expect(sheet).toHaveCount(0)
+		await page.setViewportSize(UPRIGHT)
+		await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible()
+		await page.waitForTimeout(500)
+		await expect(sheet).toHaveCount(0)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		await sheetReady(sheet)
+		// Renamed there, the bar takes the new name. New Version tapped while renaming saves it and waits for a
+		// fresh tap, which the file picker needs: after the wait for the server the tap's leave is spent
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		const field = sheet.getByRole('textbox', { name: 'Name' })
+		await field.fill('other cut.webm')
+		const newVersion = sheet.getByRole('menuitem', { name: 'New Version' })
+		await newVersion.tap()
+		await expect(field).toHaveCount(0)
+		await expect(sheet.locator('.deliver-menu-sheet__name')).toHaveText('other cut.webm')
+		await expect(page.locator('.deliver-review__title')).toContainText('other cut')
+		await expect(sheet).toBeVisible()
+		const chooser = page.waitForEvent('filechooser')
+		await newVersion.tap()
+		await chooser
+		await expect(sheet).toHaveCount(0)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other.webm')
+		await field.press('Enter')
+		await expect(page.locator('.deliver-review__title')).not.toContainText('cut')
+		// The Due Date set there shows in the bar, and goes again
+		await sheet.getByRole('button', { name: 'Set a Due Date' }).tap()
+		await sheet.getByLabel('Due Date', { exact: true }).fill('2030-04-20')
+		await expect(page.locator('.deliver-layout__bar .deliver-due')).toContainText('20')
+		await sheet.getByRole('button', { name: /^Due / }).tap()
+		await sheet.getByRole('button', { name: 'Clear the Due Date' }).tap()
+		await expect(page.locator('.deliver-layout__bar .deliver-due')).toHaveCount(0)
+		// An entry does its own: the next Asset opens, the one after "other" by name
+		await sheet.getByRole('menuitem', { name: 'Next Asset' }).tap()
+		await expect(sheet).toHaveCount(0)
+		await expect(page).not.toHaveURL(new RegExp(`/versions/${otherVersion}$`))
 		await phone.close()
 	})
 
