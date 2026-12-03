@@ -12,6 +12,7 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import CommentComposer from './CommentComposer.vue'
 import CommentItem from './CommentItem.vue'
+import ContextMenu from './ContextMenu.vue'
 import { t } from '../lib/l10n.js'
 import { useCommentsStore } from '../store/comments.js'
 
@@ -44,6 +45,12 @@ const SHOW = {
 	open: t('deliver', 'Unresolved'),
 	resolved: t('deliver', 'Resolved'),
 }
+/** On a phone the filter opens as a sheet from below (#343) */
+const filtering = ref(false)
+const filterItems = computed(() => [
+	...Object.entries(SHOW).map(([id, label]) => ({ label, checked: show.value === id, action: () => { show.value = id } })),
+	store.unseenCount && { label: t('deliver', 'Mark all as seen'), group: 'seen', action: () => store.clearUnseen() },
+].filter(Boolean))
 const searching = ref(false)
 const query = ref('')
 const composer = ref(null)
@@ -156,7 +163,27 @@ function claim() {
 			</form>
 		</div>
 		<div class="deliver-comments__head">
+			<template v-if="isMobile">
+				<NcButton
+					variant="tertiary"
+					class="deliver-comments__show deliver-caret-after"
+					aria-haspopup="dialog"
+					@click="filtering = true">
+					<template #icon>
+						<NcIconSvgWrapper :svg="filterIcon" />
+					</template>
+					{{ SHOW[show] }}
+				</NcButton>
+				<ContextMenu
+					v-if="filtering"
+					:x="0"
+					:y="0"
+					:title="t('deliver', 'Filter')"
+					:items="filterItems"
+					@close="filtering = false" />
+			</template>
 			<NcActions
+				v-else
 				variant="tertiary"
 				class="deliver-comments__show deliver-caret-after"
 				:menuName="SHOW[show]"
@@ -319,7 +346,8 @@ function claim() {
 	padding: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
 }
 
-.deliver-comments__show :deep(.button-vue) {
+.deliver-comments__show :deep(.button-vue),
+.button-vue.deliver-comments__show {
 	font-weight: normal;
 }
 

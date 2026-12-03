@@ -4,10 +4,12 @@ import resolvedIcon from '@mdi/svg/svg/check-circle.svg?raw'
 import expandedIcon from '@mdi/svg/svg/chevron-down.svg?raw'
 import collapsedIcon from '@mdi/svg/svg/chevron-right.svg?raw'
 import clockIcon from '@mdi/svg/svg/clock-outline.svg?raw'
+import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import penIcon from '@mdi/svg/svg/draw.svg?raw'
 import reactIcon from '@mdi/svg/svg/emoticon-plus-outline.svg?raw'
 import fileIcon from '@mdi/svg/svg/file-outline.svg?raw'
 import { formatFileSize } from '@nextcloud/files'
+import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, nextTick, ref, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -15,6 +17,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDateTime from '@nextcloud/vue/components/NcDateTime'
 import NcEmojiPicker from '@nextcloud/vue/components/NcEmojiPicker'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import ContextMenu from './ContextMenu.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import { attachmentUrl } from '../api.js'
 import { useBusy } from '../composables/busy.js'
@@ -70,6 +73,14 @@ const canEdit = computed(() => mine.value && store.canEditOwn)
 const canDelete = computed(() => (mine.value && store.canDeleteOwn) || store.manages)
 /** Reactions need a name to put on them, like Comments (story 91) */
 const canReact = computed(() => store.canComment === true && store.me?.type !== 'unnamed')
+
+/** On a phone the ⋯ opens a sheet from below (#343) */
+const isMobile = useIsMobile()
+const menuOpen = ref(false)
+const menuItems = computed(() => [
+	canEdit.value && { label: t('deliver', 'Edit'), action: startEdit },
+	canDelete.value && { label: t('deliver', 'Delete'), action: () => run(() => store.remove(props.comment.id)) },
+].filter(Boolean))
 
 // Reply on a circle's card opens this Comment's Reply field and puts the focus in it (#273),
 // still within the press on Reply, so a phone opens its keyboard. There the focus may scroll:
@@ -182,7 +193,25 @@ function saveReply() {
 					:svg="resolvedIcon"
 					:size="18"
 					:name="t('deliver', 'Resolved')" />
-				<NcActions v-if="canEdit || canDelete" :forceMenu="true" variant="tertiary">
+				<template v-if="(canEdit || canDelete) && isMobile">
+					<NcButton
+						variant="tertiary"
+						:aria-label="t('deliver', 'More')"
+						aria-haspopup="dialog"
+						@click="menuOpen = true">
+						<template #icon>
+							<NcIconSvgWrapper :svg="moreIcon" />
+						</template>
+					</NcButton>
+					<ContextMenu
+						v-if="menuOpen"
+						:x="0"
+						:y="0"
+						:title="number ? t('deliver', 'Comment #{number}', { number }) : comment.author.name"
+						:items="menuItems"
+						@close="menuOpen = false" />
+				</template>
+				<NcActions v-else-if="canEdit || canDelete" :forceMenu="true" variant="tertiary">
 					<NcActionButton v-if="canEdit" @click="startEdit">
 						{{ t('deliver', 'Edit') }}
 					</NcActionButton>
