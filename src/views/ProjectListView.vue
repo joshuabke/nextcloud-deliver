@@ -381,11 +381,11 @@ async function create() {
 	color: var(--color-main-text);
 }
 
-/* Card sizes as on a Review Link's page: M two columns on a phone and 260 px on a desktop, S three and 180 px, L one and 360 px */
+/* Card sizes: M 260 px on a desktop and one column on a phone, as the list always had (#345), S three and 180 px, L one and 360 px */
 .deliver-projects__grid {
 	--gap: calc(2 * var(--default-grid-baseline));
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(260px, calc(50% - var(--gap) / 2)), 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
 	gap: var(--gap);
 }
 

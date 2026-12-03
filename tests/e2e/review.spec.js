@@ -2251,7 +2251,11 @@ test.describe('Menus on a phone', () => {
 		}))
 		const whole = [{ text: '12', inside: true }, { text: '3', inside: true }]
 
+		// A still for every tile, which this instance does not render from a WebM
+		const still = (context) => context.route(/\/core\/preview/, (route) => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }))
+
 		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		await still(desktop)
 		const page = watched(await desktop.newPage())
 		await login(page)
 		await page.goto('/apps/deliver/')
@@ -2263,6 +2267,9 @@ test.describe('Menus on a phone', () => {
 		await expect(listToggle).toHaveAttribute('aria-pressed', 'false')
 		await expect(tile).not.toHaveClass(/deliver-card--row/)
 		await expect(tile.locator('.deliver-card__meta')).toContainText('2 Assets')
+		// The list's own defaults keep its look from before: the still fills its tile, 260 px wide at least
+		await expect(tile.locator('.deliver-card__still img')).toHaveCSS('object-fit', 'cover')
+		expect((await tile.boundingBox()).width).toBeGreaterThanOrEqual(260)
 
 		await page.getByRole('button', { name: 'Display options' }).click()
 		const popover = page.getByRole('dialog', { name: 'Display options' })
@@ -2304,14 +2311,16 @@ test.describe('Menus on a phone', () => {
 			.toEqual(['deliver.grid.projects', 'deliver.layout.projects'])
 		await desktop.close()
 
-		// A phone: two columns at M, and the same options in a sheet
+		// A phone, untouched: one column at M with filled stills, as the list always had, and the same options in a sheet
 		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		await still(phone)
 		const phonePage = watched(await phone.newPage())
 		await login(phonePage)
 		await phonePage.goto('/apps/deliver/')
 		const phoneGrid = phonePage.locator('.deliver-projects__grid')
 		const phoneColumns = () => phoneGrid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)
-		await expect.poll(phoneColumns).toBe(2)
+		await expect.poll(phoneColumns).toBe(1)
+		await expect(phonePage.locator('.deliver-project-card', { hasText: folder }).locator('.deliver-card__still img')).toHaveCSS('object-fit', 'cover')
 		await expect.poll(() => badges(phonePage)).toEqual(whole)
 		await phonePage.getByRole('button', { name: 'Display options' }).tap()
 		const display = phonePage.getByRole('dialog', { name: 'Display options' })

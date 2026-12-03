@@ -6,6 +6,7 @@ import {
 	gridStyle,
 	mediaFit,
 	PROJECT_LIST,
+	PROJECT_LIST_DEFAULTS,
 	readGridOptions,
 	readLayout,
 	TITLE_LINES,
@@ -109,6 +110,18 @@ describe('grid display options', () => {
 			...GRID_DEFAULTS,
 			collapseFolders: true,
 		})
+	})
+
+	it('keep the Project list\'s own defaults, its stills filling the tiles, until a choice is stored (#345)', () => {
+		const storage = memory()
+		expect(PROJECT_LIST_DEFAULTS).toEqual({ ...GRID_DEFAULTS, fit: 'fill' })
+		expect(readGridOptions(PROJECT_LIST, storage)).toEqual(PROJECT_LIST_DEFAULTS)
+		expect(readGridOptions(PROJECT_LIST, closed)).toEqual(PROJECT_LIST_DEFAULTS)
+		storage().setItem('deliver.grid.projects', JSON.stringify({ size: 's' }))
+		expect(readGridOptions(PROJECT_LIST, storage)).toEqual({ ...PROJECT_LIST_DEFAULTS, size: 's' })
+		writeGridOptions(PROJECT_LIST, { ...PROJECT_LIST_DEFAULTS, fit: 'fit' }, storage)
+		expect(readGridOptions(PROJECT_LIST, storage).fit).toBe('fit')
+		expect(readGridOptions('project-1', storage)).toEqual(GRID_DEFAULTS)
 	})
 
 	it('survive a storage that throws', () => {
