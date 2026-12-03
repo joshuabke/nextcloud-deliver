@@ -5304,11 +5304,10 @@ test.describe('Uploads whose name is taken', () => {
 		expect((await versions()).flat().map(([name]) => name).sort()).toEqual(['lost.wav', 'mix.wav'])
 	})
 
-	test('a chunked upload whose last answer was lost is taken only where the file there has its size and modification time (#262)', async ({ playwright }) => {
-		const admin = await playwright.request.newContext({ baseURL: URL, httpCredentials: { username: ADMIN, password: ADMIN_PASSWORD, send: 'always' }, extraHTTPHeaders: ocsHeaders })
+	test('a chunked upload whose last answer was lost is taken only where the file there has its size and modification time (#262)', async () => {
 		// Chunks of 5 MiB, the least Deliver sends, so a WAV of 6 MB goes up in two and is joined by a MOVE
-		const chunks = '/ocs/v2.php/apps/provisioning_api/api/v1/config/apps/files/max_chunk_size?format=json'
-		expect((await admin.post(chunks, { form: { value: String(5 * 1024 * 1024) } })).ok()).toBe(true)
+		const occ = (...args) => execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'config:system:' + args[0], 'files.chunked_upload.max_size', ...args.slice(1)])
+		occ('set', '--value', String(5 * 1024 * 1024), '--type', 'integer')
 		try {
 			const bytes = 6 * 1000 * 1000
 			const big = Buffer.alloc(44 + bytes)
@@ -5327,7 +5326,7 @@ test.describe('Uploads whose name is taken', () => {
 			await page.reload()
 			// The first MOVE to each name reaches the server, its answer does not; before it, another file of the same size takes the second name
 			const lost = new Set()
-			await page.route('**/.file', async (route) => {
+			await page.route(/\/\.file$/, async (route) => {
 				const destination = route.request().headers().destination
 				if (route.request().method() === 'MOVE' && !lost.has(destination)) {
 					lost.add(destination)
@@ -5344,14 +5343,13 @@ test.describe('Uploads whose name is taken', () => {
 			await uploads.locator('input[type=file][multiple]').setInputFiles({ name: 'ours.wav', mimeType: 'audio/wav', buffer: big })
 			await expect(uploads.getByText('Open', { exact: true })).toBeVisible({ timeout: 30000 })
 			await uploads.locator('input[type=file][multiple]').setInputFiles({ name: 'theirs.wav', mimeType: 'audio/wav', buffer: big })
-			await expect(uploads.locator('.deliver-uploads__status--error')).toHaveText('A file with this name is already in the folder.', { timeout: 60000 })
+			await expect(uploads.locator('.deliver-uploads__status--error')).toHaveText('A file with this name is already in the folder.', { timeout: 30000 })
 			await expect(uploads.getByRole('button', { name: 'Try again' })).toBeVisible()
 			await expect(uploads.getByLabel('New name')).toHaveCount(0)
 			// The other file stays as it was
 			expect((await api.fetch(`${dav}/theirs.wav`, { method: 'HEAD' })).headers()['last-modified']).toBe(new Date(1700000000 * 1000).toUTCString())
 		} finally {
-			await admin.delete(chunks)
-			await admin.dispose()
+			occ('delete')
 		}
 	})
 
