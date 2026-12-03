@@ -1,4 +1,5 @@
 <script setup>
+import { inject } from 'vue'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import { t } from '../lib/l10n.js'
 
@@ -10,10 +11,12 @@ defineProps({
 })
 /** One right changed, as `{ [right]: value }` */
 const emit = defineEmits(['change'])
+
+const inSheet = inject('deliverSheet', false)
 </script>
 
 <template>
-	<div class="deliver-link-rights">
+	<div class="deliver-link-rights" :class="{ 'deliver-sheet__group': inSheet }">
 		<NcCheckboxRadioSwitch
 			:modelValue="flags.canComment"
 			:disabled="disabled"

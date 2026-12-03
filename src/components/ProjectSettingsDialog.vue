@@ -1,5 +1,6 @@
 <script setup>
 import { generateUrl } from '@nextcloud/router'
+import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
@@ -26,6 +27,8 @@ const { busy, error, run } = useBusy()
 const filesUrl = props.project.path ? generateUrl('/apps/files/') + '?' + new URLSearchParams({ dir: projectDir(props.project.path) }) : null
 /** A Project without a folder has a name of its own (ADR 0009) */
 const name = ref(props.project.name)
+/** On a phone the dialog is a sheet, whose switches are rows of a group (#343) */
+const isMobile = useIsMobile()
 
 /**
  * @param {object} fields - the settings to change, or muted
@@ -52,13 +55,23 @@ async function remove() {
 		sheet
 		@closing="emit('close')">
 		<div class="deliver-project-settings">
-			<NcCheckboxRadioSwitch
-				type="switch"
-				:modelValue="project.muted"
-				:disabled="busy"
-				@update:modelValue="save({ muted: $event })">
-				{{ t('deliver', 'Mute notifications') }}
-			</NcCheckboxRadioSwitch>
+			<div :class="isMobile ? 'deliver-sheet__group' : 'deliver-project-settings__switches'">
+				<NcCheckboxRadioSwitch
+					type="switch"
+					:modelValue="project.muted"
+					:disabled="busy"
+					@update:modelValue="save({ muted: $event })">
+					{{ t('deliver', 'Mute notifications') }}
+				</NcCheckboxRadioSwitch>
+				<NcCheckboxRadioSwitch
+					v-if="project.manages && project.folderId"
+					type="switch"
+					:modelValue="project.autoIntake"
+					:disabled="busy"
+					@update:modelValue="save({ autoIntake: $event })">
+					{{ t('deliver', 'Auto Intake: review every media file in this folder') }}
+				</NcCheckboxRadioSwitch>
+			</div>
 			<template v-if="project.manages">
 				<NcTextField
 					v-if="!project.folderId"
@@ -66,14 +79,6 @@ async function remove() {
 					:label="t('deliver', 'Name')"
 					:disabled="busy"
 					@blur="name.trim() && name !== project.name && save({ name })" />
-				<NcCheckboxRadioSwitch
-					v-else
-					type="switch"
-					:modelValue="project.autoIntake"
-					:disabled="busy"
-					@update:modelValue="save({ autoIntake: $event })">
-					{{ t('deliver', 'Auto Intake: review every media file in this folder') }}
-				</NcCheckboxRadioSwitch>
 				<ProjectSettingsFields :project="project" :disabled="busy" @save="save" />
 				<ProjectMembers :project="project" />
 			</template>
@@ -102,5 +107,10 @@ async function remove() {
 	flex-direction: column;
 	gap: calc(2 * var(--default-grid-baseline));
 	padding-bottom: calc(2 * var(--default-grid-baseline));
+}
+
+/* Outside a sheet the switches stand in the column as before */
+.deliver-project-settings__switches {
+	display: contents;
 }
 </style>

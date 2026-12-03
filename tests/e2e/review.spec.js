@@ -2021,6 +2021,7 @@ test.describe('Menus on a phone', () => {
 		await login(page)
 		await page.goto(`/apps/deliver/projects/${projectId}`)
 		const sheet = (name) => page.locator('.deliver-sheet').getByRole('dialog', { name })
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 
 		// From the Asset's menu: its name on top, no ✕, the action at the foot below what scrolls
 		const other = card(page, 'other')
@@ -2040,6 +2041,20 @@ test.describe('Menus on a phone', () => {
 		await page.getByRole('button', { name: 'Project settings' }).tap()
 		const settings = sheet(`Settings of ${folder}`)
 		await sheetReady(settings)
+		// Rows as in the Asset's sheet: in a group, the text first and the switch at the end
+		const mute = settings.locator('.deliver-sheet__group > .checkbox-radio-switch', { hasText: 'Mute notifications' })
+		const [text, knob] = [await mute.locator('.checkbox-radio-switch__text').boundingBox(), await mute.locator('.checkbox-radio-switch__icon').boundingBox()]
+		expect(text.x + text.width).toBeLessThanOrEqual(knob.x)
+		// The phone's own pickers, side by side, and a pick saves
+		const [rate, shown] = [settings.getByLabel('Default frame rate'), settings.getByLabel('Show time as')]
+		expect(await rate.evaluate((element) => element.tagName)).toBe('SELECT')
+		expect((await rate.boundingBox()).y).toBe((await shown.boundingBox()).y)
+		const fps = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data.fps
+		const before = await fps()
+		await rate.selectOption('50/1')
+		await expect.poll(async () => (await fps()).num).toBe(50)
+		await rate.selectOption(`${before.num}/${before.den}`)
+		await expect.poll(async () => (await fps()).num).toBe(before.num)
 		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
 		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
 		// Taken in: the focus goes back from where the confirmation took it
@@ -2066,26 +2081,54 @@ test.describe('Menus on a phone', () => {
 		await page.keyboard.press('Escape')
 		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
 
-		// A form: a keyboard over the lower half leaves the field one writes in and Invite above it, and Invite saves
+		// A form: the sheet stands on a phone's keyboard, the field one writes in and Invite above it, and Invite saves
 		await page.getByRole('button', { name: 'Open navigation' }).tap()
 		await page.locator('.app-navigation').getByRole('button', { name: 'Invite a Reviewer' }).tap()
 		const invite = sheet('Invite a Reviewer')
 		await sheetReady(invite)
 		const name = invite.getByRole('combobox', { name: 'Name' })
+		// One field below the other on a phone
+		const [nameBox, emailBox] = [await name.boundingBox(), await invite.getByLabel('Email (optional)').boundingBox()]
+		expect(emailBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height)
 		await name.tap()
 		const body = invite.locator('.deliver-sheet__body')
-		const keyboard = (top) => page.evaluate((height) => {
-			Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => height })
-			window.visualViewport.dispatchEvent(new Event('resize'))
-		}, top)
-		await keyboard(420)
 		const submit = invite.locator('.deliver-sheet__footer').getByRole('button', { name: 'Invite', exact: true })
-		await expect.poll(async () => { const box = await invite.boundingBox(); return Math.round(box.y + box.height) }).toBe(420)
-		expect((await submit.boundingBox()).y + (await submit.boundingBox()).height).toBeLessThanOrEqual(420)
+		/** An iPhone's keyboard with its suggestions, in CSS pixels */
+		const KEYBOARD = 336
+		/**
+		 * The visual viewport as a keyboard leaves it; the layout viewport stays (iOS, Chrome's default)
+		 *
+		 * @param {number} height - what is left of the window above the keyboard
+		 * @param {number} offsetTop - how far the browser scrolled the page up under it
+		 */
+		const keyboard = (height, offsetTop = 0) => page.evaluate(([height, offsetTop]) => {
+			Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => height })
+			Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, get: () => offsetTop })
+			window.visualViewport.dispatchEvent(new Event('resize'))
+		}, [height, offsetTop])
+		const sheetEdges = async () => {
+			const [box, button] = [await invite.boundingBox(), await submit.boundingBox()]
+			return [Math.round(box.y), Math.round(box.y + box.height), Math.round(button.y + button.height)]
+		}
+		const room = UPRIGHT.height - KEYBOARD
+		await keyboard(room)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
+		expect((await sheetEdges())[2]).toBeLessThanOrEqual(room)
+		// Safari scrolled the page by 120 px under the keyboard: the sheet follows to the keyboard's edge, below the top of what is seen
+		await keyboard(room, 120)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(120 + room)
+		expect((await sheetEdges())[0]).toBeGreaterThanOrEqual(120)
+		// Chrome told to resize the page (interactive-widget=resizes-content): the window itself shrinks, and the sheet is not lifted twice
+		await page.setViewportSize({ width: UPRIGHT.width, height: room })
+		await keyboard(room)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
+		await page.setViewportSize(UPRIGHT)
+		await keyboard(room)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
 		// Out of sight in the body, the field comes back as the keyboard moves
 		await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
 		expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
-		await keyboard(400)
+		await keyboard(room - 20)
 		await expect.poll(async () => {
 			const [room, field] = [await body.boundingBox(), await name.boundingBox()]
 			return field.y >= room.y && field.y + field.height <= room.y + room.height
@@ -2095,7 +2138,6 @@ test.describe('Menus on a phone', () => {
 		await name.fill(who)
 		await submit.tap()
 		await expect(invite).toHaveCount(0)
-		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const listed = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()
 		expect(listed.ocs.data.reviewers.map((each) => each.name)).toContain(who)
 		await api.dispose()

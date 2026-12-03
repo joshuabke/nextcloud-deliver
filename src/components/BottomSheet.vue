@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 
 // A sheet from below on a phone, as high as what it holds and at most up to a strip of the page:
 // a tap on that strip, a stroke down and Escape close it, and nothing under it gets the tap.
@@ -10,6 +10,9 @@ defineProps({
 })
 
 const emit = defineEmits(['close'])
+
+// What is inside lays its form out as the sheet's rows (#343): inject('deliverSheet', false)
+provide('deliverSheet', true)
 
 const panel = ref(null)
 /** The part that scrolls */
@@ -339,6 +342,65 @@ onBeforeUnmount(() => {
 	height: var(--deliver-sheet-icon-size);
 	min-height: var(--deliver-sheet-icon-size);
 	opacity: 1;
+}
+
+/* A form in a sheet (#343): a switch, checkbox or radio is a row of its group, or a group of its own,
+   its text first and the control at the end; a hint under it belongs to it */
+.deliver-sheet__body :deep(:is(.deliver-sheet__group > .checkbox-radio-switch, .deliver-sheet__group > ul > li > .checkbox-radio-switch, .checkbox-radio-switch.deliver-sheet__group)) {
+	display: flex;
+	align-items: stretch;
+	min-height: var(--deliver-sheet-row);
+	margin: 0;
+	padding: 0;
+}
+
+.deliver-sheet__body :deep(:is(.deliver-sheet__group > .checkbox-radio-switch, .deliver-sheet__group > ul > li > .checkbox-radio-switch, .checkbox-radio-switch.deliver-sheet__group) .checkbox-radio-switch__content) {
+	box-sizing: border-box;
+	flex: 1 1 auto;
+	flex-direction: row-reverse;
+	align-items: center;
+	justify-content: space-between;
+	gap: calc(3 * var(--default-grid-baseline));
+	max-width: none;
+	min-height: var(--deliver-sheet-row);
+	padding: calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
+	border-radius: 0;
+	font-size: var(--deliver-sheet-font-size);
+	line-height: 1.3;
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > ul) {
+	margin: 0;
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > ul > li + li) {
+	border-top: 1px solid var(--color-border);
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > p) {
+	margin: 0;
+	padding: 0 calc(4 * var(--default-grid-baseline)) calc(2 * var(--default-grid-baseline));
+	color: var(--color-text-maxcontrast);
+	font-size: var(--default-font-size);
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > .checkbox-radio-switch + p) {
+	border-top: none;
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > :is(form, input, label)) {
+	box-sizing: border-box;
+	width: 100%;
+	margin: 0;
+	padding: calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
+}
+
+/* Section titles over the groups */
+.deliver-sheet__panel .deliver-sheet__body :deep(:is(h3, h4)) {
+	margin: calc(4 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline)) var(--default-grid-baseline);
+	color: var(--color-text-maxcontrast);
+	font-size: var(--default-font-size);
+	font-weight: normal;
 }
 
 /* The bar to pull at, as the Comment sheet of the Review view has it */

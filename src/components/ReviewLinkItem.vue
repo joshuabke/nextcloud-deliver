@@ -4,7 +4,7 @@ import settingsIcon from '@mdi/svg/svg/cog-outline.svg?raw'
 import copyIcon from '@mdi/svg/svg/content-copy.svg?raw'
 import deleteIcon from '@mdi/svg/svg/trash-can-outline.svg?raw'
 import { showError, showSuccess } from '@nextcloud/dialogs'
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -36,6 +36,8 @@ const props = defineProps({
 const emit = defineEmits(['update', 'deleted'])
 
 const { busy, error, run } = useBusy()
+/** In a sheet on a phone the switches are rows of groups (#343) */
+const inSheet = inject('deliverSheet', false)
 /** The Reviewers on this link, each with their Personal Link through it and their own rights on it; null while loading */
 const reviewers = ref(null)
 /** The link's title as the navigation gives it: its label, else what it shows (story 145) */
@@ -166,7 +168,7 @@ function invite() {
 </script>
 
 <template>
-	<div class="deliver-link">
+	<div class="deliver-link" :class="{ 'deliver-link--sheet': inSheet }">
 		<div class="deliver-link__head">
 			<span class="deliver-link__title" :title="link.url">{{ title }}</span>
 			<NcButton
@@ -192,6 +194,7 @@ function invite() {
 		<!-- A link pauses and goes live again with its Reviewers (story 122) -->
 		<NcCheckboxRadioSwitch
 			type="switch"
+			:class="{ 'deliver-sheet__group': inSheet }"
 			:modelValue="link.review && !expired"
 			:disabled="busy || expired"
 			@update:modelValue="setFlags({ review: $event })">
@@ -204,7 +207,7 @@ function invite() {
 			{{ t('deliver', 'Paused: the link shows nothing until you switch it on again.') }}
 		</p>
 
-		<div class="deliver-link__flags">
+		<div class="deliver-link__flags" :class="{ 'deliver-sheet__group': inSheet }">
 			<NcCheckboxRadioSwitch
 				:modelValue="link.hasPassword || settingPassword"
 				:disabled="busy"
@@ -258,7 +261,7 @@ function invite() {
 				<p v-if="reviewers?.length === 0" class="deliver-link__hint">
 					{{ t('deliver', 'No Reviewers yet.') }}
 				</p>
-				<ul v-else-if="reviewers">
+				<ul v-else-if="reviewers" :class="{ 'deliver-sheet__group': inSheet }">
 					<li v-for="reviewer in reviewers" :key="reviewer.id" class="deliver-link__reviewer">
 						<span class="deliver-link__name">{{ reviewer.name }}</span>
 						<NcButton v-if="link.live" variant="tertiary" @click="copyLink(reviewer.link, t('deliver', 'Personal Link copied'))">
@@ -397,6 +400,15 @@ function invite() {
 	display: flex;
 	align-items: center;
 	gap: var(--default-grid-baseline);
+}
+
+/* In a sheet the groups reach the sheet's edges, their rows padded as the sheet's */
+.deliver-link--sheet :is(.deliver-link__flags, .deliver-link__reviewers) {
+	padding-inline-start: 0;
+}
+
+.deliver-sheet__group > .deliver-link__reviewer {
+	padding: var(--default-grid-baseline) var(--default-grid-baseline) var(--default-grid-baseline) calc(4 * var(--default-grid-baseline));
 }
 
 .deliver-link__name {

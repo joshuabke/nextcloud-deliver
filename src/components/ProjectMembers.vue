@@ -1,6 +1,6 @@
 <script setup>
 import infoIcon from '@mdi/svg/svg/information-outline.svg?raw'
-import { computed, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -19,6 +19,8 @@ const props = defineProps({
 
 const store = useProjectsStore()
 const { busy, error, run } = useBusy()
+/** In a sheet on a phone, each part is a group of the sheet's rows (#343) */
+const inSheet = inject('deliverSheet', false)
 
 const LEVELS = [
 	{ id: 'none', label: t('deliver', 'None') },
@@ -104,7 +106,7 @@ function setNewcomers(event) {
 <template>
 	<section class="deliver-members">
 		<h4>{{ t('deliver', 'Members') }}</h4>
-		<label class="deliver-members__newcomers">
+		<label class="deliver-members__newcomers" :class="{ 'deliver-sheet__group': inSheet }">
 			<span>{{ t('deliver', 'Someone newly given access in Files starts with') }}</span>
 			<select :value="project.newcomers" :disabled="busy" @change="setNewcomers">
 				<option v-for="option in NEWCOMERS" :key="option.id" :value="option.id">
@@ -117,7 +119,7 @@ function setNewcomers(event) {
 			v-model="search"
 			:label="t('deliver', 'Search Members')"
 			type="search" />
-		<ul class="deliver-members__list">
+		<ul class="deliver-members__list" :class="{ 'deliver-sheet__group': inSheet }">
 			<li
 				v-for="member in shown"
 				:key="member.type + member.id"
@@ -233,6 +235,26 @@ function setNewcomers(event) {
 		flex-wrap: wrap;
 		gap: calc(2 * var(--default-grid-baseline));
 	}
+}
+
+/* In a sheet: rows of a group, the sheet scrolling rather than the list */
+.deliver-members__newcomers.deliver-sheet__group {
+	padding: calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
+}
+
+.deliver-members__list.deliver-sheet__group {
+	display: flex;
+	flex-direction: column;
+	max-height: none;
+	overflow: visible;
+}
+
+.deliver-members__list.deliver-sheet__group > .deliver-members__row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
+	padding: calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
+	border-bottom: none;
 }
 
 .deliver-members__who {
