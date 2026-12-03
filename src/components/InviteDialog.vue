@@ -1,5 +1,6 @@
 <script setup>
 import { showError, showSuccess } from '@nextcloud/dialogs'
+import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, reactive, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
@@ -69,10 +70,17 @@ function invite() {
 		emit('close')
 	})
 }
+
+/** On a phone the dialog is a sheet, whose switches are rows (#343) */
+const isMobile = useIsMobile()
 </script>
 
 <template>
-	<DeliverDialog :name="t('deliver', 'Invite a Reviewer')" size="normal" @closing="emit('close')">
+	<DeliverDialog
+		:name="t('deliver', 'Invite a Reviewer')"
+		size="normal"
+		sheet
+		@closing="emit('close')">
 		<form id="deliver-invite" class="deliver-invite" @submit.prevent="invite">
 			<div class="deliver-invite__person">
 				<ContactField
@@ -91,7 +99,11 @@ function invite() {
 				{{ t('deliver', '{name} reviews this Project already; the new link is added to them.', { name: known.name }) }}
 			</p>
 			<template v-if="email.trim() && canMail">
-				<NcCheckboxRadioSwitch v-model="sendMail" :disabled="busy">
+				<NcCheckboxRadioSwitch
+					v-model="sendMail"
+					type="switch"
+					:class="{ 'deliver-sheet__group': isMobile }"
+					:disabled="busy">
 					{{ t('deliver', 'Mail them their Personal Link') }}
 				</NcCheckboxRadioSwitch>
 				<NcTextArea
@@ -138,6 +150,13 @@ function invite() {
 .deliver-invite__person {
 	display: flex;
 	gap: calc(2 * var(--default-grid-baseline));
+}
+
+/* On a phone, as useIsMobile has it, one field below the other */
+@media (max-width: 1023px) {
+	.deliver-invite__person {
+		flex-direction: column;
+	}
 }
 
 .deliver-invite h3 {

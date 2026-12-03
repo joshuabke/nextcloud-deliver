@@ -393,6 +393,7 @@ function upload(event) {
 		@close="pickingDue = false" />
 	<DeliverDialog
 		v-if="sharing && version"
+		sheet
 		:name="t('deliver', 'Review Links on {name}', { name: context.asset.name })"
 		size="normal"
 		@closing="sharing = false">

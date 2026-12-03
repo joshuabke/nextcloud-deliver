@@ -755,14 +755,14 @@ test.describe('Review view', () => {
 			const level = mate.getByLabel('Access level of Mara Mate')
 			// Read access in Files gives Comment, and no Approve
 			await expect(level).toHaveValue('comment')
-			await expect(mate.getByRole('checkbox', { name: 'Approve' })).not.toBeChecked()
+			await expect(mate.getByRole('switch', { name: 'Approve' })).not.toBeChecked()
 
 			await mate.getByText('Approve', { exact: true }).click()
 			await expect.poll(async () => (await listed()).stored).toEqual({ level: 'comment', share: false, approve: true })
 			await level.selectOption('view')
 			// A View cannot approve, so the switch goes off and is fixed
 			await expect.poll(async () => (await listed()).stored).toEqual({ level: 'view', share: false, approve: false })
-			await expect(mate.getByRole('checkbox', { name: 'Approve' })).toBeDisabled()
+			await expect(mate.getByRole('switch', { name: 'Approve' })).toBeDisabled()
 
 			// The owner is marked and cannot be lowered
 			const me = dialog.locator('.deliver-members__row', { hasText: USER })
@@ -1824,7 +1824,8 @@ test.describe('The bar on a phone', () => {
 		await expect(page.locator('.deliver-layout--upright')).toHaveCount(1)
 		expect(await page.locator('.deliver-review__title .deliver-name__head').evaluate((head) => head.scrollWidth > head.clientWidth)).toBe(true)
 		await share.tap()
-		const links = page.getByRole('dialog', { name: /^Review Links on/ })
+		// A sheet from below (#343)
+		const links = page.locator('.deliver-sheet').getByRole('dialog', { name: /^Review Links on/ })
 		await expect(links).toBeVisible()
 		await page.keyboard.press('Escape')
 		await expect(links).toBeHidden()
@@ -2013,6 +2014,217 @@ test.describe('Menus on a phone', () => {
 		await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 		await touch.detach()
 	}
+
+	test('on a phone the dialogs open as sheets with their actions at the foot, and what opens from one lies on top (#343)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		const sheet = (name) => page.locator('.deliver-sheet').getByRole('dialog', { name })
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+
+		// From the Asset's menu: its name on top, no ✕, the action at the foot below what scrolls
+		const other = card(page, 'other')
+		for (const [item, name, action] of [['Manage Versions', 'Versions of other', null], ['Move to Project…', 'Move other to another Project', 'Move']]) {
+			await other.locator('.deliver-card__more').tap()
+			await page.getByRole('menuitem', { name: item }).tap()
+			const dialog = sheet(name)
+			await sheetReady(dialog)
+			await expect(dialog.locator('.deliver-sheet__header')).toHaveText(name)
+			await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0)
+			await expect(dialog.locator('.deliver-sheet__footer').getByRole('button')).toHaveText(action ? [action] : [])
+			if (action) {
+				// An Escape a field inside took already leaves the sheet open, as a dialog does
+				await dialog.locator('.v-select input').focus()
+				await dialog.locator('.deliver-sheet__body').evaluate((element) => element.addEventListener('keydown', (event) => event.preventDefault(), { once: true }))
+				await page.keyboard.press('Escape')
+				await expect(dialog).toBeVisible()
+			}
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+		}
+
+		// A confirmation from the settings' sheet lies on top of it, and the sheet is still there after it
+		await page.getByRole('button', { name: 'Project settings' }).tap()
+		const settings = sheet(`Settings of ${folder}`)
+		await sheetReady(settings)
+		// Rows as in the Asset's sheet: in a group, the text first and the switch at the end
+		const mute = settings.locator('.deliver-sheet__group > .checkbox-radio-switch', { hasText: 'Mute notifications' })
+		const [text, knob] = [await mute.locator('.checkbox-radio-switch__text').boundingBox(), await mute.locator('.checkbox-radio-switch__icon').boundingBox()]
+		expect(text.x + text.width).toBeLessThanOrEqual(knob.x)
+		// Every on/off setting a switch, the Members' Share and Approve too
+		await expect(settings.getByRole('checkbox')).toHaveCount(0)
+		await expect(settings.locator('.deliver-members__row').first().getByRole('switch', { name: 'Share' })).toBeVisible()
+		// The phone's own pickers, side by side, and a pick saves
+		const [rate, shown] = [settings.getByLabel('Default frame rate'), settings.getByLabel('Show time as')]
+		expect(await rate.evaluate((element) => element.tagName)).toBe('SELECT')
+		expect((await rate.boundingBox()).y).toBe((await shown.boundingBox()).y)
+		const fps = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data.fps
+		const before = await fps()
+		await rate.selectOption('50/1')
+		await expect.poll(async () => (await fps()).num).toBe(50)
+		await rate.selectOption(`${before.num}/${before.den}`)
+		await expect.poll(async () => (await fps()).num).toBe(before.num)
+		// A pick the server refuses goes back to what is stored: the save's end renders the select again, and Vue sets its value from the Project
+		const projectUrl = (url) => url.pathname.endsWith(`/api/v1/projects/${projectId}`)
+		await page.route(projectUrl, (route) => route.request().method() === 'GET' ? route.continue() : route.fulfill({ status: 500 }))
+		await rate.selectOption('50/1')
+		await expect(settings.locator('.notecard--error')).toBeVisible()
+		await expect(rate).toHaveValue(`${before.num}/${before.den}`)
+		await page.unroute(projectUrl)
+		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
+		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
+		// Taken in: the focus goes back from where the confirmation took it
+		await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused()
+		await confirm.getByRole('button', { name: 'Cancel' }).tap()
+		await expect(confirm).toHaveCount(0)
+		await expect(settings.getByRole('button', { name: 'Delete Project' })).toBeFocused()
+		await expect(settings).toBeVisible()
+		await page.keyboard.press('Escape')
+		await expect(settings).toHaveCount(0)
+
+		// A sheet from the open navigation takes the focus from it: Escape closes the sheet alone, and the focus goes back to its button
+		await page.getByRole('button', { name: 'Open navigation' }).tap()
+		const navigation = page.locator('.app-navigation')
+		const create = navigation.getByRole('button', { name: 'Create Review Link' })
+		await create.tap()
+		const link = page.locator('.deliver-sheet').getByRole('dialog').first()
+		await sheetReady(link)
+		await expect(link).toBeFocused()
+		await page.keyboard.press('Escape')
+		await expect(link).toHaveCount(0)
+		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
+		await expect(create).toBeFocused()
+
+		// A Review Link's settings, and its Activity as a sheet on top, which Escape closes alone
+		await navigation.locator('.app-navigation-entry').filter({ hasText: 'Whole Project' }).first().tap()
+		await sheetReady(link)
+		// Named once, on top; copying first and deleting last as rows; on/off as switches, what it shows as radios
+		await expect(link.locator('.deliver-link__head')).toHaveCount(0)
+		const rows = link.locator('.deliver-sheet__item')
+		await expect(rows.first()).toHaveText('Copy link')
+		await expect(rows.last()).toHaveText('Delete link')
+		await expect(link.getByRole('checkbox')).toHaveCount(0)
+		await expect(link.getByRole('radio')).toHaveCount(2)
+		const activity = link.locator('.deliver-sheet__footer').getByRole('button', { name: 'Activity' })
+		await activity.tap()
+		await sheetReady(sheet('Activity'))
+		await expect(page.locator('.deliver-sheet')).toHaveCount(2)
+		await page.keyboard.press('Escape')
+		await expect(sheet('Activity')).toHaveCount(0)
+		await expect(activity).toBeFocused()
+		await page.keyboard.press('Escape')
+		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
+		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
+
+		// A form: the sheet stands on a phone's keyboard, the field one writes in and Invite above it, and Invite saves
+		await page.locator('.app-navigation').getByRole('button', { name: 'Invite a Reviewer' }).tap()
+		const invite = sheet('Invite a Reviewer')
+		await sheetReady(invite)
+		const name = invite.getByRole('combobox', { name: 'Name' })
+		await expect(invite.getByRole('checkbox')).toHaveCount(0)
+		// One field below the other on a phone
+		const [nameBox, emailBox] = [await name.boundingBox(), await invite.getByLabel('Email (optional)').boundingBox()]
+		expect(emailBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height)
+		await name.tap()
+		const body = invite.locator('.deliver-sheet__body')
+		const submit = invite.locator('.deliver-sheet__footer').getByRole('button', { name: 'Invite', exact: true })
+		/** An iPhone's keyboard with its suggestions, in CSS pixels */
+		const KEYBOARD = 336
+		/**
+		 * The visual viewport as a keyboard leaves it; the layout viewport stays (iOS, Chrome's default)
+		 *
+		 * @param {number} height - what is left of the window above the keyboard
+		 * @param {number} offsetTop - how far the browser scrolled the page up under it
+		 */
+		const keyboard = (height, offsetTop = 0) => page.evaluate(([height, offsetTop]) => {
+			Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => height })
+			Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, get: () => offsetTop })
+			window.visualViewport.dispatchEvent(new Event('resize'))
+		}, [height, offsetTop])
+		const sheetEdges = async () => {
+			const [box, button] = [await invite.boundingBox(), await submit.boundingBox()]
+			return [Math.round(box.y), Math.round(box.y + box.height), Math.round(button.y + button.height)]
+		}
+		const room = UPRIGHT.height - KEYBOARD
+		await keyboard(room)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
+		expect((await sheetEdges())[2]).toBeLessThanOrEqual(room)
+		// Safari scrolled the page by 120 px under the keyboard: the sheet follows to the keyboard's edge, below the top of what is seen
+		await keyboard(room, 120)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(120 + room)
+		expect((await sheetEdges())[0]).toBeGreaterThanOrEqual(120)
+		// Chrome told to resize the page (interactive-widget=resizes-content): the window itself shrinks, and the sheet is not lifted twice
+		await page.setViewportSize({ width: UPRIGHT.width, height: room })
+		await keyboard(room)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
+		await page.setViewportSize(UPRIGHT)
+		await keyboard(room)
+		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
+		// Out of sight in the body, the field comes back as the keyboard moves
+		await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
+		expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+		await keyboard(room - 20)
+		await expect.poll(async () => {
+			const [room, field] = [await body.boundingBox(), await name.boundingBox()]
+			return field.y >= room.y && field.y + field.height <= room.y + room.height
+		}).toBe(true)
+		await expect(name).toBeFocused()
+		// Its suggestions stay above the keyboard too
+		const run = randomBytes(3).toString('hex')
+		const cards = [0, 1, 2, 3, 4].map((index) => `/remote.php/dav/addressbooks/users/${USER}/contacts/deliver-e2e-${run}-${index}.vcf`)
+		for (const [index, card] of cards.entries()) {
+			const vcard = `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:deliver-e2e-${run}-${index}\r\nFN:Quill ${run} ${index}\r\nEMAIL:q${index}@studio.test\r\nEND:VCARD\r\n`
+			expect((await api.fetch(card, { method: 'PUT', data: vcard, headers: { 'Content-Type': 'text/vcard' } })).status()).toBe(201)
+		}
+		await keyboard(300)
+		await name.pressSequentially(run)
+		await expect(page.getByRole('option')).toHaveCount(5)
+		const suggestions = await page.getByRole('listbox').boundingBox()
+		expect(suggestions.y + suggestions.height).toBeLessThanOrEqual(300)
+		// Safari moves what is seen without resizing it: the sheet and the suggestions under the field follow
+		const scrolled = (offsetTop) => page.evaluate((offsetTop) => {
+			Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, get: () => offsetTop })
+			window.visualViewport.dispatchEvent(new Event('scroll'))
+		}, offsetTop)
+		for (const offsetTop of [120, 0]) {
+			await scrolled(offsetTop)
+			await expect.poll(async () => {
+				const [list, field] = [await page.getByRole('listbox').boundingBox(), await name.boundingBox()]
+				return list.y >= field.y + field.height && list.y + list.height <= offsetTop + 300
+			}).toBe(true)
+		}
+		await name.press('Escape')
+		await expect(page.getByRole('listbox')).toHaveCount(0)
+		await expect(invite).toBeVisible()
+		for (const card of cards) {
+			await api.fetch(card, { method: 'DELETE' })
+		}
+		await keyboard(room)
+		const who = 'Rhea ' + randomBytes(3).toString('hex')
+		await name.fill(who)
+		await submit.tap()
+		await expect(invite).toHaveCount(0)
+		const listed = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()
+		expect(listed.ocs.data.reviewers.map((each) => each.name)).toContain(who)
+		await api.dispose()
+		await phone.close()
+	})
+
+	test('on a desktop the dialogs stay dialogs (#343)', async () => {
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		const settings = page.getByRole('dialog', { name: `Settings of ${folder}` })
+		await expect(settings.getByRole('button', { name: 'Delete Project' })).toBeVisible()
+		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
+		await settings.getByRole('button', { name: 'Close' }).click()
+		await expect(settings).toHaveCount(0)
+		await desktop.close()
+	})
 
 	test('on a desktop the menu stays a menu, and the click outside that closes it only closes it', async () => {
 		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
