@@ -43,6 +43,9 @@ const top = ref(props.y)
 const editing = ref(false)
 const newName = ref('')
 const field = ref(null)
+/** The pencil and the calendar, which take the focus back from the field they opened, so Escape still closes the sheet */
+const pencil = ref(null)
+const calendar = ref(null)
 /** The name just saved, shown until the head brings it */
 const renamed = ref(null)
 /** Whether the Due Date's field is open in the head */
@@ -83,6 +86,9 @@ async function saveName(leaving) {
 		return
 	}
 	editing.value = false
+	if (!leaving) {
+		focusAfter(pencil)
+	}
 	if (!keepsExtension.value || !name || name === shownName.value) {
 		return
 	}
@@ -98,6 +104,15 @@ async function saveName(leaving) {
 /** Escape leaves the name as it was, and the sheet open */
 function cancelRename() {
 	editing.value = false
+	focusAfter(pencil)
+}
+
+/**
+ * @param {import('vue').Ref<HTMLElement>} button - where the focus goes once the field has gone
+ */
+async function focusAfter(button) {
+	await nextTick()
+	button.value?.focus()
 }
 
 /**
@@ -106,6 +121,7 @@ function cancelRename() {
 async function setDue(value) {
 	picking.value = false
 	fault.value = null
+	focusAfter(calendar)
 	try {
 		await props.head.due.set(value)
 	} catch (e) {
@@ -221,6 +237,7 @@ function close() {
 				<span v-if="head.runtime" class="deliver-menu-sheet__badge deliver-menu-sheet__badge--end">{{ head.runtime }}</span>
 				<button
 					v-if="head.rename && !editing"
+					ref="pencil"
 					type="button"
 					class="deliver-menu-sheet__tool deliver-menu-sheet__pencil"
 					:aria-label="t('deliver', 'Rename')"
@@ -257,6 +274,7 @@ function close() {
 			<div v-if="head.due" class="deliver-menu-sheet__due">
 				<DueDate v-if="head.due.value" :modelValue="head.due.value" />
 				<button
+					ref="calendar"
 					type="button"
 					class="deliver-menu-sheet__tool"
 					:aria-label="head.due.value ? t('deliver', 'Change the Due Date') : t('deliver', 'Set a Due Date')"
