@@ -18,6 +18,14 @@ import { previewUrl } from '../lib/preview.js'
 const props = defineProps({
 	/** A Project with its activity, as the Project list has it */
 	project: { type: Object, required: true },
+	/** One compact row instead of a card, its facts beside the name */
+	list: { type: Boolean, default: false },
+	/** How the card's still fits its frame in grid mode: 'contain' or 'cover' */
+	fit: { type: String, default: 'contain' },
+	/** How many lines the name takes on a card in grid mode (1 or 2) */
+	titleLines: { type: Number, default: 2 },
+	/** Whether to hide the line(s) under the name on a card in grid mode */
+	hideInfo: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['menu'])
@@ -38,15 +46,16 @@ const badges = computed(() => {
 </script>
 
 <template>
-	<li class="deliver-project-card deliver-card__menu-host" v-on="press">
+	<li class="deliver-project-card deliver-card__menu-host" :class="{ 'deliver-card--row': list }" v-on="press">
 		<RouterLink class="deliver-card__link" :to="`/projects/${project.id}`">
 			<div class="deliver-card__still">
 				<img
 					v-if="project.activity.still && !broken"
 					:src="previewUrl(project.activity.still, 480)"
+					:style="{ objectFit: list ? 'contain' : fit }"
 					alt=""
 					@error="broken = true">
-				<NcIconSvgWrapper v-else :svg="project.none ? noProjectIcon : project.folderId ? folderProjectIcon : projectIcon" :size="48" />
+				<NcIconSvgWrapper v-else :svg="project.none ? noProjectIcon : project.folderId ? folderProjectIcon : projectIcon" :size="list ? 32 : 48" />
 				<div v-if="badges.length" class="deliver-project-card__badges">
 					<span
 						v-for="badge in badges"
@@ -63,13 +72,23 @@ const badges = computed(() => {
 			<NameText
 				class="deliver-card__name"
 				:name="project.name"
-				:lines="2"
+				:lines="list ? 2 : titleLines"
 				:title="project.name" />
-			<div class="deliver-card__meta">
-				<NcDateTime :timestamp="project.activity.lastActivity * 1000" />
-				· {{ n('deliver', '%n Asset', '%n Assets', project.activity.assets) }}
+			<!-- The row keeps its facts and its Due Date in one line beside the still -->
+			<div v-if="list" class="deliver-card__facts">
+				<span>
+					<NcDateTime :timestamp="project.activity.lastActivity * 1000" />
+					· {{ n('deliver', '%n Asset', '%n Assets', project.activity.assets) }}
+				</span>
+				<DueDate v-if="project.activity.nextDue" :modelValue="project.activity.nextDue" />
 			</div>
-			<DueDate v-if="project.activity.nextDue" class="deliver-card__due" :modelValue="project.activity.nextDue" />
+			<template v-else-if="!hideInfo">
+				<div class="deliver-card__meta">
+					<NcDateTime :timestamp="project.activity.lastActivity * 1000" />
+					· {{ n('deliver', '%n Asset', '%n Assets', project.activity.assets) }}
+				</div>
+				<DueDate v-if="project.activity.nextDue" class="deliver-card__due" :modelValue="project.activity.nextDue" />
+			</template>
 		</RouterLink>
 		<NcButton
 			class="deliver-card__more"
@@ -90,11 +109,6 @@ const badges = computed(() => {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
-}
-
-/* A still of the newest video, filling the tile */
-.deliver-project-card .deliver-card__still img {
-	object-fit: cover;
 }
 
 .deliver-project-card__badges {

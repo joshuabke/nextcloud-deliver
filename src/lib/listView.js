@@ -21,6 +21,9 @@ export const GRID_DEFAULTS = Object.freeze({
 	collapseFolders: false,
 })
 
+/** The scope of the Project list, beside 'project-12' and 'link-<token>' */
+export const PROJECT_LIST = 'projects'
+
 const key = (scope) => `deliver.layout.${scope}`
 const gridKey = (scope) => `deliver.grid.${scope}`
 
@@ -31,19 +34,21 @@ const ASPECTS = {
 }
 
 /**
- * What this browser remembers for a Project or a Review Link; the compact rows
- * until it was told otherwise, and where storage is closed or throws.
+ * What this browser remembers for a Project, a Review Link or the Project list; its
+ * default until it was told otherwise, and where storage is closed or throws.
  *
- * @param {string} scope - 'project-12' or 'link-<token>'
+ * @param {string} scope - 'project-12', 'link-<token>' or PROJECT_LIST
  * @param {() => Storage} [storage] - gives localStorage, unless a test brings its own; asked inside the try, as the accessor itself may throw
  * @return {'grid'|'list'}
  */
 export function readLayout(scope, storage = () => globalThis.localStorage) {
+	// The Project list stays tiles until someone picks the rows; the Assets of a Project or a link start as rows
+	const fallback = scope === PROJECT_LIST ? 'grid' : 'list'
 	try {
 		const value = storage().getItem(key(scope))
-		return LAYOUTS.includes(value) ? value : 'list'
+		return LAYOUTS.includes(value) ? value : fallback
 	} catch {
-		return 'list'
+		return fallback
 	}
 }
 

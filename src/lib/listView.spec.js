@@ -5,6 +5,7 @@ import {
 	GRID_DEFAULTS,
 	gridStyle,
 	mediaFit,
+	PROJECT_LIST,
 	readGridOptions,
 	readLayout,
 	TITLE_LINES,
@@ -25,6 +26,16 @@ const closed = refuse
 describe('the remembered layout', () => {
 	it('is the list until chosen', () => {
 		expect(readLayout('project-1', memory())).toBe('list')
+	})
+
+	it('is the cards on the Project list until chosen, kept apart from the Projects (#345)', () => {
+		const storage = memory()
+		expect(readLayout(PROJECT_LIST, storage)).toBe('grid')
+		expect(readLayout(PROJECT_LIST, closed)).toBe('grid')
+		writeLayout(PROJECT_LIST, 'list', storage)
+		writeLayout('project-1', 'grid', storage)
+		expect(readLayout(PROJECT_LIST, storage)).toBe('list')
+		expect(readLayout('project-1', storage)).toBe('grid')
 	})
 
 	it('is kept per Project and per link', () => {

@@ -2218,6 +2218,74 @@ test.describe('Menus on a phone', () => {
 		await phone.close()
 	})
 
+	test('the Project list takes the display options, kept for it alone, on a desktop and a phone (#345)', async () => {
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		await login(page)
+		await page.goto('/apps/deliver/')
+		const tile = page.locator('.deliver-project-card', { hasText: folder })
+		const grid = page.locator('.deliver-projects__grid')
+		const columns = () => grid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)
+		// Cards until someone picks the rows
+		const listToggle = page.getByRole('button', { name: 'Show the Projects as a list' })
+		await expect(listToggle).toHaveAttribute('aria-pressed', 'false')
+		await expect(tile).not.toHaveClass(/deliver-card--row/)
+		await expect(tile.locator('.deliver-card__meta')).toContainText('2 Assets')
+
+		await page.getByRole('button', { name: 'Display options' }).click()
+		const popover = page.getByRole('dialog', { name: 'Display options' })
+		await expect(popover.getByLabel('Show card info')).toBeVisible()
+		// A Project list has no folders to collapse
+		await expect(popover.getByLabel('Collapse folders')).toHaveCount(0)
+		const medium = await columns()
+		await popover.getByRole('group', { name: 'Card size' }).getByText('L', { exact: true }).click()
+		await expect.poll(columns).toBeLessThan(medium)
+		await popover.getByRole('group', { name: 'Card size' }).getByText('S', { exact: true }).click()
+		await expect.poll(columns).toBeGreaterThan(medium)
+		await popover.getByRole('group', { name: 'Aspect ratio' }).getByText('Square', { exact: true }).click()
+		await expect.poll(() => tile.locator('.deliver-card__still').evaluate((element) => {
+			const box = element.getBoundingClientRect()
+			return Math.round(box.width - box.height)
+		})).toBe(0)
+		await popover.getByRole('group', { name: 'Title lines' }).getByText('1', { exact: true }).click()
+		await expect(tile.locator('.deliver-card__name')).toHaveClass(/deliver-name--one/)
+		await popover.getByText('Show card info').click()
+		await expect(tile.locator('.deliver-card__meta')).toHaveCount(0)
+		await page.keyboard.press('Escape')
+
+		// Rows: the facts beside the name, the menu kept, and the two tiles that make a Project are rows too
+		await listToggle.click()
+		await expect(tile).toHaveClass(/deliver-card--row/)
+		await expect(tile.locator('.deliver-card__facts')).toContainText('2 Assets')
+		await expect(page.getByRole('button', { name: `Actions for ${folder}` })).toBeVisible()
+		for (const height of await page.locator('.deliver-projects__new').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height))) {
+			expect(height).toBeLessThan(80)
+		}
+		// Kept in this browser for the Project list alone, not for its Projects
+		await page.reload()
+		await expect(tile).toHaveClass(/deliver-card--row/)
+		expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => /^deliver\.(layout|grid)\./.test(key)).sort()))
+			.toEqual(['deliver.grid.projects', 'deliver.layout.projects'])
+		await desktop.close()
+
+		// A phone: two columns at M, and the same options in a sheet
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const phonePage = watched(await phone.newPage())
+		await login(phonePage)
+		await phonePage.goto('/apps/deliver/')
+		const phoneGrid = phonePage.locator('.deliver-projects__grid')
+		await expect.poll(() => phoneGrid.evaluate((element) => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length)).toBe(2)
+		await phonePage.getByRole('button', { name: 'Display options' }).tap()
+		const display = phonePage.getByRole('dialog', { name: 'Display options' })
+		await expect(display.getByLabel('Show card info')).toBeVisible()
+		await expect(display.getByLabel('Collapse folders')).toHaveCount(0)
+		await display.getByText('List', { exact: true }).tap()
+		await phonePage.keyboard.press('Escape')
+		await expect(phonePage.locator('.deliver-project-card', { hasText: folder })).toHaveClass(/deliver-card--row/)
+		expect(await phonePage.locator('.deliver-projects').evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+		await phone.close()
+	})
+
 	test('on a phone cards stand in two columns by default, and display, sort and filter open as sheets; desktop keeps its toolbar (#302)', async () => {
 		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
 		const page = watched(await phone.newPage())

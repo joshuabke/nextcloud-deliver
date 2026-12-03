@@ -25,15 +25,18 @@ import ContextMenu from '../components/ContextMenu.vue'
 import DeletedProjects from '../components/DeletedProjects.vue'
 import DeliverDialog from '../components/DeliverDialog.vue'
 import FilterBar from '../components/FilterBar.vue'
+import LayoutSwitch from '../components/LayoutSwitch.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectSettingsDialog from '../components/ProjectSettingsDialog.vue'
 import { errorMessage, makeFolder } from '../api.js'
 import { orDeletedProject } from '../composables/deletedProject.js'
+import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
 import { confirmProjectRemoval } from '../confirm.js'
 import { FILTER_LABELS, PROJECT_FILTERS, projectPasses, SORT_OPTIONS, sortProjects, SORTS } from '../lib/filters.js'
 import { projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
+import { gridStyle, mediaFit, PROJECT_LIST } from '../lib/listView.js'
 import { useProjectsStore } from '../store/projects.js'
 
 const store = useProjectsStore()
@@ -49,6 +52,11 @@ store.fetchAll()
 const filter = useQuery('filter', PROJECT_FILTERS, 'all')
 const sort = useQuery('sort', SORTS, 'activity')
 const query = useQuery('q', null, '')
+/** Cards or compact rows and the cards' display options, remembered in this browser for the Project list */
+const look = useLayout(() => PROJECT_LIST)
+const gridOptions = useGridOptions(() => PROJECT_LIST)
+const cardsStyle = computed(() => look.value === 'grid' ? gridStyle(gridOptions.value) : undefined)
+const gridClasses = computed(() => `deliver-projects__grid--${look.value === 'list' ? 'list' : gridOptions.value.size}`)
 const filters = computed(() => PROJECT_FILTERS.map((id) => ({
 	id,
 	label: FILTER_LABELS[id],
@@ -213,7 +221,11 @@ async function create() {
 			v-model:filter="filter"
 			v-model:sort="sort"
 			:filters="filters"
-			:sorts="SORT_OPTIONS" />
+			:sorts="SORT_OPTIONS">
+			<template #start>
+				<LayoutSwitch v-model="look" v-model:options="gridOptions" projects />
+			</template>
+		</FilterBar>
 		<NcNoteCard v-if="error" type="error">
 			{{ error }}
 		</NcNoteCard>
@@ -222,11 +234,19 @@ async function create() {
 				<NcLoadingIcon />
 			</template>
 		</NcEmptyContent>
-		<ul v-else class="deliver-projects__grid">
+		<ul
+			v-else
+			class="deliver-projects__grid"
+			:class="gridClasses"
+			:style="cardsStyle">
 			<ProjectCard
 				v-for="project in projects"
 				:key="project.id"
 				:project="project"
+				:list="look === 'list'"
+				:fit="mediaFit(gridOptions.fit)"
+				:titleLines="gridOptions.titleLines"
+				:hideInfo="!gridOptions.info"
 				@contextmenu.prevent="openMenu($event, project)"
 				@menu="openMenu($event, project)" />
 			<li>
@@ -335,8 +355,9 @@ async function create() {
 	justify-content: center;
 	gap: var(--default-grid-baseline);
 	width: calc(100% - 4 * var(--default-grid-baseline));
-	min-height: 0;
-	aspect-ratio: 16 / 9;
+	/* Taller than its aspect ratio where its text needs it, as in two or three columns on a phone */
+	min-height: auto;
+	aspect-ratio: var(--deliver-still-ratio, 16 / 9);
 	margin: calc(2 * var(--default-grid-baseline));
 	padding: calc(4 * var(--default-grid-baseline));
 	border: 2px dashed var(--color-border-dark);
@@ -359,9 +380,47 @@ async function create() {
 	color: var(--color-main-text);
 }
 
+/* Card sizes as on a Review Link's page: M two columns on a phone and 260 px on a desktop, S three and 180 px, L one and 360 px */
 .deliver-projects__grid {
+	--gap: calc(2 * var(--default-grid-baseline));
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-	gap: calc(2 * var(--default-grid-baseline));
+	grid-template-columns: repeat(auto-fill, minmax(min(260px, calc(50% - var(--gap) / 2)), 1fr));
+	gap: var(--gap);
+}
+
+.deliver-projects__grid--s {
+	grid-template-columns: repeat(auto-fill, minmax(min(180px, calc((100% - 2 * var(--gap) - 1px) / 3)), 1fr));
+}
+
+.deliver-projects__grid--l {
+	grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+}
+
+.deliver-projects__grid--list {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0;
+}
+
+.deliver-projects__grid--list > li {
+	border-bottom: 1px solid var(--color-border);
+}
+
+/* Small cards leave the tiles their name alone */
+.deliver-projects__grid--s .deliver-projects__new span {
+	display: none;
+}
+
+/* The two tiles that make a Project are rows too: icon, name and what it does, in one line */
+.deliver-projects__grid--list .deliver-projects__new {
+	flex-direction: row;
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	column-gap: calc(2 * var(--default-grid-baseline));
+	aspect-ratio: auto;
+	width: calc(100% - 2 * var(--default-grid-baseline));
+	min-height: var(--default-clickable-area);
+	margin: var(--default-grid-baseline);
+	padding: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
+	text-align: start;
 }
 </style>
