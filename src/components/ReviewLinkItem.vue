@@ -144,7 +144,7 @@ function startInvite() {
 	inviting.value = true
 }
 
-defineExpose({ startInvite, inviting })
+defineExpose({ startInvite, inviting, remove, busy })
 
 /** Invites a Reviewer by name and gets their Personal Link, mailed to them when asked (story 53) */
 function invite() {
@@ -169,7 +169,8 @@ function invite() {
 
 <template>
 	<div class="deliver-link" :class="{ 'deliver-link--sheet': inSheet }">
-		<div class="deliver-link__head">
+		<!-- The link's own sheet names it on top and copies and deletes it in rows of its own (#343) -->
+		<div v-if="!(inSheet && inDialog)" class="deliver-link__head">
 			<span class="deliver-link__title" :title="link.url">{{ title }}</span>
 			<NcButton
 				variant="tertiary"
@@ -209,6 +210,7 @@ function invite() {
 
 		<div class="deliver-link__flags" :class="{ 'deliver-sheet__group': inSheet }">
 			<NcCheckboxRadioSwitch
+				type="switch"
 				:modelValue="link.hasPassword || settingPassword"
 				:disabled="busy"
 				@update:modelValue="togglePassword">
@@ -224,6 +226,7 @@ function invite() {
 				</NcButton>
 			</form>
 			<NcCheckboxRadioSwitch
+				type="switch"
 				:modelValue="Boolean(link.expireDate) || settingExpiry"
 				:disabled="busy"
 				@update:modelValue="toggleExpiry">
@@ -311,7 +314,7 @@ function invite() {
 						{{ t('deliver', '{name} reviews this Project already and gets this link too.', { name: known.name }) }}
 					</p>
 					<template v-if="email.trim() && canMail">
-						<NcCheckboxRadioSwitch v-model="sendMail">
+						<NcCheckboxRadioSwitch v-model="sendMail" type="switch">
 							{{ t('deliver', 'Mail them their Personal Link') }}
 						</NcCheckboxRadioSwitch>
 						<NcTextArea
@@ -375,7 +378,8 @@ function invite() {
 	display: flex;
 	align-items: flex-end;
 	gap: var(--default-grid-baseline);
-	padding-inline-start: calc(var(--default-grid-baseline) * 8);
+	/* Under the label, past the switch */
+	padding-inline-start: calc(var(--default-grid-baseline) * 12);
 }
 
 .deliver-link__field > :first-child {
@@ -393,7 +397,7 @@ function invite() {
 
 .deliver-link__date {
 	min-width: 11em;
-	margin-inline-start: calc(var(--default-grid-baseline) * 8);
+	margin-inline-start: calc(var(--default-grid-baseline) * 12);
 }
 
 .deliver-link__reviewer {
@@ -402,7 +406,11 @@ function invite() {
 	gap: var(--default-grid-baseline);
 }
 
-/* In a sheet the groups reach the sheet's edges, their rows padded as the sheet's */
+/* In a sheet the groups reach the sheet's edges, their rows padded as the sheet's, apart as the menu sheet's groups */
+.deliver-link--sheet {
+	gap: calc(3 * var(--default-grid-baseline));
+}
+
 .deliver-link--sheet :is(.deliver-link__flags, .deliver-link__reviewers) {
 	padding-inline-start: 0;
 }

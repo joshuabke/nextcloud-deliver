@@ -83,6 +83,7 @@ function saveRate(id) {
 	</div>
 	<div :class="inSheet ? 'deliver-sheet__group' : 'deliver-settings-switches'">
 		<NcCheckboxRadioSwitch
+			type="switch"
 			:modelValue="project.allowOlder"
 			:disabled="disabled"
 			@update:modelValue="emit('save', { allowOlder: $event })">
@@ -90,6 +91,7 @@ function saveRate(id) {
 		</NcCheckboxRadioSwitch>
 		<NcCheckboxRadioSwitch
 			v-if="project.lockAvailable"
+			type="switch"
 			:modelValue="project.lockFiles"
 			:disabled="disabled"
 			@update:modelValue="emit('save', { lockFiles: $event })">

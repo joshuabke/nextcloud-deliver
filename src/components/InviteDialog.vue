@@ -99,7 +99,11 @@ const isMobile = useIsMobile()
 				{{ t('deliver', '{name} reviews this Project already; the new link is added to them.', { name: known.name }) }}
 			</p>
 			<template v-if="email.trim() && canMail">
-				<NcCheckboxRadioSwitch v-model="sendMail" :class="{ 'deliver-sheet__group': isMobile }" :disabled="busy">
+				<NcCheckboxRadioSwitch
+					v-model="sendMail"
+					type="switch"
+					:class="{ 'deliver-sheet__group': isMobile }"
+					:disabled="busy">
 					{{ t('deliver', 'Mail them their Personal Link') }}
 				</NcCheckboxRadioSwitch>
 				<NcTextArea

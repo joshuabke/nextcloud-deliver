@@ -145,8 +145,9 @@ function setNewcomers(event) {
 						{{ level.label }}
 					</option>
 				</select>
-				<span class="deliver-members__switch">
+				<span class="deliver-members__switch" :class="{ 'deliver-sheet__switch': inSheet }">
 					<NcCheckboxRadioSwitch
+						type="switch"
 						:modelValue="member.share"
 						:disabled="busy || shareLocked(member, mine) !== null"
 						@update:modelValue="change(member, { share: $event })">
@@ -161,8 +162,9 @@ function setNewcomers(event) {
 						:name="shareLocked(member, mine)"
 						:title="shareLocked(member, mine)" />
 				</span>
-				<span class="deliver-members__switch">
+				<span class="deliver-members__switch" :class="{ 'deliver-sheet__switch': inSheet }">
 					<NcCheckboxRadioSwitch
+						type="switch"
 						:modelValue="member.approve"
 						:disabled="busy || approveLocked(member, mine) !== null"
 						@update:modelValue="change(member, { approve: $event })">
@@ -239,7 +241,18 @@ function setNewcomers(event) {
 
 /* In a sheet: rows of a group, the sheet scrolling rather than the list */
 .deliver-members__newcomers.deliver-sheet__group {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
 	padding: calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
+}
+
+.deliver-members__newcomers.deliver-sheet__group > span {
+	flex: 1 1 10em;
+}
+
+.deliver-members__newcomers.deliver-sheet__group > select {
+	margin: 0;
 }
 
 .deliver-members__list.deliver-sheet__group {
@@ -249,12 +262,33 @@ function setNewcomers(event) {
 	overflow: visible;
 }
 
+/* A Member: name and role, their access level at the end, Share and Approve as switch rows under them */
 .deliver-members__list.deliver-sheet__group > .deliver-members__row {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
-	padding: calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
+	align-items: center;
+	gap: 0;
+	padding: 0;
 	border-bottom: none;
+}
+
+.deliver-sheet__group > .deliver-members__row > .deliver-members__who {
+	padding: calc(2 * var(--default-grid-baseline)) 0 calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
+}
+
+.deliver-sheet__group > .deliver-members__row > .deliver-members__level {
+	margin-inline-end: calc(4 * var(--default-grid-baseline));
+}
+
+.deliver-sheet__group > .deliver-members__row > .deliver-members__switch {
+	box-sizing: border-box;
+	flex: 1 0 100%;
+	padding-inline-end: calc(2 * var(--default-grid-baseline));
+	border-top: 1px solid var(--color-border);
+}
+
+.deliver-sheet__group > .deliver-members__row > :last-child:not(.deliver-members__switch) {
+	margin: 0 calc(4 * var(--default-grid-baseline)) calc(2 * var(--default-grid-baseline)) auto;
 }
 
 .deliver-members__who {

@@ -351,17 +351,18 @@ onBeforeUnmount(() => {
 	opacity: 1;
 }
 
-/* A form in a sheet (#343): a switch, checkbox or radio is a row of its group, or a group of its own,
+/* A form in a sheet (#343): a switch, checkbox or radio is a row of its group, or a group of its own, or of a row (.deliver-sheet__switch),
    its text first and the control at the end; a hint under it belongs to it */
-.deliver-sheet__body :deep(:is(.deliver-sheet__group > .checkbox-radio-switch, .deliver-sheet__group > ul > li > .checkbox-radio-switch, .checkbox-radio-switch.deliver-sheet__group)) {
+.deliver-sheet__body :deep(:is(.deliver-sheet__group > .checkbox-radio-switch, .deliver-sheet__group > ul > li > .checkbox-radio-switch, .checkbox-radio-switch.deliver-sheet__group, .deliver-sheet__switch > .checkbox-radio-switch)) {
 	display: flex;
+	flex: 1 1 auto;
 	align-items: stretch;
 	min-height: var(--deliver-sheet-row);
 	margin: 0;
 	padding: 0;
 }
 
-.deliver-sheet__body :deep(:is(.deliver-sheet__group > .checkbox-radio-switch, .deliver-sheet__group > ul > li > .checkbox-radio-switch, .checkbox-radio-switch.deliver-sheet__group) .checkbox-radio-switch__content) {
+.deliver-sheet__body :deep(:is(.deliver-sheet__group > .checkbox-radio-switch, .deliver-sheet__group > ul > li > .checkbox-radio-switch, .checkbox-radio-switch.deliver-sheet__group, .deliver-sheet__switch > .checkbox-radio-switch) .checkbox-radio-switch__content) {
 	box-sizing: border-box;
 	flex: 1 1 auto;
 	flex-direction: row-reverse;

@@ -754,14 +754,14 @@ test.describe('Review view', () => {
 			const level = mate.getByLabel('Access level of Mara Mate')
 			// Read access in Files gives Comment, and no Approve
 			await expect(level).toHaveValue('comment')
-			await expect(mate.getByRole('checkbox', { name: 'Approve' })).not.toBeChecked()
+			await expect(mate.getByRole('switch', { name: 'Approve' })).not.toBeChecked()
 
 			await mate.getByText('Approve', { exact: true }).click()
 			await expect.poll(async () => (await listed()).stored).toEqual({ level: 'comment', share: false, approve: true })
 			await level.selectOption('view')
 			// A View cannot approve, so the switch goes off and is fixed
 			await expect.poll(async () => (await listed()).stored).toEqual({ level: 'view', share: false, approve: false })
-			await expect(mate.getByRole('checkbox', { name: 'Approve' })).toBeDisabled()
+			await expect(mate.getByRole('switch', { name: 'Approve' })).toBeDisabled()
 
 			// The owner is marked and cannot be lowered
 			const me = dialog.locator('.deliver-members__row', { hasText: USER })
@@ -2052,6 +2052,9 @@ test.describe('Menus on a phone', () => {
 		const mute = settings.locator('.deliver-sheet__group > .checkbox-radio-switch', { hasText: 'Mute notifications' })
 		const [text, knob] = [await mute.locator('.checkbox-radio-switch__text').boundingBox(), await mute.locator('.checkbox-radio-switch__icon').boundingBox()]
 		expect(text.x + text.width).toBeLessThanOrEqual(knob.x)
+		// Every on/off setting a switch, the Members' Share and Approve too
+		await expect(settings.getByRole('checkbox')).toHaveCount(0)
+		await expect(settings.locator('.deliver-members__row').first().getByRole('switch', { name: 'Share' })).toBeVisible()
 		// The phone's own pickers, side by side, and a pick saves
 		const [rate, shown] = [settings.getByLabel('Default frame rate'), settings.getByLabel('Show time as')]
 		expect(await rate.evaluate((element) => element.tagName)).toBe('SELECT')
@@ -2089,6 +2092,13 @@ test.describe('Menus on a phone', () => {
 		// A Review Link's settings, and its Activity as a sheet on top, which Escape closes alone
 		await navigation.locator('.app-navigation-entry').filter({ hasText: 'Whole Project' }).first().tap()
 		await sheetReady(link)
+		// Named once, on top; copying first and deleting last as rows; on/off as switches, what it shows as radios
+		await expect(link.locator('.deliver-link__head')).toHaveCount(0)
+		const rows = link.locator('.deliver-sheet__item')
+		await expect(rows.first()).toHaveText('Copy link')
+		await expect(rows.last()).toHaveText('Delete link')
+		await expect(link.getByRole('checkbox')).toHaveCount(0)
+		await expect(link.getByRole('radio')).toHaveCount(2)
 		const activity = link.locator('.deliver-sheet__footer').getByRole('button', { name: 'Activity' })
 		await activity.tap()
 		await sheetReady(sheet('Activity'))
@@ -2105,6 +2115,7 @@ test.describe('Menus on a phone', () => {
 		const invite = sheet('Invite a Reviewer')
 		await sheetReady(invite)
 		const name = invite.getByRole('combobox', { name: 'Name' })
+		await expect(invite.getByRole('checkbox')).toHaveCount(0)
 		// One field below the other on a phone
 		const [nameBox, emailBox] = [await name.boundingBox(), await invite.getByLabel('Email (optional)').boundingBox()]
 		expect(emailBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height)

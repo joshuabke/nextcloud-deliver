@@ -18,12 +18,14 @@ const inSheet = inject('deliverSheet', false)
 <template>
 	<div class="deliver-link-rights" :class="{ 'deliver-sheet__group': inSheet }">
 		<NcCheckboxRadioSwitch
+			type="switch"
 			:modelValue="flags.canComment"
 			:disabled="disabled"
 			@update:modelValue="emit('change', { canComment: $event })">
 			{{ t('deliver', 'Reviewers may comment') }}
 		</NcCheckboxRadioSwitch>
 		<NcCheckboxRadioSwitch
+			type="switch"
 			:modelValue="flags.watermark"
 			:disabled="disabled"
 			@update:modelValue="emit('change', { watermark: $event })">
@@ -33,18 +35,21 @@ const inSheet = inject('deliverSheet', false)
 			{{ t('deliver', 'Shown over the picture in the browser to deter copies; it is not burned into the file.') }}
 		</p>
 		<NcCheckboxRadioSwitch
+			type="switch"
 			:modelValue="flags.allowOlder"
 			:disabled="disabled || !flags.canComment || flags.latestOnly"
 			@update:modelValue="emit('change', { allowOlder: $event })">
 			{{ t('deliver', 'Also on older Versions') }}
 		</NcCheckboxRadioSwitch>
 		<NcCheckboxRadioSwitch
+			type="switch"
 			:modelValue="flags.latestOnly"
 			:disabled="disabled"
 			@update:modelValue="emit('change', { latestOnly: $event })">
 			{{ t('deliver', 'Only the newest Version') }}
 		</NcCheckboxRadioSwitch>
 		<NcCheckboxRadioSwitch
+			type="switch"
 			:modelValue="flags.canDownload"
 			:disabled="disabled"
 			@update:modelValue="emit('change', { canDownload: $event })">
@@ -58,7 +63,8 @@ const inSheet = inject('deliverSheet', false)
 
 <style scoped>
 .deliver-link-rights__hint {
-	margin: 0 0 4px 31px;
+	/* Under the label, past the switch */
+	margin: 0 0 4px 47px;
 	color: var(--color-text-maxcontrast);
 	font-size: var(--font-size-small, 13px);
 }
