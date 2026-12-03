@@ -16,6 +16,11 @@ const layout = defineModel({ type: String, required: true })
 /** Grid display options: { size, aspect, fit, titleLines, info, collapseFolders } */
 const options = defineModel('options', { type: Object, required: true })
 
+defineProps({
+	/** On the Project list: it names Projects, and has no folders to collapse */
+	projects: { type: Boolean, default: false },
+})
+
 const isMobile = useIsMobile()
 const open = ref(false)
 </script>
@@ -41,6 +46,7 @@ const open = ref(false)
 			<DisplayOptions
 				v-model:layout="layout"
 				v-model:options="options"
+				:projects="projects"
 				sheet />
 		</BottomSheet>
 	</template>
@@ -48,8 +54,8 @@ const open = ref(false)
 		<NcButton
 			variant="tertiary"
 			:pressed="layout === 'list'"
-			:aria-label="t('deliver', 'Show the Assets as a list')"
-			:title="t('deliver', 'Show the Assets as a list')"
+			:aria-label="projects ? t('deliver', 'Show the Projects as a list') : t('deliver', 'Show the Assets as a list')"
+			:title="projects ? t('deliver', 'Show the Projects as a list') : t('deliver', 'Show the Assets as a list')"
 			@click="layout = layout === 'list' ? 'grid' : 'list'">
 			<template #icon>
 				<NcIconSvgWrapper :svg="listIcon" />
@@ -78,7 +84,8 @@ const open = ref(false)
 				:aria-label="t('deliver', 'Display options')">
 				<DisplayOptions
 					v-model:layout="layout"
-					v-model:options="options" />
+					v-model:options="options"
+					:projects="projects" />
 			</div>
 		</NcPopover>
 	</template>
