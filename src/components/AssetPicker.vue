@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import { t } from '../lib/l10n.js'
 
@@ -35,10 +35,12 @@ function toggle(id, on) {
 		emit('update:modelValue', [...next])
 	}
 }
+
+const inSheet = inject('deliverSheet', false)
 </script>
 
 <template>
-	<div>
+	<div :class="{ 'deliver-sheet__group': inSheet }">
 		<NcCheckboxRadioSwitch
 			v-if="!onNoProject"
 			type="radio"

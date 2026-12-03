@@ -1072,6 +1072,7 @@ function dropped(event) {
 				@close="menu = null" />
 			<DeliverDialog
 				v-if="managed"
+				sheet
 				:name="t('deliver', 'Versions of {asset}', { asset: managed.name })"
 				size="normal"
 				@closing="managing = null">
@@ -1085,6 +1086,7 @@ function dropped(event) {
 			</DeliverDialog>
 			<DeliverDialog
 				v-if="assigning"
+				sheet
 				:name="assigning.length === 1
 					? t('deliver', 'Move {asset} to another Project', { asset: assigning[0].name })
 					: n('deliver', 'Move %n Asset to another Project', 'Move %n Assets to another Project', assigning.length)"
@@ -1106,6 +1108,7 @@ function dropped(event) {
 			</DeliverDialog>
 			<DeliverDialog
 				v-if="stackingFile"
+				sheet
 				:name="t('deliver', 'Add {file} as a new Version', { file: stackingFile.name })"
 				size="small"
 				@closing="stackingFile = null">

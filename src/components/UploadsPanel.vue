@@ -9,7 +9,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
-import BottomSheet from './BottomSheet.vue'
 import DeliverDialog from './DeliverDialog.vue'
 import NameText from './NameText.vue'
 import UploadRename from './UploadRename.vue'
@@ -114,14 +113,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 
 <template>
 	<!-- A dialog, on a phone a sheet from below that a stroke down or a tap above it closes (#265) -->
-	<component
-		:is="isMobile ? BottomSheet : DeliverDialog"
+	<DeliverDialog
 		v-if="store.expanded"
-		v-bind="isMobile ? { label: t('deliver', 'Uploads') } : { name: t('deliver', 'Uploads'), size: 'normal' }"
-		v-on="isMobile ? { close: collapse } : { closing: collapse }">
-		<template v-if="isMobile" #header>
-			{{ t('deliver', 'Uploads') }}
-		</template>
+		:name="t('deliver', 'Uploads')"
+		size="normal"
+		sheet
+		@closing="collapse">
 		<div class="deliver-uploads">
 			<div
 				v-if="store.target"
@@ -251,22 +248,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 					<a :href="FFMPEG_HELP" target="_blank" rel="noopener noreferrer">{{ t('deliver', 'What can be done without ffmpeg ↗') }}</a>
 				</p>
 			</details>
-			<!-- What the dialog has at its foot; leaving the sheet is its own gesture, which drops nothing -->
-			<div v-if="isMobile && finished" class="deliver-uploads__actions">
-				<NcButton variant="tertiary" @click="store.hideFinished()">
-					{{ t('deliver', 'Hide finished') }}
-				</NcButton>
-			</div>
 		</div>
-		<template v-if="!isMobile" #actions>
+		<template v-if="finished || !isMobile" #actions>
 			<NcButton v-if="finished" variant="tertiary" @click="store.hideFinished()">
 				{{ t('deliver', 'Hide finished') }}
 			</NcButton>
-			<NcButton variant="secondary" @click="collapse">
+			<!-- Leaving the sheet is its own gesture, which drops nothing -->
+			<NcButton v-if="!isMobile" variant="secondary" @click="collapse">
 				{{ store.sending.length ? t('deliver', 'Continue in the background') : t('deliver', 'Close') }}
 			</NcButton>
 		</template>
-	</component>
+	</DeliverDialog>
 	<!-- Minimised: a card in the corner, a bar on phones, on every view but the Review view, whose button stands for it (story 134) -->
 	<div
 		v-else-if="store.items.length && !store.inBar"
@@ -309,12 +301,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 	flex-direction: column;
 	gap: calc(3 * var(--default-grid-baseline));
 	padding-bottom: calc(2 * var(--default-grid-baseline));
-}
-
-.deliver-uploads__actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: calc(2 * var(--default-grid-baseline));
 }
 
 .deliver-uploads__drop {

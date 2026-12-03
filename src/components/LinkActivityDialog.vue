@@ -30,7 +30,11 @@ const DOINGS = {
 </script>
 
 <template>
-	<DeliverDialog :name="t('deliver', 'Activity')" size="normal" @closing="emit('close')">
+	<DeliverDialog
+		:name="t('deliver', 'Activity')"
+		size="normal"
+		sheet
+		@closing="emit('close')">
 		<NcEmptyContent v-if="!activity" :name="t('deliver', 'Loading…')">
 			<template #icon>
 				<NcLoadingIcon />

@@ -1,9 +1,10 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { createFocusTrap } from 'focus-trap'
+import { nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 
 // A sheet from below on a phone, as high as what it holds and at most up to a strip of the page:
 // a tap on that strip, a stroke down and Escape close it, and nothing under it gets the tap.
-// The default slot scrolls; the header slot stays above it
+// The default slot scrolls; the header slot stays above it and the footer slot below it
 defineProps({
 	/** What the sheet is about, for a screen reader */
 	label: { type: String, required: true },
@@ -11,6 +12,11 @@ defineProps({
 
 const emit = defineEmits(['close'])
 
+// What is inside lays its form out as the sheet's rows (#343): inject('deliverSheet', false)
+provide('deliverSheet', true)
+
+/** The sheet with its strip, where the focus stays */
+const root = ref(null)
 const panel = ref(null)
 /** The part that scrolls */
 const body = ref(null)
@@ -22,6 +28,27 @@ let downOnStrip = false
 let strokeFrom = null
 /** How far the sheet follows the finger down, in pixels */
 const pulled = ref(0)
+
+/**
+ * A phone's keyboard covers the bottom of the layout viewport without
+ * shrinking it: the sheet stands on the keyboard, as the Waveform's sheet
+ * does, so its footer and the field one writes in stay in sight (#343)
+ */
+const keyboardRoom = ref(null)
+const viewport = window.visualViewport
+
+/** The visual viewport moved or shrank */
+async function onViewport() {
+	const covered = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+	keyboardRoom.value = covered > 0 ? { paddingBottom: covered + 'px', '--deliver-sheet-room': viewport.height + 'px' } : null
+	await nextTick()
+	const field = document.activeElement
+	if (body.value?.contains(field)) {
+		// With some room around it for a field's label, which sits on its top edge
+		const [room, box, margin] = [body.value.getBoundingClientRect(), field.getBoundingClientRect(), 24]
+		body.value.scrollTop += Math.max(0, box.bottom + margin - room.bottom) - Math.max(0, room.top - box.top + margin)
+	}
+}
 
 /**
  * The strip closes the sheet on the click, not on the press: removed at the
@@ -69,38 +96,45 @@ function strokeEnd() {
 }
 
 /**
- * Escape closes, Tab stays inside the sheet
+ * Escape closes, unless something in the sheet took it already (an open list, a field of its own)
  *
  * @param {KeyboardEvent} event - the key
  */
 function onKey(event) {
-	if (event.key === 'Escape') {
+	if (event.key === 'Escape' && !event.defaultPrevented) {
 		event.preventDefault()
 		event.stopPropagation()
 		emit('close')
-	} else if (event.key === 'Tab') {
-		const focusable = [...panel.value.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-		if (!focusable.length) {
-			event.preventDefault()
-			return
-		}
-		const [first, last] = [focusable[0], focusable.at(-1)]
-		if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.value)) {
-			event.preventDefault()
-			last.focus()
-		} else if (!event.shiftKey && document.activeElement === last) {
-			event.preventDefault()
-			first.focus()
-		}
 	}
 }
 
+/**
+ * Tab stays inside the sheet. The trap joins `@nextcloud/vue`'s shared stack, as NcModal's does:
+ * a trap under the sheet (the app navigation's on a phone) pauses while it is open, and one
+ * over it (a confirmation) hands the focus back to it
+ */
+let trap = null
+
 onMounted(async () => {
+	viewport?.addEventListener('resize', onViewport)
+	viewport?.addEventListener('scroll', onViewport)
+	trap = createFocusTrap(root.value, {
+		trapStack: (window._nc_focus_trap ??= []),
+		initialFocus: false,
+		fallbackFocus: panel.value,
+		allowOutsideClick: true,
+		escapeDeactivates: false,
+		returnFocusOnDeactivate: false,
+	})
+	trap.activate()
 	await nextTick()
 	panel.value?.focus({ preventScroll: true })
 })
 // Before the next view mounts: a dialog opened from the sheet takes the focus after this
 onBeforeUnmount(() => {
+	viewport?.removeEventListener('resize', onViewport)
+	viewport?.removeEventListener('scroll', onViewport)
+	trap?.deactivate()
 	if (opener?.isConnected) {
 		opener.focus({ preventScroll: true })
 	}
@@ -110,7 +144,9 @@ onBeforeUnmount(() => {
 <template>
 	<Teleport to="body">
 		<div
+			ref="root"
 			class="deliver-sheet"
+			:style="keyboardRoom"
 			@pointerdown.capture="downOnStrip = $event.target === $event.currentTarget"
 			@click.capture="stripClick"
 			@contextmenu.prevent>
@@ -135,17 +171,21 @@ onBeforeUnmount(() => {
 				<div ref="body" class="deliver-sheet__body">
 					<slot />
 				</div>
+				<div v-if="$slots.footer" class="deliver-sheet__footer">
+					<slot name="footer" />
+				</div>
 			</div>
 		</div>
 	</Teleport>
 </template>
 
 <style scoped>
-/* The page behind, dimmed; it takes every tap meant for the strip, and the page does not scroll under it */
+/* The page behind, dimmed; it takes every tap meant for the strip, and the page does not scroll under it.
+   As high as NcModal's mask, so what opened later lies on top: a confirmation or a list from a sheet, a sheet from a dialog */
 .deliver-sheet {
 	position: fixed;
 	inset: 0;
-	z-index: 10000;
+	z-index: 9998;
 	display: flex;
 	flex-direction: column;
 	justify-content: flex-end;
@@ -163,7 +203,7 @@ onBeforeUnmount(() => {
 	width: 100%;
 	max-width: 640px;
 	/* Up to a strip of the page, below the notch; dvh follows the toolbars of the browser */
-	max-height: calc(100dvh - max(48px, env(safe-area-inset-top) + 24px));
+	max-height: calc(var(--deliver-sheet-room, 100dvh) - max(48px, env(safe-area-inset-top) + 24px));
 	margin: 0 auto;
 	padding: 0 max(calc(3 * var(--default-grid-baseline)), env(safe-area-inset-right)) max(calc(3 * var(--default-grid-baseline)), env(safe-area-inset-bottom)) max(calc(3 * var(--default-grid-baseline)), env(safe-area-inset-left));
 	border-radius: var(--border-radius-container-large, 16px) var(--border-radius-container-large, 16px) 0 0;
@@ -184,15 +224,32 @@ onBeforeUnmount(() => {
 	font-size: var(--deliver-sheet-font-size);
 	font-weight: bold;
 	text-align: center;
+	overflow-wrap: anywhere;
 }
 
 .deliver-sheet__body {
 	flex: 1 1 auto;
+	/* Its scrollbar in the panel's padding on the right, clear of the groups */
+	margin-inline-end: calc(-3 * var(--default-grid-baseline));
+	padding-inline-end: calc(3 * var(--default-grid-baseline));
 	min-height: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	touch-action: pan-y;
 	font-size: var(--deliver-sheet-font-size);
+}
+
+/* A dialog's actions, below what scrolls */
+.deliver-sheet__footer {
+	flex: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(2 * var(--default-grid-baseline));
+	padding-top: calc(3 * var(--default-grid-baseline));
+}
+
+.deliver-sheet__footer > * {
+	flex: 1 1 auto;
 }
 
 /* Shared sheet blocks and touch-sized rows (#309) */
@@ -295,6 +352,66 @@ onBeforeUnmount(() => {
 	height: var(--deliver-sheet-icon-size);
 	min-height: var(--deliver-sheet-icon-size);
 	opacity: 1;
+}
+
+/* A form in a sheet (#343): a switch, checkbox or radio is a row of its group, or a group of its own, or of a row (.deliver-sheet__switch),
+   its text first and the control at the end; a hint under it belongs to it */
+.deliver-sheet__body :deep(:is(.deliver-sheet__group > .checkbox-radio-switch, .deliver-sheet__group > ul > li > .checkbox-radio-switch, .checkbox-radio-switch.deliver-sheet__group, .deliver-sheet__switch > .checkbox-radio-switch)) {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: stretch;
+	min-height: var(--deliver-sheet-row);
+	margin: 0;
+	padding: 0;
+}
+
+.deliver-sheet__body :deep(:is(.deliver-sheet__group > .checkbox-radio-switch, .deliver-sheet__group > ul > li > .checkbox-radio-switch, .checkbox-radio-switch.deliver-sheet__group, .deliver-sheet__switch > .checkbox-radio-switch) .checkbox-radio-switch__content) {
+	box-sizing: border-box;
+	flex: 1 1 auto;
+	flex-direction: row-reverse;
+	align-items: center;
+	justify-content: space-between;
+	gap: calc(3 * var(--default-grid-baseline));
+	max-width: none;
+	min-height: var(--deliver-sheet-row);
+	padding: calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
+	border-radius: 0;
+	font-size: var(--deliver-sheet-font-size);
+	line-height: 1.3;
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > ul) {
+	margin: 0;
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > ul > li + li) {
+	border-top: 1px solid var(--color-border);
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > p) {
+	margin: 0;
+	padding: 0 calc(4 * var(--default-grid-baseline)) calc(2 * var(--default-grid-baseline));
+	color: var(--color-text-maxcontrast);
+	font-size: var(--default-font-size);
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > .checkbox-radio-switch + p) {
+	border-top: none;
+}
+
+.deliver-sheet__body :deep(.deliver-sheet__group > :is(form, input, label)) {
+	box-sizing: border-box;
+	width: 100%;
+	margin: 0;
+	padding: calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
+}
+
+/* Section titles over the groups */
+.deliver-sheet__panel .deliver-sheet__body :deep(:is(h3, h4)) {
+	margin: calc(4 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline)) var(--default-grid-baseline);
+	color: var(--color-text-maxcontrast);
+	font-size: var(--default-font-size);
+	font-weight: normal;
 }
 
 /* The bar to pull at, as the Comment sheet of the Review view has it */

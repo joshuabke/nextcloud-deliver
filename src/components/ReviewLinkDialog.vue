@@ -1,11 +1,16 @@
 <script setup>
+import copyIcon from '@mdi/svg/svg/content-copy.svg?raw'
+import deleteIcon from '@mdi/svg/svg/trash-can-outline.svg?raw'
+import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import AssetPicker from './AssetPicker.vue'
 import DeliverDialog from './DeliverDialog.vue'
 import LinkActivityDialog from './LinkActivityDialog.vue'
 import ReviewLinkItem from './ReviewLinkItem.vue'
 import { errorMessage, linkApi } from '../api.js'
+import { copyLink } from '../clipboard.js'
 import { t } from '../lib/l10n.js'
 import { linkTitle } from '../lib/linkTitle.js'
 
@@ -27,6 +32,8 @@ const item = ref(null)
 const onNoProject = computed(() => props.link.projectId === 0)
 const pickError = ref(null)
 const showActivity = ref(false)
+/** On a phone the dialog is a sheet: its name on top, copying and deleting as rows (#343) */
+const isMobile = useIsMobile()
 
 /**
  * The whole Project, or only the Assets picked (story 120); a link on No Project keeps at least one
@@ -48,7 +55,14 @@ async function pick(assetIds) {
 	<DeliverDialog
 		:name="link.title ?? linkTitle(link)"
 		size="normal"
+		sheet
 		@closing="emit('close')">
+		<div v-if="isMobile" class="deliver-sheet__group deliver-link-dialog__copy">
+			<button type="button" class="deliver-sheet__item" @click="copyLink(link.url, t('deliver', 'Link copied'))">
+				<NcIconSvgWrapper :svg="copyIcon" :size="24" />
+				<span class="deliver-sheet__label">{{ t('deliver', 'Copy link') }}</span>
+			</button>
+		</div>
 		<ReviewLinkItem
 			ref="item"
 			:link="link"
@@ -69,6 +83,16 @@ async function pick(assetIds) {
 				{{ pickError }}
 			</p>
 		</section>
+		<div v-if="isMobile" class="deliver-sheet__group deliver-link-dialog__delete">
+			<button
+				type="button"
+				class="deliver-sheet__item deliver-sheet__item--danger"
+				:disabled="item?.busy"
+				@click="item.remove()">
+				<NcIconSvgWrapper :svg="deleteIcon" :size="24" />
+				<span class="deliver-sheet__label">{{ t('deliver', 'Delete link') }}</span>
+			</button>
+		</div>
 		<template #actions>
 			<NcButton @click="showActivity = true">
 				{{ t('deliver', 'Activity') }}
@@ -92,6 +116,14 @@ async function pick(assetIds) {
 .deliver-link-dialog__section h3 {
 	margin: 0 0 var(--default-grid-baseline);
 	font-size: 16px;
+}
+
+.deliver-link-dialog__copy {
+	margin-bottom: calc(3 * var(--default-grid-baseline));
+}
+
+.deliver-link-dialog__delete {
+	margin-top: calc(4 * var(--default-grid-baseline));
 }
 
 .deliver-link-dialog__error {
