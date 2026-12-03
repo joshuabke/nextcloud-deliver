@@ -55,8 +55,9 @@ const query = useQuery('q', null, '')
 /** Cards or compact rows and the cards' display options, remembered in this browser for the Project list */
 const look = useLayout(() => PROJECT_LIST)
 const gridOptions = useGridOptions(() => PROJECT_LIST)
-const cardsStyle = computed(() => look.value === 'grid' ? gridStyle(gridOptions.value) : undefined)
-const gridClasses = computed(() => `deliver-projects__grid--${look.value === 'list' ? 'list' : gridOptions.value.size}`)
+// Without a Project there is nothing to show either way, nor the switch: the two tiles stand as they always did
+const cardsStyle = computed(() => look.value === 'grid' && store.projects.length ? gridStyle(gridOptions.value) : undefined)
+const gridClasses = computed(() => store.projects.length ? `deliver-projects__grid--${look.value === 'list' ? 'list' : gridOptions.value.size}` : undefined)
 const filters = computed(() => PROJECT_FILTERS.map((id) => ({
 	id,
 	label: FILTER_LABELS[id],
@@ -253,14 +254,14 @@ async function create() {
 				<button type="button" class="deliver-projects__new" @click="naming = ''">
 					<NcIconSvgWrapper :svg="projects.length ? addIcon : icon" :size="projects.length ? 32 : 48" />
 					<strong>{{ t('deliver', 'New Project') }}</strong>
-					<span>{{ t('deliver', 'Give it a name, and a folder of its own for uploads') }}</span>
+					<span class="deliver-projects__new-what">{{ t('deliver', 'Give it a name, and a folder of its own for uploads') }}</span>
 				</button>
 			</li>
 			<li>
 				<button type="button" class="deliver-projects__new" @click="create">
 					<NcIconSvgWrapper :svg="filesIcon" :size="32" />
 					<strong>{{ t('deliver', 'Project from a folder') }}</strong>
-					<span>{{ t('deliver', 'Every media file in the folder is reviewed') }}</span>
+					<span class="deliver-projects__new-what">{{ t('deliver', 'Every media file in the folder is reviewed') }}</span>
 				</button>
 			</li>
 		</ul>
@@ -406,7 +407,7 @@ async function create() {
 }
 
 /* Small cards leave the tiles their name alone */
-.deliver-projects__grid--s .deliver-projects__new span {
+.deliver-projects__grid--s .deliver-projects__new-what {
 	display: none;
 }
 

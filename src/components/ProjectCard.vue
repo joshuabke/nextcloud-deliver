@@ -56,7 +56,7 @@ const badges = computed(() => {
 					alt=""
 					@error="broken = true">
 				<NcIconSvgWrapper v-else :svg="project.none ? noProjectIcon : project.folderId ? folderProjectIcon : projectIcon" :size="list ? 32 : 48" />
-				<div v-if="badges.length" class="deliver-project-card__badges">
+				<div v-if="badges.length && !list" class="deliver-project-card__badges">
 					<span
 						v-for="badge in badges"
 						:key="badge.text"
@@ -64,7 +64,7 @@ const badges = computed(() => {
 						:class="`deliver-project-card__badge--${badge.kind}`"
 						:title="badge.text"
 						:aria-label="badge.text">
-						<NcIconSvgWrapper :svg="badge.icon" :size="14" />
+						<NcIconSvgWrapper :svg="badge.icon" :size="14" inline />
 						{{ badge.count }}
 					</span>
 				</div>
@@ -74,11 +74,21 @@ const badges = computed(() => {
 				:name="project.name"
 				:lines="list ? 2 : titleLines"
 				:title="project.name" />
-			<!-- The row keeps its facts and its Due Date in one line beside the still -->
+			<!-- The row keeps its facts, its badges and its Due Date in one line beside the still, which is too small for the badges -->
 			<div v-if="list" class="deliver-card__facts">
 				<span>
 					<NcDateTime :timestamp="project.activity.lastActivity * 1000" />
 					· {{ n('deliver', '%n Asset', '%n Assets', project.activity.assets) }}
+				</span>
+				<span
+					v-for="badge in badges"
+					:key="badge.text"
+					class="deliver-project-card__badge"
+					:class="`deliver-project-card__badge--${badge.kind}`"
+					:title="badge.text"
+					:aria-label="badge.text">
+					<NcIconSvgWrapper :svg="badge.icon" :size="14" inline />
+					{{ badge.count }}
 				</span>
 				<DueDate v-if="project.activity.nextDue" :modelValue="project.activity.nextDue" />
 			</div>
@@ -111,16 +121,19 @@ const badges = computed(() => {
 	min-width: 0;
 }
 
+/* Stacked where a small still has no room for them side by side */
 .deliver-project-card__badges {
 	position: absolute;
 	top: 6px;
 	inset-inline-start: 6px;
 	display: flex;
+	flex-wrap: wrap;
 	gap: 4px;
+	max-width: calc(100% - 12px);
 }
 
 .deliver-project-card__badge {
-	display: flex;
+	display: inline-flex;
 	align-items: center;
 	gap: 3px;
 	padding: 1px 6px;
