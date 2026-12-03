@@ -6186,6 +6186,7 @@ test.describe('Uploads whose name is taken', () => {
 			if (name === 'phone') {
 				// The name keeps its line, whole: Process again and Open go below it (#343)
 				const item = uploads.locator('.deliver-uploads__item', { has: page.getByRole('button', { name: 'Process again' }) })
+				await expect(uploads).toHaveCSS('transform', 'none')
 				const nameBox = await item.locator('.deliver-uploads__name').boundingBox()
 				expect((await item.getByRole('button', { name: 'Process again' }).boundingBox()).y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height)
 				expect(await item.locator('.deliver-uploads__name').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
