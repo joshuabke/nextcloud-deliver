@@ -156,7 +156,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 					:key="item.id"
 					class="deliver-uploads__item"
 					tabindex="-1">
-					<div class="deliver-uploads__row">
+					<!-- On a phone what is to be done with it goes under the name rather than cut it short (#343) -->
+					<div class="deliver-uploads__row" :class="{ 'deliver-uploads__row--wrap': isMobile }">
 						<NameText class="deliver-uploads__name" :name="item.renamed ?? item.name" :title="item.renamed ?? item.name" />
 						<span class="deliver-uploads__size">{{ formatFileSize(item.size) }}</span>
 						<NcButton
@@ -351,6 +352,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warn))
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* The name keeps most of the line; what does not fit beside it wraps below, and then the name has the whole line */
+.deliver-uploads__row--wrap {
+	flex-wrap: wrap;
+}
+
+.deliver-uploads__row--wrap .deliver-uploads__name {
+	flex: 1 0 60%;
 }
 
 .deliver-uploads__size,

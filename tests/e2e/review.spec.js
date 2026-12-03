@@ -2165,7 +2165,9 @@ test.describe('Menus on a phone', () => {
 		await keyboard(room)
 		await expect.poll(async () => (await sheetEdges())[1]).toBe(room)
 		// Out of sight in the body, the field comes back as the keyboard moves
-		await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
+		await body.evaluate((element) => {
+			element.scrollTop = element.scrollHeight
+		})
 		expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
 		await keyboard(room - 20)
 		await expect.poll(async () => {

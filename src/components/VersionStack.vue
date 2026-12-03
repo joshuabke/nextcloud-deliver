@@ -1,4 +1,6 @@
 <script setup>
+import checkIcon from '@mdi/svg/svg/check.svg?raw'
+import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -6,7 +8,9 @@ import NcActionInput from '@nextcloud/vue/components/NcActionInput'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDateTime from '@nextcloud/vue/components/NcDateTime'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import ContextMenu from './ContextMenu.vue'
 import NameText from './NameText.vue'
 import { regenerateVersion, unstackVersion, updateVersion } from '../api.js'
 import { useBusy } from '../composables/busy.js'
@@ -56,6 +60,28 @@ async function renumber(version) {
 	}
 	await run(() => updateVersion(version.id, { number }))
 	delete numbers.value[version.id]
+}
+
+/** On a phone the Version whose ⋯ is open as a sheet from below (#343) */
+const menuFor = ref(null)
+
+/**
+ * @param {object} version - a Version of the Stack
+ * @return {Array<object>} the entries of its menu beside the Version Number's field
+ */
+function menuItems(version) {
+	return [
+		props.versions.length > 1 && !version.autoStacked && { label: t('deliver', 'Unstack into its own Asset'), disabled: busy.value, action: () => run(() => unstackVersion(version.id)) },
+		version.state === 'ready' && { label: t('deliver', 'Regenerate derived media'), disabled: busy.value, action: () => run(() => regenerateVersion(version.id)) },
+	].filter(Boolean)
+}
+
+/**
+ * @param {object} version - the Version whose number the sheet's field gives
+ */
+function renumberFromSheet(version) {
+	menuFor.value = null
+	renumber(version)
 }
 
 const uploads = useUploadsStore()
@@ -110,7 +136,17 @@ function drop(event) {
 						</span>
 					</button>
 					<span v-if="version.state === 'missing'" class="deliver-stack__badge">{{ t('deliver', 'Missing') }}</span>
-					<NcActions :forceMenu="true">
+					<NcButton
+						v-if="isMobile"
+						variant="tertiary"
+						:aria-label="t('deliver', 'More')"
+						aria-haspopup="dialog"
+						@click="menuFor = version">
+						<template #icon>
+							<NcIconSvgWrapper :svg="moreIcon" />
+						</template>
+					</NcButton>
+					<NcActions v-else :forceMenu="true">
 						<NcActionInput
 							type="number"
 							:modelValue="String(numbers[version.id] ?? version.number)"
@@ -139,6 +175,37 @@ function drop(event) {
 			</li>
 		</ul>
 
+		<ContextMenu
+			v-if="menuFor"
+			:x="0"
+			:y="0"
+			:title="t('deliver', 'Version {number}', { number: menuFor.number })"
+			:items="menuItems(menuFor)"
+			@close="menuFor = null">
+			<form class="deliver-sheet__group" @submit.prevent="renumberFromSheet(menuFor)">
+				<div class="deliver-sheet__row">
+					<label class="deliver-sheet__label" for="deliver-stack-number">{{ t('deliver', 'Version Number') }}</label>
+					<input
+						id="deliver-stack-number"
+						class="deliver-stack__number"
+						type="number"
+						min="1"
+						:value="numbers[menuFor.id] ?? menuFor.number"
+						:disabled="busy"
+						@input="numbers[menuFor.id] = $event.target.value">
+					<NcButton
+						type="submit"
+						variant="tertiary"
+						:aria-label="t('deliver', 'Save')"
+						:title="t('deliver', 'Save')"
+						:disabled="busy">
+						<template #icon>
+							<NcIconSvgWrapper :svg="checkIcon" />
+						</template>
+					</NcButton>
+				</div>
+			</form>
+		</ContextMenu>
 		<p v-if="!isMobile" class="deliver-stack__drop">
 			{{ t('deliver', 'Drop a file here to upload it next to the newest Version and stack it on top.') }}
 		</p>
@@ -229,6 +296,13 @@ function drop(event) {
 
 .deliver-stack__auto span {
 	flex: 1;
+}
+
+/* The Version Number's field in a phone's sheet, with its check beside it */
+.deliver-stack__number {
+	width: 6em;
+	min-height: var(--default-clickable-area);
+	margin: 0;
 }
 
 .deliver-stack__drop {

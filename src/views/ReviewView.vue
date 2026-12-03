@@ -59,6 +59,7 @@ const context = ref(null)
 const error = ref(null)
 const uploads = useUploadsStore()
 const fileInput = ref(null)
+const layout = ref(null)
 /** The phone's date picker for a first Due Date sideways; once set, the date in the bar changes it */
 const pickingDue = ref(false)
 /** The Review Links of this Version's Asset, in a dialog */
@@ -162,8 +163,14 @@ async function setDue(dueDate) {
  */
 async function rename(name) {
 	await renameFile(context.value.versions[0].fileId, name)
-	await reload()
 	projects.fetch(context.value.project.id).catch(() => {})
+	try {
+		await reload()
+	} catch (e) {
+		// Renamed all the same: the sheet goes rather than keep its field with an error, and the view says why it shows the old name (#343)
+		layout.value?.closeMenu()
+		error.value = errorMessage(e)
+	}
 }
 
 /**
@@ -252,6 +259,7 @@ function upload(event) {
 	</NcEmptyContent>
 	<ReviewLayout
 		v-else
+		ref="layout"
 		v-model:panelOpen="panelOpen"
 		:menu="menu"
 		class="deliver-review">

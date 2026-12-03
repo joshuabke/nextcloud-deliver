@@ -3,10 +3,12 @@ import changesIcon from '@mdi/svg/svg/alert-circle-outline.svg?raw'
 import approvedIcon from '@mdi/svg/svg/check-decagram.svg?raw'
 import { showError } from '@nextcloud/dialogs'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import ContextMenu from './ContextMenu.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import { errorMessage } from '../api.js'
 import { t } from '../lib/l10n.js'
@@ -24,6 +26,14 @@ const LABELS = {
 /** Only a Member with Approve, or a Reviewer who may comment, decides; everyone sees the decisions (story 88) */
 const canDecide = computed(() => store.canApprove === true && store.me?.type !== 'unnamed')
 const label = computed(() => LABELS[store.myDecision] ?? t('deliver', 'Approve'))
+
+/** On a phone the choices open as a sheet from below (#343) */
+const open = ref(false)
+const items = computed(() => [
+	{ label: t('deliver', 'Approve this Version'), icon: approvedIcon, checked: store.myDecision === 'approved', action: () => decide('approved') },
+	{ label: t('deliver', 'Request changes'), icon: changesIcon, checked: store.myDecision === 'changes', action: () => decide('changes') },
+	store.myDecision && { label: t('deliver', 'Take my decision back'), group: 'back', action: () => decide(null) },
+].filter(Boolean))
 
 /**
  * @param {string|null} status - approved, changes, or null to take the decision back
@@ -48,8 +58,28 @@ async function decide(status) {
 				<PersonAvatar :author="approval.author" :size="24" />
 			</li>
 		</ul>
+		<template v-if="canDecide && isMobile">
+			<NcButton
+				class="deliver-approval__menu"
+				:class="store.myDecision && `deliver-approval__menu--${store.myDecision}`"
+				:variant="store.myDecision ? 'primary' : 'secondary'"
+				:aria-label="label"
+				aria-haspopup="dialog"
+				@click="open = true">
+				<template #icon>
+					<NcIconSvgWrapper :svg="store.myDecision === 'changes' ? changesIcon : approvedIcon" />
+				</template>
+			</NcButton>
+			<ContextMenu
+				v-if="open"
+				:x="0"
+				:y="0"
+				:title="t('deliver', 'Approval')"
+				:items="items"
+				@close="open = false" />
+		</template>
 		<NcActions
-			v-if="canDecide"
+			v-else-if="canDecide"
 			class="deliver-approval__menu"
 			:class="store.myDecision && `deliver-approval__menu--${store.myDecision}`"
 			:variant="store.myDecision ? 'primary' : 'secondary'"
@@ -109,12 +139,14 @@ async function decide(status) {
 	border-color: #c77800;
 }
 
-.deliver-approval__menu--approved :deep(.button-vue) {
+.deliver-approval__menu--approved :deep(.button-vue),
+.button-vue.deliver-approval__menu--approved {
 	background: #2e7d32;
 	color: #fff;
 }
 
-.deliver-approval__menu--changes :deep(.button-vue) {
+.deliver-approval__menu--changes :deep(.button-vue),
+.button-vue.deliver-approval__menu--changes {
 	background: #c77800;
 	color: #fff;
 }

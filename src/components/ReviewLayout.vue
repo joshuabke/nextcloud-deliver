@@ -20,6 +20,12 @@ defineProps({
 
 /** Whether the menu's sheet is open; turned sideways it goes, and stays closed when upright again */
 const menuOpen = ref(false)
+defineExpose({
+	/** Closes the menu's sheet, as when the view could not follow what its head changed */
+	closeMenu: () => {
+		menuOpen.value = false
+	},
+})
 
 /**
  * Below 1024 px a phone: upright, the picture takes the room and only the

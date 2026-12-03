@@ -9,8 +9,8 @@
 		"build": "vite build",
 		"dev": "vite build --mode development",
 		"watch": "vite build --mode development --watch",
-		"lint": "eslint src",
-		"lint:fix": "eslint --fix src",
+		"lint": "eslint src tests/e2e",
+		"lint:fix": "eslint --fix src tests/e2e",
 		"test:unit": "vitest run",
 		"test:e2e": "playwright test",
 		"l10n": "node dev/l10n.mjs write"

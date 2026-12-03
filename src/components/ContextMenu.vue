@@ -21,7 +21,10 @@ const props = defineProps({
 	/** Where the right click was, in viewport pixels */
 	x: { type: Number, required: true },
 	y: { type: Number, required: true },
-	/** [{ label, icon, action or href (download: a filename to save it under), danger, disabled, group: where a phone begins a new group }] */
+	/**
+	 * [{ label, icon, action or href (download: a filename to save it under), danger, disabled, group: where a phone begins a new group,
+	 * description: a line under the label, checked: a choice's mark (true or false; with keepOpen an on/off that leaves the menu open) }]
+	 */
 	items: { type: Array, required: true },
 	/** A heading above the entries, saying what they act on */
 	title: { type: String, default: null },
@@ -38,6 +41,14 @@ const menu = ref(null)
 /** On a phone the menu is a sheet from below, with what it acts on above its entries (#301); decided once, as it opens */
 const sheet = useIsMobile().value
 const groups = computed(() => groupItems(props.items))
+
+/**
+ * @param {object} item - an entry
+ * @return {string} its role: a plain entry, one choice of several, or an on/off
+ */
+function roleOf(item) {
+	return item.checked === undefined ? 'menuitem' : item.keepOpen ? 'menuitemcheckbox' : 'menuitemradio'
+}
 const left = ref(props.x)
 const top = ref(props.y)
 
@@ -221,7 +232,9 @@ function onEntry(event, item) {
  * @param {object} item - the chosen entry
  */
 function choose(item) {
-	emit('close')
+	if (!item.keepOpen) {
+		emit('close')
+	}
 	item.action?.()
 }
 
@@ -231,7 +244,7 @@ function choose(item) {
  * @param {KeyboardEvent} event - the key
  */
 function onKey(event) {
-	const entries = [...menu.value.querySelectorAll('[role=menuitem]')]
+	const entries = [...menu.value.querySelectorAll('[role^=menuitem]')]
 	const index = entries.indexOf(document.activeElement)
 	if (sheet && (event.key === 'Escape' || event.key === 'Tab')) {
 		// The sheet closes on Escape and keeps Tab inside
@@ -291,7 +304,7 @@ onMounted(async () => {
 	const { width, height } = menu.value.getBoundingClientRect()
 	left.value = Math.min(props.x, window.innerWidth - width - 8)
 	top.value = Math.min(props.y, window.innerHeight - height - 8)
-	menu.value.querySelector('[role=menuitem]')?.focus()
+	menu.value.querySelector('[role^=menuitem]')?.focus()
 	document.addEventListener('pointerdown', onOutside, true)
 	window.addEventListener('blur', close)
 	window.addEventListener('resize', close)
@@ -411,6 +424,10 @@ function close() {
 		<div v-if="title" class="deliver-menu-sheet__title">
 			{{ title }}
 		</div>
+		<!-- What an entry cannot hold, such as a field, in groups of its own above the entries -->
+		<div v-if="$slots.default" class="deliver-sheet__groups deliver-menu-sheet__fields">
+			<slot />
+		</div>
 		<div
 			ref="menu"
 			class="deliver-sheet__groups"
@@ -427,13 +444,18 @@ function close() {
 					:key="item.label"
 					:href="item.href ?? '#'"
 					:download="item.download"
-					role="menuitem"
+					:role="roleOf(item)"
 					class="deliver-sheet__item"
 					:class="{ 'deliver-sheet__item--danger': item.danger, 'deliver-sheet__item--disabled': item.disabled }"
+					:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
 					:aria-disabled="item.disabled || undefined"
 					@click="onEntry($event, item)">
-					<NcIconSvgWrapper :svg="item.icon" :size="24" />
-					<span class="deliver-sheet__label">{{ item.label }}</span>
+					<NcIconSvgWrapper v-if="item.icon" :svg="item.icon" :size="24" />
+					<span class="deliver-sheet__label">
+						{{ item.label }}
+						<span v-if="item.description" class="deliver-menu-sheet__description">{{ item.description }}</span>
+					</span>
+					<NcIconSvgWrapper v-if="item.checked" :svg="checkIcon" :size="24" />
 				</a>
 			</div>
 		</div>
@@ -455,12 +477,13 @@ function close() {
 				<a
 					:href="item.href ?? '#'"
 					:download="item.download"
-					role="menuitem"
+					:role="roleOf(item)"
 					class="deliver-context-menu__item"
 					:class="{ 'deliver-context-menu__item--danger': item.danger, 'deliver-context-menu__item--disabled': item.disabled }"
+					:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
 					:aria-disabled="item.disabled || undefined"
 					@click="item.href ? emit('close') : ($event.preventDefault(), item.disabled || choose(item))">
-					<NcIconSvgWrapper :svg="item.icon" :size="20" />
+					<NcIconSvgWrapper :svg="item.checked ? checkIcon : item.icon" :size="20" />
 					{{ item.label }}
 				</a>
 			</li>
@@ -658,6 +681,16 @@ function close() {
 	min-height: 0;
 	height: auto;
 	opacity: 1;
+}
+
+.deliver-menu-sheet__description {
+	display: block;
+	color: var(--color-text-maxcontrast);
+	font-size: var(--default-font-size);
+}
+
+.deliver-menu-sheet__fields {
+	margin-bottom: calc(3 * var(--default-grid-baseline));
 }
 
 .deliver-menu-sheet__title {
