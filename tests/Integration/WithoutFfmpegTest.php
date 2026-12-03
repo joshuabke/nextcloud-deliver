@@ -846,6 +846,34 @@ class WithoutFfmpegTest extends TestCase {
 		self::assertSame([2, 1], $this->told($address), 'its Proxy gone again, they are told again');
 	}
 
+	/** @return array<string, array{string, string, ?int, string, string}> a video, its name, the Proxy bitrate threshold, and what its mail says and does not say */
+	public static function whyAProxy(): array {
+		return [
+			'no browser plays it' => [self::PRORES, 'master.mov', null, 'this video does not play in browsers as it is', 'bitrate'],
+			// About 6 Mbit/s, as in testOnlyAHeavyOrUnplayableOriginalTakesAProxy
+			'it plays above the Proxy bitrate threshold' => [
+				'-f lavfi -i "testsrc=size=640x360:rate=25:duration=2,noise=alls=40:allf=t" -f lavfi -i sine=duration=2 -c:v libx264 -crf 23 -pix_fmt yuv420p -c:a aac -shortest -f mp4',
+				'cut.mp4', 2, 'this video goes above the Proxy bitrate threshold of 2 Mbit/s: it plays in browsers', 'does not play',
+			],
+		];
+	}
+
+	#[DataProvider('whyAProxy')]
+	public function testTheMailSaysWhyTheVideoNeedsItsProxy(string $args, string $name, ?int $maxBitrate, string $says, string $not): void {
+		if ($maxBitrate !== null) {
+			self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['maxBitrate' => $maxBitrate])['status']);
+		}
+		$this->make($args);
+		$id = (int)$this->upload($name)['id'];
+		$address = $this->listen();
+		$this->cron($id);
+		self::assertSame([1, 1], $this->told($address));
+		$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:$address")), true);
+		$text = json_decode((string)file_get_contents('http://mail:8025/api/v1/message/' . $found['messages'][0]['ID']), true)['Text'];
+		self::assertStringContainsString($says, $text);
+		self::assertStringNotContainsString($not, $text);
+	}
+
 	public function testNobodyIsToldWhileTheServerTakesTheProxyUnlessItsRequestDied(): void {
 		$this->make(self::PRORES);
 		$id = (int)$this->upload('master.mov')['id'];
