@@ -44,9 +44,6 @@ export function etagOf(response) {
 /** So many taken names are walked past: a server that answers anything, with a login page say, has every one of them */
 export const NAMES = 100
 
-/** Nextcloud refuses a modification time within a day of 1970 (MtimeSanitizer), in seconds, so such a file is sent without one */
-const MTIME_FLOOR = 24 * 60 * 60
-
 /** Pauses between attempts after a server error, in seconds */
 const BACKOFF = [1, 2, 4, 8, 16]
 
@@ -189,10 +186,10 @@ export async function uploadFile({ request, file, target, onTaken = null, upload
 		}
 		return false
 	})
-	// Files keeps the file's own modification time, which also tells this upload from another file of its name
-	const seconds = Math.floor(file.lastModified / 1000)
-	const mtime = seconds > MTIME_FLOOR ? seconds : null
-	const stamp = mtime ? { 'X-OC-Mtime': String(mtime) } : {}
+	// Files shows when the file was uploaded: the time this upload started, one for all its attempts, which also tells
+	// it from another file of its name after a lost answer
+	const mtime = Math.floor(Date.now() / 1000)
+	const stamp = { 'X-OC-Mtime': String(mtime) }
 	// Whether an upload that stopped has no chunks left: joined, perhaps, though nobody heard
 	let gone = false
 	// Ask first, so a taken name is refused now rather than after the whole upload
@@ -278,7 +275,7 @@ export async function uploadFile({ request, file, target, onTaken = null, upload
 	}
 	// A MOVE whose answer is lost (a proxy giving up while the server joins a large file) may have worked all the same.
 	// Sent again, it would find its folder gone, so the file there is taken as this one where it has this one's size and
-	// modification time; another file that took the name meanwhile has not. An answer the server did give stands: a 412
+	// start time; another file that took the name meanwhile has not, unless it is as large and came in the same second. An answer the server did give stands: a 412
 	// means another file took the name meanwhile, and that is not this one.
 	return finish(async () => {
 		try {
@@ -287,7 +284,7 @@ export async function uploadFile({ request, file, target, onTaken = null, upload
 			return fileIdOf(moved)
 		} catch (error) {
 			const answered = error.response?.status !== undefined && error.response.status < 500
-			const arrived = signal?.aborted || answered || !mtime ? null : await ownFileAt(request, target, file.size, mtime, signal)
+			const arrived = signal?.aborted || answered ? null : await ownFileAt(request, target, file.size, mtime, signal)
 			if (arrived) {
 				return arrived
 			}

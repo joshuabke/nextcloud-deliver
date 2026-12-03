@@ -6060,7 +6060,7 @@ test.describe('Uploads whose name is taken', () => {
 		expect((await versions()).flat().map(([name]) => name).sort()).toEqual(['lost.wav', 'mix.wav'])
 	})
 
-	test('a chunked upload whose last answer was lost is taken only where the file there has its size and modification time (#262)', async () => {
+	test('a chunked upload whose last answer was lost is taken only where the file there has its size and the time the upload started (#262)', async () => {
 		// Chunks of 5 MiB, the least Deliver sends, so a WAV of 6 MB goes up in two and is joined by a MOVE
 		const occ = (...args) => execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'config:system:' + args[0], 'files.chunked_upload.max_size', ...args.slice(1)])
 		occ('set', '--value', String(5 * 1024 * 1024), '--type', 'integer')
@@ -6080,7 +6080,7 @@ test.describe('Uploads whose name is taken', () => {
 			big.write('data', 36)
 			big.writeUInt32LE(bytes, 40)
 			await page.reload()
-			// The first MOVE to each name reaches the server, its answer does not; before it, another file of the same size takes the second name
+			// The first MOVE to each name reaches the server, its answer does not; before it, another file of the same size, with a time of its own, takes the second name
 			const lost = new Set()
 			await page.route(/\/\.file$/, async (route) => {
 				const destination = route.request().headers().destination
@@ -6096,8 +6096,13 @@ test.describe('Uploads whose name is taken', () => {
 			})
 			await page.getByRole('button', { name: 'Upload', exact: true }).click()
 			const uploads = page.getByRole('dialog', { name: 'Uploads' })
+			const started = Math.floor(Date.now() / 1000)
 			await uploads.locator('input[type=file][multiple]').setInputFiles({ name: 'ours.wav', mimeType: 'audio/wav', buffer: big })
 			await expect(uploads.getByText('Open', { exact: true })).toBeVisible({ timeout: 30000 })
+			// Files shows when it was uploaded
+			const modified = Date.parse((await api.fetch(`${dav}/ours.wav`, { method: 'HEAD' })).headers()['last-modified']) / 1000
+			expect(modified).toBeGreaterThanOrEqual(started)
+			expect(modified).toBeLessThanOrEqual(Math.floor(Date.now() / 1000))
 			await uploads.locator('input[type=file][multiple]').setInputFiles({ name: 'theirs.wav', mimeType: 'audio/wav', buffer: big })
 			await expect(uploads.locator('.deliver-uploads__status--error')).toHaveText('A file with this name is already in the folder.', { timeout: 30000 })
 			await expect(uploads.getByRole('button', { name: 'Try again' })).toBeVisible()

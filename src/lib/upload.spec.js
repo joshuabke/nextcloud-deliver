@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browserEnv, chunkPlan, current, etagOf, goesOn, HEARTBEAT, parseChunks, sameFile, sentElsewhere, uploadFile } from './upload.js'
 
-/** When the test runs, in seconds, and when the picked file was last changed, in milliseconds */
+/** When an upload starts, in seconds, and when the picked file was last changed, in milliseconds */
 const NOW = Date.UTC(2026, 11, 3) / 1000
 const MODIFIED = Date.UTC(2026, 10, 30, 12, 0, 0, 500)
 
@@ -91,7 +91,7 @@ function fakeDav(trouble = {}) {
 		},
 		sleep: async () => {},
 	}
-	return { files, folders, log, request, env }
+	return { files, mtimes, folders, log, request, env }
 }
 
 const TARGET = 'https://cloud/remote.php/dav/files/ana/Cut/cut.mov'
@@ -141,6 +141,8 @@ describe('records of unfinished uploads', () => {
 })
 
 describe('an upload', () => {
+	afterEach(() => vi.useRealTimers())
+
 	it('sends a small file in one piece', async () => {
 		const dav = fakeDav()
 		expect(await uploadFile({ request: dav.request, file: file(5), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env: dav.env })).toBe(42)
@@ -194,20 +196,43 @@ describe('an upload', () => {
 		expect(dav.log.filter((line) => line.startsWith('MOVE'))).toHaveLength(1)
 	})
 
-	it('takes the file at its name after a lost answer only where it has this upload\'s size and modification time (#262)', async () => {
-		// The MOVE fails as another file of the same size came first, and that answer is lost too
+	it('gives the file the time its upload started, the same for every attempt and for the MOVE (#262)', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] })
+		vi.setSystemTime(NOW * 1000 + 700)
+		// A chunk fails once, and the pause before it is sent again takes the clock past the second the upload started in
+		const dav = fakeDav({ failChunk: 2 })
+		const env = { ...dav.env, sleep: async (seconds) => vi.setSystemTime(Date.now() + seconds * 1000 + 2000) }
+		const sent = []
+		const watching = (config) => {
+			sent.push([config.method, config.headers?.['X-OC-Mtime']])
+			return dav.request(config)
+		}
+		expect(await uploadFile({ request: watching, file: file(25), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env })).toBe(43)
+		expect(sent.filter(([method]) => method === 'MOVE')).toEqual([['MOVE', String(NOW)]])
+		expect(dav.mtimes.get(TARGET)).toBe(NOW)
+		// Sent in one piece, too
+		const whole = fakeDav()
+		await uploadFile({ request: whole.request, file: file(5), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env: whole.env })
+		expect(whole.mtimes.get(TARGET)).toBe(Math.floor(Date.now() / 1000))
+	})
+
+	it('takes the file at its name after a lost answer only where it has this upload\'s size and start time (#262)', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] })
+		vi.setSystemTime(NOW * 1000)
+		// The MOVE fails as another file of the same size came first, with the picked file's own time, and that answer is lost too
 		const dav = fakeDav()
 		const racing = (config) => {
 			if (config.method === 'MOVE' && !dav.files.has(TARGET)) {
 				dav.files.set(TARGET, new Blob([new Uint8Array(25)]))
+				dav.mtimes.set(TARGET, Math.floor(MODIFIED / 1000))
 				return dav.request(config).catch(() => Promise.reject(new Error('lost')))
 			}
 			return dav.request(config)
 		}
 		await expect(uploadFile({ request: racing, file: file(25), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env: dav.env })).rejects.toMatchObject({ response: { status: 412 }, unsure: true })
-		// Its own file has the time of the picked one, to the second
+		// Its own file has the time its upload started, to the second
 		const own = fakeDav({ lostMove: true })
-		await uploadFile({ request: own.request, file: file(25), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env: own.env })
+		expect(await uploadFile({ request: own.request, file: file(25), target: TARGET, uploadsUrl: UPLOADS, chunkSize: 10, env: own.env })).toBe(43)
 		expect(own.log.filter((line) => line.startsWith('MOVE'))).toHaveLength(1)
 	})
 
