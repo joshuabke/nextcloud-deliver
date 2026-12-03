@@ -812,6 +812,68 @@ class WithoutFfmpegTest extends TestCase {
 		self::assertSame([3, 1], $this->told($address), 'its Proxy handed in and gone again');
 	}
 
+	public function testAProxyHandedInWhileTheManagersAreToldIsNotUndone(): void {
+		$this->make(self::PRORES);
+		$id = (int)$this->upload('master.mov')['id'];
+		$address = $this->listen();
+		$user = getenv('DELIVER_TEST_USER') ?: 'admin';
+		$handIn = implode(' ', array_map('escapeshellarg', [
+			'curl', '-s', '-o', '/dev/null', '-u', "$user:" . (getenv('DELIVER_TEST_PASSWORD') ?: 'adminadmin123'), '-H', 'OCS-APIRequest: true', '-H', 'Content-Type: application/json',
+			'-d', json_encode(['converted' => true, 'fileId' => $this->proxyFrom(self::PROXY)[0]]), (getenv('DELIVER_TEST_URL') ?: 'http://localhost') . "/ocs/v2.php/apps/deliver/api/v1/versions/$id/proxy",
+		]));
+
+		// The Proxy comes while cron tells the Managers: a notification app of this test hands it in right then
+		$this->inNextcloud('\\OC_App::loadApps();
+			class HandsInTheProxy implements \\OCP\\Notification\\IApp {
+				private bool $done = false;
+				public function notify(\\OCP\\Notification\\INotification $notification): void {
+					if (!$this->done) {
+						$this->done = true;
+						exec(' . var_export($handIn, true) . ');
+					}
+				}
+				public function markProcessed(\\OCP\\Notification\\INotification $notification): void {}
+				public function getCount(\\OCP\\Notification\\INotification $notification): int { return 0; }
+			}
+			\\OCP\\Server::get(\\OCP\\Notification\\IManager::class)->registerApp(HandsInTheProxy::class);
+			\\OCP\\Server::get(\\OCA\\Deliver\\Service\\DerivedMedia::class)->askBrowserPass(' . $id . ');');
+		self::assertSame('ready', $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0]['derived']['proxy']['state']);
+		self::assertSame([1, 0], $this->told($address), 'told, and the notification went with the Proxy');
+
+		self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/regenerate")['status']);
+		$this->worker();
+		$this->cron($id);
+		self::assertSame([2, 1], $this->told($address), 'its Proxy gone again, they are told again');
+	}
+
+	/** @return array<string, array{string, string, ?int, string, string}> a video, its name, the Proxy bitrate threshold, and what its mail says and does not say */
+	public static function whyAProxy(): array {
+		return [
+			'no browser plays it' => [self::PRORES, 'master.mov', null, 'this video does not play in browsers as it is', 'bitrate'],
+			// About 6 Mbit/s, as in testOnlyAHeavyOrUnplayableOriginalTakesAProxy
+			'it plays above the Proxy bitrate threshold' => [
+				'-f lavfi -i "testsrc=size=640x360:rate=25:duration=2,noise=alls=40:allf=t" -f lavfi -i sine=duration=2 -c:v libx264 -crf 23 -pix_fmt yuv420p -c:a aac -shortest -f mp4',
+				'cut.mp4', 2, 'this video goes above the Proxy bitrate threshold of 2 Mbit/s: it plays in browsers', 'does not play',
+			],
+		];
+	}
+
+	#[DataProvider('whyAProxy')]
+	public function testTheMailSaysWhyTheVideoNeedsItsProxy(string $args, string $name, ?int $maxBitrate, string $says, string $not): void {
+		if ($maxBitrate !== null) {
+			self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['maxBitrate' => $maxBitrate])['status']);
+		}
+		$this->make($args);
+		$id = (int)$this->upload($name)['id'];
+		$address = $this->listen();
+		$this->cron($id);
+		self::assertSame([1, 1], $this->told($address));
+		$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:$address")), true);
+		$text = json_decode((string)file_get_contents('http://mail:8025/api/v1/message/' . $found['messages'][0]['ID']), true)['Text'];
+		self::assertStringContainsString($says, $text);
+		self::assertStringNotContainsString($not, $text);
+	}
+
 	public function testNobodyIsToldWhileTheServerTakesTheProxyUnlessItsRequestDied(): void {
 		$this->make(self::PRORES);
 		$id = (int)$this->upload('master.mov')['id'];
