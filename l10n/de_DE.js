@@ -531,7 +531,7 @@ OC.L10N.register(
 		"WAV, FLAC, MP3, AAC and Ogg play as they are.": "WAV, FLAC, MP3, AAC und Ogg spielen, wie sie sind.",
 		"Waveform": "Wellenform",
 		"What can be done without ffmpeg ↗": "Was sich ohne ffmpeg tun lässt ↗",
-		"Which files Deliver takes": "Welche Dateien Deliver nimmt",
+		"Supported formats": "Unterstützte Formate",
 		"{hours} h {minutes} min left": "noch {hours} h {minutes} min",
 		"{speed}/s": "{speed}/s",
 		"_Delete this Asset?_::_Delete %n Assets?_": [
