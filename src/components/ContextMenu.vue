@@ -446,6 +446,10 @@ function close() {
 	cursor: pointer;
 }
 
+.deliver-menu-sheet__tool :deep(.icon-vue) {
+	opacity: 1;
+}
+
 .deliver-menu-sheet__head .deliver-menu-sheet__pencil {
 	position: absolute;
 	top: 6px;
