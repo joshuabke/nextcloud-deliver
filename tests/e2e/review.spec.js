@@ -2337,6 +2337,29 @@ test.describe('Menus on a phone', () => {
 		await expect(box).toBeChecked()
 		await box.tap()
 		await expect(box).not.toBeChecked()
+
+		// Renamed, but the Project not read again: the sheet closes and says why, so no entry is left with the old name
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other late.webm')
+		const project = new RegExp(`/api/v1/projects/${projectId}(\\?|$)`)
+		await page.route(project, (route) => route.request().method() === 'GET'
+			? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ ocs: { meta: { message: 'The Project could not be read' } } }) })
+			: route.fallback())
+		await field.press('Enter')
+		await expect(sheet).toHaveCount(0)
+		await expect(page.getByText('The Project could not be read')).toBeVisible()
+		await page.unroute(project)
+		await page.reload()
+		await expect(card(page, 'other late')).toBeVisible()
+		// Back to its name for the tests after this one
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill('other.webm')
+		await field.press('Enter')
+		await expect(name).toHaveText('other.webm')
 		await phone.close()
 	})
 

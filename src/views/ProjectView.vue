@@ -422,9 +422,18 @@ async function dueHere(asset, dueDate) {
 	await showAgain()
 }
 
-/** Reads the Project again and shows the menu still open with what changed */
+/**
+ * Reads the Project again and shows the menu still open with what changed;
+ * read in vain, the menu closes and says why, so no entry keeps the old name
+ */
 async function showAgain() {
-	await store.fetch(props.id).catch(() => {})
+	try {
+		await store.fetch(props.id)
+	} catch (e) {
+		menu.value = null
+		error.value = errorMessage(e)
+		return
+	}
 	if (menu.value) {
 		menuAgain?.()
 	}
