@@ -7,8 +7,6 @@ import { showSuccess } from '@nextcloud/dialogs'
 import { getCanonicalLocale } from '@nextcloud/l10n'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import NcActionButton from '@nextcloud/vue/components/NcActionButton'
-import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -66,6 +64,15 @@ const watermarkText = computed(() => [
 const version = computed(() => context.value?.versions.find((each) => each.id === current.value) ?? null)
 const assetIndex = computed(() => (newest.value ?? []).findIndex((each) => each.assetId === context.value?.asset?.id))
 const assetCount = computed(() => newest.value?.length ?? 0)
+/** On a phone, what does not fit into the bar: upright in a sheet, sideways as icons in the bar */
+const menu = computed(() => ({
+	title: context.value?.asset?.name ?? null,
+	items: [
+		assetCount.value > 1 && { label: t('deliver', 'Previous Asset'), icon: previousIcon, disabled: assetIndex.value <= 0, action: () => step(-1) },
+		assetCount.value > 1 && { label: t('deliver', 'Next Asset'), icon: nextIcon, disabled: assetIndex.value < 0 || assetIndex.value >= assetCount.value - 1, action: () => step(1) },
+		version.value?.downloadUrl && { label: t('deliver', 'Download the original'), icon: downloadIcon, href: version.value.downloadUrl, download: version.value.name },
+	].filter(Boolean),
+}))
 
 const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
 	version,
@@ -188,7 +195,7 @@ async function claim({ name, email, mail }) {
 				<NcLoadingIcon />
 			</template>
 		</NcEmptyContent>
-		<ReviewLayout v-else v-model:panelOpen="panelOpen">
+		<ReviewLayout v-else v-model:panelOpen="panelOpen" :menu="menu">
 			<template #start>
 				<NcButton
 					v-if="assetCount > 1"
@@ -227,35 +234,6 @@ async function claim({ name, email, mail }) {
 					</template>
 					<span class="deliver-public__download-label">{{ t('deliver', 'Download') }}</span>
 				</NcButton>
-			</template>
-
-			<template v-if="assetCount > 1 || version?.downloadUrl" #menu>
-				<NcActionButton
-					v-if="assetCount > 1"
-					:disabled="assetIndex <= 0"
-					closeAfterClick
-					@click="step(-1)">
-					<template #icon>
-						<NcIconSvgWrapper :svg="previousIcon" />
-					</template>
-					{{ t('deliver', 'Previous Asset') }}
-				</NcActionButton>
-				<NcActionButton
-					v-if="assetCount > 1"
-					:disabled="assetIndex < 0 || assetIndex >= assetCount - 1"
-					closeAfterClick
-					@click="step(1)">
-					<template #icon>
-						<NcIconSvgWrapper :svg="nextIcon" />
-					</template>
-					{{ t('deliver', 'Next Asset') }}
-				</NcActionButton>
-				<NcActionLink v-if="version?.downloadUrl" :href="version.downloadUrl" download>
-					<template #icon>
-						<NcIconSvgWrapper :svg="downloadIcon" />
-					</template>
-					{{ t('deliver', 'Download the original') }}
-				</NcActionLink>
 			</template>
 
 			<template #notice>
