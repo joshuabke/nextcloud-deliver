@@ -38,8 +38,9 @@ async function onViewport() {
 	await nextTick()
 	const field = document.activeElement
 	if (body.value?.contains(field)) {
-		const [room, box] = [body.value.getBoundingClientRect(), field.getBoundingClientRect()]
-		body.value.scrollTop += Math.max(0, box.bottom - room.bottom) - Math.max(0, room.top - box.top)
+		// With some room around it for a field's label, which sits on its top edge
+		const [room, box, margin] = [body.value.getBoundingClientRect(), field.getBoundingClientRect(), 24]
+		body.value.scrollTop += Math.max(0, box.bottom + margin - room.bottom) - Math.max(0, room.top - box.top + margin)
 	}
 }
 
