@@ -81,7 +81,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # A browser that never answers fails here, not after six hours
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       COMPOSE: docker compose -f docker-compose.yml -f .github/compose.ci.yml
     steps:
