@@ -179,12 +179,17 @@ export async function retrying(attempt, { signal, online, untilOnline, sleep, on
 export async function uploadFile({ request, file, target, onTaken = null, uploadsUrl, chunkSize, folder = null, onFolder = () => {}, onProgress = () => {}, onEtag = () => {}, env }) {
 	const { signal } = env
 	const send = (config) => retrying(() => request({ ...config, signal }), env)
-	const taken = () => request({ method: 'HEAD', url: target, signal }).then(() => true, (error) => {
-		if (signal?.aborted) {
+	// Only a 404 says the name is free: a lost answer or a server error is asked again, any other answer fails the upload
+	const taken = () => send({ method: 'HEAD', url: target }).then(() => true, (error) => {
+		if (signal?.aborted || error.response?.status !== 404) {
 			throw error
 		}
 		return false
 	})
+	// Files shows when the file was uploaded: the time this upload started, one for all its attempts, which also tells
+	// it from another file of its name after a lost answer
+	const mtime = Math.floor(Date.now() / 1000)
+	const stamp = { 'X-OC-Mtime': String(mtime) }
 	// Whether an upload that stopped has no chunks left: joined, perhaps, though nobody heard
 	let gone = false
 	// Ask first, so a taken name is refused now rather than after the whole upload
@@ -226,7 +231,7 @@ export async function uploadFile({ request, file, target, onTaken = null, upload
 			method: 'PUT',
 			url: target,
 			data: file,
-			headers: { 'Content-Type': file.type || 'application/octet-stream', 'If-None-Match': '*' },
+			headers: { 'Content-Type': file.type || 'application/octet-stream', 'If-None-Match': '*', ...stamp },
 			onUploadProgress: (event) => onProgress(event.loaded),
 			signal,
 		}))
@@ -268,23 +273,46 @@ export async function uploadFile({ request, file, target, onTaken = null, upload
 		done += chunk.end - chunk.start
 		onProgress(done)
 	}
-	// A MOVE whose answer is lost (a proxy giving up while the server joins a large file) may have worked all the same:
-	// the name was free before, so a file there now is this one. Sent again, the MOVE would find its folder gone.
-	// An answer the server did give stands: a 412 means another file took the name meanwhile, and that is not this one.
+	// A MOVE whose answer is lost (a proxy giving up while the server joins a large file) may have worked all the same.
+	// Sent again, it would find its folder gone, so the file there is taken as this one where it has this one's size and
+	// start time; another file that took the name meanwhile has not, unless it is as large and came in the same second. An answer the server did give stands: a 412
+	// means another file took the name meanwhile, and that is not this one.
 	return finish(async () => {
 		try {
-			const moved = await request({ method: 'MOVE', url: `${folder}/.file`, headers: { ...headers, Destination: target, Overwrite: 'F' }, signal })
+			const moved = await request({ method: 'MOVE', url: `${folder}/.file`, headers: { ...headers, ...stamp, Destination: target, Overwrite: 'F' }, signal })
 			onEtag(etagOf(moved))
 			return fileIdOf(moved)
 		} catch (error) {
 			const answered = error.response?.status !== undefined && error.response.status < 500
-			const arrived = signal?.aborted || answered ? null : await fileIdAt(request, target, signal)
+			const arrived = signal?.aborted || answered ? null : await ownFileAt(request, target, file.size, mtime, signal)
 			if (arrived) {
 				return arrived
 			}
 			throw error
 		}
 	})
+}
+
+/**
+ * @param {(config: object) => Promise<object>} request - axios, or a fake of it
+ * @param {string} url - WebDAV URL of a file
+ * @param {number} size - the upload's size in bytes
+ * @param {number} mtime - the modification time the upload gave the file, in seconds
+ * @param {AbortSignal} [signal] - ends the request
+ * @return {Promise<?number>} its file id where it has that size and time, else null
+ */
+function ownFileAt(request, url, size, mtime, signal) {
+	return request({
+		method: 'PROPFIND',
+		url,
+		headers: { Depth: '0' },
+		data: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><oc:fileid/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>',
+		signal,
+	}).then(({ data }) => {
+		const prop = (name) => data.match(new RegExp(`<(?:\\w+:)?${name}>([^<]*)<`))?.[1]
+		const own = Number(prop('getcontentlength')) === size && Date.parse(prop('getlastmodified')) === mtime * 1000
+		return own ? Number(prop('fileid')) || null : null
+	}, () => null)
 }
 
 /**
