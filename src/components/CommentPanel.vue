@@ -167,7 +167,6 @@ function claim() {
 				<NcButton
 					variant="tertiary"
 					class="deliver-comments__show deliver-caret-after"
-					:aria-label="t('deliver', 'Filter')"
 					aria-haspopup="dialog"
 					@click="filtering = true">
 					<template #icon>

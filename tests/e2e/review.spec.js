@@ -1853,6 +1853,150 @@ test.describe('The bar on a phone', () => {
 		await phone.close()
 	})
 
+	test('on a phone the Approval, the Version picker, the Comment filter, a Comment\'s ⋯ and a Version\'s ⋯ in the Version Stack open as sheets with the entries of the desktop\'s menus (#343)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const comment = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${versions[0].id}/comments?format=json`, { data: { inFrame: 1, body: 'menus' } })).json()).ocs.data
+		/**
+		 * @param {import('@playwright/test').Page} page - a page with one menu or sheet open
+		 * @return {Promise<Array>} its entries in their order: role, text, checked and disabled
+		 */
+		const entries = (page) => page.locator('[role^=menuitem]').evaluateAll((all) => all.filter((each) => each.checkVisibility())
+			.map((each) => [each.getAttribute('role'), each.innerText.replace(/\s+/g, ' ').trim(), each.getAttribute('aria-checked'), each.disabled || each.getAttribute('aria-disabled') === 'true']))
+		const approval = (page) => page.locator('.deliver-approval').getByRole('button')
+		const picker = (page) => page.locator('.deliver-layout__bar .deliver-version-picker').getByRole('button')
+		const filter = (page) => page.locator('button.deliver-comments__show, .deliver-comments__show button')
+		const commentMenu = (page) => page.locator('.deliver-comment', { hasText: 'menus' }).locator('.deliver-comment__head').getByRole('button', { name: /^(Actions|More)$/ })
+		/**
+		 * @param {import('@playwright/test').Page} page - logged in
+		 * @return {Promise<import('@playwright/test').Locator>} the ⋯ of Version 1 in the Asset's Version Stack, its dialog or sheet open
+		 */
+		async function stackMenu(page) {
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await card(page, NAME).locator('.deliver-card__more').click()
+			await page.getByRole('menuitem', { name: 'Manage Versions' }).click()
+			return page.getByRole('dialog', { name: `Versions of ${NAME}` }).locator('.deliver-stack__item', { hasText: 'Version 1' }).getByRole('button', { name: /^(Actions|More)$/ })
+		}
+
+		// What the desktop's menus offer, before and after deciding
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const desk = await desktop.newPage()
+		await login(desk)
+		await desk.goto(`/apps/deliver/versions/${versions[0].id}`)
+		const onDesktop = {}
+		for (const [name, opener] of [['undecided', approval], ['picker', picker], ['filter', filter], ['comment', commentMenu]]) {
+			await opener(desk).click()
+			await expect(desk.locator('[role^=menuitem]').first()).toBeVisible()
+			onDesktop[name] = await entries(desk)
+			await desk.keyboard.press('Escape')
+			await expect(desk.locator('[role^=menuitem]:visible')).toHaveCount(0)
+		}
+		await approval(desk).click()
+		await desk.getByRole('menuitemradio', { name: 'Approve this Version' }).click()
+		await expect(approval(desk)).toContainText('Approved')
+		await approval(desk).click()
+		onDesktop.approved = await entries(desk)
+		await desk.getByRole('menuitem', { name: 'Take my decision back' }).click()
+		await expect(approval(desk)).not.toContainText('Approved')
+		await (await stackMenu(desk)).click()
+		// With the Version Number's field, the desktop's popover is a dialog of buttons
+		const popover = desk.getByRole('dialog', { name: 'Actions' })
+		await expect(popover.getByRole('spinbutton', { name: 'Version Number' })).toHaveValue('1')
+		onDesktop.stack = (await popover.getByRole('button').evaluateAll((all) => all.map((each) => [each.innerText.trim(), each.disabled]))).filter(([text]) => text) // the field's submit is an icon
+		// The desktop's are menus, no sheets
+		await expect(desk.locator('.deliver-sheet')).toHaveCount(0)
+		await desktop.close()
+		expect(onDesktop.undecided.map(([role, , checked]) => [role, checked])).toEqual([['menuitemradio', 'false'], ['menuitemradio', 'false']])
+		expect(onDesktop.picker).toHaveLength(2)
+		expect(onDesktop.comment.map(([, text]) => text)).toEqual(['Edit', 'Delete'])
+		expect(onDesktop.stack.map(([text]) => text)).toContain('Unstack into its own Asset')
+
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: { width: 393, height: 852 } })
+		const page = await phone.newPage()
+		await login(page)
+		await page.goto(`/apps/deliver/versions/${versions[0].id}`)
+		/**
+		 * @param {string} name - the sheet's name
+		 * @return {import('@playwright/test').Locator} the sheet from below of that name
+		 */
+		const sheet = (name) => page.locator('.deliver-sheet').getByRole('dialog', { name })
+
+		// The Approval: a sheet with its choices marked; a choice closes it and the focus goes back to the button
+		await approval(page).tap()
+		await expect(sheet('Approval')).toBeVisible()
+		expect(await entries(page)).toEqual(onDesktop.undecided)
+		await page.getByRole('menuitemradio', { name: 'Approve this Version' }).tap()
+		await expect(sheet('Approval')).toHaveCount(0)
+		await expect(approval(page)).toHaveAccessibleName('Approved')
+		await expect(approval(page)).toBeFocused()
+		await approval(page).tap()
+		expect(await entries(page)).toEqual(onDesktop.approved)
+		await expect(sheet('Approval').locator('[aria-checked=true] .icon-vue')).toHaveCount(2)
+		await page.getByRole('menuitem', { name: 'Take my decision back' }).tap()
+		await expect(approval(page)).toHaveAccessibleName('Approve')
+
+		// The Version picker: each Version with who delivered it, the shown one marked; another opens it
+		await picker(page).tap()
+		await expect(sheet('Version')).toBeVisible()
+		expect(await entries(page)).toEqual(onDesktop.picker)
+		await page.getByRole('menuitemradio', { name: /^Version 1/ }).tap()
+		await expect(page).toHaveURL(new RegExp(`/versions/${versions[1].id}$`))
+		await page.goto(`/apps/deliver/versions/${versions[0].id}`)
+
+		// The Comment filter and a Comment's ⋯, from the list pulled up
+		const grabber = page.locator('.deliver-layout__grabber')
+		await grabber.tap()
+		await grabber.tap()
+		await expect(page.locator('.deliver-layout--up')).toHaveCount(1)
+		await filter(page).tap()
+		await expect(sheet('Filter')).toBeVisible()
+		expect(await entries(page)).toEqual(onDesktop.filter)
+		await page.getByRole('menuitemradio', { name: 'Resolved', exact: true }).tap()
+		await expect(sheet('Filter')).toHaveCount(0)
+		await expect(filter(page)).toHaveText('Resolved')
+		await expect(page.locator('.deliver-comment', { hasText: 'menus' })).toHaveCount(0)
+		await filter(page).tap()
+		await page.getByRole('menuitemradio', { name: 'All Comments' }).tap()
+		await commentMenu(page).tap()
+		await expect(sheet(/^Comment #/)).toBeVisible()
+		expect(await entries(page)).toEqual(onDesktop.comment)
+		await page.getByRole('menuitem', { name: 'Edit' }).tap()
+		await expect(sheet(/^Comment #/)).toHaveCount(0)
+		await expect(page.locator('.deliver-comment', { has: page.locator('textarea') })).toHaveCount(1)
+
+		// A Version's ⋯ in the Version Stack's sheet: a sheet on top of it, Escape and Tab stay in the upper one
+		const more = await stackMenu(page)
+		const stack = sheet(`Versions of ${NAME}`)
+		await more.tap()
+		const version = sheet('Version 1')
+		await expect(version).toBeVisible()
+		await expect(version).toHaveCSS('transform', 'none')
+		expect((await entries(page)).map(([, text, , disabled]) => [text, disabled])).toEqual(onDesktop.stack)
+		const box = await version.boundingBox()
+		expect(await version.evaluate((element, [x, y]) => element.contains(document.elementFromPoint(x, y)), [box.x + box.width / 2, box.y + box.height / 2])).toBe(true)
+		for (let i = 0; i < 5; i++) {
+			await page.keyboard.press('Tab')
+			expect(await version.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+		}
+		await page.keyboard.press('Escape')
+		await expect(version).toHaveCount(0)
+		await expect(stack).toBeVisible()
+		await expect(more).toBeFocused()
+		// The Version Number from its field: refused below 1, the Stack's sheet says why
+		await more.tap()
+		const number = version.getByRole('spinbutton', { name: 'Version Number' })
+		await expect(number).toHaveValue('1')
+		await number.fill('0')
+		await number.press('Enter')
+		await expect(version).toHaveCount(0)
+		await expect(stack).toContainText('A Version Number is a whole number from 1 up.')
+		await page.keyboard.press('Escape')
+		await expect(stack).toHaveCount(0)
+		await phone.close()
+		await api.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${comment.id}?format=json`)
+		await api.dispose()
+	})
+
 	test('a Reviewer\'s link and Compare keep their bar sideways, with the Comments button in it (#285)', async () => {
 		const guest = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: { width: 852, height: 393 } })
 		const reviewer = await guest.newPage()
@@ -2665,6 +2809,28 @@ test.describe('Menus on a phone', () => {
 		await expect(sheet).toHaveCount(0)
 		await expect(page).not.toHaveURL(new RegExp(`/versions/${otherVersion}$`))
 		await phone.close()
+	})
+
+	test('on a phone the Review view\'s sheet closes and says so when the view cannot be read again after a rename from its head (#343)', async ({ playwright }) => {
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/versions/${otherVersion}`)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		const sheet = page.getByRole('dialog', { name: /^other/ })
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await sheet.getByRole('textbox', { name: 'Name' }).fill('other unread.webm')
+		// Renamed, but the Version cannot be read again
+		await page.route(/\/api\/v1\/versions\/\d+(\?|$)/, (route) => route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { ocs: { meta: { status: 'failure', message: 'Read in vain' }, data: [] } } }) : route.continue())
+		await page.keyboard.press('Enter')
+		await expect(sheet).toHaveCount(0)
+		await expect(page.locator('.deliver-layout__notice').first()).toBeVisible()
+		await phone.close()
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth })
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		expect((await api.fetch(`${dav}/other%20unread.webm`, { method: 'MOVE', headers: { Destination: `${URL}${dav}/other.webm` } })).status()).toBe(201)
+		await api.dispose()
 	})
 
 	test('on a phone a Project\'s menu opens as a sheet with its icon and its Assets', async () => {
@@ -6017,6 +6183,13 @@ test.describe('Uploads whose name is taken', () => {
 			await button.click()
 			const uploads = page.getByRole('dialog', { name: 'Uploads' })
 			await expect(uploads.getByRole('button', { name: 'Process again' })).toBeVisible()
+			if (name === 'phone') {
+				// The name keeps its line, whole: Process again and Open go below it (#343)
+				const item = uploads.locator('.deliver-uploads__item', { has: page.getByRole('button', { name: 'Process again' }) })
+				const nameBox = await item.locator('.deliver-uploads__name').boundingBox()
+				expect((await item.getByRole('button', { name: 'Process again' }).boundingBox()).y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height)
+				expect(await item.locator('.deliver-uploads__name').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+			}
 
 			// Hidden, the button is idle again: on a phone in its menu only
 			await uploads.getByRole('button', { name: 'Hide finished' }).click()

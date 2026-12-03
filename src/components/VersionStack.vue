@@ -189,7 +189,6 @@ function drop(event) {
 						id="deliver-stack-number"
 						class="deliver-stack__number"
 						type="number"
-						min="1"
 						:value="numbers[menuFor.id] ?? menuFor.number"
 						:disabled="busy"
 						@input="numbers[menuFor.id] = $event.target.value">

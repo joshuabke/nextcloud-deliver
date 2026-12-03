@@ -43,7 +43,6 @@ const items = computed(() => props.versions.map((each) => ({
 			<NcButton
 				class="deliver-version-picker__menu deliver-caret-after"
 				variant="primary"
-				:aria-label="t('deliver', 'Version {number}', { number })"
 				aria-haspopup="dialog"
 				@click="open = true">
 				<template #icon>
