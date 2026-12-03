@@ -2065,6 +2065,13 @@ test.describe('Menus on a phone', () => {
 		await expect.poll(async () => (await fps()).num).toBe(50)
 		await rate.selectOption(`${before.num}/${before.den}`)
 		await expect.poll(async () => (await fps()).num).toBe(before.num)
+		// A pick the server refuses goes back to what is stored: the save's end renders the select again, and Vue sets its value from the Project
+		const projectUrl = (url) => url.pathname.endsWith(`/api/v1/projects/${projectId}`)
+		await page.route(projectUrl, (route) => route.request().method() === 'GET' ? route.continue() : route.fulfill({ status: 500 }))
+		await rate.selectOption('50/1')
+		await expect(settings.locator('.notecard--error')).toBeVisible()
+		await expect(rate).toHaveValue(`${before.num}/${before.den}`)
+		await page.unroute(projectUrl)
 		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
 		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
 		// Taken in: the focus goes back from where the confirmation took it

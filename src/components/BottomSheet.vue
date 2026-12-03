@@ -229,6 +229,9 @@ onBeforeUnmount(() => {
 
 .deliver-sheet__body {
 	flex: 1 1 auto;
+	/* Its scrollbar in the panel's padding on the right, clear of the groups */
+	margin-inline-end: calc(-3 * var(--default-grid-baseline));
+	padding-inline-end: calc(3 * var(--default-grid-baseline));
 	min-height: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
