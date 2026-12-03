@@ -1,6 +1,6 @@
 import { chromium, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { DOUBLE_TAP_MS } from '../../src/lib/gestures.js'
 import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B } from './fixtures.js'
@@ -10,12 +10,11 @@ const ADMIN = process.env.DELIVER_TEST_USER ?? 'admin'
 const ADMIN_PASSWORD = process.env.DELIVER_TEST_PASSWORD ?? 'adminadmin123'
 /** A user of its own, in English: the tests find buttons by their names, whatever language the admin speaks */
 const USER = 'deliver-e2e'
-/** The same in every worker, so one that sets it again leaves the others logged in (#337), and as hard to guess as the admin's */
-const secret = (salt) => salt + createHash('sha256').update(salt + ADMIN_PASSWORD).digest('hex').slice(0, 24)
-const PASSWORD = secret('deliver-e2e-')
+/** Drawn once per run in globalSetup, so a worker that sets it again leaves the others logged in (#337) */
+const PASSWORD = 'deliver-e2e-' + (process.env.DELIVER_E2E_PASSWORD ?? randomBytes(12).toString('hex'))
 /** A second Member, someone to mention */
 const MATE = 'deliver-e2e-mate'
-const MATE_PASSWORD = secret('mate-')
+const MATE_PASSWORD = 'mate-' + (process.env.DELIVER_E2E_MATE_PASSWORD ?? randomBytes(12).toString('hex'))
 const CDP = process.env.DELIVER_CDP ?? 'http://127.0.0.1:9222'
 /** The browser may sit in its own container, where localhost is not Nextcloud */
 const BROWSER_URL = process.env.DELIVER_BROWSER_URL ?? URL
