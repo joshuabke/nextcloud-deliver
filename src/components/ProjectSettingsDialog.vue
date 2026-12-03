@@ -49,6 +49,7 @@ async function remove() {
 	<DeliverDialog
 		:name="t('deliver', 'Settings of {project}', { project: project.name })"
 		size="normal"
+		sheet
 		@closing="emit('close')">
 		<div class="deliver-project-settings">
 			<NcCheckboxRadioSwitch

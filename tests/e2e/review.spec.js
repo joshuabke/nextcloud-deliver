@@ -1823,7 +1823,8 @@ test.describe('The bar on a phone', () => {
 		await expect(page.locator('.deliver-layout--upright')).toHaveCount(1)
 		expect(await page.locator('.deliver-review__title .deliver-name__head').evaluate((head) => head.scrollWidth > head.clientWidth)).toBe(true)
 		await share.tap()
-		const links = page.getByRole('dialog', { name: /^Review Links on/ })
+		// A sheet from below (#343)
+		const links = page.locator('.deliver-sheet').getByRole('dialog', { name: /^Review Links on/ })
 		await expect(links).toBeVisible()
 		await page.keyboard.press('Escape')
 		await expect(links).toBeHidden()
@@ -2012,6 +2013,108 @@ test.describe('Menus on a phone', () => {
 		await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 		await touch.detach()
 	}
+
+	test('on a phone the dialogs open as sheets with their actions at the foot, and what opens from one lies on top (#343)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const page = watched(await phone.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		const sheet = (name) => page.locator('.deliver-sheet').getByRole('dialog', { name })
+
+		// From the Asset's menu: its name on top, no ✕, the action at the foot below what scrolls
+		const other = card(page, 'other')
+		for (const [item, name, action] of [['Manage Versions', 'Versions of other', null], ['Move to Project…', 'Move other to another Project', 'Move']]) {
+			await other.locator('.deliver-card__more').tap()
+			await page.getByRole('menuitem', { name: item }).tap()
+			const dialog = sheet(name)
+			await sheetReady(dialog)
+			await expect(dialog.locator('.deliver-sheet__header')).toHaveText(name)
+			await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0)
+			await expect(dialog.locator('.deliver-sheet__footer').getByRole('button')).toHaveText(action ? [action] : [])
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+		}
+
+		// A confirmation from the settings' sheet lies on top of it, and the sheet is still there after it
+		await page.getByRole('button', { name: 'Project settings' }).tap()
+		const settings = sheet(`Settings of ${folder}`)
+		await sheetReady(settings)
+		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
+		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
+		// Taken in: the focus goes back from where the confirmation took it
+		await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused()
+		await confirm.getByRole('button', { name: 'Cancel' }).tap()
+		await expect(confirm).toHaveCount(0)
+		await expect(settings.getByRole('button', { name: 'Delete Project' })).toBeFocused()
+		await expect(settings).toBeVisible()
+		await page.keyboard.press('Escape')
+		await expect(settings).toHaveCount(0)
+
+		// A Review Link's settings, and its Activity as a sheet on top, which Escape closes alone
+		await page.getByRole('button', { name: 'Open navigation' }).tap()
+		await page.locator('.app-navigation').getByRole('button', { name: 'Create Review Link' }).tap()
+		const link = page.locator('.deliver-sheet').getByRole('dialog').first()
+		await sheetReady(link)
+		const activity = link.locator('.deliver-sheet__footer').getByRole('button', { name: 'Activity' })
+		await activity.tap()
+		await sheetReady(sheet('Activity'))
+		await expect(page.locator('.deliver-sheet')).toHaveCount(2)
+		await page.keyboard.press('Escape')
+		await expect(sheet('Activity')).toHaveCount(0)
+		await expect(activity).toBeFocused()
+		await page.keyboard.press('Escape')
+		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
+
+		// A form: a keyboard over the lower half leaves the field one writes in and Invite above it, and Invite saves
+		await page.getByRole('button', { name: 'Open navigation' }).tap()
+		await page.locator('.app-navigation').getByRole('button', { name: 'Invite a Reviewer' }).tap()
+		const invite = sheet('Invite a Reviewer')
+		await sheetReady(invite)
+		const name = invite.getByRole('combobox', { name: 'Name' })
+		await name.tap()
+		const body = invite.locator('.deliver-sheet__body')
+		const keyboard = (top) => page.evaluate((height) => {
+			Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => height })
+			window.visualViewport.dispatchEvent(new Event('resize'))
+		}, top)
+		await keyboard(420)
+		const submit = invite.locator('.deliver-sheet__footer').getByRole('button', { name: 'Invite', exact: true })
+		await expect.poll(async () => { const box = await invite.boundingBox(); return Math.round(box.y + box.height) }).toBe(420)
+		expect((await submit.boundingBox()).y + (await submit.boundingBox()).height).toBeLessThanOrEqual(420)
+		// Out of sight in the body, the field comes back as the keyboard moves
+		await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
+		expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+		await keyboard(400)
+		await expect.poll(async () => {
+			const [room, field] = [await body.boundingBox(), await name.boundingBox()]
+			return field.y >= room.y && field.y + field.height <= room.y + room.height
+		}).toBe(true)
+		await expect(name).toBeFocused()
+		const who = 'Rhea ' + randomBytes(3).toString('hex')
+		await name.fill(who)
+		await submit.tap()
+		await expect(invite).toHaveCount(0)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const listed = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()
+		expect(listed.ocs.data.reviewers.map((each) => each.name)).toContain(who)
+		await api.dispose()
+		await phone.close()
+	})
+
+	test('on a desktop the dialogs stay dialogs (#343)', async () => {
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		await login(page)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		const settings = page.getByRole('dialog', { name: `Settings of ${folder}` })
+		await expect(settings.getByRole('button', { name: 'Delete Project' })).toBeVisible()
+		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
+		await settings.getByRole('button', { name: 'Close' }).click()
+		await expect(settings).toHaveCount(0)
+		await desktop.close()
+	})
 
 	test('on a desktop the menu stays a menu, and the click outside that closes it only closes it', async () => {
 		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })

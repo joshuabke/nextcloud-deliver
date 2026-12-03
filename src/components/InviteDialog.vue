@@ -72,7 +72,11 @@ function invite() {
 </script>
 
 <template>
-	<DeliverDialog :name="t('deliver', 'Invite a Reviewer')" size="normal" @closing="emit('close')">
+	<DeliverDialog
+		:name="t('deliver', 'Invite a Reviewer')"
+		size="normal"
+		sheet
+		@closing="emit('close')">
 		<form id="deliver-invite" class="deliver-invite" @submit.prevent="invite">
 			<div class="deliver-invite__person">
 				<ContactField

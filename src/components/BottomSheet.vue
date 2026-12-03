@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 // A sheet from below on a phone, as high as what it holds and at most up to a strip of the page:
 // a tap on that strip, a stroke down and Escape close it, and nothing under it gets the tap.
-// The default slot scrolls; the header slot stays above it
+// The default slot scrolls; the header slot stays above it and the footer slot below it
 defineProps({
 	/** What the sheet is about, for a screen reader */
 	label: { type: String, required: true },
@@ -22,6 +22,26 @@ let downOnStrip = false
 let strokeFrom = null
 /** How far the sheet follows the finger down, in pixels */
 const pulled = ref(0)
+
+/**
+ * A phone's keyboard covers the bottom of the layout viewport without
+ * shrinking it: the sheet stands on the keyboard, as the Waveform's sheet
+ * does, so its footer and the field one writes in stay in sight (#343)
+ */
+const keyboardRoom = ref(null)
+const viewport = window.visualViewport
+
+/** The visual viewport moved or shrank */
+async function onViewport() {
+	const covered = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+	keyboardRoom.value = covered > 0 ? { paddingBottom: covered + 'px', '--deliver-sheet-room': viewport.height + 'px' } : null
+	await nextTick()
+	const field = document.activeElement
+	if (body.value?.contains(field)) {
+		const [room, box] = [body.value.getBoundingClientRect(), field.getBoundingClientRect()]
+		body.value.scrollTop += Math.max(0, box.bottom - room.bottom) - Math.max(0, room.top - box.top)
+	}
+}
 
 /**
  * The strip closes the sheet on the click, not on the press: removed at the
@@ -96,11 +116,15 @@ function onKey(event) {
 }
 
 onMounted(async () => {
+	viewport?.addEventListener('resize', onViewport)
+	viewport?.addEventListener('scroll', onViewport)
 	await nextTick()
 	panel.value?.focus({ preventScroll: true })
 })
 // Before the next view mounts: a dialog opened from the sheet takes the focus after this
 onBeforeUnmount(() => {
+	viewport?.removeEventListener('resize', onViewport)
+	viewport?.removeEventListener('scroll', onViewport)
 	if (opener?.isConnected) {
 		opener.focus({ preventScroll: true })
 	}
@@ -111,6 +135,7 @@ onBeforeUnmount(() => {
 	<Teleport to="body">
 		<div
 			class="deliver-sheet"
+			:style="keyboardRoom"
 			@pointerdown.capture="downOnStrip = $event.target === $event.currentTarget"
 			@click.capture="stripClick"
 			@contextmenu.prevent>
@@ -135,17 +160,21 @@ onBeforeUnmount(() => {
 				<div ref="body" class="deliver-sheet__body">
 					<slot />
 				</div>
+				<div v-if="$slots.footer" class="deliver-sheet__footer">
+					<slot name="footer" />
+				</div>
 			</div>
 		</div>
 	</Teleport>
 </template>
 
 <style scoped>
-/* The page behind, dimmed; it takes every tap meant for the strip, and the page does not scroll under it */
+/* The page behind, dimmed; it takes every tap meant for the strip, and the page does not scroll under it.
+   As high as NcModal's mask, so what opened later lies on top: a confirmation or a list from a sheet, a sheet from a dialog */
 .deliver-sheet {
 	position: fixed;
 	inset: 0;
-	z-index: 10000;
+	z-index: 9998;
 	display: flex;
 	flex-direction: column;
 	justify-content: flex-end;
@@ -163,7 +192,7 @@ onBeforeUnmount(() => {
 	width: 100%;
 	max-width: 640px;
 	/* Up to a strip of the page, below the notch; dvh follows the toolbars of the browser */
-	max-height: calc(100dvh - max(48px, env(safe-area-inset-top) + 24px));
+	max-height: calc(var(--deliver-sheet-room, 100dvh) - max(48px, env(safe-area-inset-top) + 24px));
 	margin: 0 auto;
 	padding: 0 max(calc(3 * var(--default-grid-baseline)), env(safe-area-inset-right)) max(calc(3 * var(--default-grid-baseline)), env(safe-area-inset-bottom)) max(calc(3 * var(--default-grid-baseline)), env(safe-area-inset-left));
 	border-radius: var(--border-radius-container-large, 16px) var(--border-radius-container-large, 16px) 0 0;
@@ -184,6 +213,7 @@ onBeforeUnmount(() => {
 	font-size: var(--deliver-sheet-font-size);
 	font-weight: bold;
 	text-align: center;
+	overflow-wrap: anywhere;
 }
 
 .deliver-sheet__body {
@@ -193,6 +223,19 @@ onBeforeUnmount(() => {
 	overscroll-behavior: contain;
 	touch-action: pan-y;
 	font-size: var(--deliver-sheet-font-size);
+}
+
+/* A dialog's actions, below what scrolls */
+.deliver-sheet__footer {
+	flex: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(2 * var(--default-grid-baseline));
+	padding-top: calc(3 * var(--default-grid-baseline));
+}
+
+.deliver-sheet__footer > * {
+	flex: 1 1 auto;
 }
 
 /* Shared sheet blocks and touch-sized rows (#309) */

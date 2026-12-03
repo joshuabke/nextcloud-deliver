@@ -48,6 +48,7 @@ async function pick(assetIds) {
 	<DeliverDialog
 		:name="link.title ?? linkTitle(link)"
 		size="normal"
+		sheet
 		@closing="emit('close')">
 		<ReviewLinkItem
 			ref="item"
