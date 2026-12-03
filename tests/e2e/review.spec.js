@@ -2294,6 +2294,28 @@ test.describe('Menus on a phone', () => {
 		await expect(card(page, 'other kept')).toBeVisible()
 		await expect(card(page, 'other gone')).toHaveCount(0)
 
+		// A name the server refuses keeps the field, its text and the error; the entry tapped waits for the save and does nothing
+		await more.tap()
+		await sheetReady(sheet)
+		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
+		await field.fill(NAME)
+		await sheet.getByRole('menuitem', { name: 'Select', exact: true }).tap()
+		await expect(sheet).toContainText('A file with this name is already in the folder.')
+		await expect(field).toHaveValue(NAME)
+		await expect(card(page, 'other kept').getByRole('checkbox', { name: 'Select other kept' })).not.toBeChecked()
+		// A new extension is refused on a tap elsewhere in the sheet too, the field kept
+		await field.fill('other kept.mov')
+		await sheet.locator('.deliver-menu-sheet__still').tap()
+		await expect(sheet).toContainText('Keep the extension .webm.')
+		await expect(field).toHaveValue('other kept.mov')
+		// Download tapped while renaming fetches the file under its new name, once that is saved
+		await field.fill('other dl.webm')
+		const download = page.waitForEvent('download')
+		await sheet.getByRole('menuitem', { name: 'Download', exact: true }).tap()
+		expect((await download).url()).toMatch(/other%20dl\.webm$/)
+		await expect(sheet).toHaveCount(0)
+		await expect(card(page, 'other dl')).toBeVisible()
+
 		// A tap on an entry while renaming saves the name and does what the entry does
 		await more.tap()
 		await sheetReady(sheet)
@@ -2354,6 +2376,15 @@ test.describe('Menus on a phone', () => {
 		await sheetReady(sheet)
 		await expect(sheet.locator('.deliver-menu-sheet__line')).toContainText('V1')
 		expect(await labels(sheet)).toEqual(['Previous Asset', 'Next Asset', 'New Version'])
+		// Turned sideways the sheet goes, and turned upright again it stays closed until ⋯ is tapped
+		await page.setViewportSize({ width: UPRIGHT.height, height: UPRIGHT.width })
+		await expect(sheet).toHaveCount(0)
+		await page.setViewportSize(UPRIGHT)
+		await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible()
+		await page.waitForTimeout(500)
+		await expect(sheet).toHaveCount(0)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		await sheetReady(sheet)
 		// Renamed there, the bar takes the new name
 		await sheet.getByRole('button', { name: 'Rename', exact: true }).tap()
 		const field = sheet.getByRole('textbox', { name: 'Name' })

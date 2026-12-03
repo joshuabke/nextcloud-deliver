@@ -3,7 +3,7 @@ import commentsIcon from '@mdi/svg/svg/comment-text-multiple-outline.svg?raw'
 import panelIcon from '@mdi/svg/svg/dock-right.svg?raw'
 import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import ContextMenu from './ContextMenu.vue'
@@ -18,7 +18,7 @@ defineProps({
 	menu: { type: Object, default: null },
 })
 
-/** Whether the menu's sheet is open */
+/** Whether the menu's sheet is open; turned sideways it goes, and stays closed when upright again */
 const menuOpen = ref(false)
 
 /**
@@ -29,6 +29,9 @@ const menuOpen = ref(false)
 const isMobile = useIsMobile()
 const sideways = computed(() => isMobile.value && landscape.value)
 const upright = computed(() => isMobile.value && !landscape.value)
+watch(upright, () => {
+	menuOpen.value = false
+})
 const { level, aside, writing } = sheet
 /**
  * The Review view takes the whole window; Nextcloud's header and footer step

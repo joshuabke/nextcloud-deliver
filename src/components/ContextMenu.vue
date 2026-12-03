@@ -52,6 +52,8 @@ const calendar = ref(null)
 const renamed = ref(null)
 /** While a new name is being saved; the field stays meanwhile */
 const saving = ref(false)
+/** The save under way, which a tapped entry waits for */
+let pending = null
 /** Whether the Due Date's field is open in the head */
 const picking = ref(false)
 /** What went wrong in the head */
@@ -77,19 +79,31 @@ async function startRename() {
 
 /**
  * Enter, the check and a tap on something else in the sheet save the name; a
- * new extension is refused, on Enter in the field, on leaving it by giving up.
+ * new extension is refused, the field kept with its text, however it is left.
  * Closing the sheet saves nothing, as it does nothing else (story 185).
  *
  * @param {boolean} leaving - the focus went to something else in the sheet
+ * @return {Promise<boolean>} whether the field is done with, saved or unchanged
  */
-async function saveName(leaving) {
-	if (!editing.value || saving.value) {
-		return
+function saveName(leaving) {
+	if (!editing.value) {
+		return Promise.resolve(true)
 	}
+	if (!keepsExtension.value) {
+		return Promise.resolve(false)
+	}
+	pending ??= storeName(leaving).finally(() => {
+		pending = null
+	})
+	return pending
+}
+
+/**
+ * @param {boolean} leaving - the focus went to something else in the sheet
+ * @return {Promise<boolean>} whether it was saved, or needed no saving
+ */
+async function storeName(leaving) {
 	const name = newName.value.trim()
-	if (!keepsExtension.value && !leaving) {
-		return
-	}
 	saving.value = true
 	fault.value = null
 	try {
@@ -104,9 +118,11 @@ async function saveName(leaving) {
 		if (!leaving) {
 			focusAfter(pencil)
 		}
+		return true
 	} catch (e) {
 		// The field stays, with what went wrong under it
 		fault.value = errorMessage(e)
+		return false
 	} finally {
 		saving.value = false
 	}
@@ -172,6 +188,34 @@ async function setDue(value) {
 		await props.head.due.set(value)
 	} catch (e) {
 		fault.value = errorMessage(e)
+	}
+}
+
+/**
+ * An entry tapped while the name is a field waits for its save: refused, it
+ * does nothing and the field stays with what went wrong; saved, the entry as
+ * the head's change left it runs, so Download fetches the file by its new name
+ *
+ * @param {MouseEvent} event - the click on the entry
+ * @param {object} item - the entry
+ */
+async function onEntry(event, item) {
+	if (editing.value) {
+		event.preventDefault()
+		if (await saveName(true)) {
+			await nextTick()
+			const entries = [...(menu.value?.querySelectorAll('[role=menuitem]') ?? [])]
+			entries.find((each) => each.textContent.trim() === item.label)?.click()
+		}
+		return
+	}
+	if (item.href) {
+		emit('close')
+	} else {
+		event.preventDefault()
+		if (!item.disabled) {
+			choose(item)
+		}
 	}
 }
 
@@ -374,7 +418,6 @@ function close() {
 			class="deliver-sheet__groups"
 			role="menu"
 			:aria-label="title ?? head?.name"
-			@click.capture="tapInSheet"
 			@keydown="onKey">
 			<div
 				v-for="(group, index) in groups"
@@ -390,7 +433,7 @@ function close() {
 					class="deliver-sheet__item"
 					:class="{ 'deliver-sheet__item--danger': item.danger, 'deliver-sheet__item--disabled': item.disabled }"
 					:aria-disabled="item.disabled || undefined"
-					@click="item.href ? emit('close') : ($event.preventDefault(), item.disabled || choose(item))">
+					@click="onEntry($event, item)">
 					<NcIconSvgWrapper :svg="item.icon" :size="24" />
 					<span class="deliver-sheet__label">{{ item.label }}</span>
 				</a>
