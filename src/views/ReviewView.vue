@@ -178,7 +178,8 @@ const menu = computed(() => {
 	return {
 		head: {
 			...versionHead(newest),
-			rename: context.value.manages && context.value.filesWrite && newest.url ? rename : null,
+			// filesWrite is the shown Version's file: the pencil only where that is the newest, whose name the Asset has
+			rename: context.value.manages && context.value.filesWrite && newest.url && props.id === newest.id ? rename : null,
 			due: context.value.manages ? { value: context.value.asset.dueDate, set: saveDue } : null,
 		},
 		items: [
