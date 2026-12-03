@@ -125,6 +125,19 @@ function leaveField(event) {
 	}
 }
 
+/**
+ * A tap on anything else in the sheet saves the name, on its click: iOS moves no
+ * focus to a tapped link or button, so the field's blur says nothing there, and
+ * the click has landed on its target, so an entry still does its own
+ *
+ * @param {MouseEvent} event - a click in the head or on an entry
+ */
+function tapInSheet(event) {
+	if (editing.value && !event.target.closest('.deliver-menu-sheet__rename')) {
+		saveName(true)
+	}
+}
+
 /** Escape leaves the name as it was, and the sheet open */
 function cancelRename() {
 	editing.value = false
@@ -255,7 +268,11 @@ function close() {
 
 <template>
 	<BottomSheet v-if="sheet" :label="head?.name ?? title ?? ''" @close="emit('close')">
-		<div v-if="head" class="deliver-menu-sheet__head" :class="{ 'deliver-menu-sheet__head--editing': editing }">
+		<div
+			v-if="head"
+			class="deliver-menu-sheet__head"
+			:class="{ 'deliver-menu-sheet__head--editing': editing }"
+			@click.capture="tapInSheet">
 			<div class="deliver-menu-sheet__still">
 				<NcIconSvgWrapper :svg="head.icon" :size="40" />
 				<MediaStill
@@ -357,6 +374,7 @@ function close() {
 			class="deliver-sheet__groups"
 			role="menu"
 			:aria-label="title ?? head?.name"
+			@click.capture="tapInSheet"
 			@keydown="onKey">
 			<div
 				v-for="(group, index) in groups"
@@ -593,7 +611,11 @@ function close() {
 	cursor: pointer;
 }
 
+/* The icon's own box would take a button's height, its picture at the top of it: as high as the picture, it sits in the middle of the line */
 .deliver-menu-sheet__when :deep(.icon-vue) {
+	min-width: 0;
+	min-height: 0;
+	height: auto;
 	opacity: 1;
 }
 

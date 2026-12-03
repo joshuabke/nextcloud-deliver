@@ -33,7 +33,7 @@ const label = computed(() => {
 </script>
 
 <template>
-	<div
+	<span
 		v-if="modelValue || editable"
 		class="deliver-due"
 		:class="[kind && `deliver-due--${kind}`, { 'deliver-due--empty': !modelValue }]">
@@ -60,10 +60,11 @@ const label = computed(() => {
 			:modelValue="modelValue"
 			@update:modelValue="emit('update:modelValue', $event)"
 			@close="picking = false" />
-	</div>
+	</span>
 </template>
 
 <style scoped>
+/* A span, so it can stand inside a button (#342) */
 .deliver-due {
 	display: inline-flex;
 	align-items: center;
