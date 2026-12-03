@@ -10,10 +10,11 @@ const ADMIN = process.env.DELIVER_TEST_USER ?? 'admin'
 const ADMIN_PASSWORD = process.env.DELIVER_TEST_PASSWORD ?? 'adminadmin123'
 /** A user of its own, in English: the tests find buttons by their names, whatever language the admin speaks */
 const USER = 'deliver-e2e'
-const PASSWORD = 'deliver-e2e-' + randomBytes(12).toString('hex')
+/** Drawn once per run in globalSetup, so a worker that sets it again leaves the others logged in (#337) */
+const PASSWORD = 'deliver-e2e-' + (process.env.DELIVER_E2E_PASSWORD ?? randomBytes(12).toString('hex'))
 /** A second Member, someone to mention */
 const MATE = 'deliver-e2e-mate'
-const MATE_PASSWORD = 'mate-' + randomBytes(12).toString('hex')
+const MATE_PASSWORD = 'mate-' + (process.env.DELIVER_E2E_MATE_PASSWORD ?? randomBytes(12).toString('hex'))
 const CDP = process.env.DELIVER_CDP ?? 'http://127.0.0.1:9222'
 /** The browser may sit in its own container, where localhost is not Nextcloud */
 const BROWSER_URL = process.env.DELIVER_BROWSER_URL ?? URL
@@ -5722,7 +5723,7 @@ test.describe('Uploads without ffmpeg', () => {
 })
 
 /**
- * Creates the test user, or sets a fresh password on it, and keeps it in English
+ * Creates the test user, or sets its password again, and keeps it in English
  *
  * @param {import('@playwright/test').PlaywrightWorkerArgs['playwright']} playwright - to talk to the API as admin
  */
