@@ -2278,6 +2278,8 @@ test.describe('Menus on a phone', () => {
 		const panel = await sheet.boundingBox()
 		await page.touchscreen.tap(UPRIGHT.width / 2, panel.y / 2)
 		await expect(sheet).toHaveCount(0)
+		// As after any tap on the strip, a moment before the next one (#298)
+		await page.waitForTimeout(300)
 		const more = page.getByRole('button', { name: /^Actions for other/ })
 		await more.tap()
 		await sheetReady(sheet)
@@ -2286,7 +2288,9 @@ test.describe('Menus on a phone', () => {
 		await field.fill('other gone.webm')
 		await strokeDown(page, sheet.locator('.deliver-sheet__grabber'), 200)
 		await expect(sheet).toHaveCount(0)
+		// Read again from the server: nothing was renamed
 		await page.waitForTimeout(500)
+		await page.reload()
 		await expect(card(page, 'other kept')).toBeVisible()
 		await expect(card(page, 'other gone')).toHaveCount(0)
 

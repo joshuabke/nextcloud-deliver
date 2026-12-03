@@ -416,7 +416,8 @@ function close() {
 	flex-direction: column;
 	align-items: center;
 	gap: var(--default-grid-baseline);
-	padding-bottom: calc(4 * var(--default-grid-baseline));
+	/* Clear of the body's scrollbar at either side */
+	padding: 0 calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
 	text-align: center;
 }
 
