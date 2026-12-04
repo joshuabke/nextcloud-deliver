@@ -39,6 +39,8 @@ class ProjectService {
 	public const TIMECODE_MODES = ['smpte', 'frames', 'seconds'];
 	/** No Project's id, in the API and among the mutes */
 	public const NONE = 0;
+	/** The latest local modification time a browser may give, in seconds: the last of 32 bits, in 2106 */
+	private const LOCAL_MODIFIED_MAX = 4294967295;
 
 	public function __construct(
 		private ProjectMapper $projects,
@@ -348,11 +350,15 @@ class ProjectService {
 	 * @throws NotFoundException the user cannot reach the file, the Project or the Asset
 	 * @throws AccessDeniedException the file or the Asset is read-only for the user
 	 * @throws ProjectConflictException it is not a media file
-	 * @throws InvalidRequestException the Asset holds another kind of media, or an Asset is given for a new Asset
+	 * @param ?int $localModified the modification time, in seconds, the file had on the computer Deliver uploaded it from: the browser's word, kept only to recognise a local copy of the original by (#357)
+	 * @throws InvalidRequestException the Asset holds another kind of media, an Asset is given for a new Asset, or the local modification time is out of range
 	 */
-	public function enableFile(string $uid, int $fileId, ?int $projectId = null, ?int $assetId = null, bool $newAsset = false): array {
+	public function enableFile(string $uid, int $fileId, ?int $projectId = null, ?int $assetId = null, bool $newAsset = false, ?int $localModified = null): array {
 		if ($newAsset && $assetId !== null) {
 			throw new InvalidRequestException('A file goes onto an Asset or becomes a new one, not both');
+		}
+		if ($localModified !== null && ($localModified < 0 || $localModified > self::LOCAL_MODIFIED_MAX)) {
+			throw new InvalidRequestException('The local modification time is out of range');
 		}
 		$file = $this->root->getUserFolder($uid)->getFirstNodeById($fileId) ?? throw new NotFoundException('File not found');
 		if (!$file instanceof File || !Reviewable::file($file)) {
@@ -363,7 +369,7 @@ class ProjectService {
 		if ($assetId !== null) {
 			$asset = $this->assets->find($assetId) ?? throw new NotFoundException('Asset not found');
 			$this->assertSameKind($uid, $this->writableAsset($uid, $asset), $file);
-			$this->media->readAudioNow($this->stacks->intakeOnto($asset, $file, $uid));
+			$this->media->readAudioNow($this->localModified($this->stacks->intakeOnto($asset, $file, $uid), $localModified));
 			return $this->assetForFile($uid, $fileId);
 		}
 		$project = match (true) {
@@ -379,8 +385,17 @@ class ProjectService {
 		if ($project !== null && $projectId === null && !$project->isDeleted() && $this->versions->findByFile($file->getId()) === null) {
 			$this->editable($uid, $project->getId());
 		}
-		$this->media->readAudioNow($this->stacks->intake($project, $file, $uid, !$newAsset));
+		$this->media->readAudioNow($this->localModified($this->stacks->intake($project, $file, $uid, !$newAsset), $localModified));
 		return $this->assetForFile($uid, $fileId);
+	}
+
+	/** Keeps the modification time the uploading browser gave for the Version's file, where it gave one */
+	private function localModified(?Version $version, ?int $localModified): ?Version {
+		if ($version !== null && $localModified !== null && $version->getLocalModified() !== $localModified) {
+			$version->setLocalModified($localModified);
+			$this->versions->update($version);
+		}
+		return $version;
 	}
 
 	/**
@@ -1449,6 +1464,8 @@ class ProjectService {
 					) || ($version->getPlayable() === null && $version->getDerivedError() !== null),
 					'fileSize' => $file === null ? null : $bytes,
 					'fileModified' => $file?->getMTime(),
+					// What the file was modified on the computer it was uploaded from through Deliver, which recognises a local copy rather than the upload time in Files (#357)
+					'localModified' => $version->getLocalModified(),
 					// Without ffmpeg, a Member with Manage may make what it lacks in the browser, its Proxy too (ADR 0019), in one pass (#168)
 					'derivedFromBrowser' => $file === null ? [] : $this->media->fromBrowser($version, $bytes),
 					// A Member with Manage may hand in a Proxy where it gets one, and remove one handed in (ADR 0020)

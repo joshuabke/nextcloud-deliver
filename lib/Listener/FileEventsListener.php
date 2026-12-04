@@ -110,6 +110,8 @@ class FileEventsListener implements IEventListener {
 		if ($version !== null) {
 			// Whoever writes it again delivers it now; a write without an account leaves the name as it was
 			$version->setDeliveredBy($this->actor() ?? $version->getDeliveredBy());
+			// The modification time an upload through Deliver gave was that of the old content (#357)
+			$version->setLocalModified(null);
 			$this->stacks->overwritten($version, !$this->fileLock->inOwnScope());
 			$this->media->reread($version);
 			$this->media->readAudioNow($version);

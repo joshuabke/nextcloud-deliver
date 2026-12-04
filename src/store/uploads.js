@@ -516,7 +516,8 @@ export const useUploadsStore = defineStore('uploads', {
 				})
 				this.forget(item)
 				item.folder = null
-				const asset = await enableFile(item.fileId, item.projectId, item.assetId)
+				// Files shows the upload time; the original on this computer is recognised by its own (#357)
+				const asset = await enableFile(item.fileId, item.projectId, item.assetId, Math.floor(item.lastModified / 1000))
 				Object.assign(item, { status: 'done', loaded: item.size })
 				// Its Processing shows in every tab, and after a reload
 				write(DONE + asset.versionId, { versionId: asset.versionId, name: item.renamed ?? item.name, size: item.size, projectId: item.projectId, assetId: item.assetId, seen: Date.now() })

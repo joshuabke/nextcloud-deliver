@@ -9,12 +9,14 @@ const SLACK = 2
 
 /**
  * @param {{size: number, lastModified: number}} file - the local file, lastModified in milliseconds
- * @param {{fileSize: ?number, fileModified: ?number}} version - the Version's original, modified in seconds
+ * @param {{fileSize: ?number, fileModified: ?number, localModified: ?number}} version - the Version's original, its times in seconds:
+ *     the one it had on the computer it was uploaded from through Deliver, whose upload time Files shows (#357), else the one in Files
  * @return {boolean} whether the file is the original
  */
 export function isOriginal(file, version) {
-	if (typeof version.fileSize !== 'number' || typeof version.fileModified !== 'number') {
+	const modified = version.localModified ?? version.fileModified
+	if (typeof version.fileSize !== 'number' || typeof modified !== 'number') {
 		return false
 	}
-	return file.size === version.fileSize && Math.abs(Math.floor(file.lastModified / 1000) - version.fileModified) <= SLACK
+	return file.size === version.fileSize && Math.abs(Math.floor(file.lastModified / 1000) - modified) <= SLACK
 }
