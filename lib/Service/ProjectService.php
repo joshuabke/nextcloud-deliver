@@ -39,7 +39,7 @@ class ProjectService {
 	public const TIMECODE_MODES = ['smpte', 'frames', 'seconds'];
 	/** No Project's id, in the API and among the mutes */
 	public const NONE = 0;
-	/** The latest local modification time a browser may give, in seconds: the last of 32 bits, in 2106 */
+	/** The latest local modification time a browser may give, in seconds: the last of 32 bits, in 2106; the uploading browser leaves out any other (localModified in src/lib/original.js) */
 	private const LOCAL_MODIFIED_MAX = 4294967295;
 
 	public function __construct(
