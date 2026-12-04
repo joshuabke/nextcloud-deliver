@@ -44,6 +44,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setProxyHandedIn(bool $proxyHandedIn)
  * @method ?string getBrowserPassTold()
  * @method void setBrowserPassTold(?string $browserPassTold)
+ * @method ?int getLocalModified()
+ * @method void setLocalModified(?int $localModified)
  * @method string getThumbsState()
  * @method void setThumbsState(string $thumbsState)
  * @method string getScrubState()
@@ -97,6 +99,8 @@ class Version extends Entity {
 	protected ?bool $proxyHandedIn = null;
 	/** The modification time and size ("mtime:size") of the file the Managers were told a browser has to make its Proxy of (ADR 0019), so that they hear once per content */
 	protected ?string $browserPassTold = null;
+	/** The modification time, in seconds, its file had on the computer it was uploaded from through Deliver; null for a file that came another way or was written again since (#357) */
+	protected ?int $localModified = null;
 	protected string $thumbsState = 'none';
 	protected string $waveformState = 'none';
 	protected string $scrubState = 'none';
@@ -123,6 +127,7 @@ class Version extends Entity {
 		$this->addType('hasVideo', 'boolean');
 		$this->addType('hasAudio', 'boolean');
 		$this->addType('overwrittenAt', 'integer');
+		$this->addType('localModified', 'integer');
 		$this->addType('createdAt', 'integer');
 	}
 }

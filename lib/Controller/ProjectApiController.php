@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Deliver\Controller;
 
 use OCA\Deliver\Service\FileOperations;
+use OCA\Deliver\Service\InvalidRequestException;
 use OCA\Deliver\Service\ProjectMembers;
 use OCA\Deliver\Service\ProjectService;
 use OCP\AppFramework\Http;
@@ -191,8 +192,14 @@ class ProjectApiController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	public function enableFile(int $fileId, ?int $projectId = null, ?int $assetId = null, bool $newAsset = false): Response {
-		return $this->guard(fn () => $this->service->enableFile((string)$this->userId, $fileId, $projectId, $assetId, $newAsset), Http::STATUS_CREATED);
+	/** @param mixed $localModified the modification time, in seconds, the file had on the computer Deliver uploaded it from (#357); a typed int would take any text as 0 */
+	public function enableFile(int $fileId, ?int $projectId = null, ?int $assetId = null, bool $newAsset = false, mixed $localModified = null): Response {
+		return $this->guard(function () use ($fileId, $projectId, $assetId, $newAsset, $localModified) {
+			if ($localModified !== null && !is_int($localModified)) {
+				throw new InvalidRequestException('The local modification time is a whole number of seconds');
+			}
+			return $this->service->enableFile((string)$this->userId, $fileId, $projectId, $assetId, $newAsset, $localModified);
+		}, Http::STATUS_CREATED);
 	}
 
 	#[NoAdminRequired]

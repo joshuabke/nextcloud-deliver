@@ -6514,6 +6514,62 @@ test.describe('Uploads without ffmpeg', () => {
 		}
 	})
 
+	test('takes the original back from this computer after an upload through Deliver, whose time Files does not keep (#357)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav) } })
+		const id = (await created.json()).ocs.data.id
+		const newest = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets[0]?.versions[0]
+		const thumbs = async () => {
+			const versionId = (await newest())?.id
+			return versionId && (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${versionId}?format=json`)).json()).ocs.data.versions[0].derived.thumbs.state
+		}
+		// Exported a year before it goes up; Playwright's files carry no time of their own
+		const exported = { bytes: readFileSync(CLIP).toString('base64'), lastModified: Date.now() - 365 * 24 * 3600 * 1000 }
+		const pick = (input) => input.evaluate((element, { bytes, lastModified }) => {
+			const files = new DataTransfer()
+			files.items.add(new File([Uint8Array.from(atob(bytes), (char) => char.charCodeAt(0))], 'clip.webm', { type: 'video/webm', lastModified }))
+			element.files = files.files
+			element.dispatchEvent(new Event('change', { bubbles: true }))
+		}, exported)
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		const page = await context.newPage()
+		const action = page.getByRole('menuitem', { name: 'Make missing derived media from a file on this computer' })
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await page.getByRole('button', { name: 'Upload', exact: true }).click()
+			const uploads = page.getByRole('dialog', { name: 'Uploads' })
+			await pick(uploads.locator('input[type=file][multiple]'))
+			await expect.poll(thumbs, { timeout: 30_000 }).toBe('ready')
+			const uploaded = await newest()
+			expect(uploaded.fileModified).toBeGreaterThan(Math.floor(exported.lastModified / 1000) + 60)
+
+			// Made again, what the server cannot make is missing, and the file on this computer makes it
+			expect((await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${uploaded.id}/regenerate?format=json`)).ok()).toBe(true)
+			await expect.poll(async () => (await newest()).derivedFromBrowser).toContain('thumbs')
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(async () => {
+				await page.keyboard.press('Escape')
+				await card(page, 'clip').click({ button: 'right' })
+				await expect(action).toBeVisible({ timeout: 1000 })
+			}).toPass()
+			const chooser = page.waitForEvent('filechooser')
+			await action.click()
+			await pick((await chooser).element())
+			await expect.poll(thumbs, { timeout: 30_000 }).toBe('ready')
+			await expect(page.getByText('This file is not the original of this Version')).toHaveCount(0)
+		} finally {
+			await context.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('the Asset card offers to make missing derived media in this browser only while something is missing, and never with ffmpeg (#168)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
