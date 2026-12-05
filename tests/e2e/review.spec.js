@@ -6083,7 +6083,7 @@ test.describe('Uploads whose name is taken', () => {
 		expect((await versions()).flat().map(([name]) => name).sort()).toEqual(['lost.wav', 'mix.wav'])
 	})
 
-	test('a chunked upload whose last answer was lost is taken only where the file there has its size and the time the upload started (#262)', async () => {
+	test('a chunked upload whose last answer was lost is taken only where the file there has its size and its own time (#262)', async () => {
 		// Chunks of 5 MiB, the least Deliver sends, so a WAV of 6 MB goes up in two and is joined by a MOVE
 		const occ = (...args) => execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'config:system:' + args[0], 'files.chunked_upload.max_size', ...args.slice(1)], { stdio: 'pipe' })
 		// An instance's own value comes back afterwards; get fails where there is none
@@ -6127,14 +6127,19 @@ test.describe('Uploads whose name is taken', () => {
 			})
 			await page.getByRole('button', { name: 'Upload', exact: true }).click()
 			const uploads = page.getByRole('dialog', { name: 'Uploads' })
-			const started = Math.floor(Date.now() / 1000)
-			await uploads.locator('input[type=file][multiple]').setInputFiles({ name: 'ours.wav', mimeType: 'audio/wav', buffer: big })
+			// Exported a week before it goes up; Playwright's files carry no time of their own
+			const exported = Date.now() - 7 * 24 * 3600 * 1000
+			const pick = (name) => uploads.locator('input[type=file][multiple]').evaluate((element, { name, bytes, lastModified }) => {
+				const files = new DataTransfer()
+				files.items.add(new File([Uint8Array.from(atob(bytes), (char) => char.charCodeAt(0))], name, { type: 'audio/wav', lastModified }))
+				element.files = files.files
+				element.dispatchEvent(new Event('change', { bubbles: true }))
+			}, { name, bytes: big.toString('base64'), lastModified: exported })
+			await pick('ours.wav')
 			await expect(uploads.getByText('Open', { exact: true })).toBeVisible({ timeout: 30000 })
-			// Files shows when it was uploaded
-			const modified = Date.parse((await api.fetch(`${dav}/ours.wav`, { method: 'HEAD' })).headers()['last-modified']) / 1000
-			expect(modified).toBeGreaterThanOrEqual(started)
-			expect(modified).toBeLessThanOrEqual(Math.floor(Date.now() / 1000))
-			await uploads.locator('input[type=file][multiple]').setInputFiles({ name: 'theirs.wav', mimeType: 'audio/wav', buffer: big })
+			// Files shows the file's own time, not when it was uploaded
+			expect((await api.fetch(`${dav}/ours.wav`, { method: 'HEAD' })).headers()['last-modified']).toBe(new Date(Math.floor(exported / 1000) * 1000).toUTCString())
+			await pick('theirs.wav')
 			await expect(uploads.locator('.deliver-uploads__status--error')).toHaveText('A file with this name is already in the folder.', { timeout: 30000 })
 			await expect(uploads.getByRole('button', { name: 'Try again' })).toBeVisible()
 			await expect(uploads.getByLabel('New name')).toHaveCount(0)
@@ -6514,7 +6519,7 @@ test.describe('Uploads without ffmpeg', () => {
 		}
 	})
 
-	test('takes the original back from this computer after an upload through Deliver, whose time Files does not keep (#357)', async ({ playwright }) => {
+	test('takes the original back from this computer after an upload through Deliver, whose time Files keeps (#357)', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
@@ -6546,7 +6551,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await pick(uploads.locator('input[type=file][multiple]'))
 			await expect.poll(thumbs, { timeout: 30_000 }).toBe('ready')
 			const uploaded = await newest()
-			expect(uploaded.fileModified).toBeGreaterThan(Math.floor(exported.lastModified / 1000) + 60)
+			expect(uploaded.fileModified).toBe(Math.floor(exported.lastModified / 1000))
 
 			// Made again, what the server cannot make is missing, and the file on this computer makes it
 			expect((await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${uploaded.id}/regenerate?format=json`)).ok()).toBe(true)

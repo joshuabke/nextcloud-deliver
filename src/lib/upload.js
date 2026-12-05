@@ -4,6 +4,7 @@
  * proxies and goes on where it stopped (spec: Discovery and stacking). The
  * request function is axios or a fake of it, so only `browserEnv` touches `window`, when called.
  */
+import { localModified } from './original.js'
 
 /**
  * @param {AbortSignal} signal - stops the upload; a cancel ends the waiting too
@@ -186,10 +187,11 @@ export async function uploadFile({ request, file, target, onTaken = null, upload
 		}
 		return false
 	})
-	// Files shows when the file was uploaded: the time this upload started, one for all its attempts, which also tells
-	// it from another file of its name after a lost answer
-	const mtime = Math.floor(Date.now() / 1000)
-	const stamp = { 'X-OC-Mtime': String(mtime) }
+	// Files shows the file's own modification time, as after Nextcloud's own upload and a sync client, the same for all
+	// its attempts, which also tells it from another file of its name after a lost answer. Out of range none is sent:
+	// Nextcloud gives it the time it arrives, and nothing proves it after a lost answer
+	const mtime = localModified(file)
+	const stamp = mtime === null ? {} : { 'X-OC-Mtime': String(mtime) }
 	// Whether an upload that stopped has no chunks left: joined, perhaps, though nobody heard
 	let gone = false
 	// Ask first, so a taken name is refused now rather than after the whole upload
@@ -275,8 +277,9 @@ export async function uploadFile({ request, file, target, onTaken = null, upload
 	}
 	// A MOVE whose answer is lost (a proxy giving up while the server joins a large file) may have worked all the same.
 	// Sent again, it would find its folder gone, so the file there is taken as this one where it has this one's size and
-	// start time; another file that took the name meanwhile has not, unless it is as large and came in the same second. An answer the server did give stands: a 412
-	// means another file took the name meanwhile, and that is not this one.
+	// the time it sent; another file that took the name meanwhile has not, unless it is as large and as old to the second.
+	// Without a time sent nothing is taken. An answer the server did give stands: a 412 means another file took the name
+	// meanwhile, and that is not this one.
 	return finish(async () => {
 		try {
 			const moved = await request({ method: 'MOVE', url: `${folder}/.file`, headers: { ...headers, ...stamp, Destination: target, Overwrite: 'F' }, signal })
@@ -284,7 +287,7 @@ export async function uploadFile({ request, file, target, onTaken = null, upload
 			return fileIdOf(moved)
 		} catch (error) {
 			const answered = error.response?.status !== undefined && error.response.status < 500
-			const arrived = signal?.aborted || answered ? null : await ownFileAt(request, target, file.size, mtime, signal)
+			const arrived = signal?.aborted || answered || mtime === null ? null : await ownFileAt(request, target, file.size, mtime, signal)
 			if (arrived) {
 				return arrived
 			}
