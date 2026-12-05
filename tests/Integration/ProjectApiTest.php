@@ -125,39 +125,6 @@ class ProjectApiTest extends TestCase {
 		self::assertCount(1, $this->nc->ocs('GET', "/versions/{$intro['data']['versionId']}/comments")['data']['comments'], 'restored with its Comments');
 	}
 
-	/**
-	 * Files shows when a file was uploaded through Deliver; the time it had on
-	 * the computer it came from is kept to recognise a local copy of the
-	 * original by, as the browser's word for nothing else (#357)
-	 */
-	public function testAnUploadThroughDeliverKeepsTheLocalModificationTimeOfItsFile(): void {
-		$named = $this->nc->ocs('POST', '/projects', ['name' => 'Originals']);
-		self::assertSame(201, $named['status'], json_encode($named['data']));
-		$projectId = $named['data']['id'];
-		$this->projects[] = [$this->nc, $projectId];
-		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
-		$this->nc->put("{$this->root}/synced.mp4", 'not really a video');
-		$fileId = $this->nc->fileId("{$this->root}/cut.mp4");
-
-		foreach (['yesterday', '1700000000', 1700000000.5, -1, 4294967296, true] as $invalid) {
-			$refused = $this->nc->ocs('POST', '/assets', ['fileId' => $fileId, 'projectId' => $projectId, 'localModified' => $invalid]);
-			self::assertSame(400, $refused['status'], 'refused: ' . json_encode($invalid));
-		}
-		self::assertSame(404, $this->nc->ocs('GET', "/files/$fileId/asset")['status'], 'a refused time enables nothing');
-
-		$enabled = $this->nc->ocs('POST', '/assets', ['fileId' => $fileId, 'projectId' => $projectId, 'localModified' => 1700000000]);
-		self::assertSame(201, $enabled['status'], json_encode($enabled['data']));
-		self::assertSame(201, $this->nc->ocs('POST', '/assets', ['fileId' => $this->nc->fileId("{$this->root}/synced.mp4"), 'projectId' => $projectId])['status']);
-		$newest = fn (string $name) => $this->stacks($this->nc, $projectId)[$name][0];
-		self::assertSame(1700000000, $newest('cut')['localModified']);
-		self::assertGreaterThan(1700000000, $newest('cut')['fileModified'], 'Files keeps the time of the upload');
-		self::assertNull($newest('synced')['localModified'], 'a file that came another way has only the time in Files');
-
-		// Written again, the file is no longer what that computer had
-		$this->nc->put("{$this->root}/cut.mp4", 'another cut');
-		self::assertNull($newest('cut')['localModified']);
-	}
-
 	public function testAFileRemovedFromAFolderProjectStaysOutOfAutoIntake(): void {
 		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
 		$this->nc->put("{$this->root}/other.mp4", 'not really a video');

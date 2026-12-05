@@ -4,7 +4,6 @@ import { defineStore } from 'pinia'
 import { chunkSizeFor, decodeInTurn, enableFile, errorMessage, getVersion, giveAudioWaveform, giveLoudness, measureWavInTurn, regenerateVersion, uploadsUrl } from '../api.js'
 import { n, t } from '../lib/l10n.js'
 import { mediaKind, reviewable, stackKind } from '../lib/media.js'
-import { localModified } from '../lib/original.js'
 import { cannotConvert, clearProxies, convertInTurn, dropProxy, handInPass, inspect, uploadProxy } from '../lib/proxy.js'
 import { atUpload, lightest, passOf } from '../lib/proxyPlan.js'
 import { refusal } from '../lib/unsupported.js'
@@ -517,8 +516,7 @@ export const useUploadsStore = defineStore('uploads', {
 				})
 				this.forget(item)
 				item.folder = null
-				// Files shows the upload time; the original on this computer is recognised by its own (#357)
-				const asset = await enableFile(item.fileId, item.projectId, item.assetId, localModified(item))
+				const asset = await enableFile(item.fileId, item.projectId, item.assetId)
 				Object.assign(item, { status: 'done', loaded: item.size })
 				// Its Processing shows in every tab, and after a reload
 				write(DONE + asset.versionId, { versionId: asset.versionId, name: item.renamed ?? item.name, size: item.size, projectId: item.projectId, assetId: item.assetId, seen: Date.now() })

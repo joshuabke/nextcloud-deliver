@@ -84,10 +84,9 @@ export const getAssetForFile = (fileId) => axios.get(url(`/files/${fileId}/asset
  * @param {number} fileId - a media file
  * @param {?number} projectId - its Project, 0 for No Project; without one it joins the Folder Project above it, else No Project
  * @param {?number} assetId - the Asset it becomes the next Version of, instead of an Asset of its own
- * @param {?number} localModified - for a file uploaded through Deliver, the modification time it has on this computer, in seconds (#357)
  * @return {Promise<object>} the Asset as the Files sidebar shows it
  */
-export const enableFile = (fileId, projectId = null, assetId = null, localModified = null) => axios.post(url('/assets'), { fileId, projectId, assetId, localModified }).then(data)
+export const enableFile = (fileId, projectId = null, assetId = null) => axios.post(url('/assets'), { fileId, projectId, assetId }).then(data)
 // Puts an Asset into a Project, or into No Project for 0; no file moves
 export const assignAsset = (id, projectId) => axios.put(url(`/assets/${id}/project`), { projectId }).then(data)
 export const updateAsset = (id, fields) => axios.put(url(`/assets/${id}`), fields).then(data)
