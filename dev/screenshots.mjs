@@ -17,7 +17,8 @@
  *
  * chromedp/headless-shell carries only DejaVu, and no emoji: copy Noto Sans,
  * Noto Sans Mono and Noto Color Emoji (github.com/google/fonts, ofl/) into
- * its /usr/share/fonts and restart it, or the shots look off and Reactions
+ * its /usr/share/fonts, empty its /var/cache/fontconfig (the image's cache
+ * hides the new fonts) and restart it, or the shots look off and Reactions
  * show as boxes.
  */
 import { chromium, request } from '@playwright/test'
