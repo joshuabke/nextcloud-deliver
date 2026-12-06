@@ -96,5 +96,5 @@ A version with a pre-release part (`1.0.0-beta.1`) becomes a pre-release on GitH
 
 Once any instance has installed a store release, the database schema only moves forward through new migrations; the shipped migration is never rewritten again.
 
-`node dev/screenshots.mjs` takes the App Store screenshots in `docs/screenshots/` again after UI changes; its header says what it needs.
+`node dev/screenshots.mjs` takes the App Store screenshots in `docs/screenshots/` again after UI changes; its header says what it needs. The store shows screenshots through its own proxy, which keeps an image under its URL for good, so `make release` gives the screenshot URLs in `info.xml` the version as `?v=`; a screenshot replaced under the same name reaches the store with the next release.
 
