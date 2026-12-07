@@ -21,13 +21,22 @@ const picking = ref(false)
 const today = dayOf(new Date())
 
 const kind = computed(() => props.modelValue ? urgency(props.modelValue, today) : null)
+/** The pill shows the date alone, its calendar says what it is; the whole phrase is what screen readers say and the tooltip */
+const date = computed(() => props.modelValue
+	? new Date(props.modelValue + 'T12:00:00').toLocaleDateString(getCanonicalLocale(), { day: 'numeric', month: 'short' })
+	: null)
 const label = computed(() => {
 	if (!props.modelValue) {
 		return t('deliver', 'Due Date')
 	}
+	return { today: t('deliver', 'Today'), tomorrow: t('deliver', 'Tomorrow') }[kind.value] ?? date.value
+})
+const phrase = computed(() => {
+	if (!props.modelValue) {
+		return null
+	}
 	const named = { today: t('deliver', 'Due today'), tomorrow: t('deliver', 'Due tomorrow') }[kind.value]
-	const date = new Date(props.modelValue + 'T12:00:00').toLocaleDateString(getCanonicalLocale(), { day: 'numeric', month: 'short' })
-	return named ?? (kind.value === 'overdue' ? t('deliver', 'Was due {date}', { date }) : t('deliver', 'Due {date}', { date }))
+	return named ?? (kind.value === 'overdue' ? t('deliver', 'Was due {date}', { date: date.value }) : t('deliver', 'Due {date}', { date: date.value }))
 })
 
 </script>
@@ -41,10 +50,14 @@ const label = computed(() => {
 			:is="editable ? 'button' : 'span'"
 			:type="editable ? 'button' : undefined"
 			class="deliver-due__button"
-			:title="editable ? t('deliver', 'Set the Due Date; Members are reminded the day before and on the day') : undefined"
+			:title="editable ? t('deliver', 'Set the Due Date; Members are reminded the day before and on the day') : phrase ?? undefined"
 			@click="picking = editable">
 			<NcIconSvgWrapper :svg="calendarIcon" :size="16" inline />
-			<span>{{ label }}</span>
+			<template v-if="phrase">
+				<span class="deliver-due__label" aria-hidden="true">{{ label }}</span>
+				<span class="hidden-visually">{{ phrase }}</span>
+			</template>
+			<span v-else>{{ label }}</span>
 		</component>
 		<button
 			v-if="editable && modelValue"

@@ -282,6 +282,9 @@ test.describe('Review view', () => {
 		// Frame stepping is exact: five steps at 25 fps land on 00:00:00:05; C brings hidden Comments back
 		await page.getByRole('button', { name: 'Hide Comments' }).click()
 		await expect(page.locator('.deliver-player__circle')).toHaveCount(0)
+		// With the list hidden, the controls offer what C does
+		const commentButton = page.getByRole('button', { name: 'Comment (C)' })
+		await expect(commentButton).toBeVisible()
 		const height = (await page.locator('.deliver-player__stage').boundingBox()).height
 		// Focus the page without touching the player
 		await page.locator('.deliver-review__title').click()
@@ -293,6 +296,7 @@ test.describe('Review view', () => {
 		await page.keyboard.press('c')
 		await expect(page.locator('#deliver-comment-body')).toBeFocused()
 		await expect(page.locator('.deliver-comments__anchor')).toHaveText(/00:00:00:05/)
+		await expect(commentButton).toHaveCount(0)
 		await page.locator('#deliver-comment-body').fill('sound starts too early')
 		await page.locator('.deliver-comments__form button[title="Send (Enter)"]').click()
 
@@ -416,7 +420,9 @@ test.describe('Review view', () => {
 		const due = page.getByRole('dialog', { name: 'Due Date' })
 		await due.getByLabel('Due Date').fill('2030-01-31')
 		await due.getByRole('button', { name: 'Save' }).click()
-		await expect(page.locator('.deliver-due')).toContainText('Due')
+		// The pill shows the date alone; its name says what the date is
+		await expect(page.locator('.deliver-due__label')).toHaveText('Jan 31')
+		await expect(page.getByRole('button', { name: 'Due Jan 31' })).toBeVisible()
 		await expect(page.locator('.deliver-due__clear')).toBeVisible()
 		// It lights up under the pointer, as other buttons do
 		await page.locator('.deliver-due__button').hover()
@@ -1796,21 +1802,28 @@ test.describe('The bar on a phone', () => {
 		const share = page.getByRole('button', { name: 'Share', exact: true })
 		await expect(page.locator('.deliver-layout__bar .deliver-due')).toBeVisible()
 		const more = page.getByRole('button', { name: 'More', exact: true })
+		const commentButton = page.locator('.deliver-player__controls').getByRole('button', { name: 'Comment', exact: true })
 		const buttons = [
 			page.getByRole('link', { name: /^Back to/ }),
 			page.getByRole('button', { name: 'Approve', exact: true }),
 			page.locator('.deliver-layout__bar .deliver-version-picker button'),
-			share,
 		]
-		// Sideways what the menu holds upright stands in the bar as icons (#296)
+		// Sideways what the menu holds upright stands in the bar as icons (#296); upright Share goes into the menu too, so the names keep their room
 		const menu = ['Previous Asset', 'Next Asset', 'New Version'].map((name) => page.getByRole('button', { name, exact: true }))
 		for (const [width, height] of [[393, 852], [375, 667], [852, 393], [932, 430], [640, 360]]) {
 			await page.setViewportSize({ width, height })
 			const sideways = width > height
 			await expect(page.locator(sideways ? '.deliver-layout--sideways' : '.deliver-layout--upright')).toHaveCount(1)
 			// Sideways the list beside the picture opens from the bar, not from a button over the picture
-			await oneRow(page, sideways ? [...buttons, ...menu, page.getByRole('button', { name: 'Show Comments' })] : [...buttons, more], sideways ? 44 : 56)
+			await oneRow(page, sideways ? [...buttons, share, ...menu, page.getByRole('button', { name: 'Show Comments' })] : [...buttons, more], sideways ? 44 : 56)
 			await expect(more).toHaveCount(sideways ? 0 : 1)
+			await expect(share).toHaveCount(sideways ? 1 : 0)
+			// Without the list in sight the controls offer to comment, as C does on a keyboard
+			await expect(commentButton).toHaveCount(sideways ? 1 : 0)
+			if (!sideways) {
+				// Upright the Project's name over the Asset's keeps room beside the Due Date, where it had a letter left
+				expect((await page.locator('.deliver-review__project').boundingBox()).width).toBeGreaterThanOrEqual(96)
+			}
 			expect(await clearCorner(page.locator('.deliver-player__stage'))).toBe(true)
 		}
 		// Even on the narrowest sideways the name gives way, not a button; New Version still picks a file
@@ -1822,7 +1835,8 @@ test.describe('The bar on a phone', () => {
 		await page.setViewportSize({ width: 375, height: 667 })
 		await expect(page.locator('.deliver-layout--upright')).toHaveCount(1)
 		expect(await page.locator('.deliver-review__title .deliver-name__head').evaluate((head) => head.scrollWidth > head.clientWidth)).toBe(true)
-		await share.tap()
+		await more.tap()
+		await page.getByRole('menuitem', { name: 'Share' }).tap()
 		// A sheet from below (#343)
 		const links = page.locator('.deliver-sheet').getByRole('dialog', { name: /^Review Links on/ })
 		await expect(links).toBeVisible()
@@ -1850,6 +1864,13 @@ test.describe('The bar on a phone', () => {
 		await page.getByRole('button', { name: 'Leave fullscreen' }).tap()
 		await expect(page.locator('.deliver-player--fullscreen')).toHaveCount(0)
 		await expect.poll(() => reachable(share)).toBe(true)
+		// In fullscreen too, the controls' Comment button leaves it and brings the list out beside the picture, with the field to write in
+		await page.getByRole('button', { name: 'Fullscreen', exact: true }).tap()
+		await expect(page.locator('.deliver-player--fullscreen')).toHaveCount(1)
+		await commentButton.tap()
+		await expect(page.locator('.deliver-player--fullscreen')).toHaveCount(0)
+		await expect(page.locator('.deliver-layout__panel')).toBeVisible()
+		await expect(page.locator('#deliver-comment-body')).toBeFocused()
 		await phone.close()
 	})
 
@@ -2766,7 +2787,11 @@ test.describe('Menus on a phone', () => {
 		const sheet = page.getByRole('dialog', { name: /^other/ })
 		await sheetReady(sheet)
 		await expect(sheet.locator('.deliver-menu-sheet__line')).toContainText('V1')
-		expect(await labels(sheet)).toEqual(['Previous Asset', 'Next Asset', 'New Version'])
+		// The pencil sits in the middle of its circle, not at its top
+		const [circle, glyph] = await sheet.locator('.deliver-menu-sheet__pencil').evaluate((button) => [button, button.querySelector('svg')].map((each) => each.getBoundingClientRect()).map((box) => box.y + box.height / 2))
+		expect(Math.abs(circle - glyph)).toBeLessThanOrEqual(1)
+		// Upright Share is in the menu too, ahead of the steps
+		expect(await labels(sheet)).toEqual(['Share', 'Previous Asset', 'Next Asset', 'New Version'])
 		// Turned sideways the sheet goes, and turned upright again it stays closed until ⋯ is tapped
 		await page.setViewportSize({ width: UPRIGHT.height, height: UPRIGHT.width })
 		await expect(sheet).toHaveCount(0)

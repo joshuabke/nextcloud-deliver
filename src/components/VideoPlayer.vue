@@ -4,6 +4,7 @@ import caretIcon from '@mdi/svg/svg/chevron-up.svg?raw'
 import closeIcon from '@mdi/svg/svg/close.svg?raw'
 import captionsOffIcon from '@mdi/svg/svg/closed-caption-outline.svg?raw'
 import captionsIcon from '@mdi/svg/svg/closed-caption.svg?raw'
+import commentIcon from '@mdi/svg/svg/comment-plus-outline.svg?raw'
 import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import skipForwardIcon from '@mdi/svg/svg/fast-forward-10.svg?raw'
 import fullscreenExitIcon from '@mdi/svg/svg/fullscreen-exit.svg?raw'
@@ -66,6 +67,8 @@ const props = defineProps({
 	pending: { type: Object, default: null },
 	/** Whether the field is open at the Waveform (N12): the view hands it in as the composer slot */
 	composing: { type: Boolean, default: false },
+	/** Whether the Comment list is out of sight, so the controls offer a button to comment, as C does; in fullscreen they always do */
+	commentButton: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['comment', 'jump', 'reply', 'swipe', 'seeked', 'closeComposer', 'update:mode', 'update:drawing'])
@@ -79,7 +82,7 @@ const video = ref(null)
 const muted = ref(false)
 /** On a phone the bar is shorter and the picture answers to fingers */
 const isMobile = useIsMobile()
-const { fullscreen, filling, toggle: toggleFullscreen } = useFullscreen(root)
+const { fullscreen, filling, toggle: toggleFullscreen, exit: leaveFullscreen } = useFullscreen(root)
 const frame = ref(0)
 const durationFrames = ref(0)
 const playing = ref(false)
@@ -838,9 +841,12 @@ function onKey(event) {
 	actions[action]()
 }
 
-/** C, or the Comment button: the Range if one is set, else the current Frame; the picture or the sound stops, audio too */
-function comment() {
+/** C, or the Comment button: the Range if one is set, else the current Frame; the picture or the sound stops, audio too, and fullscreen ends, so the field shows */
+async function comment() {
 	pause()
+	if (fullscreen.value) {
+		await leaveFullscreen()
+	}
 	emit('comment', range.value ?? { inFrame: frame.value, outFrame: null })
 }
 
@@ -1196,6 +1202,15 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 
 			<div class="deliver-player__group deliver-player__group--end">
 				<NcButton
+					v-if="canComment && (commentButton || fullscreen)"
+					variant="tertiary"
+					:aria-label="t('deliver', 'Comment')"
+					@click="comment">
+					<template #icon>
+						<NcIconSvgWrapper :svg="commentIcon" />
+					</template>
+				</NcButton>
+				<NcButton
 					variant="tertiary"
 					:aria-label="muted ? t('deliver', 'Sound on') : t('deliver', 'Mute')"
 					@click="muted = !muted">
@@ -1392,6 +1407,16 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 						<NcIconSvgWrapper :svg="closeIcon" :size="16" inline />
 					</button>
 				</div>
+				<NcButton
+					v-if="canComment && (commentButton || fullscreen)"
+					variant="tertiary"
+					:aria-label="t('deliver', 'Comment (C)')"
+					:title="t('deliver', 'Comment (C)')"
+					@click="comment">
+					<template #icon>
+						<NcIconSvgWrapper :svg="commentIcon" />
+					</template>
+				</NcButton>
 				<NcActions
 					v-if="captions.length"
 					variant="tertiary"

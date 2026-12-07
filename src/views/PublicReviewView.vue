@@ -74,12 +74,14 @@ const menu = computed(() => ({
 	].filter(Boolean),
 }))
 
+/** The Comment list out of sight: the player then offers a button to comment */
+const collapsed = listOutOfSight(panelOpen, isMobile)
 const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
 	version,
 	projectMode: computed(() => context.value?.project.timecodeMode ?? 'smpte'),
 	projectFps: computed(() => context.value?.project.fps ?? { num: 25, den: 1 }),
 	refresh: reload,
-	collapsed: listOutOfSight(panelOpen, isMobile),
+	collapsed,
 	openPanel: () => {
 		panelOpen.value = true
 	},
@@ -261,6 +263,7 @@ async function claim({ name, email, mail }) {
 				:comments="store.threads"
 				:clock="clock"
 				:canComment="store.canComment === true && store.me?.type !== 'unnamed'"
+				:commentButton="collapsed"
 				:pending="pinned"
 				:watermark="context.flags.watermark ? watermarkText : null"
 				:composing="composing"
