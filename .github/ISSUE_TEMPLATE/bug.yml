@@ -21,7 +21,7 @@ body:
     id: deliver
     attributes:
       label: Deliver version
-      description: Apps → Deliver, or the admin settings of Deliver
+      description: Shown next to Deliver in Apps → Your apps
       placeholder: "0.22.0"
     validations:
       required: true
