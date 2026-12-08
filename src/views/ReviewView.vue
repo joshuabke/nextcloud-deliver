@@ -298,6 +298,7 @@ function upload(event) {
 			</div>
 			<DueDate
 				v-if="!isMobile"
+				class="deliver-review__due"
 				:modelValue="context.asset.dueDate"
 				:editable="context.manages"
 				@update:modelValue="setDue" />
@@ -452,6 +453,17 @@ function upload(event) {
 .deliver-review__due {
 	flex: none;
 	font-size: 12px;
+}
+
+/* In the bar a slim pill, under the buttons beside it */
+.deliver-review__due :deep(.deliver-due__button) {
+	gap: 3px;
+	padding: 1px 7px;
+}
+
+.deliver-review__due :deep(.icon-vue svg) {
+	width: 14px;
+	height: 14px;
 }
 
 .deliver-review__project {

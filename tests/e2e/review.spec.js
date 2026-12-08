@@ -423,7 +423,8 @@ test.describe('Review view', () => {
 		// The pill shows the date alone; its name says what the date is
 		await expect(page.locator('.deliver-due__label')).toHaveText('Jan 31')
 		await expect(page.getByRole('button', { name: 'Due Jan 31' })).toBeVisible()
-		await expect(page.locator('.deliver-due__clear')).toBeVisible()
+		// No × beside it: the dialog clears it
+		await expect(page.locator('.deliver-due__clear')).toHaveCount(0)
 		// It lights up under the pointer, as other buttons do
 		await page.locator('.deliver-due__button').hover()
 		await expect(page.locator('.deliver-due__button')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')

@@ -1,6 +1,5 @@
 <script setup>
 import calendarIcon from '@mdi/svg/svg/calendar-clock.svg?raw'
-import closeIcon from '@mdi/svg/svg/close.svg?raw'
 import { getCanonicalLocale } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -59,15 +58,7 @@ const phrase = computed(() => {
 			</template>
 			<span v-else>{{ label }}</span>
 		</component>
-		<button
-			v-if="editable && modelValue"
-			type="button"
-			class="deliver-due__clear"
-			:aria-label="t('deliver', 'Clear the Due Date')"
-			:title="t('deliver', 'Clear the Due Date')"
-			@click="emit('update:modelValue', null)">
-			<NcIconSvgWrapper :svg="closeIcon" :size="14" inline />
-		</button>
+		<!-- Cleared in its dialog: an × beside the date was easy to hit by mistake -->
 		<DueDateDialog
 			v-if="picking"
 			:modelValue="modelValue"
@@ -88,8 +79,7 @@ const phrase = computed(() => {
 }
 
 /* Through .deliver-due: Nextcloud's global button rule outranks a single class and would add its margin and font size */
-.deliver-due .deliver-due__button,
-.deliver-due .deliver-due__clear {
+.deliver-due .deliver-due__button {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
@@ -113,10 +103,6 @@ const phrase = computed(() => {
 .deliver-due button:hover,
 .deliver-due button:focus {
 	background: var(--color-primary-element-light-hover);
-}
-
-.deliver-due .deliver-due__clear {
-	padding: 3px 8px 3px 0;
 }
 
 .deliver-due--empty {
