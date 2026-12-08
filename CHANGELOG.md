@@ -23,7 +23,7 @@
 - Wrong modification time in Files after an upload through Deliver ([#363](https://github.com/joshuabke/nextcloud-deliver/pull/363)).
 - An upload taking over another file of the same name after a lost connection ([#358](https://github.com/joshuabke/nextcloud-deliver/pull/358)).
 - Missing Proxy reminder after a Proxy was dropped ([#350](https://github.com/joshuabke/nextcloud-deliver/pull/350)).
-- "Process again" missing in the Review view after a failed upload ([#349](https://github.com/joshuabke/nextcloud-deliver/pull/349)).
+- "Process again" missing in the Review view after a failed Processing ([#349](https://github.com/joshuabke/nextcloud-deliver/pull/349)).
 - Wrong reason in the mail asking for a Proxy ([#347](https://github.com/joshuabke/nextcloud-deliver/pull/347)).
 - File names cut off in the uploads window on a phone ([#356](https://github.com/joshuabke/nextcloud-deliver/pull/356)).
 
