@@ -1,0 +1,22 @@
+name: Feedback or idea
+description: Tell what works for you, what is missing or what got in your way
+title: "(feedback) "
+labels: [feedback]
+body:
+  - type: textarea
+    id: who
+    attributes:
+      label: What do you review with Deliver?
+      description: For example edits for clients, mixes with a band, VFX shots in a team, and what you used before.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Your feedback
+      description: What works, what is missing, what confused you. Small things are welcome too.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup (optional)
+      placeholder: "Nextcloud 33, own server with ffmpeg, Chrome on macOS"
