@@ -2,9 +2,10 @@ name: PR title
 
 # The squash merge makes the PR title the commit on main, and feat and fix
 # titles become the changelog lines (cliff.toml): Conventional Commits only.
-# Nothing is checked out, so pull_request_target runs no code of the PR.
+# A plain pull_request: GitHub blocks pull_request_target on public
+# repositories by default, and reading the title needs no rights beyond read.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
