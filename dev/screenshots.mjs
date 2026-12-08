@@ -1,6 +1,6 @@
 /**
  * The App Store screenshots (docs/screenshots/; review.png is the README's
- * banner), all 21:9 (1680×720 at device scale 2), taken from the dev instance with
+ * banner), all 2880×1500 (1440×750 at device scale 2), taken from the dev instance with
  * footage from Tears of Steel, (CC) Blender Foundation | mango.blender.org.
  *
  * node dev/screenshots.mjs
@@ -36,8 +36,8 @@ const OUT = new globalThis.URL('../docs/screenshots/', import.meta.url).pathname
 const FILM = 'https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov'
 const OCS = { 'OCS-APIREQUEST': 'true', Accept: 'application/json' }
 const API = '/ocs/v2.php/apps/deliver/api/v1'
-/** Every shot in CSS px, as the README's banner: 21:9 */
-const FRAME = { width: 1680, height: 720 }
+/** Every shot in CSS px, as the README's banner: a laptop's window, 2880×1500 at device scale 2 */
+const FRAME = { width: 1440, height: 750 }
 /** An iPhone 16 Pro, upright */
 const PHONE = { width: 393, height: 852 }
 
@@ -264,7 +264,7 @@ async function standOn(page, anchor) {
  *
  * @param {import('@playwright/test').Page} page - logged in, for Nextcloud's background
  * @param {string[]} files - four PNGs at PHONE size and device scale 3
- * @param {string} path - where the 21:9 picture goes
+ * @param {string} path - where the picture goes, at FRAME's size
  */
 async function collage(page, files, path) {
 	await page.goto('/apps/deliver/')
