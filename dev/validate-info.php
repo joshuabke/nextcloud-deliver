@@ -7,3 +7,4 @@ echo $ok ? "info.xml: valid against the App Store schema\n" : "info.xml: INVALID
 foreach (libxml_get_errors() as $e) {
 	echo '  - ' . trim($e->message) . "\n";
 }
+exit($ok ? 0 : 1);
