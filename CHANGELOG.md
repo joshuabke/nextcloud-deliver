@@ -4,28 +4,28 @@
 
 ### Added
 
-- Open the list and form dialogs as sheets from below on a phone ([#352](https://github.com/joshuabke/nextcloud-deliver/pull/352)).
-- Show the display options on the Project list ([#354](https://github.com/joshuabke/nextcloud-deliver/pull/354)).
-- Rename an Asset and set its Due Date in the head of its sheet on a phone ([#351](https://github.com/joshuabke/nextcloud-deliver/pull/351)).
-- Open the Review view's menus and a Version's ⋯ as sheets on a phone ([#356](https://github.com/joshuabke/nextcloud-deliver/pull/356)).
-- Offer a Comment button in the player while the Comment list is out of sight, in fullscreen too ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Dialogs open as sheets from below on a phone ([#352](https://github.com/joshuabke/nextcloud-deliver/pull/352)).
+- Display options on the Project list ([#354](https://github.com/joshuabke/nextcloud-deliver/pull/354)).
+- Rename an Asset and set its Due Date from its menu on a phone ([#351](https://github.com/joshuabke/nextcloud-deliver/pull/351)).
+- Review view menus open as sheets on a phone ([#356](https://github.com/joshuabke/nextcloud-deliver/pull/356)).
+- Comment button in the player when the Comments are hidden ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
 
 ### Changed
 
-- Keep a phone's Review bar, held upright, to Back, the names, Approval and Version, and move Compare and Share into its ⋯ menu ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
-- Show a Due Date as its date alone, and clear it in the Review view through its dialog ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
-- Show on/off settings in dialogs as switches instead of checkboxes ([#352](https://github.com/joshuabke/nextcloud-deliver/pull/352)).
-- Call the formats list in the uploads window "Supported formats" and keep it closed ([#346](https://github.com/joshuabke/nextcloud-deliver/pull/346)).
+- Simpler Review bar on a phone: Compare and Share are in the ⋯ menu ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Due Dates show just the date ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Switches instead of checkboxes in dialogs ([#352](https://github.com/joshuabke/nextcloud-deliver/pull/352)).
+- The formats list in the uploads window stays closed ([#346](https://github.com/joshuabke/nextcloud-deliver/pull/346)).
 
 ### Fixed
 
-- Store screenshots not updating in the App Store ([#364](https://github.com/joshuabke/nextcloud-deliver/pull/364)).
-- Files showing the upload time instead of the file's own modification time after an upload through Deliver, so the original on this computer was refused as differing when making a Version's missing derived media ([#363](https://github.com/joshuabke/nextcloud-deliver/pull/363)).
-- Another file of the same name taken as the new Version after a failed name check and an upload that lost its answer ([#358](https://github.com/joshuabke/nextcloud-deliver/pull/358)).
-- Managers never told again that a browser has to make a Proxy when a Proxy handed in just as the reminder went out was later dropped by a regeneration ([#350](https://github.com/joshuabke/nextcloud-deliver/pull/350)).
-- The Review view's New Version button going idle after an upload's Processing failed, leaving no way to Process again ([#349](https://github.com/joshuabke/nextcloud-deliver/pull/349)).
-- The mail asking a Manager to make a Proxy in a browser saying the video does not play when it only goes above the Proxy bitrate threshold ([#347](https://github.com/joshuabke/nextcloud-deliver/pull/347)).
-- A phone's uploads sheet squeezing the file name beside Process again and Open ([#356](https://github.com/joshuabke/nextcloud-deliver/pull/356)).
+- Store screenshots not updating ([#364](https://github.com/joshuabke/nextcloud-deliver/pull/364)).
+- Wrong modification time in Files after an upload through Deliver ([#363](https://github.com/joshuabke/nextcloud-deliver/pull/363)).
+- An upload taking over another file of the same name after a lost connection ([#358](https://github.com/joshuabke/nextcloud-deliver/pull/358)).
+- Missing Proxy reminder after a Proxy was dropped ([#350](https://github.com/joshuabke/nextcloud-deliver/pull/350)).
+- "Process again" missing in the Review view after a failed upload ([#349](https://github.com/joshuabke/nextcloud-deliver/pull/349)).
+- Wrong reason in the mail asking for a Proxy ([#347](https://github.com/joshuabke/nextcloud-deliver/pull/347)).
+- File names cut off in the uploads window on a phone ([#356](https://github.com/joshuabke/nextcloud-deliver/pull/356)).
 
 ## 0.21.1 – 2026-12-01
 
