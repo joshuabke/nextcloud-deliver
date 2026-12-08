@@ -12,20 +12,20 @@
 
 ### Changed
 
-- Keep the phone's Review bar upright to back, names, Approval and Version, with Compare and Share in its menu ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Keep a phone's Review bar, held upright, to Back, the names, Approval and Version, and move Compare and Share into its ⋯ menu ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
 - Show a Due Date as its date alone, and clear it in the Review view through its dialog ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Show on/off settings in dialogs as switches instead of checkboxes ([#352](https://github.com/joshuabke/nextcloud-deliver/pull/352)).
 - Call the formats list in the uploads window "Supported formats" and keep it closed ([#346](https://github.com/joshuabke/nextcloud-deliver/pull/346)).
 
 ### Fixed
 
 - Store screenshots not updating in the App Store ([#364](https://github.com/joshuabke/nextcloud-deliver/pull/364)).
-- Files showing the upload time instead of the file's own modification time after an upload through Deliver ([#363](https://github.com/joshuabke/nextcloud-deliver/pull/363)).
-- The original on this computer refused as differing when making a Version's missing derived media ([#361](https://github.com/joshuabke/nextcloud-deliver/pull/361)).
-- Another file of the same name taken as the new Version after an upload lost its answer ([#358](https://github.com/joshuabke/nextcloud-deliver/pull/358)).
-- Managers not told again that a Proxy is needed when a reminder crossed a Proxy hand-in ([#350](https://github.com/joshuabke/nextcloud-deliver/pull/350)).
-- A failed Processing out of reach from the Review view's New Version button ([#349](https://github.com/joshuabke/nextcloud-deliver/pull/349)).
-- The browser-pass mail saying a video does not play when it only needs a lighter Proxy ([#347](https://github.com/joshuabke/nextcloud-deliver/pull/347)).
-- The pencil off-centre in the head of a phone's sheet ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Files showing the upload time instead of the file's own modification time after an upload through Deliver, so the original on this computer was refused as differing when making a Version's missing derived media ([#363](https://github.com/joshuabke/nextcloud-deliver/pull/363)).
+- Another file of the same name taken as the new Version after a failed name check and an upload that lost its answer ([#358](https://github.com/joshuabke/nextcloud-deliver/pull/358)).
+- Managers never told again that a browser has to make a Proxy when a Proxy handed in just as the reminder went out was later dropped by a regeneration ([#350](https://github.com/joshuabke/nextcloud-deliver/pull/350)).
+- The Review view's New Version button going idle after an upload's Processing failed, leaving no way to Process again ([#349](https://github.com/joshuabke/nextcloud-deliver/pull/349)).
+- The mail asking a Manager to make a Proxy in a browser saying the video does not play when it only goes above the Proxy bitrate threshold ([#347](https://github.com/joshuabke/nextcloud-deliver/pull/347)).
+- A phone's uploads sheet squeezing the file name beside Process again and Open ([#356](https://github.com/joshuabke/nextcloud-deliver/pull/356)).
 
 ## 0.21.1 – 2026-12-01
 
