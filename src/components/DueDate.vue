@@ -49,7 +49,7 @@ const phrase = computed(() => {
 			:is="editable ? 'button' : 'span'"
 			:type="editable ? 'button' : undefined"
 			class="deliver-due__button"
-			:title="editable ? t('deliver', 'Set the Due Date; Members are reminded the day before and on the day') : phrase ?? undefined"
+			:title="editable ? t('deliver', 'Set the Due Date; Members are reminded the day before and on the day') : undefined"
 			@click="picking = editable">
 			<NcIconSvgWrapper :svg="calendarIcon" :size="16" inline />
 			<template v-if="phrase">
