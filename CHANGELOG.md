@@ -8,10 +8,16 @@
 - Show the display options on the Project list.
 - Rename an Asset and set its Due Date in the head of its sheet on a phone.
 - Open the Review view's menus and a Version's ⋯ as sheets on a phone.
+- Offer a Comment button in the player while the Comment list is out of sight, in fullscreen too.
+
+### Changed
+
+- Keep the phone's Review bar upright to back, names, Approval and Version, with Compare and Share in its menu.
+- Show a Due Date as its date alone, and clear it in the Review view through its dialog.
+- Call the formats list in the uploads window "Supported formats" and keep it closed.
 
 ### Fixed
 
-- Call the formats list in the uploads window "Supported formats" and keep it closed.
 - Say in the browser-pass mail why a video needs its Proxy.
 - Keep a Proxy hand-in from being undone by a late reminder.
 - Keep a failed Processing at hand in the Review view's New Version button.
@@ -19,7 +25,7 @@
 - Recognise the original of a Version uploaded through Deliver.
 - Keep an uploaded file's own modification time in Files.
 - Give the store screenshots a URL per release.
-- Keep the phone's Review bar to the essentials and offer a Comment button without the list.
+- Centre the pencil in the head of a phone's sheet.
 
 ## 0.21.1 – 2026-12-01
 
