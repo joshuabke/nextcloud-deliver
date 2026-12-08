@@ -87,19 +87,19 @@ Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blende
 - **1.1 – Takes:** die Takes einer Aufnahmesitzung auf einer Zeitleiste vergleichen, an derselben Stelle zwischen ihnen springen und den passenden kommentieren
 
 Screenshots: Filmmaterial aus Tears of Steel, (CC) Blender Foundation | mango.blender.org.]]></description>
-	<version>0.21.1</version>
+	<version>0.22.0</version>
 	<licence>agpl</licence>
 	<author mail="joshua@boeke.dev">Joshua Böke</author>
 	<namespace>Deliver</namespace>
 	<category>multimedia</category>
 	<bugs>https://github.com/joshuabke/nextcloud-deliver/issues</bugs>
 	<repository>https://github.com/joshuabke/nextcloud-deliver</repository>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/review.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/audio.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/compare.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/project.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/uploads.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/phone.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/review.png?v=0.22.0</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/audio.png?v=0.22.0</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/compare.png?v=0.22.0</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/project.png?v=0.22.0</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/uploads.png?v=0.22.0</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/phone.png?v=0.22.0</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="33" max-version="35"/>
