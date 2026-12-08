@@ -29,7 +29,7 @@ make occ ARGS="deliver:worker --once"  # any occ command inside the dev containe
 make down
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks on every pull request that is not a draft (so a PR stays a draft until its review approves and CI runs once), then starts the dev instance with `.github/compose.ci.yml` (no GPU, bound to localhost only) for the integration and browser tests.
+CI (`.github/workflows/ci.yml`) runs the same checks on every pull request that is not a draft (so a PR stays a draft until its review approves and CI runs once), then starts the dev instance with `.github/compose.ci.yml` (no GPU, bound to localhost only) for the integration and browser tests. Beyond text, a pull request always runs the front-end and PHP checks, which take a minute, and only the instance jobs its files need (`dev/ci-jobs.mjs`): store text in `appinfo/info.xml` needs neither, a front-end change whose translations the server does not use only the browser tests, and a file no rule knows, a change to the CI itself and every push to `main` run everything. A new kind of file gets its rule there.
 
 `docker/` holds the instance data and is gitignored. Every mail the instance sends lands in a Mailpit container instead of going out; its inbox is on port 8025, bound like Nextcloud. `dev/opcache.ini` makes the container pick up PHP edits immediately.
 
