@@ -1,0 +1,57 @@
+name: Bug
+description: Something in Deliver does not work as it should
+title: "(bug) "
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. Open a Project
+        2. …
+  - type: input
+    id: deliver
+    attributes:
+      label: Deliver version
+      description: Shown next to Deliver in Apps → Your apps
+      placeholder: "0.22.0"
+    validations:
+      required: true
+  - type: input
+    id: nextcloud
+    attributes:
+      label: Nextcloud version and hosting
+      placeholder: "33.0.2, own server with Docker / Hetzner Storage Share / …"
+    validations:
+      required: true
+  - type: dropdown
+    id: ffmpeg
+    attributes:
+      label: ffmpeg on the server
+      options:
+        - "Yes"
+        - "No"
+        - "I don't know"
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: "Firefox 140 on Windows / Safari on iPhone / …"
+  - type: textarea
+    id: file
+    attributes:
+      label: The file, if it is about one
+      description: Codec, container, resolution and length, or the output of `ffprobe` if you have it. Please do not upload footage you may not share.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Errors from the browser console or the Nextcloud log
+      render: text
