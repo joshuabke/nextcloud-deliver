@@ -1,5 +1,6 @@
 # The changelog section of a release, from the squashed PR titles since the
-# last tag: feat and fix titles become its lines, every other type stays out.
+# last tag: feat and fix titles become its lines, each linked to its PR, every
+# other type stays out.
 # `make release` writes it; see docs/development.md.
 
 [changelog]
@@ -10,7 +11,7 @@ body = """
 {% for group, commits in groups %}{% if groups | length > 1 %}
 ### {{ group | striptags }}
 {% endif %}
-{% for commit in commits %}- {{ commit.message | split(pat="\n") | first | trim | upper_first | trim_end_matches(pat=".") }}.
+{% for commit in commits %}{% set parts = commit.message | split(pat="\n") | first | trim | split(pat=" ([#") %}- {{ parts | first | upper_first | trim_end_matches(pat=".") }}{% if parts | length > 1 %} ([#{{ parts | last }}{% endif %}.
 {% endfor %}{% endfor %}
 """
 footer = ""
@@ -21,9 +22,9 @@ conventional_commits = true
 filter_unconventional = true
 split_commits = false
 tag_pattern = "v[0-9]*"
-# GitHub appends the PR number to a squashed title
+# GitHub appends the PR number to a squashed title: it becomes a link after the line, where the fault and its fix are told in full
 commit_preprocessors = [
-  { pattern = '(?m) *\(#\d+\)$', replace = "" },
+  { pattern = '(?m) *\(#(\d+)\)$', replace = " ([#${1}](https://github.com/joshuabke/nextcloud-deliver/pull/${1}))" },
 ]
 commit_parsers = [
   { message = "^feat", group = "<!-- 0 -->Added" },
