@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.22.0 – 2026-12-08
+
+### Added
+
+- Dialogs open as sheets from below on a phone ([#352](https://github.com/joshuabke/nextcloud-deliver/pull/352)).
+- Display options on the Project list ([#354](https://github.com/joshuabke/nextcloud-deliver/pull/354)).
+- Rename an Asset and set its Due Date from its menu on a phone ([#351](https://github.com/joshuabke/nextcloud-deliver/pull/351)).
+- Review view menus open as sheets on a phone ([#356](https://github.com/joshuabke/nextcloud-deliver/pull/356)).
+- Comment button in the player when the Comments are hidden ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+
+### Changed
+
+- Simpler Review bar on a phone: Compare and Share are in the ⋯ menu ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Due Dates show just the date ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Switches instead of checkboxes in dialogs ([#352](https://github.com/joshuabke/nextcloud-deliver/pull/352)).
+- The formats list in the uploads window stays closed ([#346](https://github.com/joshuabke/nextcloud-deliver/pull/346)).
+
+### Fixed
+
+- Store screenshots not updating ([#364](https://github.com/joshuabke/nextcloud-deliver/pull/364)).
+- Wrong modification time in Files after an upload through Deliver ([#363](https://github.com/joshuabke/nextcloud-deliver/pull/363)).
+- An upload taking over another file of the same name after a lost connection ([#358](https://github.com/joshuabke/nextcloud-deliver/pull/358)).
+- Missing Proxy reminder after a Proxy was dropped ([#350](https://github.com/joshuabke/nextcloud-deliver/pull/350)).
+- "Process again" missing in the Review view after a failed Processing ([#349](https://github.com/joshuabke/nextcloud-deliver/pull/349)).
+- Wrong reason in the mail asking for a Proxy ([#347](https://github.com/joshuabke/nextcloud-deliver/pull/347)).
+- File names cut off in the uploads window on a phone ([#356](https://github.com/joshuabke/nextcloud-deliver/pull/356)).
+
 ## 0.21.1 – 2026-12-01
 
 ### Changed
