@@ -1,7 +1,8 @@
 name: CI
 
 # Text alone needs no build and no test run. A draft pull request runs nothing:
-# it is marked ready once its review approves, and that is its run
+# it is marked ready once its review approves, and that is its run. Of the
+# rest, a pull request runs the jobs its files need (dev/ci-jobs.mjs)
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -18,8 +19,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  frontend:
+  # Which jobs the change needs; a push on main runs them all
+  changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.jobs.outputs.frontend }}
+      php: ${{ steps.jobs.outputs.php }}
+      integration: ${{ steps.jobs.outputs.integration }}
+      browser: ${{ steps.jobs.outputs.browser }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # A pull request checks out its merge commit, whose first parent is the base
+          fetch-depth: 2
+      - id: jobs
+        # bash with pipefail, so that a failing script fails the run instead of skipping every job
+        shell: bash
+        run: node dev/ci-jobs.mjs ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} | tee -a "$GITHUB_OUTPUT"
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -33,7 +54,8 @@ jobs:
       - run: npm run build
 
   php:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.php == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -45,6 +67,7 @@ jobs:
       - run: composer cs:check
       - run: composer psalm
       - run: vendor/bin/phpunit --testsuite Unit
+      - run: php dev/validate-info.php
 
   # The HTTP API and the browser flows against a real Nextcloud, the same
   # instance `make up` starts on a developer machine. Waiting on that
@@ -52,7 +75,8 @@ jobs:
   # in three shards and the browser tests in a job of their own, each against
   # an instance of its own.
   integration:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
     name: integration (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     strategy:
@@ -78,7 +102,8 @@ jobs:
         run: $COMPOSE exec -T nextcloud tail -n 100 data/nextcloud.log || true
 
   browser:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
     # A browser that never answers fails here, not after six hours
     timeout-minutes: 30
