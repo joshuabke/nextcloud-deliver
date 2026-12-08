@@ -41,7 +41,7 @@ const items = computed(() => props.versions.map((each) => ({
 		<span v-if="versions.length < 2" class="deliver-version-picker__pill">v{{ number }}</span>
 		<template v-else-if="isMobile">
 			<NcButton
-				class="deliver-version-picker__menu deliver-caret-after"
+				class="deliver-version-picker__menu deliver-version-picker__menu--slim deliver-caret-after"
 				variant="primary"
 				aria-haspopup="dialog"
 				@click="open = true">
@@ -104,5 +104,15 @@ const items = computed(() => props.versions.map((each) => ({
 .button-vue.deliver-version-picker__menu {
 	min-height: 30px;
 	padding-inline: 10px;
+}
+
+/* On a phone the caret keeps only its own width, not a whole button's, so the bar leaves the names their room */
+.button-vue.deliver-version-picker__menu--slim {
+	padding-inline: 8px 2px;
+}
+
+.deliver-version-picker__menu--slim :deep(.button-vue__icon) {
+	width: 20px;
+	min-width: 20px;
 }
 </style>

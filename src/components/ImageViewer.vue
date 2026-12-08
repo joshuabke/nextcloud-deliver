@@ -1,4 +1,5 @@
 <script setup>
+import commentIcon from '@mdi/svg/svg/comment-plus-outline.svg?raw'
 import fullscreenExitIcon from '@mdi/svg/svg/fullscreen-exit.svg?raw'
 import fullscreenIcon from '@mdi/svg/svg/fullscreen.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
@@ -26,6 +27,8 @@ const props = defineProps({
 	/** The Comments; the one picked last shows its Drawing */
 	comments: { type: Array, default: () => [] },
 	canComment: { type: Boolean, default: false },
+	/** Whether the Comment list is out of sight, so the controls offer a button to comment, as C does; in fullscreen they always do */
+	commentButton: { type: Boolean, default: false },
 	watermark: { type: String, default: null },
 	drawing: { type: Boolean, default: false },
 })
@@ -35,7 +38,7 @@ const emit = defineEmits(['comment', 'swipe', 'update:drawing'])
 const root = ref(null)
 const picture = ref({ width: 0, height: 0 })
 const isMobile = useIsMobile()
-const { fullscreen, filling, toggle: toggleFullscreen } = useFullscreen(root)
+const { fullscreen, filling, toggle: toggleFullscreen, exit: leaveFullscreen } = useFullscreen(root)
 /** On a phone: tap for fullscreen, two fingers to zoom, a swipe to the next Asset (story 104) */
 const { zoom, reset: resetZoom, listeners: gestures } = useGestures({
 	tap: () => {
@@ -89,8 +92,16 @@ function onLoad(event) {
 function onKey(event) {
 	if (actionFor(event) === 'comment' && props.canComment) {
 		event.preventDefault()
-		emit('comment', { inFrame: 0, outFrame: null })
+		comment()
 	}
+}
+
+/** C or the Comment button; fullscreen ends, so the field shows */
+async function comment() {
+	if (fullscreen.value) {
+		await leaveFullscreen()
+	}
+	emit('comment', { inFrame: 0, outFrame: null })
 }
 
 onMounted(() => {
@@ -132,6 +143,16 @@ onBeforeUnmount(() => {
 		</div>
 		<div class="deliver-still__controls">
 			<span class="deliver-still__size">{{ picture.width ? `${picture.width} × ${picture.height}` : '' }}</span>
+			<NcButton
+				v-if="canComment && (commentButton || fullscreen)"
+				variant="tertiary"
+				:aria-label="t('deliver', 'Comment (C)')"
+				:title="t('deliver', 'Comment (C)')"
+				@click="comment">
+				<template #icon>
+					<NcIconSvgWrapper :svg="commentIcon" />
+				</template>
+			</NcButton>
 			<NcButton
 				variant="tertiary"
 				:aria-label="fullscreen ? t('deliver', 'Leave fullscreen') : t('deliver', 'Fullscreen')"

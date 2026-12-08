@@ -10,7 +10,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
  * turning it upright again leaves fullscreen.
  *
  * @param {import('vue').Ref<HTMLElement|null>} root - the element to show fullscreen
- * @return {{fullscreen: import('vue').Ref<boolean>, filling: import('vue').Ref<boolean>, toggle: () => void}}
+ * @return {{fullscreen: import('vue').Ref<boolean>, filling: import('vue').Ref<boolean>, toggle: () => void, exit: () => Promise<void>}}
  */
 export function useFullscreen(root) {
 	const fullscreen = ref(false)
@@ -39,15 +39,16 @@ export function useFullscreen(root) {
 	}
 
 	/**
-	 *
+	 * @return {Promise<void>} settled once the browser has left its fullscreen, so what is outside the player can take the focus
 	 */
 	function exit() {
 		if (filling.value) {
 			filling.value = false
 			fullscreen.value = false
 		} else if (document.fullscreenElement) {
-			document.exitFullscreen()
+			return document.exitFullscreen().catch(() => {})
 		}
+		return Promise.resolve()
 	}
 
 	/**
@@ -95,5 +96,5 @@ export function useFullscreen(root) {
 		window.removeEventListener('keydown', onKey)
 	})
 
-	return { fullscreen, filling, toggle }
+	return { fullscreen, filling, toggle, exit }
 }

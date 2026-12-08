@@ -737,7 +737,10 @@ OC.L10N.register(
 			"%n Ordner",
 			"%n Ordner"
 		],
-		"Filter: {name}": "Filter: {name}"
+		"Filter: {name}": "Filter: {name}",
+		"Today": "Heute",
+		"Tomorrow": "Morgen",
+		"Comment (C)": "Kommentieren (C)"
 	},
 	undefined
 );

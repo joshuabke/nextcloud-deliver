@@ -574,7 +574,11 @@ function close() {
 	cursor: pointer;
 }
 
+/* The icon in the middle of its circle: as a block its glyph sat at the top */
 .deliver-menu-sheet__tool :deep(.icon-vue) {
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	opacity: 1;
 }
 

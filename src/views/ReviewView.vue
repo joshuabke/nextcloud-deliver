@@ -52,8 +52,10 @@ const router = useRouter()
 const store = useCommentsStore()
 const projects = useProjectsStore()
 const panelOpen = usePanelOpen()
-/** A phone gets the essentials in the bar and the rest in its menu; comparing, exporting and restacking stay on larger screens */
+/** A phone gets the essentials in the bar and the rest in its menu; exporting and restacking stay on larger screens */
 const isMobile = useIsMobile()
+/** A phone held upright: Compare and Share go into the menu, so the names in the bar keep their room */
+const upright = computed(() => isMobile.value && !landscape.value)
 useLiveUpdates(store)
 const context = ref(null)
 const error = ref(null)
@@ -85,14 +87,17 @@ const compareWith = computed(() => {
 	return (stack[index + 1] ?? stack[0])?.id
 })
 const folderUrl = computed(() => uploadFolder(context.value?.versions ?? []))
+const mayShare = computed(() => Boolean(context.value?.access.share && version.value?.url))
 const mayUpload = computed(() => Boolean(context.value?.manages && context.value.filesWrite && folderUrl.value))
 
+/** The Comment list out of sight: the player then offers a button to comment */
+const collapsed = listOutOfSight(panelOpen, isMobile)
 const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
 	version,
 	projectMode: computed(() => context.value?.project.timecodeMode ?? 'smpte'),
 	projectFps: computed(() => context.value?.project.fps ?? { num: 25, den: 1 }),
 	refresh: reload,
-	collapsed: listOutOfSight(panelOpen, isMobile),
+	collapsed,
 	openPanel: () => {
 		panelOpen.value = true
 	},
@@ -190,7 +195,9 @@ const menu = computed(() => {
 			due: context.value.manages ? { value: context.value.asset.dueDate, set: saveDue } : null,
 		},
 		items: [
-			{ label: t('deliver', 'Previous Asset'), icon: previousIcon, disabled: assetIndex.value <= 0, action: () => step(-1) },
+			upright.value && context.value.versions.length > 1 && { label: t('deliver', 'Compare with another Version'), icon: compareIcon, group: 'review', action: () => router.push(`/compare/${compareWith.value}/${props.id}`) },
+			upright.value && mayShare.value && { label: t('deliver', 'Share'), icon: shareIcon, group: 'review', action: () => { sharing.value = true } },
+			{ label: t('deliver', 'Previous Asset'), icon: previousIcon, group: 'step', disabled: assetIndex.value <= 0, action: () => step(-1) },
 			{ label: t('deliver', 'Next Asset'), icon: nextIcon, disabled: assetIndex.value < 0 || assetIndex.value >= assets.value.length - 1, action: () => step(1) },
 			mayUpload.value && { label: t('deliver', 'New Version'), icon: uploadIcon, action: () => fileInput.value.click() },
 			// Upright the sheet's head has the calendar
@@ -291,6 +298,7 @@ function upload(event) {
 			</div>
 			<DueDate
 				v-if="!isMobile"
+				class="deliver-review__due"
 				:modelValue="context.asset.dueDate"
 				:editable="context.manages"
 				@update:modelValue="setDue" />
@@ -300,8 +308,9 @@ function upload(event) {
 		</template>
 		<template #end>
 			<ApprovalControl />
+			<!-- Upright on a phone Compare and Share are in the menu -->
 			<NcButton
-				v-if="context.versions.length > 1"
+				v-if="context.versions.length > 1 && !upright"
 				variant="tertiary"
 				:to="`/compare/${compareWith}/${id}`"
 				:aria-label="t('deliver', 'Compare with another Version')"
@@ -320,9 +329,9 @@ function upload(event) {
 					hidden
 					@change="upload">
 			</template>
-			<!-- On a phone too, as an icon: the name gives way to it -->
+			<!-- Sideways on a phone as an icon -->
 			<NcButton
-				v-if="context.access.share && version?.url"
+				v-if="mayShare && !upright"
 				:variant="isMobile ? 'tertiary' : undefined"
 				:aria-label="t('deliver', 'Share')"
 				@click="sharing = true">
@@ -358,6 +367,7 @@ function upload(event) {
 			:comments="store.threads"
 			:clock="clock"
 			:canComment="store.canComment === true"
+			:commentButton="collapsed"
 			:pending="pinned"
 			:composing="composing"
 			@comment="startComment"
@@ -443,6 +453,17 @@ function upload(event) {
 .deliver-review__due {
 	flex: none;
 	font-size: 12px;
+}
+
+/* In the bar a slim pill, under the buttons beside it */
+.deliver-review__due :deep(.deliver-due__button) {
+	gap: 3px;
+	padding: 1px 7px;
+}
+
+.deliver-review__due :deep(.icon-vue svg) {
+	width: 14px;
+	height: 14px;
 }
 
 .deliver-review__project {
