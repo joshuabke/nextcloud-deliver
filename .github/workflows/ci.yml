@@ -34,6 +34,8 @@ jobs:
           # A pull request checks out its merge commit, whose first parent is the base
           fetch-depth: 2
       - id: jobs
+        # bash with pipefail, so that a failing script fails the run instead of skipping every job
+        shell: bash
         run: node dev/ci-jobs.mjs ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} | tee -a "$GITHUB_OUTPUT"
 
   frontend:
