@@ -1794,7 +1794,7 @@ test.describe('The bar on a phone', () => {
 		return element.contains(document.elementFromPoint(box.right - 20, box.top + 20))
 	})
 
-	test('back, name, Version, Approval and Share stand in one row upright and sideways, and fullscreen or writing sideways hide it (#285)', async () => {
+	test('back, name, Version and Approval stand in one row upright, with Share sideways, fullscreen or writing sideways hide it, and the Comment button shows without the list (#285)', async () => {
 		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: { width: 393, height: 852 } })
 		const page = await phone.newPage()
 		await login(page)
@@ -1865,6 +1865,15 @@ test.describe('The bar on a phone', () => {
 		await page.getByRole('button', { name: 'Leave fullscreen' }).tap()
 		await expect(page.locator('.deliver-player--fullscreen')).toHaveCount(0)
 		await expect.poll(() => reachable(share)).toBe(true)
+		// Upright on the smallest, in fullscreen the Comment button joins the controls: the length gives way, the time stays clear of the buttons
+		await page.setViewportSize({ width: 375, height: 667 })
+		await page.getByRole('button', { name: 'Fullscreen', exact: true }).tap()
+		await expect(commentButton).toBeVisible()
+		const time = await page.locator('.deliver-player__time').boundingBox()
+		const end = await page.locator('.deliver-player__controls .deliver-player__group--end').boundingBox()
+		expect(time.x + time.width).toBeLessThanOrEqual(end.x)
+		await page.getByRole('button', { name: 'Leave fullscreen' }).tap()
+		await page.setViewportSize({ width: 852, height: 393 })
 		// In fullscreen too, the controls' Comment button leaves it and brings the list out beside the picture, with the field to write in
 		await page.getByRole('button', { name: 'Fullscreen', exact: true }).tap()
 		await expect(page.locator('.deliver-player--fullscreen')).toHaveCount(1)

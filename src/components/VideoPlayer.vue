@@ -1186,7 +1186,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 			@reply="barCard = null; emit('reply', $event)" />
 
 		<!-- A phone: one row, Play and the time on the left; skipping, Frame steps and the settings in one menu -->
-		<div v-if="isMobile" class="deliver-player__controls">
+		<div v-if="isMobile" class="deliver-player__controls" :class="{ 'deliver-player__controls--comment': canComment && (commentButton || fullscreen) }">
 			<div class="deliver-player__group">
 				<NcButton
 					variant="tertiary"
@@ -1912,9 +1912,15 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	}
 }
 
-/* The narrowest have room for where the player stands only */
+/* The narrowest have room for where the player stands only; with the Comment button a fourth button needs it sooner */
 @container deliver-player (max-width: 345px) {
 	.deliver-player__duration {
+		display: none;
+	}
+}
+
+@container deliver-player (max-width: 390px) {
+	.deliver-player__controls--comment .deliver-player__duration {
 		display: none;
 	}
 }
