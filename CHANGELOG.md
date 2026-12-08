@@ -4,28 +4,28 @@
 
 ### Added
 
-- Open the list and form dialogs as sheets from below on a phone.
-- Show the display options on the Project list.
-- Rename an Asset and set its Due Date in the head of its sheet on a phone.
-- Open the Review view's menus and a Version's ⋯ as sheets on a phone.
-- Offer a Comment button in the player while the Comment list is out of sight, in fullscreen too.
+- Open the list and form dialogs as sheets from below on a phone ([#352](https://github.com/joshuabke/nextcloud-deliver/pull/352)).
+- Show the display options on the Project list ([#354](https://github.com/joshuabke/nextcloud-deliver/pull/354)).
+- Rename an Asset and set its Due Date in the head of its sheet on a phone ([#351](https://github.com/joshuabke/nextcloud-deliver/pull/351)).
+- Open the Review view's menus and a Version's ⋯ as sheets on a phone ([#356](https://github.com/joshuabke/nextcloud-deliver/pull/356)).
+- Offer a Comment button in the player while the Comment list is out of sight, in fullscreen too ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
 
 ### Changed
 
-- Keep the phone's Review bar upright to back, names, Approval and Version, with Compare and Share in its menu.
-- Show a Due Date as its date alone, and clear it in the Review view through its dialog.
-- Call the formats list in the uploads window "Supported formats" and keep it closed.
+- Keep the phone's Review bar upright to back, names, Approval and Version, with Compare and Share in its menu ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Show a Due Date as its date alone, and clear it in the Review view through its dialog ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
+- Call the formats list in the uploads window "Supported formats" and keep it closed ([#346](https://github.com/joshuabke/nextcloud-deliver/pull/346)).
 
 ### Fixed
 
-- Say in the browser-pass mail why a video needs its Proxy.
-- Keep a Proxy hand-in from being undone by a late reminder.
-- Keep a failed Processing at hand in the Review view's New Version button.
-- Take a file after a lost upload answer only where it is this upload.
-- Recognise the original of a Version uploaded through Deliver.
-- Keep an uploaded file's own modification time in Files.
-- Give the store screenshots a URL per release.
-- Centre the pencil in the head of a phone's sheet.
+- Store screenshots not updating in the App Store ([#364](https://github.com/joshuabke/nextcloud-deliver/pull/364)).
+- Files showing the upload time instead of the file's own modification time after an upload through Deliver ([#363](https://github.com/joshuabke/nextcloud-deliver/pull/363)).
+- The original on this computer refused as differing when making a Version's missing derived media ([#361](https://github.com/joshuabke/nextcloud-deliver/pull/361)).
+- Another file of the same name taken as the new Version after an upload lost its answer ([#358](https://github.com/joshuabke/nextcloud-deliver/pull/358)).
+- Managers not told again that a Proxy is needed when a reminder crossed a Proxy hand-in ([#350](https://github.com/joshuabke/nextcloud-deliver/pull/350)).
+- A failed Processing out of reach from the Review view's New Version button ([#349](https://github.com/joshuabke/nextcloud-deliver/pull/349)).
+- The browser-pass mail saying a video does not play when it only needs a lighter Proxy ([#347](https://github.com/joshuabke/nextcloud-deliver/pull/347)).
+- The pencil off-centre in the head of a phone's sheet ([#365](https://github.com/joshuabke/nextcloud-deliver/pull/365)).
 
 ## 0.21.1 – 2026-12-01
 
