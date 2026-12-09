@@ -6694,6 +6694,83 @@ test.describe('Uploads without ffmpeg', () => {
 		}
 	})
 
+	test('says why a file picked on this computer makes nothing, wherever the Project is scrolled', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const id = (await created.json()).ocs.data.id
+		// From a sync client, more than the window shows: no browser made anything of them
+		for (const name of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+			expect((await api.fetch(`${dav}/clip-${name}.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		const assets = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets
+		await expect.poll(async () => {
+			execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+			return (await assets()).filter((asset) => asset.versions[0].derivedFromBrowser.includes('thumbs')).length
+		}, { timeout: 60_000 }).toBe(8)
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 500 } })
+		const page = await context.newPage()
+		const bytes = readFileSync(CLIP).toString('base64')
+		// The one furthest down
+		const last = page.locator('.deliver-card').last()
+		const pick = async (lastModified) => {
+			const action = page.getByRole('menuitem', { name: 'Make missing derived media from a file on this computer' })
+			await expect(async () => {
+				await page.keyboard.press('Escape')
+				await last.click({ button: 'right' })
+				await expect(action).toBeVisible({ timeout: 1000 })
+			}).toPass()
+			const chooser = page.waitForEvent('filechooser')
+			await action.click()
+			await (await chooser).element().evaluate((element, file) => {
+				const files = new DataTransfer()
+				files.items.add(new File([Uint8Array.from(atob(file.bytes), (char) => char.charCodeAt(0))], 'clip.webm', { type: 'video/webm', lastModified: file.lastModified }))
+				element.files = files.files
+				element.dispatchEvent(new Event('change', { bubbles: true }))
+			}, { bytes, lastModified })
+		}
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(page.locator('.deliver-card')).toHaveCount(8)
+			const name = (await last.textContent()).match(/clip-[a-h]/)[0]
+			const version = (await assets()).find((asset) => asset.name === name).versions[0]
+			// Exported on another day than the file in Files
+			await pick(version.fileModified * 1000 - 24 * 3600 * 1000)
+			await expect(page.getByText('This file is not the original of this Version')).toBeInViewport()
+			await expect(last).toBeInViewport()
+			await expect(page.locator('.deliver-project__head')).not.toBeInViewport()
+
+			// The original, whose derived media another browser has begun since the Project was read
+			await page.route(`**/api/v1/versions/${version.id}*`, async (route) => {
+				const response = await route.fetch()
+				const body = await response.json()
+				body.ocs.data.versions.forEach((each) => {
+					each.derivedFromBrowser = []
+				})
+				await route.fulfill({ response, json: body })
+			})
+			await pick(version.fileModified * 1000)
+			await expect(page.getByText('Another browser is making the derived media, or they are there already.')).toBeInViewport()
+			await page.unroute(`**/api/v1/versions/${version.id}*`)
+
+			// Closed, the note goes; and what the server takes none of, as without room on it, is told too
+			await page.locator('.deliver-project__error').getByRole('button', { name: 'Close' }).click()
+			await expect(page.getByText('Another browser is making the derived media')).toHaveCount(0)
+			await page.route(/\/api\/v1\/versions\/\d+\/(thumbs|waveform|scrub)/, (route) => route.fulfill({ status: 507, json: { ocs: { data: { message: 'No room on the server' } } } }))
+			await pick(version.fileModified * 1000)
+			await expect(page.getByText('No room on the server')).toBeInViewport()
+		} finally {
+			await context.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('the Asset card offers to make missing derived media in this browser only while something is missing, and never with ffmpeg (#168)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`

@@ -5,6 +5,7 @@ import clearIcon from '@mdi/svg/svg/checkbox-blank-off-outline.svg?raw'
 import selectIcon from '@mdi/svg/svg/checkbox-marked-outline.svg?raw'
 import chevronDownIcon from '@mdi/svg/svg/chevron-down.svg?raw'
 import chevronRightIcon from '@mdi/svg/svg/chevron-right.svg?raw'
+import closeIcon from '@mdi/svg/svg/close.svg?raw'
 import captionsIcon from '@mdi/svg/svg/closed-caption-outline.svg?raw'
 import settingsIcon from '@mdi/svg/svg/cog-outline.svg?raw'
 import compareIcon from '@mdi/svg/svg/compare.svg?raw'
@@ -586,13 +587,13 @@ function missingItem(asset) {
 
 /**
  * @param {object} version - the newest Version of an Asset, which gets what it lacks from this browser
- * @param {?File} file - a hand Proxy just handed in, which this browser decodes in place of the Version's files
+ * @param {?File} file - a file this browser decodes in place of the Version's: its original picked here, or a hand Proxy just handed in
+ * @param {boolean} follows - whether it only follows a hand Proxy, which is in: nothing left to make, or a browser that cannot, is no error then
  */
-async function makeMissing(version, file = null) {
+async function makeMissing(version, file = null, follows = false) {
 	error.value = null
-	const status = await uploads.makeMissing(version, file)
-	// After a Proxy by hand, nothing left to make or a browser that cannot is no error: the Proxy is in
-	if (status.state === 'failed' || (status.state === 'skipped' && !file)) {
+	const status = await uploads.makeMissing(version, file).catch(() => ({ state: 'failed' }))
+	if (status.state === 'failed' || (status.state !== 'ready' && !follows)) {
 		error.value = status.error ?? t('deliver', 'This browser could not make the derived media.')
 	}
 	await store.fetch(props.id).catch(() => {})
@@ -675,7 +676,7 @@ async function uploadProxy(event) {
 	await store.fetch(props.id).catch(() => {})
 	// Without ffmpeg this browser makes the rest from the hand Proxy it still holds, in one pass (ADR 0020)
 	if (!error.value && !hasFfmpeg) {
-		await makeMissing(version, file)
+		await makeMissing(version, file, true)
 	}
 }
 
@@ -854,8 +855,21 @@ function dropped(event) {
 				? t('deliver', 'Drop files to upload them into {folder}', { folder })
 				: t('deliver', 'Drop files to upload them into the Project') }}
 		</div>
-		<NcNoteCard v-if="error" type="error">
-			{{ error }}
+		<NcNoteCard v-if="error" class="deliver-project__error" type="error">
+			<div class="deliver-project__error-row">
+				<span>{{ error }}</span>
+				<NcButton
+					v-if="project"
+					variant="tertiary"
+					size="small"
+					:aria-label="t('deliver', 'Close')"
+					:title="t('deliver', 'Close')"
+					@click="error = null">
+					<template #icon>
+						<NcIconSvgWrapper :svg="closeIcon" :size="18" />
+					</template>
+				</NcButton>
+			</div>
 		</NcNoteCard>
 		<NcEmptyContent v-if="!project && !error" :name="t('deliver', 'Loading Project…')">
 			<template #icon>
@@ -1160,6 +1174,22 @@ function dropped(event) {
 	flex-direction: column;
 	gap: calc(4 * var(--default-grid-baseline));
 	padding: 0 calc(4 * var(--default-grid-baseline)) calc(6 * var(--default-grid-baseline));
+}
+
+/* In sight wherever the Project is scrolled: a menu far down may be what failed. Opaque, as the cards pass under it */
+.deliver-project > .deliver-project__error {
+	position: sticky;
+	top: calc(2 * var(--default-grid-baseline));
+	z-index: 5;
+	/* Beside the button of the navigation, as the head */
+	margin-inline-start: var(--default-clickable-area);
+}
+
+.deliver-project__error-row {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: calc(2 * var(--default-grid-baseline));
 }
 
 .deliver-project__select-all {
