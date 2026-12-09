@@ -121,9 +121,8 @@ const strip = ref(null)
 const waveform = ref(null)
 /** The Waveform, one value per slice of the timeline */
 const peaks = computed(() => waveform.value ? overview(waveform.value, fps.value?.num ? durationFrames.value * fps.value.den / fps.value.num : 0) : [])
-/** Video with sound: the tall bar shows as soon as the Waveform is ready, so opening does not jump; drops only if a ready Waveform turns out empty (#320) */
-const miniWave = computed(() => !props.version.audioOnly
-	&& props.version.derived?.waveform?.state === 'ready'
+/** Sound: the tall bar shows as soon as the Waveform is ready, so opening does not jump; drops only if a ready Waveform turns out empty (#320, on audio too) */
+const miniWave = computed(() => props.version.derived?.waveform?.state === 'ready'
 	&& (waveform.value === null || peaks.value.length > 0))
 const miniWavePoints = computed(() => miniWave.value && peaks.value.length ? waveformPoints(peaks.value) : '')
 const waveformFillId = `deliver-wave-${useId()}`
