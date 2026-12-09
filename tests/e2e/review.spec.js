@@ -5441,6 +5441,30 @@ test.describe('Comparing sound', () => {
 		await slow.close()
 	})
 
+	test('a Range leaves the time display clear, in a narrow window beside the Comment list too', async () => {
+		try {
+			for (const pair of [mix, cut]) {
+				await page.goto(`/apps/deliver/compare/${pair[1].id}/${pair[0].id}`)
+				await expect(page.locator('.deliver-compare video').first()).toHaveJSProperty('readyState', 4)
+				await page.keyboard.press('i')
+				await expect(page.getByRole('button', { name: 'Clear the Range (Esc)' })).toBeVisible()
+				for (const width of [1280, 1024]) {
+					await page.setViewportSize({ width, height: 720 })
+					await expect(page.locator('.deliver-layout__panel')).toBeVisible()
+					// Left to right, nothing in the row reaches into the next, nor out of the player
+					await expect.poll(() => page.locator('.deliver-compare__controls').evaluate((row) => {
+						const player = row.closest('.deliver-compare').getBoundingClientRect()
+						const parts = [...row.querySelectorAll('button, input, .deliver-compare__timecode')].map((each) => each.getBoundingClientRect()).filter((box) => box.width > 0)
+						return parts.every((box, i) => box.left >= (parts[i - 1]?.right ?? player.left) - 0.5 && box.right <= player.right + 0.5)
+					}), `${pair === mix ? 'audio' : 'video'} at ${width} px`).toBe(true)
+				}
+				await page.setViewportSize({ width: 1280, height: 720 })
+			}
+		} finally {
+			await page.setViewportSize({ width: 1280, height: 720 })
+		}
+	})
+
 	test('a looped Range alternating A and B plays A, then B, then A, switching at each wrap', async () => {
 		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
 		const videos = page.locator('.deliver-compare video')
@@ -5452,12 +5476,8 @@ test.describe('Comparing sound', () => {
 		await page.keyboard.press('i')
 		await at(0.3)
 		await page.keyboard.press('o')
-		// The Range's times are in the tooltip of the button that clears it; the row keeps clear of the time display
+		// The Range's times are in the tooltip of the button that clears it
 		await expect(page.getByRole('button', { name: 'Clear the Range (Esc)' })).toHaveAttribute('title', /0:05\.0\d\d – 0:06\.0\d\d/)
-		const [group, time] = await page.locator('.deliver-compare__controls > div').evaluateAll((all) => all.slice(0, 2).map((each) => each.getBoundingClientRect().toJSON()))
-		const buttons = await page.locator('.deliver-compare__controls > .deliver-compare__group').first().locator('button').evaluateAll((all) => Math.max(...all.map((each) => each.getBoundingClientRect().right)))
-		expect(buttons).toBeLessThanOrEqual(time.left)
-		expect(group.left).toBeGreaterThanOrEqual(0)
 		await at(0.25)
 		await page.getByRole('button', { name: 'Alternate A/B' }).click()
 		// Alternating loops

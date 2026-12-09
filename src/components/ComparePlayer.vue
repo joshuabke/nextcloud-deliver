@@ -739,7 +739,6 @@ onBeforeUnmount(() => {
 					<NcButton
 						v-if="range"
 						variant="tertiary"
-						class="deliver-compare__clear"
 						:aria-label="t('deliver', 'Clear the Range (Esc)')"
 						:title="rangeLabel"
 						@click="clearRange">
@@ -816,6 +815,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .deliver-compare {
+	container: deliver-compare / inline-size;
 	display: flex;
 	flex-direction: column;
 	height: 100%;
@@ -932,9 +932,10 @@ onBeforeUnmount(() => {
 	background: #f5c518;
 }
 
+/* Whatever either side needs it gets; the time sits in the middle where there is room */
 .deliver-compare__controls {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
 	align-items: center;
 	gap: calc(2 * var(--default-grid-baseline));
 	padding: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
@@ -968,6 +969,22 @@ onBeforeUnmount(() => {
 	width: 5em;
 	margin: 0;
 	text-align: center;
+}
+
+/* A narrow window beside the Comment list: the label goes, as the field's name tells it, and the rest draws in */
+@container deliver-compare (max-width: 720px) {
+	.deliver-compare__offset-label {
+		display: none;
+	}
+
+	.deliver-compare__timecode {
+		padding: 4px 8px;
+		font-size: 14px;
+	}
+
+	.deliver-compare__offset {
+		width: 4em;
+	}
 }
 
 /* With the lanes under them the pictures give up room first */
