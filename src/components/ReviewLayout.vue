@@ -394,7 +394,7 @@ body.deliver-review footer {
 	height: calc(56.25vw + var(--deliver-player-foot));
 }
 
-/* A video with sound has a 48 px bar (+16 px), so the picture keeps its 16:9 height (#320) */
+/* A Version with sound has a 48 px bar (+16 px), so the picture keeps its 16:9 height (#320) */
 .deliver-layout--upright.deliver-layout--middle .deliver-layout__main:has(.deliver-player__timeline--wave) {
 	--deliver-player-foot: 90px;
 }

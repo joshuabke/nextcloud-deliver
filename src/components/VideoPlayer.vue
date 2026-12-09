@@ -121,9 +121,8 @@ const strip = ref(null)
 const waveform = ref(null)
 /** The Waveform, one value per slice of the timeline */
 const peaks = computed(() => waveform.value ? overview(waveform.value, fps.value?.num ? durationFrames.value * fps.value.den / fps.value.num : 0) : [])
-/** Video with sound: the tall bar shows as soon as the Waveform is ready, so opening does not jump; drops only if a ready Waveform turns out empty (#320) */
-const miniWave = computed(() => !props.version.audioOnly
-	&& props.version.derived?.waveform?.state === 'ready'
+/** Sound: the tall bar shows as soon as the Waveform is ready, so opening does not jump; drops only if a ready Waveform turns out empty (#320, on audio too) */
+const miniWave = computed(() => props.version.derived?.waveform?.state === 'ready'
 	&& (waveform.value === null || peaks.value.length > 0))
 const miniWavePoints = computed(() => miniWave.value && peaks.value.length ? waveformPoints(peaks.value) : '')
 const waveformFillId = `deliver-wave-${useId()}`
@@ -1067,11 +1066,6 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 				@pointerup="onDragEnd"
 				@pointercancel="onDragEnd"
 				@click="keepTouch">
-				<!-- The part of the piece on the scrolling Waveform: a band the bar's height, wide enough to see beside the playhead's knob -->
-				<div
-					v-if="shownWindow"
-					class="deliver-player__window"
-					:style="{ left: shownWindow.left + shownWindow.width / 2 + '%', width: `max(24px, ${shownWindow.width}%)` }" />
 				<div class="deliver-player__track">
 					<div class="deliver-player__progress" :style="{ width: played + '%' }" />
 					<svg
@@ -1104,6 +1098,11 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 						class="deliver-player__span"
 						:style="{ left: leftOf(each) + '%', width: widthOf(each) + '%' }" />
 				</div>
+				<!-- The part of the piece on the scrolling Waveform: a band the bar's height, wide enough to see beside the playhead's knob, over the part played -->
+				<div
+					v-if="shownWindow"
+					class="deliver-player__window"
+					:style="{ left: shownWindow.left + shownWindow.width / 2 + '%', width: `max(24px, ${shownWindow.width}%)` }" />
 				<!-- A circle per Comment, centred on its Frame, as on the Waveform; close ones are one with their count.
 					A tap or Enter opens its card; a press that moves drags as anywhere on the bar. A pointer goes to the bar -->
 				<div class="deliver-player__circles">
@@ -1626,7 +1625,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	height: 12px;
 }
 
-/* Video with sound: a taller dark track carrying the Waveform's positive half, no extra row (#320) */
+/* Sound, video or audio: a taller dark track carrying the Waveform's positive half, no extra row (#320) */
 .deliver-player__timeline--wave {
 	height: 32px;
 }
@@ -1753,7 +1752,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	bottom: calc(100% + 60px);
 }
 
-/* On a video with sound, the zoomed section carries the same Waveform track height and dark ground (#320) */
+/* With sound, the zoomed section carries the same Waveform track height and dark ground (#320) */
 .deliver-player__timeline--wave .deliver-player__loupe {
 	height: 54px;
 }

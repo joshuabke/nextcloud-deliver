@@ -3375,6 +3375,11 @@ test.describe('Audio review', () => {
 			return pixel[0] + pixel[1] + pixel[2]
 		})
 
+		// The bar under it carries the Waveform's positive half, as under a video with sound (#320)
+		await expect(page.locator('.deliver-player__track .deliver-player__waveform polygon')).toBeVisible()
+		await expect(page.locator('.deliver-player__track')).toHaveCSS('height', '24px')
+		// The bracket of the part on the stage stands over the part played, which fills the track
+		await expect(page.locator('.deliver-player__track ~ .deliver-player__window')).toBeVisible()
 		// One minute of the six on the stage; on the bar under it the half after the start
 		await expect(page.getByRole('button', { name: '1 min' })).toHaveAttribute('aria-pressed', 'true')
 		await expect(page.getByRole('button', { name: '5 min' })).toBeVisible()
