@@ -5180,11 +5180,20 @@ test.describe('Comparing sound', () => {
 		await page.keyboard.press('1')
 		await expect.poll(() => heard(videos)).toEqual([true, false])
 
-		// A click on a wave seeks and keeps playing; the player then has the focus, and Tab switches
+		// A click on a wave pauses both sides, as on the one Waveform, a double click skips ten seconds, and the next click plays
+		// them on; the player then has the focus, and Tab switches
 		const box = await canvas.boundingBox()
-		const sought = videos.first().evaluate((video) => new Promise((resolve) => video.addEventListener('seeking', () => resolve(true), { once: true })))
+		const paused = () => videos.evaluateAll((all) => all.map((video) => video.paused))
 		await canvas.click({ position: { x: box.width * 0.6, y: box.height * 0.6 } })
-		expect(await sought).toBe(true)
+		await expect.poll(paused).toEqual([true, true])
+		const before = await videos.first().evaluate((video) => video.currentTime)
+		await page.waitForTimeout(DOUBLE_TAP_MS + 50)
+		await canvas.dblclick({ position: { x: box.width * 0.9, y: box.height * 0.6 } })
+		await expect.poll(() => videos.first().evaluate((video) => video.currentTime)).toBeGreaterThan(before + 9)
+		await page.waitForTimeout(DOUBLE_TAP_MS + 50)
+		expect(await paused()).toEqual([true, true])
+		await canvas.click({ position: { x: box.width * 0.6, y: box.height * 0.6 } })
+		await expect.poll(paused).toEqual([false, false])
 		// Over the whole piece the played part is laid over the rest: the line keeps its colour left of the playhead
 		const ends = await dividerEnds(page)
 		expect(ends.length).toBeGreaterThan(0)
@@ -5446,6 +5455,30 @@ test.describe('Comparing sound', () => {
 		await slow.close()
 	})
 
+	test('a Range leaves the time display clear, in a narrow window beside the Comment list too', async () => {
+		try {
+			for (const pair of [mix, cut]) {
+				await page.goto(`/apps/deliver/compare/${pair[1].id}/${pair[0].id}`)
+				await expect(page.locator('.deliver-compare video').first()).toHaveJSProperty('readyState', 4)
+				await page.keyboard.press('i')
+				await expect(page.getByRole('button', { name: 'Clear the Range (Esc)' })).toBeVisible()
+				for (const width of [1280, 1024]) {
+					await page.setViewportSize({ width, height: 720 })
+					await expect(page.locator('.deliver-layout__panel')).toBeVisible()
+					// Left to right, nothing in the row reaches into the next, nor out of the player
+					await expect.poll(() => page.locator('.deliver-compare__controls').evaluate((row) => {
+						const player = row.closest('.deliver-compare').getBoundingClientRect()
+						const parts = [...row.querySelectorAll('button, input, .deliver-compare__timecode')].map((each) => each.getBoundingClientRect()).filter((box) => box.width > 0)
+						return parts.every((box, i) => box.left >= (parts[i - 1]?.right ?? player.left) - 0.5 && box.right <= player.right + 0.5)
+					}), `${pair === mix ? 'audio' : 'video'} at ${width} px`).toBe(true)
+				}
+				await page.setViewportSize({ width: 1280, height: 720 })
+			}
+		} finally {
+			await page.setViewportSize({ width: 1280, height: 720 })
+		}
+	})
+
 	test('a looped Range alternating A and B plays A, then B, then A, switching at each wrap', async () => {
 		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
 		const videos = page.locator('.deliver-compare video')
@@ -5457,7 +5490,8 @@ test.describe('Comparing sound', () => {
 		await page.keyboard.press('i')
 		await at(0.3)
 		await page.keyboard.press('o')
-		await expect(page.locator('.deliver-compare__chip')).toContainText(/0:05\.0\d\d – 0:06\.0\d\d/)
+		// The Range's times are in the tooltip of the button that clears it
+		await expect(page.getByRole('button', { name: 'Clear the Range (Esc)' })).toHaveAttribute('title', /0:05\.0\d\d – 0:06\.0\d\d/)
 		await at(0.25)
 		await page.getByRole('button', { name: 'Alternate A/B' }).click()
 		// Alternating loops
@@ -5554,8 +5588,8 @@ test.describe('Comparing sound', () => {
 				await page.keyboard.press('1')
 				await shows(1)
 			}
-			// Tab, after a click into the player, and a lane's name
-			await page.locator('.deliver-compare__lanes canvas').click()
+			// Tab, after a click into the player (on the bar: a click on a wave would play), and a lane's name
+			await page.locator('.deliver-compare__timeline').click()
 			await page.keyboard.press('Tab')
 			await expect(heading).toHaveText('Comments on V2')
 			await page.locator('.deliver-wave__lane').first().click()
@@ -6363,6 +6397,51 @@ test.describe('Uploads without ffmpeg', () => {
 	test.afterAll(async () => {
 		await admin.put('/ocs/v2.php/apps/deliver/api/v1/admin/settings?format=json', { data: { ffmpegPath: '', ffprobePath: '' } })
 		await admin.dispose()
+	})
+
+	test('Compare makes the Waveform a side lacks in this browser, as the Review view does', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const folder = 'deliver-e2e-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const project = (await created.json()).ocs.data.id
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		try {
+			// One after the other, so the second stacks on the first as its V2
+			for (const [name, file] of [['mix.webm', MIX_A], ['mix_v2.webm', MIX_B]]) {
+				expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(file) })).status()).toBe(201)
+			}
+			const versions = async () => {
+				const assets = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${project}?format=json`)).json()).ocs.data.assets
+				return assets[0]?.versions ?? []
+			}
+			await expect.poll(async () => (await versions()).length).toBe(2)
+			const [newest, first] = await versions()
+			const states = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${newest.id}?format=json`)).json()).ocs.data.versions
+				.map((each) => each.derived.waveform.state)
+			// Read without ffmpeg, and nobody made their Waveforms
+			await expect.poll(async () => {
+				execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+				return (await versions()).every((each) => each.state === 'ready')
+			}, { timeout: 30_000 }).toBe(true)
+			expect(await states()).toEqual(['none', 'none'])
+
+			const page = await context.newPage()
+			await login(page)
+			await page.goto(`/apps/deliver/compare/${first.id}/${newest.id}`)
+			await expect(page.locator('.deliver-compare__lanes canvas')).toBeVisible()
+			await expect.poll(states, { timeout: 30_000 }).toEqual(['ready', 'ready'])
+			// Both lanes draw their wave once it is there: the loudness of each shows in its half of the switch
+			await expect(page.locator('.deliver-compare__loudness')).toHaveCount(2)
+		} finally {
+			await context.close()
+			await browser.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${project}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
 	})
 
 	test('refuses what this browser can neither play nor convert, before it goes up, and takes what plays', async () => {
