@@ -637,9 +637,15 @@ export const useUploadsStore = defineStore('uploads', {
 					return { state: 'skipped', error: cannotConvert(seen) }
 				}
 				const controller = new AbortController()
-				await handInPass(version.id, convertInTurn(source, proxySettings, want, status, controller.signal), status, controller)
+				if (!await handInPass(version.id, convertInTurn(source, proxySettings, want, status, controller.signal), status, controller)) {
+					return { state: 'failed', error: null }
+				}
 				// A Proxy by hand or from another browser came first
-				return status.state === 'stopped' ? { state: 'stopped', error: t('deliver', 'Another browser is making the derived media, or they are there already.') } : status
+				if (status.state === 'stopped') {
+					return { state: 'stopped', error: t('deliver', 'Another browser is making the derived media, or they are there already.') }
+				}
+				// It ran through, but nothing came of it or the server took none
+				return status.state === 'ready' && !status.given ? { state: 'skipped', error: status.refused } : status
 			} finally {
 				delete this.proxies[version.id]
 			}

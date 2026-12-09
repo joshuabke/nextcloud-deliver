@@ -572,7 +572,10 @@ export function convertInTurn(source, settings, want, status, signal) {
 			}, signal))
 	converting = turn.catch(() => {})
 	return turn.catch((error) => {
-		Object.assign(status, { state: 'failed', error: reason(error) })
+		// Stopped on purpose (dropProxy), it is no failure
+		if (status.state !== 'stopped') {
+			Object.assign(status, { state: 'failed', error: reason(error) })
+		}
 		return null
 	})
 }
@@ -617,7 +620,8 @@ export function dropProxy(making, status, controller) {
  *
  * @param {number} versionId - the Version
  * @param {Promise<?object>} making - from convertInTurn
- * @param {{state: string, progress: number, error: ?string, proxy: boolean}} status - its, as convertInTurn keeps it, then uploading, handing, ready, failed or stopped
+ * @param {{state: string, progress: number, error: ?string, proxy: boolean}} status - its, as convertInTurn keeps it, then uploading, handing, ready, failed or stopped;
+ *   once ready, `given` says whether the server has anything of it now, and `refused` why it took something not, where it said so
  * @param {AbortController} controller - stops the pass
  * @return {Promise<boolean>} false when this Member may not hand it in
  */
@@ -642,6 +646,18 @@ export async function handInPass(versionId, making, status, controller) {
 	}
 	report()
 	const beat = setInterval(report, REPORT * 1000)
+	let given = false
+	let refused = null
+	const give = (hand) => whenRead(hand).then(() => {
+		given = true
+	}, (error) => {
+		// The server's own, or another browser's, came first: it is there
+		if (error.response?.status === 409 && !notRead(error)) {
+			given = true
+		} else {
+			refused ??= errorMessage(error) ?? null
+		}
+	})
 	try {
 		const made = await making
 		if (made === null) {
@@ -657,6 +673,7 @@ export async function handInPass(versionId, making, status, controller) {
 					await reported
 					await giveProxy(versionId, fileId, true)
 				})
+				given = true
 			}
 			status.state = 'handing'
 		} catch (error) {
@@ -666,21 +683,29 @@ export async function handInPass(versionId, making, status, controller) {
 		try {
 			// Whatever became of the Proxy: the server refuses them where it has its own, or makes them.
 			// The Scrub Proxy first, which has the server read the original where no Proxy did
-			await (made.scrub && whenRead(async () => giveScrub(versionId, await uploadNextTo(url, made.scrub, {}, controller.signal, '.deliver-scrub-'))).catch(() => {}))
-			await (made.thumbs && whenRead(() => giveThumbs(versionId, made.thumbs.image, made.thumbs.every, made.thumbs.count)).catch(() => {}))
+			await (made.scrub && give(async () => giveScrub(versionId, await uploadNextTo(url, made.scrub, {}, controller.signal, '.deliver-scrub-'))))
+			await (made.thumbs && give(() => giveThumbs(versionId, made.thumbs.image, made.thumbs.every, made.thumbs.count)))
 			// The server reads the original first where its background job has not yet, so it counts Frames, not milliseconds
-			await (made.peaks && whenRead(() => giveWaveform(versionId, made.peaks, made.frames)).catch(() => {}))
+			await (made.peaks && give(() => giveWaveform(versionId, made.peaks, made.frames)))
 		} finally {
 			await made.done()
 		}
 		if (status.state === 'handing') {
 			// A Proxy left out of the pass fails with its reason once the rest is in
-			Object.assign(status, made.error ? { state: 'failed', error: reason(made.error) } : { state: 'ready', progress: 100 })
+			Object.assign(status, made.error ? { state: 'failed', error: reason(made.error) } : { state: 'ready', progress: 100, given, refused })
 		}
 	} finally {
 		clearInterval(beat)
 	}
 	return true
+}
+
+/**
+ * @param {Error} error - a hand-in's
+ * @return {boolean} whether the server has yet to read the original
+ */
+function notRead(error) {
+	return error.response?.status === 409 && /not read yet/.test(errorMessage(error) ?? '')
 }
 
 /**
@@ -696,7 +721,7 @@ async function whenRead(give) {
 		try {
 			return await give()
 		} catch (error) {
-			if (error.response?.status !== 409 || attempt >= 12 || !/not read yet/.test(errorMessage(error) ?? '')) {
+			if (attempt >= 12 || !notRead(error)) {
 				throw error
 			}
 			await new Promise((resolve) => setTimeout(resolve, 5000))

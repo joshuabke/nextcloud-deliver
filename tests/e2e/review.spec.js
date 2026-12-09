@@ -6671,6 +6671,14 @@ test.describe('Uploads without ffmpeg', () => {
 			})
 			await pick(version.fileModified * 1000)
 			await expect(page.getByText('Another browser is making the derived media, or they are there already.')).toBeInViewport()
+			await page.unroute(`**/api/v1/versions/${version.id}*`)
+
+			// Closed, the note goes; and what the server takes none of, as without room on it, is told too
+			await page.locator('.deliver-project__error').getByRole('button', { name: 'Close' }).click()
+			await expect(page.getByText('Another browser is making the derived media')).toHaveCount(0)
+			await page.route(/\/api\/v1\/versions\/\d+\/(thumbs|waveform|scrub)/, (route) => route.fulfill({ status: 507, json: { ocs: { data: { message: 'No room on the server' } } } }))
+			await pick(version.fileModified * 1000)
+			await expect(page.getByText('No room on the server')).toBeInViewport()
 		} finally {
 			await context.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
