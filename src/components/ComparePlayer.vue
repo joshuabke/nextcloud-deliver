@@ -574,7 +574,7 @@ onBeforeUnmount(() => {
 			<div v-if="mode === 'wipe'" class="deliver-compare__handle" :style="{ left: wipe + '%' }" />
 		</div>
 
-		<!-- Both Waveforms under one playhead, B's moved by the offset; a click on a wave seeks, on a lane's name it switches the sound -->
+		<!-- Both Waveforms under one playhead, B's moved by the offset; a click on a wave plays or pauses, on a lane's name it switches the sound -->
 		<div v-if="lanesShown" class="deliver-compare__lanes">
 			<WaveformStage
 				v-if="durationFrames > 0"
@@ -589,6 +589,7 @@ onBeforeUnmount(() => {
 				:clock="clock"
 				@seek="seekPlaying"
 				@skip="skipBy"
+				@toggle="playing ? pause() : play()"
 				@hold="hold"
 				@release="release"
 				@pick="listen($event === 0 ? 'a' : 'b')" />

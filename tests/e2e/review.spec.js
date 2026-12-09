@@ -5175,11 +5175,20 @@ test.describe('Comparing sound', () => {
 		await page.keyboard.press('1')
 		await expect.poll(() => heard(videos)).toEqual([true, false])
 
-		// A click on a wave seeks and keeps playing; the player then has the focus, and Tab switches
+		// A click on a wave pauses both sides, as on the one Waveform, a double click skips ten seconds, and the next click plays
+		// them on; the player then has the focus, and Tab switches
 		const box = await canvas.boundingBox()
-		const sought = videos.first().evaluate((video) => new Promise((resolve) => video.addEventListener('seeking', () => resolve(true), { once: true })))
+		const paused = () => videos.evaluateAll((all) => all.map((video) => video.paused))
 		await canvas.click({ position: { x: box.width * 0.6, y: box.height * 0.6 } })
-		expect(await sought).toBe(true)
+		await expect.poll(paused).toEqual([true, true])
+		const before = await videos.first().evaluate((video) => video.currentTime)
+		await page.waitForTimeout(DOUBLE_TAP_MS + 50)
+		await canvas.dblclick({ position: { x: box.width * 0.9, y: box.height * 0.6 } })
+		await expect.poll(() => videos.first().evaluate((video) => video.currentTime)).toBeGreaterThan(before + 9)
+		await page.waitForTimeout(DOUBLE_TAP_MS + 50)
+		expect(await paused()).toEqual([true, true])
+		await canvas.click({ position: { x: box.width * 0.6, y: box.height * 0.6 } })
+		await expect.poll(paused).toEqual([false, false])
 		// Over the whole piece the played part is laid over the rest: the line keeps its colour left of the playhead
 		const ends = await dividerEnds(page)
 		expect(ends.length).toBeGreaterThan(0)
@@ -5549,8 +5558,8 @@ test.describe('Comparing sound', () => {
 				await page.keyboard.press('1')
 				await shows(1)
 			}
-			// Tab, after a click into the player, and a lane's name
-			await page.locator('.deliver-compare__lanes canvas').click()
+			// Tab, after a click into the player (on the bar: a click on a wave would play), and a lane's name
+			await page.locator('.deliver-compare__timeline').click()
 			await page.keyboard.press('Tab')
 			await expect(heading).toHaveText('Comments on V2')
 			await page.locator('.deliver-wave__lane').first().click()
