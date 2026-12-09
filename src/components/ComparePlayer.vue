@@ -113,6 +113,11 @@ const shownWindow = computed(() => lanesShown.value && durationFrames.value
 	? overviewWindow(frame.value / fpsValue(props.a.fps), span.value, durationFrames.value / fpsValue(props.a.fps))
 	: null)
 const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') : t('deliver', 'Loop the Range'))
+/** The Range's times, in the tooltip of the button that clears it */
+const rangeLabel = computed(() => range.value && t('deliver', 'Clear the Range {from} – {to} (Esc)', {
+	from: formatAt(range.value.inFrame, props.clock),
+	to: range.value.outFrame === null ? '…' : formatAt(range.value.outFrame, props.clock),
+}))
 
 defineExpose({ seekTo })
 
@@ -731,16 +736,17 @@ onBeforeUnmount(() => {
 							<NcIconSvgWrapper :svg="rangeIcon" />
 						</template>
 					</NcButton>
-					<div v-if="range" class="deliver-compare__chip">
-						<span>{{ formatAt(range.inFrame, clock) }} – {{ range.outFrame === null ? '…' : formatAt(range.outFrame, clock) }}</span>
-						<button
-							type="button"
-							:aria-label="t('deliver', 'Clear the Range (Esc)')"
-							:title="t('deliver', 'Clear the Range (Esc)')"
-							@click="clearRange">
-							<NcIconSvgWrapper :svg="closeIcon" :size="16" inline />
-						</button>
-					</div>
+					<!-- Its times in the tooltip: beside the buttons they would push the row under the time display -->
+					<NcButton
+						v-if="range"
+						variant="tertiary"
+						:aria-label="t('deliver', 'Clear the Range (Esc)')"
+						:title="rangeLabel"
+						@click="clearRange">
+						<template #icon>
+							<NcIconSvgWrapper :svg="closeIcon" />
+						</template>
+					</NcButton>
 					<NcButton
 						variant="tertiary"
 						:pressed="loop"
@@ -810,6 +816,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .deliver-compare {
+	container: deliver-compare / inline-size;
 	display: flex;
 	flex-direction: column;
 	height: 100%;
@@ -926,9 +933,10 @@ onBeforeUnmount(() => {
 	background: #f5c518;
 }
 
+/* Whatever either side needs it gets; the time sits in the middle where there is room */
 .deliver-compare__controls {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
 	align-items: center;
 	gap: calc(2 * var(--default-grid-baseline));
 	padding: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
@@ -962,6 +970,22 @@ onBeforeUnmount(() => {
 	width: 5em;
 	margin: 0;
 	text-align: center;
+}
+
+/* A narrow window beside the Comment list: the label goes, as the field's name tells it, and the rest draws in */
+@container deliver-compare (max-width: 720px) {
+	.deliver-compare__offset-label {
+		display: none;
+	}
+
+	.deliver-compare__timecode {
+		padding: 4px 8px;
+		font-size: 14px;
+	}
+
+	.deliver-compare__offset {
+		width: 4em;
+	}
 }
 
 /* With the lanes under them the pictures give up room first */
@@ -1106,30 +1130,6 @@ onBeforeUnmount(() => {
 	color: var(--color-text-maxcontrast);
 	font-size: 12px;
 	font-variant-numeric: tabular-nums;
-}
-
-.deliver-compare__chip {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	padding: 2px 4px 2px 10px;
-	border-radius: var(--border-radius-pill);
-	background: var(--color-primary-element-light);
-	font-family: monospace;
-	font-size: 13px;
-	white-space: nowrap;
-}
-
-.deliver-compare__chip button {
-	display: flex;
-	min-height: 0;
-	margin: 0;
-	padding: 2px;
-	border: none;
-	border-radius: 50%;
-	background: none;
-	color: inherit;
-	cursor: pointer;
 }
 
 .deliver-compare--mobile .deliver-compare__controls {
