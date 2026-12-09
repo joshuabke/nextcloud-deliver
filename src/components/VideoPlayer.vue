@@ -1066,11 +1066,6 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 				@pointerup="onDragEnd"
 				@pointercancel="onDragEnd"
 				@click="keepTouch">
-				<!-- The part of the piece on the scrolling Waveform: a band the bar's height, wide enough to see beside the playhead's knob -->
-				<div
-					v-if="shownWindow"
-					class="deliver-player__window"
-					:style="{ left: shownWindow.left + shownWindow.width / 2 + '%', width: `max(24px, ${shownWindow.width}%)` }" />
 				<div class="deliver-player__track">
 					<div class="deliver-player__progress" :style="{ width: played + '%' }" />
 					<svg
@@ -1103,6 +1098,11 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 						class="deliver-player__span"
 						:style="{ left: leftOf(each) + '%', width: widthOf(each) + '%' }" />
 				</div>
+				<!-- The part of the piece on the scrolling Waveform: a band the bar's height, wide enough to see beside the playhead's knob, over the part played -->
+				<div
+					v-if="shownWindow"
+					class="deliver-player__window"
+					:style="{ left: shownWindow.left + shownWindow.width / 2 + '%', width: `max(24px, ${shownWindow.width}%)` }" />
 				<!-- A circle per Comment, centred on its Frame, as on the Waveform; close ones are one with their count.
 					A tap or Enter opens its card; a press that moves drags as anywhere on the bar. A pointer goes to the bar -->
 				<div class="deliver-player__circles">
