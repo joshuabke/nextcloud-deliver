@@ -638,7 +638,8 @@ export const useUploadsStore = defineStore('uploads', {
 				}
 				const controller = new AbortController()
 				await handInPass(version.id, convertInTurn(source, proxySettings, want, status, controller.signal), status, controller)
-				return status
+				// A Proxy by hand or from another browser came first
+				return status.state === 'stopped' ? { state: 'stopped', error: t('deliver', 'Another browser is making the derived media, or they are there already.') } : status
 			} finally {
 				delete this.proxies[version.id]
 			}
