@@ -5452,7 +5452,12 @@ test.describe('Comparing sound', () => {
 		await page.keyboard.press('i')
 		await at(0.3)
 		await page.keyboard.press('o')
-		await expect(page.locator('.deliver-compare__chip')).toContainText(/0:05\.0\d\d – 0:06\.0\d\d/)
+		// The Range's times are in the tooltip of the button that clears it; the row keeps clear of the time display
+		await expect(page.getByRole('button', { name: 'Clear the Range (Esc)' })).toHaveAttribute('title', /0:05\.0\d\d – 0:06\.0\d\d/)
+		const [group, time] = await page.locator('.deliver-compare__controls > div').evaluateAll((all) => all.slice(0, 2).map((each) => each.getBoundingClientRect().toJSON()))
+		const buttons = await page.locator('.deliver-compare__controls > .deliver-compare__group').first().locator('button').evaluateAll((all) => Math.max(...all.map((each) => each.getBoundingClientRect().right)))
+		expect(buttons).toBeLessThanOrEqual(time.left)
+		expect(group.left).toBeGreaterThanOrEqual(0)
 		await at(0.25)
 		await page.getByRole('button', { name: 'Alternate A/B' }).click()
 		// Alternating loops

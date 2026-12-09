@@ -113,6 +113,11 @@ const shownWindow = computed(() => lanesShown.value && durationFrames.value
 	? overviewWindow(frame.value / fpsValue(props.a.fps), span.value, durationFrames.value / fpsValue(props.a.fps))
 	: null)
 const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') : t('deliver', 'Loop the Range'))
+/** The Range's times, in the tooltip of the button that clears it */
+const rangeLabel = computed(() => range.value && t('deliver', 'Clear the Range {from} – {to} (Esc)', {
+	from: formatAt(range.value.inFrame, props.clock),
+	to: range.value.outFrame === null ? '…' : formatAt(range.value.outFrame, props.clock),
+}))
 
 defineExpose({ seekTo })
 
@@ -730,16 +735,18 @@ onBeforeUnmount(() => {
 							<NcIconSvgWrapper :svg="rangeIcon" />
 						</template>
 					</NcButton>
-					<div v-if="range" class="deliver-compare__chip">
-						<span>{{ formatAt(range.inFrame, clock) }} – {{ range.outFrame === null ? '…' : formatAt(range.outFrame, clock) }}</span>
-						<button
-							type="button"
-							:aria-label="t('deliver', 'Clear the Range (Esc)')"
-							:title="t('deliver', 'Clear the Range (Esc)')"
-							@click="clearRange">
-							<NcIconSvgWrapper :svg="closeIcon" :size="16" inline />
-						</button>
-					</div>
+					<!-- Its times in the tooltip: beside the buttons they would push the row under the time display -->
+					<NcButton
+						v-if="range"
+						variant="tertiary"
+						class="deliver-compare__clear"
+						:aria-label="t('deliver', 'Clear the Range (Esc)')"
+						:title="rangeLabel"
+						@click="clearRange">
+						<template #icon>
+							<NcIconSvgWrapper :svg="closeIcon" />
+						</template>
+					</NcButton>
 					<NcButton
 						variant="tertiary"
 						:pressed="loop"
@@ -1105,30 +1112,6 @@ onBeforeUnmount(() => {
 	color: var(--color-text-maxcontrast);
 	font-size: 12px;
 	font-variant-numeric: tabular-nums;
-}
-
-.deliver-compare__chip {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	padding: 2px 4px 2px 10px;
-	border-radius: var(--border-radius-pill);
-	background: var(--color-primary-element-light);
-	font-family: monospace;
-	font-size: 13px;
-	white-space: nowrap;
-}
-
-.deliver-compare__chip button {
-	display: flex;
-	min-height: 0;
-	margin: 0;
-	padding: 2px;
-	border: none;
-	border-radius: 50%;
-	background: none;
-	color: inherit;
-	cursor: pointer;
 }
 
 .deliver-compare--mobile .deliver-compare__controls {
