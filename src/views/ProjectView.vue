@@ -1163,10 +1163,12 @@ function dropped(event) {
 }
 
 /* In sight wherever the Project is scrolled: a menu far down may be what failed. Opaque, as the cards pass under it */
-.deliver-project__error {
+.deliver-project > .deliver-project__error {
 	position: sticky;
 	top: calc(2 * var(--default-grid-baseline));
 	z-index: 5;
+	/* Beside the button of the navigation, as the head */
+	margin-inline-start: var(--default-clickable-area);
 }
 
 .deliver-project__select-all {

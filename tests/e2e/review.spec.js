@@ -6626,16 +6626,17 @@ test.describe('Uploads without ffmpeg', () => {
 			execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
 			return (await assets()).filter((asset) => asset.versions[0].derivedFromBrowser.includes('thumbs')).length
 		}, { timeout: 60_000 }).toBe(8)
-		const version = (await assets()).find((asset) => asset.name === 'clip-h').versions[0]
 		const browser = await chromium.connectOverCDP(CDP)
 		const context = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 500 } })
 		const page = await context.newPage()
 		const bytes = readFileSync(CLIP).toString('base64')
+		// The one furthest down
+		const last = page.locator('.deliver-card').last()
 		const pick = async (lastModified) => {
 			const action = page.getByRole('menuitem', { name: 'Make missing derived media from a file on this computer' })
 			await expect(async () => {
 				await page.keyboard.press('Escape')
-				await card(page, 'clip-h').click({ button: 'right' })
+				await last.click({ button: 'right' })
 				await expect(action).toBeVisible({ timeout: 1000 })
 			}).toPass()
 			const chooser = page.waitForEvent('filechooser')
@@ -6650,10 +6651,14 @@ test.describe('Uploads without ffmpeg', () => {
 		try {
 			await login(page)
 			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(page.locator('.deliver-card')).toHaveCount(8)
+			const name = (await last.textContent()).match(/clip-[a-h]/)[0]
+			const version = (await assets()).find((asset) => asset.name === name).versions[0]
 			// Exported on another day than the file in Files
 			await pick(version.fileModified * 1000 - 24 * 3600 * 1000)
 			await expect(page.getByText('This file is not the original of this Version')).toBeInViewport()
-			await expect(card(page, 'clip-h')).toBeInViewport()
+			await expect(last).toBeInViewport()
+			await expect(page.locator('.deliver-project__head')).not.toBeInViewport()
 
 			// The original, whose derived media another browser has begun since the Project was read
 			await page.route(`**/api/v1/versions/${version.id}*`, async (route) => {
