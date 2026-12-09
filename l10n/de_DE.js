@@ -50,6 +50,7 @@ OC.L10N.register(
 		"Clear the Due Date": "Fälligkeitsdatum entfernen",
 		"Clear the Range": "Bereich verwerfen",
 		"Clear the Range (Esc)": "Bereich aufheben (Esc)",
+		"Clear the Range {from} – {to} (Esc)": "Bereich {from} – {to} aufheben (Esc)",
 		"Comment": "Kommentieren",
 		"Comment on older Versions": "Ältere Versionen kommentieren",
 		"Comment options": "Kommentaroptionen",

@@ -53,7 +53,7 @@ const props = defineProps({
 
 /**
  * seek: a Frame to go to, keeping the playback state; hold and release: a drag holds playback and lets it go on;
- * skip: a double tap or, off the lanes, a double click, -1 back or 1 on; toggle: a single tap or click on the wave, once no second one followed;
+ * skip: a double tap or a double click, -1 back or 1 on; toggle: a single tap or click on the wave, once no second one followed;
  * comment: a Frame to comment on; jump: a Comment to go to; reply: a Comment to answer in the list; closeComposer: the field at the Waveform is closed from here
  */
 const emit = defineEmits(['seek', 'hold', 'release', 'comment', 'jump', 'reply', 'closeComposer', 'pick', 'skip', 'toggle'])
@@ -888,7 +888,7 @@ let lastTapAt = null
 
 /**
  * A click or a tap: on a circle it opens the Comment's card. A mouse click
- * in the strip, and anywhere on lanes, seeks, playback going on as it was,
+ * in the strip (lanes have none) seeks, playback going on as it was,
  * and closes an open card. Elsewhere nothing seeks: with a card or a menu open
  * it only closes it, else a double tap or a double click skips (story 104) and a
  * single one plays or pauses once no second one has come
@@ -900,7 +900,7 @@ function tap(event) {
 	const { action, side } = waveTap({
 		circle: !!circle,
 		card: !!card.value || press.card || press.closes,
-		seeks: event.pointerType === 'mouse' && (!!props.lanes || (press.strip && inStrip(event))),
+		seeks: event.pointerType === 'mouse' && press.strip && inStrip(event),
 		// An empty field is let go by the touch or click itself; one with text stays, and its tap counts
 		field: placeLetGoAt >= press.down,
 		since: lastTapAt === null ? null : event.timeStamp - lastTapAt,
@@ -1095,7 +1095,7 @@ function label(step) {
 				{{ label(step) }}
 			</button>
 		</div>
-		<!-- Each lane's name; a tap on it plays its sound, a click on its wave seeks as anywhere -->
+		<!-- Each lane's name; a tap on it plays its sound, a click on its wave plays or pauses as anywhere -->
 		<button
 			v-for="(lane, index) in lanes ?? []"
 			:key="index"

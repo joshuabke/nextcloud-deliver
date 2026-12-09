@@ -34,7 +34,7 @@ export function tapSide(x, width) {
 
 /**
  * What a tap or a mouse click on the scrolling Waveform does. A circle opens; where it seeks (a mouse in the strip
- * under the wave or on Compare's lanes), it seeks every time, an open card closing too. Elsewhere it never seeks: an open card,
+ * under the wave), it seeks every time, an open card closing too. Elsewhere it never seeks: an open card,
  * a menu or an empty Comment field it just closed is all it closes, one that follows a plain one within DOUBLE_TAP_MS skips to
  * the side it hit (0 in the middle), and a plain one that no second one follows plays or pauses.
  *

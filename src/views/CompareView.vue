@@ -14,6 +14,7 @@ import ReviewLayout from '../components/ReviewLayout.vue'
 import SegmentedControl from '../components/SegmentedControl.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import { errorMessage, getVersion, listComments } from '../api.js'
+import { useMissingWaveforms } from '../composables/missingWaveform.js'
 import { usePanelOpen } from '../composables/panel.js'
 import { DERIVED_RECHECK } from '../composables/review.js'
 import { frameOnA } from '../lib/compare.js'
@@ -87,6 +88,15 @@ watch(() => [versionA.value?.derived, versionB.value?.derived], () => {
 	}
 })
 onBeforeUnmount(() => clearTimeout(recheck))
+
+// A side without its Waveform gets it from this browser, as in the Review view
+useMissingWaveforms(() => [versionA.value, versionB.value], async () => {
+	const a = props.a
+	const fresh = await getVersion(a)
+	if (props.a === a) {
+		context.value = fresh
+	}
+})
 
 /**
  * @param {number} a - the leading Version
