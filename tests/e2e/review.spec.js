@@ -6369,6 +6369,51 @@ test.describe('Uploads without ffmpeg', () => {
 		await admin.dispose()
 	})
 
+	test('Compare makes the Waveform a side lacks in this browser, as the Review view does', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const folder = 'deliver-e2e-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const project = (await created.json()).ocs.data.id
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		try {
+			// One after the other, so the second stacks on the first as its V2
+			for (const [name, file] of [['mix.webm', MIX_A], ['mix_v2.webm', MIX_B]]) {
+				expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(file) })).status()).toBe(201)
+			}
+			const versions = async () => {
+				const assets = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${project}?format=json`)).json()).ocs.data.assets
+				return assets[0]?.versions ?? []
+			}
+			await expect.poll(async () => (await versions()).length).toBe(2)
+			const [newest, first] = await versions()
+			const states = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${newest.id}?format=json`)).json()).ocs.data.versions
+				.map((each) => each.derived.waveform.state)
+			// Read without ffmpeg, and nobody made their Waveforms
+			await expect.poll(async () => {
+				execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+				return (await versions()).every((each) => each.state === 'ready')
+			}, { timeout: 30_000 }).toBe(true)
+			expect(await states()).toEqual(['none', 'none'])
+
+			const page = await context.newPage()
+			await login(page)
+			await page.goto(`/apps/deliver/compare/${first.id}/${newest.id}`)
+			await expect(page.locator('.deliver-compare__lanes canvas')).toBeVisible()
+			await expect.poll(states, { timeout: 30_000 }).toEqual(['ready', 'ready'])
+			// Both lanes draw their wave once it is there: the loudness of each shows in its half of the switch
+			await expect(page.locator('.deliver-compare__loudness')).toHaveCount(2)
+		} finally {
+			await context.close()
+			await browser.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${project}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('refuses what this browser can neither play nor convert, before it goes up, and takes what plays', async () => {
 		const browser = await chromium.connectOverCDP(CDP)
 		const context = await browser.newContext({ baseURL: BROWSER_URL })

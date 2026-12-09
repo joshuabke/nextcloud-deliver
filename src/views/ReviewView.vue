@@ -29,17 +29,16 @@ import ReviewLinks from '../components/ReviewLinks.vue'
 import UploadsButton from '../components/UploadsButton.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
-import { errorMessage, getVersion, giveWaveform, listMembers, renameFile, updateAsset } from '../api.js'
+import { errorMessage, getVersion, listMembers, renameFile, updateAsset } from '../api.js'
 import { useLiveUpdates } from '../composables/live.js'
+import { useMissingWaveforms } from '../composables/missingWaveform.js'
 import { landscape, listOutOfSight, usePanelOpen } from '../composables/panel.js'
 import { useReview } from '../composables/review.js'
 import { folderOrder, uploadFolder } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
 import { acceptFor } from '../lib/media.js'
 import { versionHead } from '../lib/menu.js'
-import { fpsValue } from '../lib/timecode.js'
 import { waitingOf } from '../lib/uploadStatus.js'
-import { decodeWaveform } from '../lib/waveform.js'
 import { useCommentsStore } from '../store/comments.js'
 import { useProjectsStore } from '../store/projects.js'
 import { ffmpegQueue, useUploadsStore } from '../store/uploads.js'
@@ -126,21 +125,7 @@ async function reload() {
 	context.value = await getVersion(props.id)
 }
 
-/** Without ffmpeg the first Member to open audio decodes its Waveform, for everyone after */
-const decoded = new Set()
-watch(version, async (each) => {
-	if (each?.audioOnly !== true || each.derived?.waveform?.state !== 'none' || !each.url || decoded.has(each.id)) {
-		return
-	}
-	decoded.add(each.id)
-	try {
-		const decoded = await decodeWaveform(each.url)
-		await giveWaveform(each.id, decoded, Math.max(1, Math.round(decoded.seconds * fpsValue(each.fps))))
-		await reload()
-	} catch {
-		// The player plays without a Waveform; the next visit tries again
-	}
-}, { immediate: true })
+useMissingWaveforms(() => [version.value], reload)
 
 /**
  * @param {string|null} dueDate - the new Due Date, or null
