@@ -1625,7 +1625,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	height: 12px;
 }
 
-/* Video with sound: a taller dark track carrying the Waveform's positive half, no extra row (#320) */
+/* Sound, video or audio: a taller dark track carrying the Waveform's positive half, no extra row (#320) */
 .deliver-player__timeline--wave {
 	height: 32px;
 }
@@ -1752,7 +1752,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	bottom: calc(100% + 60px);
 }
 
-/* On a video with sound, the zoomed section carries the same Waveform track height and dark ground (#320) */
+/* With sound, the zoomed section carries the same Waveform track height and dark ground (#320) */
 .deliver-player__timeline--wave .deliver-player__loupe {
 	height: 54px;
 }
