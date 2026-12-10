@@ -44,6 +44,13 @@ describe('a Version the server is still at', () => {
 		expect(derivedPending({ playable: false, derived: { ...none, proxy: { state: 'running' } } })).toBe(true)
 	})
 
+	it('and while audio has no Waveform, which a browser hands in without ffmpeg', () => {
+		const audio = { audioOnly: true, playable: true, derived: none }
+		expect(derivedPending(audio)).toBe(true)
+		expect(derivedPending({ ...audio, derived: { ...none, waveform: { state: 'ready' } } })).toBe(false)
+		expect(derivedPending({ ...audio, state: 'missing' })).toBe(false)
+	})
+
 	it('but not once it is read with nothing on its way, nor when it cannot be read', () => {
 		expect(derivedPending({ playable: true, derived: none })).toBe(false)
 		expect(derivedPending({ playable: null, derived: { ...none, error: 'Without ffmpeg, Deliver cannot read this format' } })).toBe(false)
