@@ -15,6 +15,20 @@ export function confirmRemoval(title, text, confirm) {
 }
 
 /**
+ * Asks whether a file picked on this computer is a Version's original, where it is as large but dated otherwise.
+ *
+ * @return {Promise<boolean>} whether the person says it is
+ */
+export function confirmOtherDate() {
+	return spawnDialog(ConfirmDialog, {
+		name: t('deliver', 'Is this the same file?'),
+		message: t('deliver', 'It is as large as the original of this Version, but its date differs. That is usual for files uploaded with an older Deliver. Made from another file, the derived media would not match the original.'),
+		confirm: t('deliver', 'Use this file'),
+		variant: 'primary',
+	})
+}
+
+/**
  * Asks before a Project is deleted; it goes to Deleted Projects first (story 9, ADR 0015).
  *
  * @return {Promise<boolean>} whether the person confirmed
