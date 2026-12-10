@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOriginal, localModified } from './original.js'
+import { localModified, matchOriginal } from './original.js'
 
 // Files keeps the file's own time, through Deliver as through a sync client or Nextcloud's own upload
 const version = { fileSize: 1000, fileModified: 1700000000 }
@@ -23,19 +23,22 @@ describe('localModified', () => {
 	})
 })
 
-describe('isOriginal', () => {
+describe('matchOriginal', () => {
 	it('takes a local file of the same size and time', () => {
-		expect(isOriginal({ size: 1000, lastModified: 1700000000_000 }, version)).toBe(true)
-		expect(isOriginal({ size: 1000, lastModified: 1700000002_900 }, version)).toBe(true)
+		expect(matchOriginal({ size: 1000, lastModified: 1700000000_000 }, version)).toBe('same')
+		expect(matchOriginal({ size: 1000, lastModified: 1700000002_900 }, version)).toBe('same')
 	})
 
-	it('refuses another size or a time more than two seconds off', () => {
-		expect(isOriginal({ size: 999, lastModified: 1700000000_000 }, version)).toBe(false)
-		expect(isOriginal({ size: 1000, lastModified: 1700000003_000 }, version)).toBe(false)
-		expect(isOriginal({ size: 1000, lastModified: 1699999997_000 }, version)).toBe(false)
+	it('leaves a time more than two seconds off to a person', () => {
+		expect(matchOriginal({ size: 1000, lastModified: 1700000003_000 }, version)).toBe('date')
+		expect(matchOriginal({ size: 1000, lastModified: 1699999997_000 }, version)).toBe('date')
+	})
+
+	it('refuses another size, whatever its time', () => {
+		expect(matchOriginal({ size: 999, lastModified: 1700000000_000 }, version)).toBe('other')
 	})
 
 	it('refuses everything while the Version has no size or time to compare', () => {
-		expect(isOriginal({ size: 1000, lastModified: 1700000000_000 }, { fileSize: null, fileModified: null })).toBe(false)
+		expect(matchOriginal({ size: 1000, lastModified: 1700000000_000 }, { fileSize: null, fileModified: null })).toBe('other')
 	})
 })

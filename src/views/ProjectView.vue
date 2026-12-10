@@ -57,14 +57,14 @@ import VersionStack from '../components/VersionStack.vue'
 import { assignAsset, deleteAsset, disableAsset, enableFile, errorMessage, regenerateVersion, removeProxy, renameFile, stackVersion, updateAsset } from '../api.js'
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
-import { confirmRemoval } from '../confirm.js'
+import { confirmOtherDate, confirmRemoval } from '../confirm.js'
 import { addToSelection, allMissing, between, canSelect, FILTER_LABELS, FILTERS, found, passes, selectAll, SORT_OPTIONS, sortAssets, SORTS } from '../lib/filters.js'
 import { folderLevel, groupByFolder, inFolder, projectDavPath, projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
 import { gridStyle, mediaFit } from '../lib/listView.js'
 import { acceptFor, mediaKind, stackKind } from '../lib/media.js'
 import { versionHead } from '../lib/menu.js'
-import { isOriginal } from '../lib/original.js'
+import { matchOriginal } from '../lib/original.js'
 import { cannotConvert, inspect } from '../lib/proxy.js'
 import { offer } from '../lib/proxyPlan.js'
 import { stackSuggestions } from '../lib/suggestions.js'
@@ -645,8 +645,13 @@ async function uploadOriginal(event) {
 		return
 	}
 	const version = originalFor
-	if (!isOriginal(file, version)) {
-		error.value = t('deliver', 'This file is not the original of this Version: its size or date differs.')
+	error.value = null
+	const match = matchOriginal(file, version)
+	if (match === 'other') {
+		error.value = t('deliver', 'This file is not the original of this Version: its size differs.')
+		return
+	}
+	if (match === 'date' && !await confirmOtherDate()) {
 		return
 	}
 	await makeMissing(version, file)

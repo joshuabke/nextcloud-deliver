@@ -6752,7 +6752,7 @@ test.describe('Uploads without ffmpeg', () => {
 		const bytes = readFileSync(CLIP).toString('base64')
 		// The one furthest down
 		const last = page.locator('.deliver-card').last()
-		const pick = async (lastModified) => {
+		const pick = async (lastModified, more = '') => {
 			const action = page.getByRole('menuitem', { name: 'Make missing derived media from a file on this computer' })
 			await expect(async () => {
 				await page.keyboard.press('Escape')
@@ -6763,10 +6763,10 @@ test.describe('Uploads without ffmpeg', () => {
 			await action.click()
 			await (await chooser).element().evaluate((element, file) => {
 				const files = new DataTransfer()
-				files.items.add(new File([Uint8Array.from(atob(file.bytes), (char) => char.charCodeAt(0))], 'clip.webm', { type: 'video/webm', lastModified: file.lastModified }))
+				files.items.add(new File([Uint8Array.from(atob(file.bytes), (char) => char.charCodeAt(0)), file.more], 'clip.webm', { type: 'video/webm', lastModified: file.lastModified }))
 				element.files = files.files
 				element.dispatchEvent(new Event('change', { bubbles: true }))
-			}, { bytes, lastModified })
+			}, { bytes, lastModified, more })
 		}
 		try {
 			await login(page)
@@ -6774,11 +6774,21 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(page.locator('.deliver-card')).toHaveCount(8)
 			const name = (await last.textContent()).match(/clip-[a-h]/)[0]
 			const version = (await assets()).find((asset) => asset.name === name).versions[0]
-			// Exported on another day than the file in Files
-			await pick(version.fileModified * 1000 - 24 * 3600 * 1000)
+			// Another file
+			await pick(version.fileModified * 1000, 'more')
 			await expect(page.getByText('This file is not the original of this Version')).toBeInViewport()
 			await expect(last).toBeInViewport()
 			await expect(page.locator('.deliver-project__head')).not.toBeInViewport()
+
+			// As large but dated otherwise, as after an upload through an older Deliver: it asks, and Cancel makes nothing
+			const otherDay = version.fileModified * 1000 - 24 * 3600 * 1000
+			const question = page.getByRole('dialog', { name: 'Is this the same file?' })
+			await pick(otherDay)
+			await expect(question).toBeVisible()
+			await expect(page.getByText('This file is not the original of this Version')).toHaveCount(0)
+			await question.getByRole('button', { name: 'Cancel' }).click()
+			await expect(question).toHaveCount(0)
+			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
 
 			// The original, whose derived media another browser has begun since the Project was read
 			await page.route(`**/api/v1/versions/${version.id}*`, async (route) => {
@@ -6799,6 +6809,13 @@ test.describe('Uploads without ffmpeg', () => {
 			await page.route(/\/api\/v1\/versions\/\d+\/(thumbs|waveform|scrub)/, (route) => route.fulfill({ status: 507, json: { ocs: { data: { message: 'No room on the server' } } } }))
 			await pick(version.fileModified * 1000)
 			await expect(page.getByText('No room on the server')).toBeInViewport()
+
+			// The one dated otherwise makes them once a person says it is the same
+			await page.unroute(/\/api\/v1\/versions\/\d+\/(thumbs|waveform|scrub)/)
+			await pick(otherDay)
+			await question.getByRole('button', { name: 'Use this file' }).click()
+			await expect.poll(async () => (await assets()).find((asset) => asset.name === name).versions[0].derivedFromBrowser, { timeout: 30_000 }).not.toContain('thumbs')
+			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
 		} finally {
 			await context.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
