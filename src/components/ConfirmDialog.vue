@@ -5,8 +5,10 @@ import { t } from '../lib/l10n.js'
 const props = defineProps({
 	name: { type: String, required: true },
 	message: { type: String, required: true },
-	/** Label of the destructive button */
+	/** Label of the button that goes on */
 	confirm: { type: String, required: true },
+	/** Its look: 'error' where it deletes something */
+	variant: { type: String, default: 'error' },
 	/** Label of a second, harmless way through, answered with 'other' */
 	other: { type: String, default: null },
 })
@@ -18,7 +20,7 @@ const emit = defineEmits(['close'])
 const buttons = [
 	{ label: t('deliver', 'Cancel') },
 	...(props.other ? [{ label: props.other, callback: () => 'other' }] : []),
-	{ label: props.confirm, variant: 'error', callback: () => true },
+	{ label: props.confirm, variant: props.variant, callback: () => true },
 ]
 </script>
 
