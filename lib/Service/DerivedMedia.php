@@ -185,8 +185,8 @@ class DerivedMedia {
 	 * in at once) is read and gets its Waveform in that request, so it is
 	 * there when the upload is (ADR 0022). Without ffmpeg it is read all the
 	 * same, from its headers, and a WAV gets its Waveform from its PCM; other
-	 * audio gets it from the browser. Only a file on local storage,
-	 * unencrypted, of 1 byte to 256 MB, at most 30 minutes long and at no more
+	 * audio gets it from the browser; length and bytes a second bound ffmpeg
+	 * alone. Only a file on local storage, unencrypted, of 1 byte to 256 MB, at most 30 minutes long and at no more
 	 * bytes a second than 192 kHz 32-bit stereo PCM, each step in a few
 	 * seconds and no further than its header says, and no more requests at
 	 * once than `max_jobs`; anything else, and whatever runs out of time,

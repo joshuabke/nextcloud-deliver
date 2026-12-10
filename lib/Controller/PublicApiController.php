@@ -72,11 +72,15 @@ class PublicApiController extends PublicShareController {
 		parent::__construct($appName, $request, $session);
 	}
 
-	/** One Version with its Version Stack, as far as the link shows it */
+	/**
+	 * One Version with its Version Stack, as far as the link shows it.
+	 *
+	 * @param bool $again - an open page asking again while derived media is made, which is no view of its own
+	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
-	public function context(int $versionId): Response {
-		return $this->guard(function () use ($versionId) {
+	public function context(int $versionId, bool $again = false): Response {
+		return $this->guard(function () use ($versionId, $again) {
 			$link = $this->link();
 			$version = $this->links->version($link, $versionId);
 			$project = $this->projects->settingsOf($version);
@@ -91,7 +95,7 @@ class PublicApiController extends PublicShareController {
 			$member = $this->member($version);
 			// A key opens only a link its Reviewer is on already (ADR 0014)
 			$reviewer = $member ? null : $this->reviewer();
-			if (!$member) {
+			if (!$member && !$again) {
 				$this->links->record($link, LinkActivityMapper::VIEWED, $reviewer, $version);
 			}
 			$flags = ($member ? ['canComment' => false] : []) + $this->links->flagsFor($link, $reviewer);
