@@ -186,6 +186,8 @@ class ReviewLinkTest extends TestCase {
 		self::assertSame(['Kim', $versionId], [$activity[0]['reviewer']['name'], $activity[0]['versionId']]);
 		self::assertSame(200, $kim->call('GET', "/api/context?versionId=$versionId&again=true")['status']);
 		self::assertSame($activity, $this->nc->ocs('GET', "/links/{$link['id']}/activity")['data'], 'the open page asking again is no view');
+		self::assertSame(200, $this->visitor($link)->call('GET', "/api/context?versionId=$versionId&again=true")['status']);
+		self::assertSame(count($activity) + 1, count($this->nc->ocs('GET', "/links/{$link['id']}/activity")['data']), 'but asking hides no first view');
 
 		$this->change($link['id'], ['review' => false]);
 		$paused = $this->nc->ocs('GET', "/projects/{$this->projectId}/links")['data'];

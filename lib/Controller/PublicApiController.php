@@ -75,7 +75,7 @@ class PublicApiController extends PublicShareController {
 	/**
 	 * One Version with its Version Stack, as far as the link shows it.
 	 *
-	 * @param bool $again - an open page asking again while derived media is made, which is no view of its own
+	 * @param bool $again - an open page asking again while derived media is made: no view of its own once this session's is recorded
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
@@ -95,8 +95,13 @@ class PublicApiController extends PublicShareController {
 			$member = $this->member($version);
 			// A key opens only a link its Reviewer is on already (ADR 0014)
 			$reviewer = $member ? null : $this->reviewer();
-			if (!$member && !$again) {
-				$this->links->record($link, LinkActivityMapper::VIEWED, $reviewer, $version);
+			if (!$member) {
+				// The server's own mark, so asking "again" hides no first view
+				$viewed = implode('.', ['deliver_viewed', $link->token(), $version->getId(), $reviewer?->getId() ?? 0]);
+				if (!$again || $this->session->get($viewed) === null) {
+					$this->links->record($link, LinkActivityMapper::VIEWED, $reviewer, $version);
+					$this->session->set($viewed, true);
+				}
 			}
 			$flags = ($member ? ['canComment' => false] : []) + $this->links->flagsFor($link, $reviewer);
 			return [
