@@ -314,13 +314,13 @@ class ContainerProbe {
 			$piece = max(1, intdiv(512 * 1024, $block));
 			$peaks = '';
 			for ($i = 0; $i < $count; $i++) {
-				if (microtime(true) > $deadline) {
-					throw new \RuntimeException('Reading the PCM took longer than ' . $timeout . ' seconds', 124);
-				}
 				$from = intdiv($i * $sampleRate, $rate);
 				$to = $from + min(min(intdiv(($i + 1) * $sampleRate, $rate), $frames) - $from, $most);
 				$loudest = 0;
 				for ($at = $from; $at < $to; $at += $piece) {
+					if (microtime(true) > $deadline) {
+						throw new \RuntimeException('Reading the PCM took longer than ' . $timeout . ' seconds', 124);
+					}
 					$chunk = $this->at($start + $at * $block, min($piece, $to - $at) * $block);
 					if ($bits === 24) {
 						$chunk = (string)preg_replace('/(...)/s', "\0$1", $chunk);
@@ -342,11 +342,11 @@ class ContainerProbe {
 		return $tag === 0xFFFE ? $this->u16le($fmt + 24) : $tag;
 	}
 
-	/** @return array<string, array{0: int, 1: int}> start and length of the first RIFF chunk of each id */
+	/** @return array<string, array{0: int, 1: int}> start and length of the first RIFF chunk of each id, among the first thousand: a file of nothing but empty ones would fill the memory */
 	private function chunks(): array {
 		$size = $this->size();
 		$chunks = [];
-		for ($pos = 12; $pos + 8 <= $size; $pos += 8 + $length + ($length & 1)) {
+		for ($pos = 12, $n = 0; $pos + 8 <= $size && $n < 1000; $pos += 8 + $length + ($length & 1), $n++) {
 			$length = $this->u32le($pos + 4);
 			$chunks[$this->at($pos, 4)] ??= [$pos + 8, min($length, $size - $pos - 8)];
 		}

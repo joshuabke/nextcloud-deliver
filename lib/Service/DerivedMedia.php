@@ -1016,13 +1016,16 @@ class DerivedMedia {
 			$version = $this->readNow($version);
 		}
 		// Nor need the audio a browser decoded wait for that job, where the upload's own request left it to the queue (ADR 0022)
-		if ($version->getPlayable() === null && !self::isWav($version) && $this->withoutFfmpeg()
-			&& str_starts_with((string)$this->fileOf($version)?->getMimeType(), 'audio/')) {
+		$file = $version->getPlayable() === null && !self::isWav($version) && $this->withoutFfmpeg() ? $this->fileOf($version) : null;
+		if ($file !== null && str_starts_with($file->getMimeType(), 'audio/') && $file->getSize() <= self::AUDIO_NOW_BYTES) {
+			$this->inRequest = true;
 			try {
 				$version = $this->readNow($version);
 			} catch (ProjectConflictException) {
 				// Being read elsewhere, or not readable: the Waveform is taken as before the probe
 				$version = $this->versions->find($version->getId()) ?? throw new \RuntimeException('The Version is gone');
+			} finally {
+				$this->inRequest = false;
 			}
 		}
 		// Also before the probe ran (playable is still unknown then), so a delivering tool can hand in its peaks with the upload
