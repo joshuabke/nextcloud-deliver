@@ -35,6 +35,8 @@ export function settled(item) {
 	}
 	const running = KINDS.some((kind) => ['queued', 'running'].includes(version.derived[kind]?.state))
 		|| busy(item.proxy?.state)
+		// The Waveform this browser decodes is handed in after the upload
+		|| item.waveform?.state === 'running'
 	return !running && (version.playable !== null || Boolean(version.derived.error))
 }
 

@@ -12,6 +12,8 @@ Only within bounds, so an upload never waits long and a request never does a job
 - at most `max_jobs` requests at once, beside the queue's own `max_jobs`: with one shared count an audio upload beside a running Proxy would wait for the queue again, which is what this changes;
 - one file a request: a request that brings many (a sync client's bulk upload of up to about a hundred small files, an app unpacking an archive) reads only its first, so it stays within 30 seconds, and its others go to the queue; never a folder taken in at once (a Folder Project made or switched to Auto Intake, the hourly scan).
 
+Without ffmpeg the same file is read in that request too, within the same bounds (added 2026-12-10): from its headers, in milliseconds, and a WAV's Waveform from its PCM, for at most 15 seconds. Other audio gets its Waveform from the browser (ADR 0012), and a browser that hands one in for audio not read yet has it read then, as it has a video. Until then such an upload said it waited for the next background job although its Waveform was there.
+
 Whatever is outside the bounds or runs out of time goes on in the queue, as before. The jobs are claimed in the job table as a worker claims them, and a request's claim that is still running after five minutes is queued again. Nothing of it can fail the upload. In the queue, probes come first and then the Waveforms of audio, before the rest.
 
 ## Considered Options
@@ -23,5 +25,5 @@ Whatever is outside the bounds or runs out of time goes on in the queue, as befo
 ## Consequences
 
 - With ffmpeg, up to twice `max_jobs` ffmpeg processes can run at once: the queue's and the requests'.
-- A delivering tool's Waveform hand-in after an upload gets 409 where the server has ffmpeg, as the Waveform is the server's already.
+- A delivering tool's Waveform hand-in after an upload gets 409 where the server has ffmpeg, and for a WAV without it, as the Waveform is the server's already.
 - ADR 0003's "jobs run in Nextcloud's background queue" holds for everything else; this supersedes it for the Waveform (and probe) of a single audio upload within the bounds.

@@ -261,9 +261,12 @@ class ContainerProbe {
 	 * over all channels, as ffmpeg's Waveform has it, at the rate of its
 	 * length (ADR 0021). Read one share at a time, so only the peaks stay in memory.
 	 *
+	 * @param ?int $timeout the seconds it may take, none without a bound
+	 * @throws \RuntimeException with code 124, as of Probe::read, when it took longer
 	 * @return array{0: int, 1: string}|null the rate and the peaks, a byte each (DerivedMedia::peakByte), or null for anything but integer or float PCM
 	 */
-	public function wavPeaks(string $path): ?array {
+	public function wavPeaks(string $path, ?int $timeout = null): ?array {
+		$deadline = $timeout === null ? INF : microtime(true) + $timeout;
 		$file = @fopen($path, 'rb');
 		if ($file === false) {
 			return null;
@@ -311,6 +314,9 @@ class ContainerProbe {
 			$piece = max(1, intdiv(512 * 1024, $block));
 			$peaks = '';
 			for ($i = 0; $i < $count; $i++) {
+				if (microtime(true) > $deadline) {
+					throw new \RuntimeException('Reading the PCM took longer than ' . $timeout . ' seconds', 124);
+				}
 				$from = intdiv($i * $sampleRate, $rate);
 				$to = $from + min(min(intdiv(($i + 1) * $sampleRate, $rate), $frames) - $from, $most);
 				$loudest = 0;

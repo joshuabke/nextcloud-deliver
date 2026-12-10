@@ -10,6 +10,9 @@ describe('upload status', () => {
 		expect(settled(done(derived({ proxy: 'running', thumbs: 'ready' })))).toBe(false)
 		expect(settled(done(derived({ proxy: 'ready', thumbs: 'failed' })))).toBe(true)
 		expect(settled(done(derived({ proxy: 'none' }, { playable: null })))).toBe(false)
+		// Audio without ffmpeg: read, but this browser still decodes its Waveform
+		expect(settled({ ...done(derived({ waveform: 'none' })), waveform: { progress: 40, state: 'running' } })).toBe(false)
+		expect(settled({ ...done(derived({ waveform: 'none' })), waveform: { progress: 100, state: 'ready' } })).toBe(true)
 	})
 
 	it('counts a failed kind or a failed probe as failed processing', () => {
