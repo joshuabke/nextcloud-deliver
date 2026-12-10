@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { DOUBLE_TAP_MS } from '../../src/lib/gestures.js'
-import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B } from './fixtures.js'
+import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B, TAKE } from './fixtures.js'
 
 const URL = process.env.DELIVER_TEST_URL ?? 'http://localhost:8080'
 const ADMIN = process.env.DELIVER_TEST_USER ?? 'admin'
@@ -6465,6 +6465,42 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(uploads.getByText('Open', { exact: true })).toHaveCount(1)
 			await expect(uploads.locator('.deliver-uploads__status--error')).toHaveCount(1)
 		} finally {
+			await context.close()
+		}
+	})
+
+	test('audio waits for no background job, its card gets its length, and a Waveform handed in shows in an open Review view', async ({ playwright }) => {
+		test.setTimeout(90000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		const page = await context.newPage()
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: 'Upload', exact: true }).click()
+			const uploads = page.getByRole('dialog', { name: 'Uploads' })
+			await uploads.locator('input[type=file][multiple]').setInputFiles({ name: 'take.ogg', mimeType: 'audio/ogg', buffer: readFileSync(TAKE) })
+			await expect(uploads.locator('.deliver-uploads__made')).toHaveCount(1, { timeout: 30000 })
+			await expect(uploads.getByText('Ready', { exact: true })).toBeVisible()
+			await page.keyboard.press('Escape')
+			await expect(card(page, 'take').locator('.deliver-card__status, .deliver-card__facts').first()).toContainText('0:05')
+
+			// Open while its Waveform is still missing, and not made by this browser, as for a Reviewer
+			const dav = `/remote.php/dav/files/${USER}/deliver-e2e-take-${randomBytes(4).toString('hex')}.ogg`
+			expect((await api.fetch(dav, { method: 'PUT', data: readFileSync(TAKE) })).status()).toBe(201)
+			const enabled = await (await api.post('/ocs/v2.php/apps/deliver/api/v1/assets?format=json', { data: { fileId: await fileId(api, dav), projectId } })).json()
+			const { versionId } = enabled.ocs.data
+			await page.route('**/waveform*', (route) => route.request().method() === 'POST' ? route.fulfill({ status: 409, json: { ocs: { data: { message: 'elsewhere' } } } }) : route.continue())
+			await page.goto(`/apps/deliver/versions/${versionId}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await expect(page.locator('.deliver-wave canvas')).toHaveCount(0)
+			const given = await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${versionId}/waveform?format=json`, { data: { peaks: Buffer.alloc(250, 60).toString('base64'), rate: 50, durationFrames: 5000 } })
+			expect(given.ok()).toBe(true)
+			await expect(page.locator('.deliver-wave canvas')).toBeVisible({ timeout: 20000 })
+			await api.fetch(dav, { method: 'DELETE' })
+		} finally {
+			await api.dispose()
 			await context.close()
 		}
 	})

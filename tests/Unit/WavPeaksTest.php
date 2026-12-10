@@ -28,6 +28,27 @@ class WavPeaksTest extends TestCase {
 		}
 	}
 
+	public function testAFileOfNothingButEmptyChunksIsNotWalkedToItsEnd(): void {
+		$empty = '';
+		for ($i = 0; $i < 2000; $i++) {
+			$empty .= sprintf('%04x', $i) . pack('V', 0);
+		}
+		$wav = self::wav(1, 8000, 2, 16, str_repeat("\0\1", 8000));
+		self::assertNull(self::peaks(substr($wav, 0, 12) . $empty . substr($wav, 12)));
+		self::assertNotNull(self::peaks(substr($wav, 0, 12) . substr($empty, 0, 8 * 100) . substr($wav, 12)), 'a hundred are walked past');
+	}
+
+	public function testReadingStopsWhenItsTimeIsUp(): void {
+		$path = tempnam(sys_get_temp_dir(), 'deliver-wav-');
+		file_put_contents($path, self::wav(1, 8000, 2, 16, str_repeat("\0\1", 8000)));
+		try {
+			$this->expectExceptionCode(124);
+			(new ContainerProbe())->wavPeaks($path, -1);
+		} finally {
+			unlink($path);
+		}
+	}
+
 	/** @return array<string, array{int, int, int, int}> channels, sample rate, block align, bits */
 	public static function nonsense(): array {
 		return [

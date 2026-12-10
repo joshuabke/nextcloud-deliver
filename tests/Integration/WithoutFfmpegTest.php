@@ -157,6 +157,46 @@ class WithoutFfmpegTest extends TestCase {
 		self::assertSame(409, $this->nc->ocs('POST', "/versions/{$version['id']}/waveform", NextcloudClient::handIn($peaks, 2000))['status'], 'once is enough');
 	}
 
+	/** @return array<string, mixed> the Version of a file just uploaded: no worker, no cron */
+	private function uploaded(string $name): array {
+		$this->nc->put("{$this->root}/$name", (string)file_get_contents($this->fixture));
+		$id = $this->nc->ocs('GET', "/files/{$this->nc->fileId("{$this->root}/$name")}/asset")['data']['versionId'];
+		return $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0];
+	}
+
+	public function testAudioIsReadWhenItsUploadIsDone(): void {
+		$this->make('-f lavfi -i sine=duration=2 -ar 48000 -c:a libmp3lame -f mp3');
+		$take = $this->uploaded('take.mp3');
+		self::assertTrue($take['playable'], 'read in the request that brought it');
+		self::assertTrue($take['audioOnly']);
+		self::assertSame('none', $take['derived']['waveform']['state'], 'left to the browser');
+
+		$this->make('-f lavfi -i sine=duration=2 -ar 48000 -f wav');
+		$mix = $this->uploaded('mix.wav');
+		self::assertSame('ready', $mix['derived']['waveform']['state'], 'a WAV\'s is in its PCM');
+		self::assertSame(2000, $mix['durationFrames']);
+
+		$this->make('-f lavfi -i testsrc=size=320x180:rate=25:duration=1 -c:v libx264 -pix_fmt yuv420p -f mov');
+		self::assertNull($this->uploaded('cut.mov')['playable'], 'a video waits for the queue or its browser');
+	}
+
+	public function testAudioLeftToTheQueueIsReadWithTheWaveformOfItsBrowser(): void {
+		$this->make('-f lavfi -i sine=duration=2 -ar 48000 -c:a libmp3lame -f mp3');
+		$other = $this->uploaded('other.mp3')['id'];
+		// Another request reading audio fills max_jobs (1), so this one is not read with its upload
+		exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; $job = new \OCA\Deliver\Db\Job(); $job->setKind("waveform"); $job->setVersionId(' . $other . '); $job->setState("running"); $job->setClaimedBy("request"); $job->setCreatedAt(time()); $job->setStartedAt(time()); \OCP\Server::get(\OCA\Deliver\Db\JobMapper::class)->insert($job);') . ' 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+		$take = $this->uploaded('take.mp3');
+		self::assertNull($take['playable']);
+
+		$given = $this->nc->ocs('POST', "/versions/{$take['id']}/waveform", NextcloudClient::handIn(array_fill(0, 100, 60), 2000));
+		self::assertSame(200, $given['status'], json_encode($given['data']));
+		$take = $this->nc->ocs('GET', "/versions/{$take['id']}")['data']['versions'][0];
+		self::assertTrue($take['playable']);
+		self::assertSame('ready', $take['derived']['waveform']['state']);
+		self::assertSame(2000, $take['durationFrames'], 'as the browser decoded it');
+	}
+
 	/** @return array{0: int, 1: string} file id and path of a Proxy made here as the browser makes it, uploaded next to the Version's file under a name without a media extension */
 	private function proxyFrom(string $args): array {
 		$proxy = $this->fixture . '-proxy';

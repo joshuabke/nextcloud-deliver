@@ -62,7 +62,8 @@ export const hoverSource = (scrub, fallback, broken = false) => (broken ? null :
  * Whether the server is still at a Version, so a view showing it asks again:
  * while its derived media is queued or made, and before its file is read,
  * when nothing but the probe is queued and every state still says none;
- * not for a Version whose file went missing before it was read
+ * also while audio that was read has no Waveform, which a browser may be
+ * about to hand in; not for a Version whose file went missing
  *
  * @param {?object} version - as the API gives it
  * @return {boolean} whether to ask again
@@ -70,5 +71,6 @@ export const hoverSource = (scrub, fallback, broken = false) => (broken ? null :
 export function derivedPending(version) {
 	return !!version
 		&& ((version.playable === null && !version.derived?.error && version.state !== 'missing')
+			|| (version.audioOnly === true && version.state !== 'missing' && !version.derived?.error && version.derived?.waveform?.state === 'none')
 			|| ['proxy', 'thumbs', 'waveform'].some((kind) => ['queued', 'running'].includes(version.derived?.[kind]?.state)))
 }

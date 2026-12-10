@@ -261,9 +261,12 @@ class ContainerProbe {
 	 * over all channels, as ffmpeg's Waveform has it, at the rate of its
 	 * length (ADR 0021). Read one share at a time, so only the peaks stay in memory.
 	 *
+	 * @param ?int $timeout the seconds it may take, none without a bound
+	 * @throws \RuntimeException with code 124, as of Probe::read, when it took longer
 	 * @return array{0: int, 1: string}|null the rate and the peaks, a byte each (DerivedMedia::peakByte), or null for anything but integer or float PCM
 	 */
-	public function wavPeaks(string $path): ?array {
+	public function wavPeaks(string $path, ?int $timeout = null): ?array {
+		$deadline = $timeout === null ? INF : microtime(true) + $timeout;
 		$file = @fopen($path, 'rb');
 		if ($file === false) {
 			return null;
@@ -315,6 +318,9 @@ class ContainerProbe {
 				$to = $from + min(min(intdiv(($i + 1) * $sampleRate, $rate), $frames) - $from, $most);
 				$loudest = 0;
 				for ($at = $from; $at < $to; $at += $piece) {
+					if (microtime(true) > $deadline) {
+						throw new \RuntimeException('Reading the PCM took longer than ' . $timeout . ' seconds', 124);
+					}
 					$chunk = $this->at($start + $at * $block, min($piece, $to - $at) * $block);
 					if ($bits === 24) {
 						$chunk = (string)preg_replace('/(...)/s', "\0$1", $chunk);
@@ -336,11 +342,11 @@ class ContainerProbe {
 		return $tag === 0xFFFE ? $this->u16le($fmt + 24) : $tag;
 	}
 
-	/** @return array<string, array{0: int, 1: int}> start and length of the first RIFF chunk of each id */
+	/** @return array<string, array{0: int, 1: int}> start and length of the first RIFF chunk of each id, among the first thousand: a file of nothing but empty ones would fill the memory */
 	private function chunks(): array {
 		$size = $this->size();
 		$chunks = [];
-		for ($pos = 12; $pos + 8 <= $size; $pos += 8 + $length + ($length & 1)) {
+		for ($pos = 12, $n = 0; $pos + 8 <= $size && $n < 1000; $pos += 8 + $length + ($length & 1), $n++) {
 			$length = $this->u32le($pos + 4);
 			$chunks[$this->at($pos, 4)] ??= [$pos + 8, min($length, $size - $pos - 8)];
 		}

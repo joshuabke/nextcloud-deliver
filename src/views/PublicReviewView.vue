@@ -80,7 +80,7 @@ const { player, panel, inline, composing, startComment, closeInline, mode, clock
 	version,
 	projectMode: computed(() => context.value?.project.timecodeMode ?? 'smpte'),
 	projectFps: computed(() => context.value?.project.fps ?? { num: 25, den: 1 }),
-	refresh: reload,
+	refresh: () => reload(true),
 	collapsed,
 	openPanel: () => {
 		panelOpen.value = true
@@ -126,9 +126,13 @@ watch(reviewerName, (now, before) => {
 	}
 })
 
-/** Reloads what the link shows of this Version, for instance once its Proxy is ready */
-async function reload() {
-	context.value = await getPublicContext({ versionId: current.value })
+/**
+ * Loads what the link shows of this Version.
+ *
+ * @param {boolean} again - it is open already and asks for derived media made since, which is no new view in the link's activity
+ */
+async function reload(again = false) {
+	context.value = await getPublicContext(again ? { versionId: current.value, again } : { versionId: current.value })
 	// A Member's preview of a Version names no Reviewer, even where they review another Version as one
 	reviewer.value = context.value.me?.type === 'reviewer' ? context.value.me : null
 }

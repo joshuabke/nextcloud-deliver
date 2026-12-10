@@ -586,6 +586,9 @@ export const useUploadsStore = defineStore('uploads', {
 			try {
 				await giveAudioWaveform(asset.versionId, decoded, item.etag)
 				item.waveform = { progress: 100, state: 'ready' }
+				// With it came the length of audio whose headers tell none, which its card shows
+				await this.refresh(item)
+				this.refreshProjects(item)
 			} catch {
 				item.waveform.state = 'failed'
 			}

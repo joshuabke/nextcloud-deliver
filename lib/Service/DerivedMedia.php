@@ -180,11 +180,13 @@ class DerivedMedia {
 	}
 
 	/**
-	 * With ffmpeg, the one audio file a request brings (an upload in Files,
+	 * The one audio file a request brings (an upload in Files,
 	 * a sync client, Deliver's upload, delivering again; never a folder taken
 	 * in at once) is read and gets its Waveform in that request, so it is
-	 * there when the upload is (ADR 0022). Only a file on local storage,
-	 * unencrypted, of 1 byte to 256 MB, at most 30 minutes long and at no more
+	 * there when the upload is (ADR 0022). Without ffmpeg it is read all the
+	 * same, from its headers, and a WAV gets its Waveform from its PCM; other
+	 * audio gets it from the browser; length and bytes a second bound ffmpeg
+	 * alone. Only a file on local storage, unencrypted, of 1 byte to 256 MB, at most 30 minutes long and at no more
 	 * bytes a second than 192 kHz 32-bit stereo PCM, each step in a few
 	 * seconds and no further than its header says, and no more requests at
 	 * once than `max_jobs`; anything else, and whatever runs out of time,
@@ -207,7 +209,6 @@ class DerivedMedia {
 		if ($version === null || $file === null || !str_starts_with($file->getMimeType(), 'audio/') || $bytes < 1 || $bytes > self::AUDIO_NOW_BYTES
 			// Elsewhere ffmpeg reads a copy, made first at that storage's speed
 			|| !$file->getStorage()->isLocal() || $file->isEncrypted()
-			|| !$this->ffmpeg->available()
 			// ponytail: count, then claim; two requests can overshoot by one at the same instant, as in JobRunner
 			|| $this->jobs->countRunningInRequests() >= max(1, $this->config->getValueInt(Application::APP_ID, 'max_jobs', 1))) {
 			return;
@@ -398,7 +399,7 @@ class DerivedMedia {
 		// Read without ffprobe: there is no ffmpeg either, so nothing to queue that could only fail.
 		// A WAV's Waveform is in its PCM; other audio gets one from the browser (acceptWaveform).
 		if ($probed['fallback'] ?? false) {
-			$waveform = $version->getHasAudio() ? $this->container->wavPeaks($path) : null;
+			$waveform = $version->getHasAudio() ? $this->container->wavPeaks($path, $this->inRequest ? self::AUDIO_NOW_TIMEOUT : null) : null;
 			if ($waveform !== null) {
 				$this->put($version, 'waveform', self::waveformJson($waveform[0], $waveform[1]));
 				$this->mark($version->getId(), Job::KIND_WAVEFORM, self::STATE_READY);
@@ -1013,6 +1014,19 @@ class DerivedMedia {
 		// A video's pass from the browser may be quicker than the background job that reads it (#168)
 		if ($version->getPlayable() === null && str_starts_with((string)$this->fileOf($version)?->getMimeType(), 'video/')) {
 			$version = $this->readNow($version);
+		}
+		// Nor need the audio a browser decoded wait for that job, where the upload's own request left it to the queue (ADR 0022)
+		$file = $version->getPlayable() === null && !self::isWav($version) && $this->withoutFfmpeg() ? $this->fileOf($version) : null;
+		if ($file !== null && str_starts_with($file->getMimeType(), 'audio/') && $file->getSize() <= self::AUDIO_NOW_BYTES) {
+			$this->inRequest = true;
+			try {
+				$version = $this->readNow($version);
+			} catch (ProjectConflictException) {
+				// Being read elsewhere, or not readable: the Waveform is taken as before the probe
+				$version = $this->versions->find($version->getId()) ?? throw new \RuntimeException('The Version is gone');
+			} finally {
+				$this->inRequest = false;
+			}
 		}
 		// Also before the probe ran (playable is still unknown then), so a delivering tool can hand in its peaks with the upload
 		$state = $version->getWaveformState();
