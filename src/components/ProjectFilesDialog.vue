@@ -34,11 +34,13 @@ const buttons = [
 
 <template>
 	<DeliverDialog
-		class="deliver-project-files"
+		class="deliver-confirm"
 		:name="name"
 		:buttons="buttons"
 		@closing="emit('close', $event === true ? { trashFiles } : null)">
-		<p>{{ message }}</p>
+		<p class="dialog__text">
+			{{ message }}
+		</p>
 		<template v-if="offered">
 			<NcCheckboxRadioSwitch v-model="trashFiles" class="deliver-project-files__switch" type="switch">
 				{{ n('deliver', 'Move its file to the trash ({size})', 'Move its %n files to the trash ({size})', files.count, { size: formatFileSize(files.size) }) }}
@@ -67,6 +69,9 @@ const buttons = [
 }
 
 .deliver-project-files__hint {
+	/* As the text of a confirmation, which grows with its heading alone */
+	width: 0;
+	min-width: 100%;
 	color: var(--color-text-maxcontrast);
 	overflow-wrap: anywhere;
 }
