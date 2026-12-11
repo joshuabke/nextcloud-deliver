@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.23.0 – 2026-12-11
+
+### Added
+
+- Waveform in the seek bar of audio ([#375](https://github.com/joshuabke/nextcloud-deliver/pull/375)).
+
+### Fixed
+
+- Click on a Waveform in Compare seeking instead of playing ([#373](https://github.com/joshuabke/nextcloud-deliver/pull/373)).
+- Waveform missing in Compare ([#374](https://github.com/joshuabke/nextcloud-deliver/pull/374)).
+- Range times covering the time display in Compare ([#376](https://github.com/joshuabke/nextcloud-deliver/pull/376)).
+- No error shown when a local file makes no Proxy ([#377](https://github.com/joshuabke/nextcloud-deliver/pull/377)).
+- Original on this computer refused for its date alone ([#378](https://github.com/joshuabke/nextcloud-deliver/pull/378)).
+- Audio uploads waiting for the next background job ([#379](https://github.com/joshuabke/nextcloud-deliver/pull/379)).
+
 ## 0.22.0 – 2026-12-08
 
 ### Added
