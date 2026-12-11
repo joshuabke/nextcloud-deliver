@@ -117,7 +117,7 @@ async function save(project, fields) {
  * @param {object} project - the Project to remove
  */
 async function remove(project) {
-	const options = await confirmProjectRemoval(project.id)
+	const options = await confirmProjectRemoval(project)
 	if (options) {
 		try {
 			await store.remove(project.id, options)

@@ -344,6 +344,22 @@ class ProjectApiTest extends TestCase {
 		}
 	}
 
+	public function testAFileTooLargeForTheTrashStaysWhenTheProjectIsDeleted(): void {
+		$asMember = $this->createUser();
+		$asMember->put('small.mp4', 'small');
+		$asMember->put('large.mp4', 'not really a video');
+		$named = $asMember->ocs('POST', '/projects', ['name' => 'Done'])['data']['id'];
+		$this->projects[] = [$asMember, $named];
+		foreach (['small.mp4', 'large.mp4'] as $path) {
+			$asMember->ocs('POST', '/assets', ['fileId' => $asMember->fileId($path), 'projectId' => $named]);
+		}
+		// Files deletes for good what is no smaller than the trash may become
+		$this->inNextcloud("\\OCP\\Server::get(\\OCP\\Config\\IUserConfig::class)->setValueString('" . end($this->users) . "', 'files_trashbin', 'trashbin_size', '18');");
+		self::assertSame(['large.mp4'], $asMember->ocs('GET', "/projects/$named/files")['data']['kept']);
+		$asMember->ocs('DELETE', "/projects/$named", ['trashFiles' => true]);
+		self::assertSame([404, 207], [$asMember->davStatus('PROPFIND', 'small.mp4'), $asMember->davStatus('PROPFIND', 'large.mp4')]);
+	}
+
 	public function testAProjectWithAnAssetTheMemberMayNotChangeIsNotDeleted(): void {
 		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
 		$asMember = $this->createUser();

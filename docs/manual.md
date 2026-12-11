@@ -8,7 +8,7 @@ Your media stays in Files. Deliver keeps the review around it: Comments, Drawing
 
 ### What Deliver does to your files
 
-- Making a **Project**, enabling a file for review, deleting a Project or removing an **Asset** never moves, copies or deletes a file.
+- Making a **Project**, enabling a file for review, deleting a Project or removing an **Asset** never moves, copies or deletes a file, unless you switch on that a deleted Project's files go to the trash too.
 - Deliver changes a file only when you ask it to in Deliver: uploading puts new files into Files, renaming a file renames it there, and **Delete** on an Asset moves its files to the trash of Files.
 - A new Version uploaded in Deliver never overwrites a file: where its name is taken, it gets its Version Number, `mix.mp3` becoming `mix_v2.mp3`, or the next number whose name is free. Any other upload whose name is taken is refused, and you rename it right there: in the Uploads dialog or the card in the corner, change the suggested name if you like and press **Rename and upload**.
 - When your browser makes a Proxy, or you upload one of your own, it goes up as a hidden file `.deliver-proxy-…` next to the video, which Deliver takes in and removes; a Scrub Proxy from your browser as `.deliver-scrub-…`. Captions go up the same way, as `.deliver-captions-…`.
@@ -52,6 +52,7 @@ A Review Link shows only the files whoever made it may share in Files. A file sh
 ### Deleted Projects
 
 - Deleting a Project moves it to **Deleted Projects**, at the end of the Project list. It stays there for 30 days, or as many as your admin set. Its locks are lifted meanwhile, so that its files can go to the trash; restoring it locks them again.
+- A switch in the question before sends the files of its Versions to the trash of Files with it; it is off at first. What else lies in its folder stays, and so do files you may not delete, which it names. Restoring the Project does not bring the files back: restore them from the trash of Files.
 - Whoever may change the Project sees it there: its Members with Manage. Once its folder is out of reach, as in the trash of Files, whoever deleted it. From there it is restored with everything whose file still exists, its Review Links as they were, or deleted for good at once.
 - A Project cannot be deleted while it holds an Asset you may not change; Deliver names those you can open and counts the others. Move them to another Project or remove them first, or ask whoever can.
 - While deleted, a Project still holds its files: no other Project and no Auto Intake takes them. Its Review Links are closed, and nobody is notified about it. Making its folder a Project again, or enabling one of its files, offers whoever may change the Project to restore it, or to delete it for good and start afresh.

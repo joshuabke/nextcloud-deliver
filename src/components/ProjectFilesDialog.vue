@@ -22,7 +22,7 @@ const trashFiles = ref(false)
 /** Not without a trash, where Files would delete them for good, nor with nothing to send there */
 const offered = computed(() => props.files?.trash === true && props.files.count > 0)
 const stay = computed(() => [
-	props.files.kept.length > 0 && t('deliver', 'You may not delete these, so they stay: {files}', { files: props.files.kept.join(', ') }),
+	props.files.kept.length > 0 && t('deliver', 'These stay, as they cannot go to the trash: {files}', { files: props.files.kept.join(', ') }),
 	props.files.unseen > 0 && n('deliver', '%n file you cannot open stays.', '%n files you cannot open stay.', props.files.unseen),
 ].filter(Boolean))
 
