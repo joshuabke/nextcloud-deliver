@@ -2295,7 +2295,7 @@ test.describe('Menus on a phone', () => {
 		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
 		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
 		// Taken in: the focus goes back from where the confirmation took it
-		await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused()
+		await expect(confirm.getByRole('switch', { name: /to the trash/ })).toBeFocused()
 		await confirm.getByRole('button', { name: 'Cancel' }).tap()
 		await expect(confirm).toHaveCount(0)
 		await expect(settings.getByRole('button', { name: 'Delete Project' })).toBeFocused()
