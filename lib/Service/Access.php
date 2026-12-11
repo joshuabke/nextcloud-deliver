@@ -21,7 +21,8 @@ use OCP\IUserManager;
  * own entry before their groups', the highest of several groups, each at its
  * entry or its default), and else what Files gives (read Comment, write Manage,
  * Approve for Manage only) or, for someone who got access after the Project's
- * newcomers setting was last changed, what the Project says. Which Assets they
+ * newcomers setting was last changed, what the Project says. An Archived
+ * Project is only read, by its owner too (ADR 0024). Which Assets they
  * see is not decided here: that follows the files (ADR 0009).
  */
 class Access {
@@ -35,6 +36,8 @@ class Access {
 	private array $owners = [];
 	/** @var array<string, bool> */
 	private array $reshares = [];
+	/** Whether an Archived Project is only read, off while asInUse() runs */
+	private bool $archives = true;
 
 	public function __construct(
 		private MemberMapper $members,
@@ -55,11 +58,28 @@ class Access {
 		if ($project === null) {
 			return new Grant($write ? Grant::MANAGE : Grant::COMMENT, true, $write);
 		}
-		if ($this->ownerOf($project) === $uid) {
-			return new Grant(Grant::MANAGE, true, true);
+		$grant = $this->ownerOf($project) === $uid ? new Grant(Grant::MANAGE, true, true) : $this->standing($uid, $project, $write);
+		if ($this->archives && $project->isArchived()) {
+			return $grant->readOnly();
 		}
-		$grant = $this->standing($uid, $project, $write);
-		return $grant->share && !$reshare() ? $grant->withoutShare() : $grant;
+		return $grant->share && $this->ownerOf($project) !== $uid && !$reshare() ? $grant->withoutShare() : $grant;
+	}
+
+	/**
+	 * Runs a check with what everyone may do in an Archived Project once it
+	 * is in use again: who may take it out of the archive, or delete it.
+	 *
+	 * @template T
+	 * @param \Closure(): T $check
+	 * @return T
+	 */
+	public function asInUse(\Closure $check): mixed {
+		$this->archives = false;
+		try {
+			return $check();
+		} finally {
+			$this->archives = true;
+		}
 	}
 
 	/** What Files and the Project's Members give this person on one of its files */

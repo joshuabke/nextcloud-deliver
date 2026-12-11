@@ -86,8 +86,7 @@ class FileEventsListener implements IEventListener {
 			return;
 		}
 		$project = $this->projects->findAbove($node);
-		// A Deleted Project takes nothing in (ADR 0015)
-		if ($project?->getAutoIntake() === true && !$project->isDeleted()) {
+		if ($project?->takesIn() === true) {
 			// The one file this request brought: its Waveform comes with it (ADR 0022)
 			$this->media->readAudioNow($this->stacks->intake($project, $node, deliveredBy: $this->actor()));
 		}
@@ -147,7 +146,7 @@ class FileEventsListener implements IEventListener {
 	}
 
 	/**
-	 * Deleted for good: the Version goes with its review data (story 19); a
+	 * Deleted for good: the Version goes with its review data (story 19), unless its Project is archived; a
 	 * Folder Project keeps its Assets without its folder (story 11). Versions
 	 * inside a deleted folder are purged by the next periodic check.
 	 */
@@ -166,7 +165,7 @@ class FileEventsListener implements IEventListener {
 		}
 		$version = $this->versionOf($node);
 		if ($version !== null) {
-			$this->stacks->purge($version);
+			$this->stacks->fileGone($version);
 		}
 	}
 

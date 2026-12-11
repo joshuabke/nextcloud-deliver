@@ -58,6 +58,7 @@ import { assignAsset, deleteAsset, disableAsset, enableFile, errorMessage, regen
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
 import { confirmOtherDate, confirmRemoval } from '../confirm.js'
+import { day } from '../lib/day.js'
 import { addToSelection, allMissing, between, canSelect, FILTER_LABELS, FILTERS, found, passes, selectAll, SORT_OPTIONS, sortAssets, SORTS } from '../lib/filters.js'
 import { folderLevel, groupByFolder, inFolder, projectDavPath, projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
@@ -105,6 +106,15 @@ const project = computed(() => store.details[props.id])
 /** The Asset whose Version Stack is being managed; managing is the Project view's, not the Review view's */
 const managing = ref(null)
 const managed = computed(() => project.value?.assets.find((asset) => asset.id === managing.value) ?? null)
+
+/** Takes the Project out of the archive (ADR 0024) */
+async function unarchive() {
+	try {
+		await store.unarchive(props.id)
+	} catch (e) {
+		error.value = errorMessage(e)
+	}
+}
 
 /** Ids of the Assets picked with their checkboxes, to delete together (story 141) */
 const selected = ref([])
@@ -939,6 +949,14 @@ function dropped(event) {
 					</template>
 				</NcButton>
 			</div>
+			<NcNoteCard v-if="project.archivedAt" type="info">
+				<div class="deliver-project__error-row">
+					<span>{{ t('deliver', 'Archived on {date} by {name}', { date: day(project.archivedAt), name: project.archivedBy }) }}</span>
+					<NcButton v-if="project.unarchives" @click="unarchive">
+						{{ t('deliver', 'Unarchive') }}
+					</NcButton>
+				</div>
+			</NcNoteCard>
 			<NcTextField
 				v-if="isMobile && (searchOpen || query !== '')"
 				v-model="query"

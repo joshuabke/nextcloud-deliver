@@ -10,7 +10,7 @@ import DeliverDialog from './DeliverDialog.vue'
 import ProjectMembers from './ProjectMembers.vue'
 import ProjectSettingsFields from './ProjectSettingsFields.vue'
 import { useBusy } from '../composables/busy.js'
-import { confirmProjectRemoval } from '../confirm.js'
+import { confirmArchive, confirmProjectRemoval } from '../confirm.js'
 import { projectDir } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
 import { useProjectsStore } from '../store/projects.js'
@@ -44,6 +44,16 @@ async function remove() {
 		await run(async () => {
 			await store.remove(props.project.id, options)
 			emit('removed')
+		})
+	}
+}
+/** Archives the Project (ADR 0024) */
+async function archive() {
+	const options = await confirmArchive(props.project.id)
+	if (options) {
+		await run(async () => {
+			await store.archive(props.project.id, options)
+			emit('close')
 		})
 	}
 }
@@ -94,6 +104,9 @@ async function remove() {
 				:disabled="busy"
 				@click="remove">
 				{{ t('deliver', 'Delete Project') }}
+			</NcButton>
+			<NcButton v-if="project.manages" :disabled="busy" @click="archive">
+				{{ t('deliver', 'Archive Project') }}
 			</NcButton>
 			<NcButton v-if="filesUrl" :href="filesUrl">
 				{{ t('deliver', 'Open in Files') }}

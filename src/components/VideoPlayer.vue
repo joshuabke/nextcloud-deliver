@@ -112,6 +112,8 @@ const unplayableReason = computed(() => {
 		? t('deliver', 'Browsers cannot play this file, and Deliver could not convert it.')
 		: t('deliver', 'Browsers cannot play this file, and this Nextcloud lacks ffmpeg to convert it.')
 })
+/** Its file is gone, and nothing is left that plays */
+const gone = computed(() => props.version.state === 'missing' && source.value === null)
 const proxyPending = computed(() => ['queued', 'running'].includes(props.version.derived?.proxy?.state))
 const lastFrame = computed(() => Math.max(0, durationFrames.value - 1))
 
@@ -343,7 +345,7 @@ watch(trackEl, (track) => {
 })
 
 /**
- * @return {Promise<object|null>} the tile grid of the Thumbnail Strip, for hover previews
+ * @return {Promise<object|null>} the tile grid of the Thumbnail Strip, for hover previews and a Version without its file
  */
 async function loadStrip() {
 	const thumbs = props.version.derived?.thumbs
@@ -650,6 +652,18 @@ function leaveScrubber() {
 }
 
 /**
+ * @param {number} at - a Frame
+ * @return {{column: number, row: number}} where the Thumbnail Strip, once loaded, has the nearest picture
+ */
+function tileAt(at) {
+	const index = Math.min(strip.value.count - 1, Math.floor(at * fps.value.den / fps.value.num / strip.value.every))
+	return { column: index % strip.value.columns, row: Math.floor(index / strip.value.columns) }
+}
+
+/** The picture on the stage where nothing plays any more */
+const still = computed(() => gone.value && strip.value ? tileAt(frame.value) : null)
+
+/**
  * @param {number} at - the Frame under the pointer
  * @return {object|null} the style that shows that Frame's tile of the Thumbnail Strip
  */
@@ -657,10 +671,7 @@ function tileFor(at) {
 	if (strip.value === null) {
 		return null
 	}
-	const seconds = at * fps.value.den / fps.value.num
-	const index = Math.min(strip.value.count - 1, Math.floor(seconds / strip.value.every))
-	const column = index % strip.value.columns
-	const row = Math.floor(index / strip.value.columns)
+	const { column, row } = tileAt(at)
 	return {
 		width: strip.value.tileWidth + 'px',
 		height: strip.value.tileHeight + 'px',
@@ -973,11 +984,26 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 						:label="languageName(captionLanguage, locale)"
 						default>
 				</video>
+				<!-- Nothing plays once the file is gone: the Thumbnail Strip's nearest picture, as large as the stage -->
+				<svg
+					v-if="still"
+					class="deliver-player__still"
+					:viewBox="`0 0 ${strip.tileWidth} ${strip.tileHeight}`"
+					aria-hidden="true">
+					<svg :width="strip.tileWidth" :height="strip.tileHeight">
+						<image
+							:href="strip.url"
+							:x="-still.column * strip.tileWidth"
+							:y="-still.row * strip.tileHeight"
+							:width="strip.sheetWidth"
+							:height="strip.sheetHeight" />
+					</svg>
+				</svg>
 				<DrawingLayer
-					v-if="source && !version.audioOnly"
+					v-if="(source || still) && !version.audioOnly"
 					v-model:draft="draft"
-					:pictureWidth="picture.width"
-					:pictureHeight="picture.height"
+					:pictureWidth="picture.width || version.width"
+					:pictureHeight="picture.height || version.height"
 					:shown="shownDrawings"
 					:editing="drawing"
 					:tool="tool"
@@ -1025,7 +1051,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 					<slot name="composer" />
 				</template>
 			</WaveformStage>
-			<p v-if="!source || unplayable" class="deliver-player__notice">
+			<p v-if="(!source && !gone) || unplayable" class="deliver-player__notice">
 				<template v-if="!proxyPending">
 					{{ unplayableReason }}
 				</template>
@@ -1540,6 +1566,13 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	height: 100%;
 	object-fit: contain;
 	cursor: pointer;
+}
+
+.deliver-player__still {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
 }
 
 /* Over the picture and the drawings, under the tools; the pointer goes through */

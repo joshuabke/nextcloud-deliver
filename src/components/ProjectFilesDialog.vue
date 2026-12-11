@@ -12,6 +12,10 @@ const props = defineProps({
 	message: { type: String, required: true },
 	/** Label of the button that goes on */
 	confirm: { type: String, required: true },
+	/** Its look: 'error' where it deletes something */
+	variant: { type: String, default: 'error' },
+	/** What stays when the files go */
+	kept: { type: String, default: null },
 	/** What the server would send to the trash (getProjectFiles); null offers nothing */
 	files: { type: Object, default: null },
 })
@@ -22,13 +26,14 @@ const trashFiles = ref(false)
 /** Not without a trash, where Files would delete them for good, nor with nothing to send there */
 const offered = computed(() => props.files?.trash === true && props.files.count > 0)
 const stay = computed(() => [
+	props.kept,
 	props.files.kept.length > 0 && t('deliver', 'You may not delete these, so they stay: {files}', { files: props.files.kept.join(', ') }),
 	props.files.unseen > 0 && n('deliver', '%n file you cannot open stays.', '%n files you cannot open stay.', props.files.unseen),
 ].filter(Boolean))
 
 const buttons = [
 	{ label: t('deliver', 'Cancel') },
-	{ label: props.confirm, variant: 'error', callback: () => true },
+	{ label: props.confirm, variant: props.variant, callback: () => true },
 ]
 </script>
 

@@ -47,6 +47,23 @@ export async function confirmProjectRemoval(id) {
 }
 
 /**
+ * Asks before a Project is archived (ADR 0024), and whether its files go to the trash.
+ *
+ * @param {number} id - the Project
+ * @return {Promise<?{trashFiles: boolean}>} whether its files go too; null when the person cancelled
+ */
+export async function confirmArchive(id) {
+	return spawnDialog(ProjectFilesDialog, {
+		name: t('deliver', 'Archive Project?'),
+		message: t('deliver', 'It moves to the archived Projects under the Project list, where it can be read and unarchived at any time. Its Review Links are closed meanwhile.'),
+		confirm: t('deliver', 'Archive Project'),
+		variant: 'primary',
+		kept: t('deliver', 'Comments, Approvals, hover previews and Waveforms stay.'),
+		files: await getProjectFiles(id).catch(() => null),
+	})
+}
+
+/**
  * Asks before a Deleted Project goes for good (story 150).
  *
  * @param {string} name - the Project's name

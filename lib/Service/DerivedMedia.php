@@ -1263,8 +1263,8 @@ class DerivedMedia {
 			return self::BROWSER_LAPSE;
 		}
 		$file = $this->fileOf($version);
-		// Nothing to make a Proxy of for now, or a Deleted Project, about which nothing is notified (ADR 0015)
-		if ($file === null || $version->getState() !== Version::STATE_READY || $this->projects->isDeleted($version->getProjectId())) {
+		// Nothing to make a Proxy of for now, or a Deleted or Archived Project, about which nothing is notified (ADR 0015, 0024)
+		if ($file === null || $version->getState() !== Version::STATE_READY || $this->projects->isClosed($version->getProjectId())) {
 			return self::ASK_LATER;
 		}
 		// Once per content of the file: reading the same again, as a regeneration does, tells nobody anew (#205).
@@ -1608,6 +1608,46 @@ class DerivedMedia {
 			$this->appDataFactory->get(Application::APP_ID)->getFolder((string)$versionId)->delete();
 		} catch (NotFoundException) {
 			// nothing was generated
+		}
+	}
+
+	/**
+	 * Deletes what plays a Version, its Proxy and Scrub Proxy, in an Archived
+	 * Project; its Thumbnail Strip and Waveform, small and the last there is
+	 * once its file is gone, stay (ADR 0024).
+	 */
+	public function dropProxies(Version $version): void {
+		if ($version->getProxyState() !== self::STATE_READY && $version->getScrubState() !== self::STATE_READY) {
+			return;
+		}
+		foreach (['proxy', 'scrub'] as $kind) {
+			try {
+				$this->file($version, $kind)->delete();
+			} catch (NotFoundException) {
+				// never made, or gone with app data
+			}
+		}
+		$version->setProxyState(self::STATE_NONE);
+		$version->setProxyHandedIn(false);
+		$version->setScrubState(self::STATE_NONE);
+		// Whoever can make it again in a browser is asked anew once the Project is in use
+		$version->setBrowserPassTold(null);
+		$this->versions->update($version);
+	}
+
+	/** Ends what is queued or made of a Version whose file just went to the trash, instead of failing at it */
+	public function abandon(Version $version): void {
+		$this->jobs->deleteBy('version_id', $version->getId());
+		foreach ([Job::KIND_PROXY, Job::KIND_THUMBS, Job::KIND_WAVEFORM, Job::KIND_SCRUB] as $kind) {
+			if (!in_array(self::stateOf($version, $kind), [self::STATE_QUEUED, self::STATE_RUNNING], true)) {
+				continue;
+			}
+			try {
+				$this->file($version, $kind);
+				$this->mark($version->getId(), $kind, self::STATE_READY);
+			} catch (NotFoundException) {
+				$this->mark($version->getId(), $kind, self::STATE_NONE);
+			}
 		}
 	}
 

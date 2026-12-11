@@ -62,6 +62,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setDeliveredBy(?string $deliveredBy)
  * @method ?int getOverwrittenAt()
  * @method void setOverwrittenAt(?int $overwrittenAt)
+ * @method ?int getFileGoneAt()
+ * @method void setFileGoneAt(?int $fileGoneAt)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $createdAt)
  */
@@ -103,6 +105,8 @@ class Version extends Entity {
 	protected ?string $derivedError = null;
 	/** When its file was last overwritten under Comments; Comments made before are marked (ADR 0018) */
 	protected ?int $overwrittenAt = null;
+	/** When its file was found deleted for good while its Project was archived: the Version stays, Missing, until a Member removes it (ADR 0024) */
+	protected ?int $fileGoneAt = null;
 	protected int $createdAt = 0;
 
 	public function __construct() {
@@ -123,6 +127,7 @@ class Version extends Entity {
 		$this->addType('hasVideo', 'boolean');
 		$this->addType('hasAudio', 'boolean');
 		$this->addType('overwrittenAt', 'integer');
+		$this->addType('fileGoneAt', 'integer');
 		$this->addType('createdAt', 'integer');
 	}
 }

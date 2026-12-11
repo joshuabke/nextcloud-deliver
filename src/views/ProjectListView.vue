@@ -1,4 +1,5 @@
 <script setup>
+import archiveIcon from '@mdi/svg/svg/archive-arrow-down-outline.svg?raw'
 import muteIcon from '@mdi/svg/svg/bell-off-outline.svg?raw'
 import unmuteIcon from '@mdi/svg/svg/bell-outline.svg?raw'
 import settingsIcon from '@mdi/svg/svg/cog-outline.svg?raw'
@@ -21,6 +22,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import ArchivedProjects from '../components/ArchivedProjects.vue'
 import ContextMenu from '../components/ContextMenu.vue'
 import DeletedProjects from '../components/DeletedProjects.vue'
 import DeliverDialog from '../components/DeliverDialog.vue'
@@ -32,7 +34,7 @@ import { errorMessage, makeFolder } from '../api.js'
 import { orDeletedProject } from '../composables/deletedProject.js'
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
-import { confirmProjectRemoval } from '../confirm.js'
+import { confirmArchive, confirmProjectRemoval } from '../confirm.js'
 import { FILTER_LABELS, PROJECT_FILTERS, projectPasses, SORT_OPTIONS, sortProjects, SORTS } from '../lib/filters.js'
 import { projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
@@ -94,6 +96,7 @@ function openMenu(event, project) {
 				? { label: t('deliver', 'Notify me again'), icon: unmuteIcon, action: () => save(project, { muted: false }) }
 				: { label: t('deliver', 'Mute notifications'), icon: muteIcon, action: () => save(project, { muted: true }) },
 			project.path && { label: t('deliver', 'Open in Files'), icon: filesIcon, href: generateUrl('/apps/files/') + '?' + new URLSearchParams({ dir: projectDir(project.path) }) },
+			project.manages && { label: t('deliver', 'Archive Project'), icon: archiveIcon, action: () => archive(project) },
 			project.manages && { label: t('deliver', 'Delete Project'), icon: removeIcon, danger: true, action: () => remove(project) },
 		].filter(Boolean),
 	}
@@ -122,6 +125,20 @@ async function remove(project) {
 		try {
 			await store.remove(project.id, options)
 			await deleted.value?.load()
+		} catch (e) {
+			error.value = errorMessage(e)
+		}
+	}
+}
+
+/**
+ * @param {object} project - the Project to archive, after asking (ADR 0024)
+ */
+async function archive(project) {
+	const options = await confirmArchive(project.id)
+	if (options) {
+		try {
+			await store.archive(project.id, options)
 		} catch (e) {
 			error.value = errorMessage(e)
 		}
@@ -266,6 +283,7 @@ async function create() {
 				</button>
 			</li>
 		</ul>
+		<ArchivedProjects @remove="remove" />
 		<DeletedProjects v-if="store.loaded" ref="deleted" @restored="store.fetchAll()" />
 		<DeliverDialog
 			v-if="naming !== null"

@@ -71,8 +71,8 @@ class NotificationService {
 
 	/**
 	 * The notifications about a Version and its Comments go: the Version went
-	 * for good, or its Project was deleted, and they do not come back with its
-	 * restore (ADR 0015).
+	 * for good, or its Project was deleted or archived, and they do not come back
+	 * with it (ADR 0015, 0024).
 	 *
 	 * @param list<int> $commentIds the Version's Comments
 	 */
@@ -163,8 +163,8 @@ class NotificationService {
 	 * @param list<string> $recipients user ids
 	 */
 	private function send(Version $version, string $subject, string $objectType, string $objectId, array $parameters, array $recipients): void {
-		// Nothing about a Deleted Project is notified (ADR 0015)
-		if ($recipients === [] || $this->projects->isDeleted($version->getProjectId())) {
+		// Nothing about a Deleted or Archived Project is notified (ADR 0015, 0024)
+		if ($recipients === [] || $this->projects->isClosed($version->getProjectId())) {
 			return;
 		}
 		$asset = $this->assets->find($version->getAssetId());

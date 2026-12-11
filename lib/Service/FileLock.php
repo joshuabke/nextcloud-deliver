@@ -44,7 +44,7 @@ class FileLock {
 		return $this->locks->isLockProviderAvailable();
 	}
 
-	/** Brings the lock of a Version's file in line with what it has: locked while it has Comments or Approvals, its Project locks files and it is not in a Deleted Project */
+	/** Brings the lock of a Version's file in line with what it has: locked while it has Comments or Approvals, its Project locks files and is neither deleted nor archived */
 	public function sync(Version $version): void {
 		if (!$this->available()) {
 			return;
@@ -55,7 +55,7 @@ class FileLock {
 			return;
 		}
 		$wanted = $version->getState() === Version::STATE_READY
-			&& !($project?->isDeleted() ?? false)
+			&& !($project?->isClosed() ?? false)
 			&& ($project === null || $project->locksFiles())
 			&& ($this->comments->findByVersion($version->getId()) !== [] || $this->approvals->findByVersion($version->getId()) !== []);
 		$this->apply($version, $wanted);
@@ -78,7 +78,7 @@ class FileLock {
 		$this->config->setValueBool(Application::APP_ID, 'files_in_review_locked', true);
 	}
 
-	/** Lifts the lock, as the Version leaves Deliver or its Project is deleted */
+	/** Lifts the lock, as the Version leaves Deliver or its Project is deleted or archived */
 	public function release(Version $version): void {
 		if ($this->available()) {
 			$this->apply($version, false);

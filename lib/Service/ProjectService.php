@@ -39,6 +39,8 @@ class ProjectService {
 	public const TIMECODE_MODES = ['smpte', 'frames', 'seconds'];
 	/** No Project's id, in the API and among the mutes */
 	public const NONE = 0;
+	/** How long an Archived Project keeps its Proxies, in seconds: an archive by mistake costs none */
+	private const ARCHIVED_PROXIES = 30 * 86400;
 
 	public function __construct(
 		private ProjectMapper $projects,
@@ -130,7 +132,7 @@ class ProjectService {
 			throw new NotFoundException('Folder not found');
 		}
 		$project = $this->projects->findAbove($folder);
-		$makes = $project !== null && !$project->isDeleted() && $project->getAutoIntake()
+		$makes = $project !== null && $project->takesIn()
 			&& $this->mayEdit($project, $this->access->folderOf($project, $home), $uid);
 		return ['proxy' => $makes ? $this->settings->proxy() : null, 'ffmpeg' => !$this->media->withoutFfmpeg()];
 	}
@@ -153,7 +155,7 @@ class ProjectService {
 			];
 		}
 		[$project, $folder] = $this->visible($uid, $id);
-		if ($folder !== null && $project->getAutoIntake()) {
+		if ($folder !== null && $project->takesIn()) {
 			$this->intakeFolder($project, $folder);
 		}
 		$this->settleMissing($this->versions->findByProject($project->getId()));
@@ -163,8 +165,8 @@ class ProjectService {
 			'muted' => $this->mutes->isMuted($project->getId(), $uid),
 			'davHome' => $this->davHome($uid),
 			'assets' => $this->assetTree($stacks, $project, $folder, $home, $uid),
-			// Shown greyed out under the Assets, to add one by one
-			'notEnabled' => $folder === null ? [] : array_map(static fn (File $file) => [
+			// Shown greyed out under the Assets, to add one by one; nothing joins an Archived Project
+			'notEnabled' => $folder === null || $project->isArchived() ? [] : array_map(static fn (File $file) => [
 				'fileId' => $file->getId(),
 				'name' => $file->getName(),
 				'path' => ltrim(substr(dirname($file->getPath()), strlen($folder->getPath())), '/'),
@@ -959,10 +961,85 @@ class ProjectService {
 	 * @throws InvalidRequestException its files are to go to a trash there is none of
 	 */
 	public function delete(string $uid, int $id, bool $trashFiles = false): array {
-		[$project] = $this->editable($uid, $id);
+		$project = $this->access->asInUse(fn () => $this->whole($uid, $id));
+		$this->assertTrash($uid, $trashFiles);
+		$project->setDeletedAt($this->time->getTime());
+		$project->setDeletedBy($uid);
+		$this->projects->update($project);
+		$this->close($id);
+		// Last, so that nobody hears of each file and none is locked any more
+		return $trashFiles ? $this->files->trash($uid, $id) : [];
+	}
+
+	/**
+	 * Archives a Project: it can only be read until it is taken out again,
+	 * its Review Links are closed, and its review data outlasts its files,
+	 * which go to the trash of Files with it where the Member says so
+	 * (ADR 0024). Whoever may delete it may archive it.
+	 *
+	 * @return list<string> the names of files that were to go and did not
+	 * @throws AccessDeniedException the user may not change this Project, or one of its Assets
+	 * @throws InvalidRequestException its files are to go to a trash there is none of
+	 */
+	public function archive(string $uid, int $id, bool $trashFiles = false): array {
+		$project = $this->whole($uid, $id);
+		$this->assertTrash($uid, $trashFiles);
+		$project->setArchivedAt($this->time->getTime());
+		$project->setArchivedBy($uid);
+		$this->projects->update($project);
+		$this->close($id);
+		$failed = $trashFiles ? $this->files->trash($uid, $id) : [];
+		foreach ($this->versions->findByProject($id) as $version) {
+			if ($version->getState() === Version::STATE_MISSING) {
+				$this->media->abandon($version);
+			}
+		}
+		return $failed;
+	}
+
+	/** Takes a Project out of the archive, its Review Links as they were; Proxies it lost meanwhile are made again */
+	public function unarchive(string $uid, int $id): array {
+		[$project, $folder] = $this->access->asInUse(fn () => $this->editable($uid, $id));
+		$lost = $project->isArchived() && (int)$project->getArchivedAt() <= $this->time->getTime() - self::ARCHIVED_PROXIES;
+		$project->setArchivedAt(null);
+		$project->setArchivedBy(null);
+		$this->projects->update($project);
+		$this->syncLocks($id);
+		foreach ($lost ? $this->versions->findByProject($id) : [] as $version) {
+			if ($version->getHasVideo() && $version->getState() === Version::STATE_READY) {
+				$this->media->queue($version->getId());
+			}
+		}
+		return $this->serialize($project, $folder, $uid);
+	}
+
+	/** Archived Projects lose their Proxies after a while; their Thumbnail Strips and Waveforms stay (ADR 0024) */
+	private function dropArchivedProxies(): void {
+		foreach ($this->projects->findArchived() as $project) {
+			if ((int)$project->getArchivedAt() > $this->time->getTime() - self::ARCHIVED_PROXIES) {
+				continue;
+			}
+			foreach ($this->versions->findByProject($project->getId()) as $version) {
+				$this->media->dropProxies($version);
+			}
+		}
+	}
+
+	/** @throws InvalidRequestException files are to go to the trash and Files has none, so they would be gone for good */
+	private function assertTrash(string $uid, bool $trashFiles): void {
 		if ($trashFiles && !$this->files->trashAvailable($uid)) {
 			throw new InvalidRequestException('There is no trash in Files to send the files to');
 		}
+	}
+
+	/**
+	 * A Project of which this Member may change every Asset, so that deleting
+	 * or archiving it takes none of them away from somebody else.
+	 *
+	 * @throws AccessDeniedException the user may not change this Project, or one of its Assets
+	 */
+	private function whole(string $uid, int $id): Project {
+		[$project] = $this->editable($uid, $id);
 		$refused = [];
 		$unseen = 0;
 		foreach ($this->assets->findByProject($id) as $asset) {
@@ -981,19 +1058,18 @@ class ProjectService {
 		if ($refused !== []) {
 			throw new AccessDeniedException($this->l->t('You may not change every Asset of this Project: %s. Move them to another Project or remove them first.', [implode(', ', $refused)]));
 		}
-		$project->setDeletedAt($this->time->getTime());
-		$project->setDeletedBy($uid);
-		$this->projects->update($project);
+		return $project;
+	}
+
+	/** A Project just deleted or archived: its files are unlocked, so that they can go to the trash meanwhile (ADR 0018), and the notifications about it dismissed */
+	private function close(int $id): void {
 		foreach ($this->versions->findByProject($id) as $version) {
-			// Its files can go to the trash meanwhile (ADR 0018)
 			$this->fileLock->release($version);
 			$this->notifications->versionGone($version, array_map(static fn ($comment) => $comment->getId(), $this->comments->findByVersion($version->getId())));
 		}
 		foreach ($this->assets->findByProject($id) as $asset) {
 			$this->notifications->assetGone($asset->getId());
 		}
-		// Last, so that nobody hears of each file and none is locked any more
-		return $trashFiles ? $this->files->trash($uid, $id) : [];
 	}
 
 	/**
@@ -1003,7 +1079,7 @@ class ProjectService {
 	 * @throws AccessDeniedException the user may not change this Project
 	 */
 	public function files(string $uid, int $id): array {
-		$this->editable($uid, $id);
+		$this->access->asInUse(fn () => $this->editable($uid, $id));
 		return $this->files->summary($uid, $id);
 	}
 
@@ -1106,9 +1182,12 @@ class ProjectService {
 		);
 	}
 
-	/** @throws ProjectConflictException a Deleted Project holds the file */
+	/** @throws ProjectConflictException a Deleted or Archived Project holds the file */
 	private function assertNotHeld(File $file, string $uid): void {
 		$projectId = $this->versions->findByFile($file->getId())?->getProjectId();
+		if ($this->projects->isArchived($projectId) && !$this->projects->isDeleted($projectId)) {
+			throw new ProjectConflictException($this->l->t('This file belongs to an archived Project. Take the Project out of the archive first.'));
+		}
 		if ($this->projects->isDeleted($projectId)) {
 			throw $this->deletedConflict($this->projects->find((int)$projectId), $uid, $this->l->t('This file belongs to a Project you may not change'));
 		}
@@ -1116,6 +1195,7 @@ class ProjectService {
 
 	/**
 	 * For the periodic scan: Deleted Projects whose time is up go for good,
+	 * Archived Projects lose their Proxies when theirs is,
 	 * Auto Intake looks at every Folder Project's
 	 * folder, a Folder Project whose folder was deleted for good keeps its
 	 * Assets without a folder (story 11), and every Version's file is looked
@@ -1123,6 +1203,7 @@ class ProjectService {
 	 */
 	public function scanAll(): void {
 		$this->purgeDeleted();
+		$this->dropArchivedProxies();
 		foreach ($this->projects->findAll() as $project) {
 			$folderId = $project->getFolderId();
 			if ($folderId === null) {
@@ -1142,8 +1223,7 @@ class ProjectService {
 						$project->setName($folder->getName());
 						$this->projects->update($project);
 					}
-					// A Deleted Project takes nothing in (ADR 0015)
-					if ($project->getAutoIntake() && !$project->isDeleted()) {
+					if ($project->takesIn()) {
 						$this->intakeFolder($project, $folder);
 					}
 					break;
@@ -1189,7 +1269,9 @@ class ProjectService {
 	public function editable(string $uid, int $id): array {
 		[$project, $folder] = $this->visible($uid, $id);
 		if (!$this->mayEdit($project, $folder, $uid)) {
-			throw new AccessDeniedException('Only a Member with Manage changes a Project');
+			throw new AccessDeniedException($project->isArchived()
+				? $this->l->t('This Project is archived and can only be read. Take it out of the archive first.')
+				: 'Only a Member with Manage changes a Project');
 		}
 		return [$project, $folder];
 	}
@@ -1197,7 +1279,7 @@ class ProjectService {
 	/** Who may change a Deleted Project; once its folder is out of reach, as in the trash of Files, whoever deleted it */
 	private function mayChangeDeleted(Project $project, Folder $home, string $uid): bool {
 		$folder = $this->access->folderOf($project, $home);
-		return $this->mayEdit($project, $folder, $uid)
+		return $this->access->asInUse(fn () => $this->mayEdit($project, $folder, $uid))
 			|| ($project->getFolderId() !== null && $folder === null && $project->getDeletedBy() === $uid);
 	}
 
@@ -1602,6 +1684,10 @@ class ProjectService {
 			'fps' => ['num' => $project->getFpsNum(), 'den' => $project->getFpsDen()],
 			'timecodeMode' => $project->getTimecodeMode(),
 			'createdAt' => $project->getCreatedAt(),
+			'archivedAt' => $project->getArchivedAt(),
+			'archivedBy' => $project->isArchived() ? $this->authors->of($project->getArchivedBy(), null)['name'] : null,
+			// Take it out of the archive, or delete it: whoever manages it when in use
+			'unarchives' => $project->isArchived() && $this->access->asInUse(fn () => $this->mayEdit($project, $folder, $uid)),
 		];
 	}
 
@@ -1626,6 +1712,9 @@ class ProjectService {
 			'fps' => ['num' => $defaults->getFpsNum(), 'den' => $defaults->getFpsDen()],
 			'timecodeMode' => $defaults->getTimecodeMode(),
 			'createdAt' => 0,
+			'archivedAt' => null,
+			'archivedBy' => null,
+			'unarchives' => false,
 		];
 	}
 

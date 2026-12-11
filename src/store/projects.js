@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { createNamedProject, createProject, getProject, listProjects, muteProject, removeProject, updateProject } from '../api.js'
+import { archiveProject, createNamedProject, createProject, getProject, listProjects, muteProject, removeProject, unarchiveProject, updateProject } from '../api.js'
 import { t } from '../lib/l10n.js'
 import { tellKept } from '../projectFiles.js'
 
@@ -12,13 +12,17 @@ const named = (project) => project.none ? { ...project, name: t('deliver', 'No P
 export const useProjectsStore = defineStore('projects', {
 	state: () => ({
 		projects: [],
+		/** The Archived Projects, listed on their own (ADR 0024) */
+		archived: [],
 		/** Project id → Project with its Asset tree */
 		details: {},
 		loaded: false,
 	}),
 	actions: {
 		async fetchAll() {
-			this.projects = (await listProjects()).map(named)
+			const all = (await listProjects()).map(named)
+			this.projects = all.filter((each) => each.archivedAt === null)
+			this.archived = all.filter((each) => each.archivedAt !== null)
 			this.loaded = true
 		},
 		async fetch(id) {
@@ -62,7 +66,29 @@ export const useProjectsStore = defineStore('projects', {
 		async remove(id, options) {
 			tellKept(await removeProject(id, options))
 			this.projects = this.projects.filter((each) => each.id !== id)
+			this.archived = this.archived.filter((each) => each.id !== id)
 			delete this.details[id]
+		},
+		/**
+		 * @param {number} id - the Project to archive
+		 * @param {{trashFiles: boolean}} options - whether its files go to the trash of Files too
+		 */
+		async archive(id, options) {
+			tellKept(await archiveProject(id, options))
+			await this.readAgain(id)
+		},
+		/**
+		 * @param {number} id - the Project to take out of the archive
+		 */
+		async unarchive(id) {
+			await unarchiveProject(id)
+			await this.readAgain(id)
+		},
+		/**
+		 * @param {number} id - the Project that went into the archive or came out, which changes what may be done in it
+		 */
+		async readAgain(id) {
+			await Promise.all([this.fetchAll(), this.details[id] && this.fetch(id)])
 		},
 	},
 })
