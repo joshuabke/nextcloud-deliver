@@ -163,7 +163,7 @@ test.describe('Review view', () => {
 			await page.goto('/apps/deliver/')
 			await page.locator('.deliver-project-card', { hasText: name }).click({ button: 'right' })
 			await page.getByRole('menuitem', { name: 'Archive Project' }).click()
-			const ask = page.getByRole('dialog', { name: `Archive "${name}"?` })
+			const ask = page.getByRole('dialog', { name: 'Archive Project?' })
 			await ask.locator('.checkbox-radio-switch__content').click()
 			await expect(ask).toContainText('Comments, Approvals, preview pictures and Waveforms stay.')
 			await ask.getByRole('button', { name: 'Archive Project' }).click()

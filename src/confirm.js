@@ -73,8 +73,8 @@ export function confirmProjectRemoval(project) {
  */
 export function confirmArchive(project) {
 	return askWithFiles(project.id, {
-		name: t('deliver', 'Archive "{project}"?', { project: project.name }),
-		message: t('deliver', 'It moves to the archived Projects under the Project list, to look at and to unarchive at any time. Its Review Links are closed meanwhile.'),
+		name: t('deliver', 'Archive Project?'),
+		message: t('deliver', '"{project}" moves to the archived Projects under the Project list, to look at and to unarchive at any time. Its Review Links are closed meanwhile.', { project: project.name }),
 		confirm: t('deliver', 'Archive Project'),
 		variant: 'primary',
 		kept: t('deliver', 'Comments, Approvals, preview pictures and Waveforms stay.'),
