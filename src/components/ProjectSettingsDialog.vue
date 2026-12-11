@@ -39,9 +39,10 @@ function save(fields) {
 
 /** Deletes the Project: it goes to Deleted Projects (story 9) */
 async function remove() {
-	if (await confirmProjectRemoval()) {
+	const options = await confirmProjectRemoval(props.project.id)
+	if (options) {
 		await run(async () => {
-			await store.remove(props.project.id)
+			await store.remove(props.project.id, options)
 			emit('removed')
 		})
 	}

@@ -1,5 +1,7 @@
 import { spawnDialog } from '@nextcloud/vue/functions/dialog'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import ProjectFilesDialog from './components/ProjectFilesDialog.vue'
+import { getProjectFiles } from './api.js'
 import { t } from './lib/l10n.js'
 
 /**
@@ -29,16 +31,19 @@ export function confirmOtherDate() {
 }
 
 /**
- * Asks before a Project is deleted; it goes to Deleted Projects first (story 9, ADR 0015).
+ * Asks before a Project is deleted, which goes to Deleted Projects first (story 9, ADR 0015), and whether its files go to the trash.
  *
- * @return {Promise<boolean>} whether the person confirmed
+ * @param {number} id - the Project
+ * @return {Promise<?{trashFiles: boolean}>} whether its files go too; null when the person cancelled
  */
-export function confirmProjectRemoval() {
-	return confirmRemoval(
-		t('deliver', 'Delete Project?'),
-		t('deliver', 'It goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good. The files stay untouched.'),
-		t('deliver', 'Delete Project'),
-	)
+export async function confirmProjectRemoval(id) {
+	return spawnDialog(ProjectFilesDialog, {
+		name: t('deliver', 'Delete Project?'),
+		message: t('deliver', 'It goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good.'),
+		confirm: t('deliver', 'Delete Project'),
+		// Deleting does not wait for what it offers on top
+		files: await getProjectFiles(id).catch(() => null),
+	})
 }
 
 /**

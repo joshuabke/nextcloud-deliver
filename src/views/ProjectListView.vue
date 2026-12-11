@@ -117,9 +117,10 @@ async function save(project, fields) {
  * @param {object} project - the Project to remove
  */
 async function remove(project) {
-	if (await confirmProjectRemoval()) {
+	const options = await confirmProjectRemoval(project.id)
+	if (options) {
 		try {
-			await store.remove(project.id)
+			await store.remove(project.id, options)
 			await deleted.value?.load()
 		} catch (e) {
 			error.value = errorMessage(e)

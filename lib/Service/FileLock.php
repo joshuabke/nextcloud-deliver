@@ -85,6 +85,14 @@ class FileLock {
 		}
 	}
 
+	/** Whether someone else, or another app, has locked the file: deleting it through Files' own API would pass their lock */
+	public function heldByAnother(Node $node, string $uid): bool {
+		return $this->available() && array_filter(
+			$this->locks->getLocks($node->getId()),
+			static fn (ILock $lock) => $lock->getOwner() !== ($lock->getType() === ILock::TYPE_APP ? Application::APP_ID : $uid),
+		) !== [];
+	}
+
 	/** Runs an action of Deliver's own on a file, which passes the lock; the action's result is returned */
 	public function inScope(Node $node, callable $action): mixed {
 		$result = null;

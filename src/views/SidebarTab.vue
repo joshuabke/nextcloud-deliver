@@ -25,6 +25,7 @@ import { confirmProjectRemoval, confirmRemoval } from '../confirm.js'
 import { proxiesByFile } from '../filesUploads.js'
 import { n, t } from '../lib/l10n.js'
 import { proxyLine } from '../lib/uploadStatus.js'
+import { tellKept } from '../projectFiles.js'
 
 // The Files app also sets folder, view and active on the web component; only node is used
 const props = defineProps({
@@ -178,9 +179,10 @@ function saveSettings(settings) {
 
 /** Deletes the Project: it goes to Deleted Projects (story 9) */
 async function remove() {
-	if (await confirmProjectRemoval()) {
+	const options = await confirmProjectRemoval(project.value.id)
+	if (options) {
 		await run(async () => {
-			await removeProject(project.value.id)
+			tellKept(await removeProject(project.value.id, options))
 			project.value = null
 		})
 	}

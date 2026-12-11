@@ -587,7 +587,19 @@ OC.L10N.register(
 		"What one person, a Reviewer too, may attach to the Comments on one Version in all.": "Wie viel eine Person, auch ein Reviewer, an die Kommentare einer Version insgesamt anhängen darf.",
 		"Hides the download buttons. Files the browser plays without a Proxy still stream as the original, so this makes copies harder but does not prevent them.": "Blendet die Download-Schaltflächen aus. Dateien, die der Browser ohne Proxy abspielt, laufen weiter als Original; das erschwert Kopien, verhindert sie aber nicht.",
 		"Delete Project?": "Projekt löschen?",
-		"It goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good. The files stay untouched.": "Es kommt zu den gelöschten Projekten am Ende der Projektliste und lässt sich dort wiederherstellen, bis es endgültig gelöscht wird. Die Dateien bleiben unverändert.",
+		"It goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good.": "Es kommt zu den gelöschten Projekten am Ende der Projektliste und lässt sich dort wiederherstellen, bis es endgültig gelöscht wird.",
+		"The files stay untouched.": "Die Dateien bleiben unverändert.",
+		"_Move its file to the trash ({size})_::_Move its %n files to the trash ({size})_": [
+			"Seine Datei in den Papierkorb legen ({size})",
+			"Seine %n Dateien in den Papierkorb legen ({size})"
+		],
+		"Only the files of its Versions; anything else in its folder stays.": "Nur die Dateien seiner Versionen; alles andere in seinem Ordner bleibt.",
+		"You may not delete these, so they stay: {files}": "Diese darfst du nicht löschen, sie bleiben: {files}",
+		"_%n file you cannot open stays._::_%n files you cannot open stay._": [
+			"%n Datei, die du nicht öffnen kannst, bleibt.",
+			"%n Dateien, die du nicht öffnen kannst, bleiben."
+		],
+		"Not moved to the trash: {files}": "Nicht in den Papierkorb verschoben: {files}",
 		"Delete \"{project}\" for good?": "„{project}“ endgültig löschen?",
 		"Its Assets, Comments, Approvals, Review Links and Reviewers are deleted and cannot be restored. The files stay untouched.": "Seine Assets, Kommentare, Abnahmen, Review-Links und Reviewer werden gelöscht und lassen sich nicht wiederherstellen. Die Dateien bleiben unverändert.",
 		"Delete for good": "Endgültig löschen",

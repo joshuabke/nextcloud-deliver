@@ -46,7 +46,17 @@ export const createProject = (folderId, autoIntake = true) => axios.post(url('/p
 // A Project by name, which collects files from anywhere (ADR 0009)
 export const createNamedProject = (name) => axios.post(url('/projects'), { name }).then(data)
 export const updateProject = (id, settings) => axios.put(url(`/projects/${id}`), settings).then(data)
-export const removeProject = (id) => axios.delete(url(`/projects/${id}`))
+/**
+ * @param {number} id - the Project
+ * @return {Promise<{trash: boolean, count: number, size: number, kept: string[], unseen: number}>} what sending its files to the trash would take
+ */
+export const getProjectFiles = (id) => axios.get(url(`/projects/${id}/files`)).then(data)
+/**
+ * @param {number} id - the Project
+ * @param {{trashFiles: boolean}} options - whether its files go to the trash of Files too
+ * @return {Promise<{kept: string[]}>} the files that were to go and did not
+ */
+export const removeProject = (id, options) => axios.delete(url(`/projects/${id}`), { params: options }).then(data)
 export const listDeletedProjects = () => axios.get(url('/deleted-projects')).then(data)
 export const restoreProject = (id) => axios.post(url(`/deleted-projects/${id}/restore`))
 export const deleteProjectForGood = (id) => axios.delete(url(`/deleted-projects/${id}`))

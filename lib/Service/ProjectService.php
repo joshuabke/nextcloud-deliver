@@ -62,6 +62,7 @@ class ProjectService {
 		private PipelineSettings $settings,
 		private NotificationService $notifications,
 		private FileLock $fileLock,
+		private ProjectFiles $files,
 		private IL10N $l,
 		private LoggerInterface $logger,
 	) {
@@ -950,12 +951,18 @@ class ProjectService {
 	/**
 	 * Deletes a Project: it becomes a Deleted Project, whole, until it is
 	 * restored or goes for good (ADR 0015). Refused while it holds an Asset
-	 * the Member may not change, since its data would go with the rest.
+	 * the Member may not change, since its data would go with the rest. Its
+	 * files go to the trash of Files with it where the Member says so.
 	 *
+	 * @return list<string> the names of files that were to go and did not
 	 * @throws AccessDeniedException the user may not change this Project, or one of its Assets
+	 * @throws InvalidRequestException its files are to go to a trash there is none of
 	 */
-	public function delete(string $uid, int $id): void {
+	public function delete(string $uid, int $id, bool $trashFiles = false): array {
 		[$project] = $this->editable($uid, $id);
+		if ($trashFiles && !$this->files->trashAvailable($uid)) {
+			throw new InvalidRequestException('There is no trash in Files to send the files to');
+		}
 		$refused = [];
 		$unseen = 0;
 		foreach ($this->assets->findByProject($id) as $asset) {
@@ -985,6 +992,19 @@ class ProjectService {
 		foreach ($this->assets->findByProject($id) as $asset) {
 			$this->notifications->assetGone($asset->getId());
 		}
+		// Last, so that nobody hears of each file and none is locked any more
+		return $trashFiles ? $this->files->trash($uid, $id) : [];
+	}
+
+	/**
+	 * What sending the files of a Project to the trash would take
+	 *
+	 * @return array{trash: bool, count: int, size: int, kept: list<string>, unseen: int} see ProjectFiles::summary()
+	 * @throws AccessDeniedException the user may not change this Project
+	 */
+	public function files(string $uid, int $id): array {
+		$this->editable($uid, $id);
+		return $this->files->summary($uid, $id);
 	}
 
 	/**

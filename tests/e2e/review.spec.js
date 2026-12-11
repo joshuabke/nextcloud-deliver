@@ -100,6 +100,48 @@ test.describe('Review view', () => {
 		await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`))
 	})
 
+	test('deleting a Project sends its files to the trash where the Member switches that on', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-done-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		for (const file of ['clip_v1.webm', 'clip_v2.webm', 'notes.txt']) {
+			expect((await api.fetch(`${dav}/${file}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const { id } = (await created.json()).ocs.data
+		try {
+			await page.goto('/apps/deliver/')
+			const tile = page.locator('.deliver-project-card', { hasText: name })
+			const ask = page.getByRole('dialog', { name: 'Delete Project?' })
+			const open = async () => {
+				await tile.click({ button: 'right' })
+				await page.getByRole('menuitem', { name: 'Delete Project' }).click()
+			}
+			await open()
+			const trash = ask.getByRole('switch', { name: /Move its 2 files to the trash \(.+B\)/ })
+			await expect(trash).not.toBeChecked()
+			await expect(ask).toContainText('The files stay untouched.')
+			await ask.getByRole('button', { name: 'Cancel' }).click()
+			await expect(ask).toHaveCount(0)
+			await expect(tile).toBeVisible()
+
+			await open()
+			await ask.locator('.checkbox-radio-switch__content').click()
+			await expect(trash).toBeChecked()
+			await expect(ask).toContainText('Only the files of its Versions')
+			await ask.getByRole('button', { name: 'Delete Project' }).click()
+			await expect(tile).toHaveCount(0)
+			const left = await Promise.all(['clip_v1.webm', 'clip_v2.webm', 'notes.txt'].map(async (file) => (await api.fetch(`${dav}/${file}`, { method: 'PROPFIND' })).status()))
+			expect(left).toEqual([404, 404, 207])
+		} finally {
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/deleted-projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('a Project opens as a list, a card keeps its actions as a row, and the cards are remembered for the Project', async () => {
 		await page.goto(`/apps/deliver/projects/${projectId}`)
 		const layout = page.getByRole('button', { name: 'Show the Assets as a list' })
