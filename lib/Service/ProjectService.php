@@ -1002,8 +1002,8 @@ class ProjectService {
 	/** Takes a Project out of the archive, its Review Links as they were; Proxies it lost meanwhile are made again */
 	public function unarchive(string $uid, int $id): array {
 		[$project, $folder] = $this->access->asInUse(fn () => $this->editable($uid, $id));
-		// Those whose file is deleted for good by now are found while the archive still keeps them
-		foreach ($this->versions->findByProject($id) as $version) {
+		// Those whose file is deleted for good by now are found while the archive still keeps them; in use already, as from another Member's stale page, this check would purge them
+		foreach ($project->isArchived() ? $this->versions->findByProject($id) : [] as $version) {
 			$this->stacks->check($version);
 		}
 		$project->setArchivedAt(null);
