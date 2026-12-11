@@ -235,8 +235,11 @@ class DerivedMedia {
 		}
 	}
 
-	/** Deletes the derived media of a Version and queues it again */
+	/** Deletes the derived media of a Version and queues it again; what is left of one whose file is gone for good stays (ADR 0024) */
 	public function regenerate(int $versionId): void {
+		if ($this->versions->find($versionId)?->getFileGoneAt() !== null) {
+			return;
+		}
 		$this->forget($versionId);
 		$this->queue($versionId);
 	}
@@ -1633,6 +1636,15 @@ class DerivedMedia {
 		// Whoever can make it again in a browser is asked anew once the Project is in use
 		$version->setBrowserPassTold(null);
 		$this->versions->update($version);
+	}
+
+	/** Queues a Version that lacks derived media it may need: its file is back, or its Project out of the archive, which dropped its Proxies (ADR 0024) */
+	public function resume(Version $version): void {
+		if ($version->getState() === Version::STATE_READY && ($version->getPlayable() === null
+			|| ($version->getHasVideo() && in_array(self::STATE_NONE, [$version->getProxyState(), $version->getThumbsState()], true))
+			|| ($version->getHasAudio() && $version->getWaveformState() === self::STATE_NONE))) {
+			$this->queue($version->getId());
+		}
 	}
 
 	/** Ends what is queued or made of a Version whose file just went to the trash, instead of failing at it */

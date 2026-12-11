@@ -608,6 +608,7 @@ OC.L10N.register(
 		"Archive Project?": "Projekt archivieren?",
 		"\"{project}\" moves to the archived Projects under the Project list, to look at and to unarchive at any time. Its Review Links are closed meanwhile.": "„{project}“ kommt zu den archivierten Projekten unter der Projektliste und lässt sich dort jederzeit ansehen und aus dem Archiv holen. Seine Review-Links sind so lange geschlossen.",
 		"Comments, Approvals, preview pictures and Waveforms stay.": "Kommentare, Abnahmen, Vorschaubilder und Wellenformen bleiben.",
+		"Nothing is left of this Version that plays.": "Von dieser Version lässt sich nichts mehr abspielen.",
 		"This Project is archived.": "Dieses Projekt ist archiviert.",
 		"Not moved to the trash: {files}": "Nicht in den Papierkorb verschoben: {files}",
 		"Delete \"{project}\" for good?": "„{project}“ endgültig löschen?",

@@ -319,11 +319,15 @@ class StackService {
 	 * Version is not Missing, and its name and folder follow the file.
 	 */
 	public function follow(Version $version, File $file): void {
-		if ($version->getState() !== Version::STATE_READY || $version->getName() !== $file->getName()) {
+		$back = $version->getState() !== Version::STATE_READY;
+		if ($back || $version->getName() !== $file->getName()) {
 			$version->setState(Version::STATE_READY);
 			$version->setFileGoneAt(null);
 			$version->setName($file->getName());
 			$this->versions->update($version);
+		}
+		if ($back && !$this->projects->isArchived($version->getProjectId())) {
+			$this->media->resume($version);
 		}
 		$asset = $this->assets->find($version->getAssetId());
 		$parentId = $file->getParent()->getId();

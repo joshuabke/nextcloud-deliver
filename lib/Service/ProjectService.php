@@ -512,7 +512,7 @@ class ProjectService {
 	 * whose file is in the trash, is seen by whoever sees the rest of its Stack,
 	 * or its Project.
 	 *
-	 * @return array{0: Version, 1: ?File, 2: Grant, 3?: ?Node} of a Missing Version also the file or folder it is seen by, null for whoever made its Project or enabled it
+	 * @return array{0: Version, 1: ?File, 2: Grant, 3: ?Node} of a Missing Version also the file or folder it is seen by, null for whoever made its Project or enabled it
 	 * @throws NotFoundException the Version is gone or out of reach, or its Project is kept from this Member
 	 */
 	private function reachVersion(string $uid, int $versionId): array {
@@ -528,7 +528,7 @@ class ProjectService {
 		$home = $this->root->getUserFolder($uid);
 		$file = $home->getFirstNodeById($version->getFileId());
 		if ($file instanceof File) {
-			return [$version, $file, $this->access->grantOfFile($uid, $project, $file)];
+			return [$version, $file, $this->access->grantOfFile($uid, $project, $file), null];
 		}
 		// A file that is there but not theirs stays closed; only a Missing Version has no file to ask
 		if ($version->getState() === Version::STATE_READY) {
@@ -838,6 +838,8 @@ class ProjectService {
 			'fileId' => $version->getFileId(),
 			'name' => $version->getName(),
 			'state' => $version->getState(),
+			// Nothing makes it playable again while its Project is archived (ADR 0024)
+			'archived' => $project->isArchived(),
 			'autoStacked' => (bool)$version->getAutoStacked(),
 			// When its file was overwritten under Comments, which then are marked as made before (ADR 0018)
 			'overwrittenAt' => $version->getOverwrittenAt(),
@@ -1000,15 +1002,16 @@ class ProjectService {
 	/** Takes a Project out of the archive, its Review Links as they were; Proxies it lost meanwhile are made again */
 	public function unarchive(string $uid, int $id): array {
 		[$project, $folder] = $this->access->asInUse(fn () => $this->editable($uid, $id));
-		$lost = $project->isArchived() && (int)$project->getArchivedAt() <= $this->time->getTime() - self::ARCHIVED_PROXIES;
+		// Those whose file is deleted for good by now are found while the archive still keeps them
+		foreach ($this->versions->findByProject($id) as $version) {
+			$this->stacks->check($version);
+		}
 		$project->setArchivedAt(null);
 		$project->setArchivedBy(null);
 		$this->projects->update($project);
 		$this->syncLocks($id);
-		foreach ($lost ? $this->versions->findByProject($id) : [] as $version) {
-			if ($version->getHasVideo() && $version->getState() === Version::STATE_READY) {
-				$this->media->queue($version->getId());
-			}
+		foreach ($this->versions->findByProject($id) as $version) {
+			$this->media->resume($version);
 		}
 		return $this->serialize($project, $folder, $uid);
 	}
@@ -1020,7 +1023,11 @@ class ProjectService {
 				continue;
 			}
 			foreach ($this->versions->findByProject($project->getId()) as $version) {
-				$this->media->dropProxies($version);
+				try {
+					$this->media->dropProxies($version);
+				} catch (\Throwable $e) {
+					$this->logger->error('Could not delete the Proxies of Version ' . $version->getId(), ['exception' => $e]);
+				}
 			}
 		}
 	}

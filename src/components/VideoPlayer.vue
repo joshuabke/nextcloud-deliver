@@ -103,8 +103,14 @@ const useProxy = ref(false)
 const source = computed(() => (useProxy.value ? proxy.value : original.value) ?? proxy.value ?? original.value)
 /** Where to go once the other source has loaded, so switching keeps the Frame */
 let resumeAt = null
+const proxyPending = computed(() => ['queued', 'running'].includes(props.version.derived?.proxy?.state))
+/** Nothing plays and nothing will: its file is gone, or no browser plays it and its Project is archived (ADR 0024) */
+const gone = computed(() => source.value === null && !proxyPending.value && (props.version.state === 'missing' || props.version.archived === true))
 /** Why nothing plays: no browser can and nothing converts it, or only this browser cannot (MKV in Safari, say) */
 const unplayableReason = computed(() => {
+	if (gone.value) {
+		return t('deliver', 'Nothing is left of this Version that plays.')
+	}
 	if (props.version.playable !== false) {
 		return t('deliver', 'This browser cannot play this file. Open it in another browser, such as Chrome or Firefox.')
 	}
@@ -112,9 +118,6 @@ const unplayableReason = computed(() => {
 		? t('deliver', 'Browsers cannot play this file, and Deliver could not convert it.')
 		: t('deliver', 'Browsers cannot play this file, and this Nextcloud lacks ffmpeg to convert it.')
 })
-/** Its file is gone, and nothing is left that plays */
-const gone = computed(() => props.version.state === 'missing' && source.value === null)
-const proxyPending = computed(() => ['queued', 'running'].includes(props.version.derived?.proxy?.state))
 const lastFrame = computed(() => Math.max(0, durationFrames.value - 1))
 
 /** The Thumbnail Strip, once its index is loaded */
@@ -275,6 +278,7 @@ watch(() => props.version.id, async (id) => {
 	useProxy.value = false
 	resumeAt = null
 	frame.value = 0
+	picture.value = { width: 0, height: 0 }
 	// The server knows the length already; the media element confirms it once it loads
 	durationFrames.value = props.version.durationFrames ?? 0
 	clearRange()
@@ -984,7 +988,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 						:label="languageName(captionLanguage, locale)"
 						default>
 				</video>
-				<!-- Nothing plays once the file is gone: the Thumbnail Strip's nearest picture, as large as the stage -->
+				<!-- Nothing plays any more: the Thumbnail Strip's nearest picture, as large as the stage -->
 				<svg
 					v-if="still"
 					class="deliver-player__still"
@@ -1051,7 +1055,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 					<slot name="composer" />
 				</template>
 			</WaveformStage>
-			<p v-if="(!source && !gone) || unplayable" class="deliver-player__notice">
+			<p v-if="(!source && !(gone && (still || scrolling))) || unplayable" class="deliver-player__notice">
 				<template v-if="!proxyPending">
 					{{ unplayableReason }}
 				</template>

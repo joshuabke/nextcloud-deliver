@@ -10,7 +10,7 @@ Whoever may delete a Project may archive it, and unarchive it again. An Archived
 
 The Member archiving it may send the files of its Versions to the trash of Files with it, as when deleting it. While a Project is archived, a Version whose file is deleted for good stays, Missing, with its Comments and Approvals; once the Project is unarchived it stays still, until a Member removes it. That is the exception to ADR 0002.
 
-Its Proxies and Scrub Proxies are deleted 30 days after it was archived, so that archiving by mistake costs none, and made again when it is unarchived. The Thumbnail Strips and Waveforms stay: they are small, and once the files are gone they are all there is to look at. The Review view then shows the strip's nearest picture on the stage.
+Its Proxies and Scrub Proxies are deleted 30 days after it was archived, so that archiving by mistake costs none, and made again when it is unarchived, or, where a file only comes back from the trash later, then. The Thumbnail Strips and Waveforms stay: they are small, and once the files are gone they are all there is to look at. The Review view then shows the strip's nearest picture on the stage.
 
 ## Considered Options
 

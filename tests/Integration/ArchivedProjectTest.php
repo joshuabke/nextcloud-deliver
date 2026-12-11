@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Deliver\Tests\Integration;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /** Archived Projects (ADR 0024): read, never changed, and their review outlasts their files */
@@ -67,9 +68,10 @@ class ArchivedProjectTest extends TestCase {
 	}
 
 	/** Runs PHP inside this Nextcloud, for what no API does: the days passing */
-	private function inNextcloud(string $code): void {
+	private function inNextcloud(string $code): string {
 		exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; \\OCP\\Server::get(\\OCP\\App\\IAppManager::class)->loadApp("deliver"); ' . $code) . ' 2>&1', $output, $status);
 		self::assertSame(0, $status, implode("\n", $output));
+		return implode("\n", $output);
 	}
 
 	private function scan(): void {
@@ -121,17 +123,24 @@ class ArchivedProjectTest extends TestCase {
 		self::assertSame(200, $visitor->call('GET', '/api/assets')['status'], 'its Review Links as they were');
 	}
 
-	public function testTheReviewOutlastsTheFiles(): void {
+	/** @return list<array{bool}> whether the hourly scan sees the files gone before the Project is unarchived */
+	public static function scanned(): array {
+		return [[true], [false]];
+	}
+
+	#[DataProvider('scanned')]
+	public function testTheReviewOutlastsTheFiles(bool $scanned): void {
 		$cut = $this->version('cut');
 		$this->nc->ocs('POST', "/versions/{$cut['id']}/comments", ['inFrame' => 1, 'body' => 'note']);
 		$this->archive(true);
 		self::assertSame(404, $this->nc->davStatus('PROPFIND', "{$this->root}/cut.mp4"));
 		$this->nc->emptyTrash();
-		$this->scan();
-
-		self::assertSame('missing', $this->version('cut')['state']);
-		self::assertSame('missing', $this->version('teaser')['state']);
-		self::assertSame('note', $this->nc->ocs('GET', "/versions/{$cut['id']}/comments")['data']['comments'][0]['body'] ?? null);
+		if ($scanned) {
+			$this->scan();
+			self::assertSame('missing', $this->version('cut')['state']);
+			self::assertSame('missing', $this->version('teaser')['state']);
+			self::assertSame('note', $this->nc->ocs('GET', "/versions/{$cut['id']}/comments")['data']['comments'][0]['body'] ?? null);
+		}
 
 		$this->unarchive();
 		$this->scan();
@@ -150,6 +159,18 @@ class ArchivedProjectTest extends TestCase {
 		$this->nc->emptyTrash();
 		$this->scan();
 		self::assertNotContains('cut', array_column($this->project()['assets'], 'name'));
+	}
+
+	public function testAFileBackAfterTheArchiveGetsItsDerivedMedia(): void {
+		$id = $this->version('cut')['id'];
+		$queued = fn () => $this->inNextcloud("echo \\OCP\\Server::get(\\OCA\\Deliver\\Db\\JobMapper::class)->findPending($id, 'probe') === null ? 'none' : 'queued';");
+		self::assertSame('queued', $queued(), 'not read yet');
+		$this->archive(true);
+		self::assertSame('none', $queued(), 'nothing to read');
+		$this->unarchive();
+		self::assertSame('none', $queued());
+		$this->nc->restoreFromTrash('cut.mp4');
+		self::assertSame('queued', $queued());
 	}
 
 	public function testNothingNewJoinsAnArchivedProject(): void {
