@@ -113,7 +113,7 @@ test.describe('Review view', () => {
 		try {
 			await page.goto('/apps/deliver/')
 			const tile = page.locator('.deliver-project-card', { hasText: name })
-			const ask = page.getByRole('dialog', { name: `Delete "${name}"?` })
+			const ask = page.getByRole('dialog', { name: 'Delete Project?' })
 			const open = async () => {
 				await tile.click({ button: 'right' })
 				await page.getByRole('menuitem', { name: 'Delete Project' }).click()
@@ -2347,9 +2347,9 @@ test.describe('Menus on a phone', () => {
 		await expect(rate).toHaveValue(`${before.num}/${before.den}`)
 		await page.unroute(projectUrl)
 		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
-		const confirm = page.getByRole('dialog', { name: `Delete "${folder}"?` })
+		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
 		// Taken in: the focus goes back from where the confirmation took it
-		await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused()
+		await expect(confirm.getByRole('switch', { name: /to the trash/ })).toBeFocused()
 		await confirm.getByRole('button', { name: 'Cancel' }).tap()
 		await expect(confirm).toHaveCount(0)
 		await expect(settings.getByRole('button', { name: 'Delete Project' })).toBeFocused()

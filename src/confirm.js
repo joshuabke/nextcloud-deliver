@@ -59,8 +59,8 @@ async function askWithFiles(id, question) {
  */
 export function confirmProjectRemoval(project) {
 	return askWithFiles(project.id, {
-		name: t('deliver', 'Delete "{project}"?', { project: project.name }),
-		message: t('deliver', 'It goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good.'),
+		name: t('deliver', 'Delete Project?'),
+		message: t('deliver', '"{project}" goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good.', { project: project.name }),
 		confirm: t('deliver', 'Delete Project'),
 	})
 }

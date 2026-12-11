@@ -586,8 +586,8 @@ OC.L10N.register(
 		"Attachments per person and Version, in MB": "Anhänge je Person und Version, in MB",
 		"What one person, a Reviewer too, may attach to the Comments on one Version in all.": "Wie viel eine Person, auch ein Reviewer, an die Kommentare einer Version insgesamt anhängen darf.",
 		"Hides the download buttons. Files the browser plays without a Proxy still stream as the original, so this makes copies harder but does not prevent them.": "Blendet die Download-Schaltflächen aus. Dateien, die der Browser ohne Proxy abspielt, laufen weiter als Original; das erschwert Kopien, verhindert sie aber nicht.",
-		"Delete \"{project}\"?": "„{project}“ löschen?",
-		"It goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good.": "Es kommt zu den gelöschten Projekten am Ende der Projektliste und lässt sich dort wiederherstellen, bis es endgültig gelöscht wird.",
+		"Delete Project?": "Projekt löschen?",
+		"\"{project}\" goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good.": "„{project}“ kommt zu den gelöschten Projekten am Ende der Projektliste und lässt sich dort wiederherstellen, bis es endgültig gelöscht wird.",
 		"The files stay untouched.": "Die Dateien bleiben unverändert.",
 		"_Move its file to the trash ({size})_::_Move its %n files to the trash ({size})_": [
 			"Seine Datei in den Papierkorb legen ({size})",
