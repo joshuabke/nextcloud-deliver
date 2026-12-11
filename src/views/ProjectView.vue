@@ -950,7 +950,7 @@ function dropped(event) {
 				</NcButton>
 			</div>
 			<NcNoteCard v-if="project.archivedAt" type="info">
-				<div class="deliver-project__error-row">
+				<div class="deliver-project__archived">
 					<span>{{ t('deliver', 'Archived on {date} by {name}', { date: day(project.archivedAt), name: project.archivedBy }) }}</span>
 					<NcButton v-if="project.unarchives" @click="unarchive">
 						{{ t('deliver', 'Unarchive') }}
@@ -1206,6 +1206,13 @@ function dropped(event) {
 	z-index: 5;
 	/* Beside the button of the navigation, as the head */
 	margin-inline-start: var(--default-clickable-area);
+}
+
+.deliver-project__archived {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: calc(2 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
 }
 
 .deliver-project__error-row {

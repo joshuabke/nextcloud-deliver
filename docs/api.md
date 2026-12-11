@@ -4,7 +4,7 @@ OCS, under `/ocs/v2.php/apps/deliver/api/v1`:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/projects` | The Projects the user sees: a Folder Project whose folder they reach, one they made, one with a file they can open; and No Project (`id` 0, `none`) while it holds something of theirs |
+| GET | `/projects` | The Projects the user sees, Archived Projects (`archivedAt` not null) too: a Folder Project whose folder they reach, one they made, one with a file they can open; and No Project (`id` 0, `none`) while it holds something of theirs |
 | POST | `/projects` `{folderId, autoIntake}` or `{name}` | Turn a folder into a Folder Project, or make a Project by name; 409 `{reason: deleted, projectId, projectName}` when a Deleted Project the user may change holds the folder, one inside it or one around it, a plain 409 for anyone else |
 | GET | `/folders/{folderId}/project` | The Folder Project of a folder, or 404 |
 | GET | `/folders/{folderId}/intake` | `{proxy: {maxHeight, maxBitrate, thumbCap}, ffmpeg}` when the browser makes derived media of videos uploaded into the folder (ADR 0019, 0023): Auto Intake of a Folder Project above it takes them in and the Member manages it; with `ffmpeg` true only their Thumbnail Strip and Waveform. `proxy` is null otherwise, 404 for a folder out of reach |
@@ -14,7 +14,10 @@ OCS, under `/ocs/v2.php/apps/deliver/api/v1`:
 | PUT | `/projects/{id}/members` `{type, principal, level, share, approve}` | Set a person or a group; the row as it is now. `view` and `none` carry no Approve, `none` no Share. 403 for the owner, and for Share or Approve the Member does not have themselves unless the other already has it; 400 for Share where Files lets them reshare nothing; 409 for the last Member with Manage of a Folder Project in a group folder |
 | DELETE | `/projects/{id}/members?type=&principal=` | Take back what was set: they have what Files gives again; the row as it is now. Same refusals |
 | PUT | `/projects/{id}/mute` `{muted}` | Mute or unmute the Project's notifications for oneself; 0 mutes No Project |
-| DELETE | `/projects/{id}` | Delete the Project: it becomes a Deleted Project, whole (ADR 0015); 403 naming the Assets the user may not change but can open, and counting the others |
+| DELETE | `/projects/{id}?trashFiles=` | Delete the Project: it becomes a Deleted Project, whole (ADR 0015); 403 naming the Assets the user may not change but can open, and counting the others. With `trashFiles=true` the files of its Versions go to the trash of Files with it, 400 where there is none; `{kept}` names those that were to go and did not |
+| POST | `/projects/{id}/archive` `{trashFiles}` | Archive the Project (ADR 0024): until it is unarchived everyone who sees it has View in it alone, and its Review Links are closed; `archivedAt` and `archivedBy` of a Project say so, `unarchives` whether the user may unarchive or delete it. `trashFiles`, the answer and the refusals as for deleting it |
+| DELETE | `/projects/{id}/archive` | Unarchive the Project; the Project as it is now |
+| GET | `/projects/{id}/files` | What `trashFiles` would take, for whoever may change the Project: `{trash, count, size, kept, unseen}`, whether Files has a trash, how many files of how many bytes would go, the names of those that stay and how many more the user cannot open |
 | GET | `/deleted-projects` | `{projects, days}`: the Deleted Projects the user may restore, each with `name`, `deletedAt`, `deletedBy` and `goesAt`, when it is deleted for good; `days` they are kept |
 | POST | `/deleted-projects/{id}/restore` | Bring a Deleted Project back with everything whose file is still there, its Review Links as they were |
 | DELETE | `/deleted-projects/{id}` | Delete a Deleted Project for good with all its data; files stay untouched |

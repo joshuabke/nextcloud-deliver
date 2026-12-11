@@ -27,7 +27,7 @@ const trashFiles = ref(false)
 const offered = computed(() => props.files?.trash === true && props.files.count > 0)
 const stay = computed(() => [
 	props.kept,
-	props.files.kept.length > 0 && t('deliver', 'You may not delete these, so they stay: {files}', { files: props.files.kept.join(', ') }),
+	props.files.kept.length > 0 && t('deliver', 'These stay, as they cannot go to the trash: {files}', { files: props.files.kept.join(', ') }),
 	props.files.unseen > 0 && n('deliver', '%n file you cannot open stays.', '%n files you cannot open stay.', props.files.unseen),
 ].filter(Boolean))
 
@@ -39,11 +39,13 @@ const buttons = [
 
 <template>
 	<DeliverDialog
-		class="deliver-project-files"
+		class="deliver-confirm"
 		:name="name"
 		:buttons="buttons"
 		@closing="emit('close', $event === true ? { trashFiles } : null)">
-		<p>{{ message }}</p>
+		<p class="dialog__text">
+			{{ message }}
+		</p>
 		<template v-if="offered">
 			<NcCheckboxRadioSwitch v-model="trashFiles" class="deliver-project-files__switch" type="switch">
 				{{ n('deliver', 'Move its file to the trash ({size})', 'Move its %n files to the trash ({size})', files.count, { size: formatFileSize(files.size) }) }}
@@ -72,6 +74,9 @@ const buttons = [
 }
 
 .deliver-project-files__hint {
+	/* As the text of a confirmation, which grows with its heading alone */
+	width: 0;
+	min-width: 100%;
 	color: var(--color-text-maxcontrast);
 	overflow-wrap: anywhere;
 }

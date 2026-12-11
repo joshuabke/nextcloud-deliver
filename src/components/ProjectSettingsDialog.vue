@@ -39,7 +39,7 @@ function save(fields) {
 
 /** Deletes the Project: it goes to Deleted Projects (story 9) */
 async function remove() {
-	const options = await confirmProjectRemoval(props.project.id)
+	const options = await confirmProjectRemoval(props.project)
 	if (options) {
 		await run(async () => {
 			await store.remove(props.project.id, options)
@@ -47,9 +47,10 @@ async function remove() {
 		})
 	}
 }
+
 /** Archives the Project (ADR 0024) */
 async function archive() {
-	const options = await confirmArchive(props.project.id)
+	const options = await confirmArchive(props.project)
 	if (options) {
 		await run(async () => {
 			await store.archive(props.project.id, options)

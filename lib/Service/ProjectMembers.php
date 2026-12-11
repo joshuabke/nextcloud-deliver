@@ -86,7 +86,7 @@ class ProjectMembers {
 	/** For the periodic scan: whoever lost access to a Project since is forgotten in it, as listing its Members does */
 	public function forgetLostAll(): void {
 		foreach ($this->projectMapper->findAll() as $project) {
-			if (!$project->isDeleted()) {
+			if (!$project->isClosed()) {
 				$this->rows($project);
 			}
 		}

@@ -22,6 +22,10 @@ _Avoid_: Inbox, unsorted, loose files
 A Project a Member deleted, kept under Deleted Projects for a time the admin sets (30 days unless changed), from where whoever may change it restores it with everything it had or deletes it for good. Meanwhile it still holds its files, but its Review Links are closed and nothing about it is notified.
 _Avoid_: Trashed Project, Project trash (the trash is Files')
 
+**Archived Project**:
+A Project a Member archived once its job was done: anyone who sees it only reads it, its Review Links are closed, and its Comments and Approvals stay even when its files are deleted for good. Unarchived, it is as before.
+_Avoid_: Closed Project, finished Project
+
 **Auto Intake**:
 A Folder Project setting that makes every media file in the folder an Asset, including files that arrive later, unless another Project already holds it or a Member removed it from review while it lay in the folder. On when a folder becomes a Project.
 _Avoid_: Watch mode, auto scan, sync
@@ -211,6 +215,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Term | German |
 | --- | --- |
 | Project, Folder Project, No Project | Projekt, Ordnerprojekt, Ohne Projekt |
+| Archived Project, unarchive | Archiviertes Projekt, aus dem Archiv holen |
 | Auto Intake | Automatische Aufnahme |
 | Asset | Asset |
 | Version, Version Number, Version Stack | Version, Versionsnummer, Versionsstapel |

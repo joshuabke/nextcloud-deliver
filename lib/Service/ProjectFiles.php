@@ -7,8 +7,10 @@ namespace OCA\Deliver\Service;
 use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCP\App\IAppManager;
+use OCP\Config\IUserConfig;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
+use OCP\IAppConfig;
 use OCP\IUserManager;
 use Psr\Log\LoggerInterface;
 
@@ -24,6 +26,8 @@ class ProjectFiles {
 		private IAppManager $apps,
 		private IUserManager $users,
 		private FileLock $fileLock,
+		private IUserConfig $userConfig,
+		private IAppConfig $appConfig,
 		private LoggerInterface $logger,
 	) {
 	}
@@ -36,7 +40,7 @@ class ProjectFiles {
 	/**
 	 * What sending them to the trash would take, asked before it is done.
 	 *
-	 * @return array{trash: bool, count: int, size: int, kept: list<string>, unseen: int} whether there is a trash; how many files would go and their bytes; the names of those this Member may not delete, and how many more they cannot open
+	 * @return array{trash: bool, count: int, size: int, kept: list<string>, unseen: int} whether there is a trash; how many files would go and their bytes; the names of those that stay, as this Member may not delete them or the trash does not take them, and how many more they cannot open
 	 */
 	public function summary(string $uid, int $projectId): array {
 		[$files, $kept, $unseen] = $this->sort($uid, $projectId);
@@ -50,15 +54,16 @@ class ProjectFiles {
 	}
 
 	/**
-	 * Sends every file this Member may delete to the trash. One that does not
-	 * go after all stays and holds up none of the others.
+	 * Sends every file this Member may delete to the trash. Once one does not
+	 * go after all, the others stay too: Nextcloud's trash then takes nothing
+	 * more in the same request, and Files would delete them for good.
 	 *
 	 * @return list<string> the names of those that did not go
 	 */
 	public function trash(string $uid, int $projectId): array {
-		$failed = [];
-		foreach ($this->sort($uid, $projectId)[0] as $file) {
-			[$name, $path] = [$file->getName(), $file->getPath()];
+		$files = $this->sort($uid, $projectId)[0];
+		foreach ($files as $index => $file) {
+			$path = $file->getPath();
 			try {
 				$file->delete();
 				// Files can fail to delete one without a word
@@ -67,13 +72,13 @@ class ProjectFiles {
 				}
 			} catch (\Throwable $e) {
 				$this->logger->warning('Deliver could not send a file of Project ' . $projectId . ' to the trash', ['exception' => $e]);
-				$failed[] = $name;
+				return array_map(static fn (File $left) => $left->getName(), array_slice($files, $index));
 			}
 		}
-		return $failed;
+		return [];
 	}
 
-	/** @return array{0: list<File>, 1: list<File>, 2: int} the files this Member may delete, those they may not, and how many they cannot open; none that is in the trash already */
+	/** @return array{0: list<File>, 1: list<File>, 2: int} the files this Member may send to the trash, those they may not, and how many they cannot open; none that is in the trash already */
 	private function sort(string $uid, int $projectId): array {
 		$home = $this->root->getUserFolder($uid);
 		$deletable = $kept = [];
@@ -85,13 +90,22 @@ class ProjectFiles {
 			$file = $home->getFirstNodeById($version->getFileId());
 			if (!$file instanceof File) {
 				$unseen++;
-			} elseif (self::deletable($file) && !$this->fileLock->heldByAnother($file, $uid)) {
+			} elseif (self::deletable($file) && !$this->fileLock->heldByAnother($file, $uid) && $this->fitsTheTrash($file, $uid)) {
 				$deletable[] = $file;
 			} else {
 				$kept[] = $file;
 			}
 		}
 		return [$deletable, $kept, $unseen];
+	}
+
+	/** Files deletes for good at once what is as large as the size an admin or its owner set for their trash */
+	private function fitsTheTrash(File $file, string $uid): bool {
+		$limit = $this->userConfig->getValueString($file->getOwner()?->getUID() ?? $uid, 'files_trashbin', 'trashbin_size', '-1');
+		if (!is_numeric($limit) || $limit < 0) {
+			$limit = $this->appConfig->getValueString('files_trashbin', 'trashbin_size', '-1');
+		}
+		return !is_numeric($limit) || $limit < 0 || $file->getSize() < $limit;
 	}
 
 	/** Not a file shared with them on its own: deleting that takes it from their Files alone and leaves it where it is */

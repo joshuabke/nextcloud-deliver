@@ -586,7 +586,7 @@ OC.L10N.register(
 		"Attachments per person and Version, in MB": "Anhänge je Person und Version, in MB",
 		"What one person, a Reviewer too, may attach to the Comments on one Version in all.": "Wie viel eine Person, auch ein Reviewer, an die Kommentare einer Version insgesamt anhängen darf.",
 		"Hides the download buttons. Files the browser plays without a Proxy still stream as the original, so this makes copies harder but does not prevent them.": "Blendet die Download-Schaltflächen aus. Dateien, die der Browser ohne Proxy abspielt, laufen weiter als Original; das erschwert Kopien, verhindert sie aber nicht.",
-		"Delete Project?": "Projekt löschen?",
+		"Delete \"{project}\"?": "„{project}“ löschen?",
 		"It goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good.": "Es kommt zu den gelöschten Projekten am Ende der Projektliste und lässt sich dort wiederherstellen, bis es endgültig gelöscht wird.",
 		"The files stay untouched.": "Die Dateien bleiben unverändert.",
 		"_Move its file to the trash ({size})_::_Move its %n files to the trash ({size})_": [
@@ -594,11 +594,21 @@ OC.L10N.register(
 			"Seine %n Dateien in den Papierkorb legen ({size})"
 		],
 		"Only the files of its Versions; anything else in its folder stays.": "Nur die Dateien seiner Versionen; alles andere in seinem Ordner bleibt.",
-		"You may not delete these, so they stay: {files}": "Diese dürfen Sie nicht löschen, sie bleiben: {files}",
+		"These stay, as they cannot go to the trash: {files}": "Diese bleiben, weil sie nicht in den Papierkorb können: {files}",
 		"_%n file you cannot open stays._::_%n files you cannot open stay._": [
 			"%n Datei, die Sie nicht öffnen können, bleibt.",
 			"%n Dateien, die Sie nicht öffnen können, bleiben."
 		],
+		"This Project is archived and can only be read. Unarchive it first.": "Dieses Projekt ist archiviert und kann nur angesehen werden. Holen Sie es zuerst aus dem Archiv.",
+		"This file belongs to an archived Project. Unarchive the Project first.": "Diese Datei gehört zu einem archivierten Projekt. Holen Sie das Projekt zuerst aus dem Archiv.",
+		"Archived Projects ({count})": "Archivierte Projekte ({count})",
+		"Archived on {date} by {name}": "Am {date} von {name} archiviert",
+		"Unarchive": "Aus dem Archiv holen",
+		"Archive Project": "Projekt archivieren",
+		"Archive \"{project}\"?": "„{project}“ archivieren?",
+		"It moves to the archived Projects under the Project list, to look at and to unarchive at any time. Its Review Links are closed meanwhile.": "Es kommt zu den archivierten Projekten unter der Projektliste und lässt sich dort jederzeit ansehen und aus dem Archiv holen. Seine Review-Links sind so lange geschlossen.",
+		"Comments, Approvals, preview pictures and Waveforms stay.": "Kommentare, Abnahmen, Vorschaubilder und Wellenformen bleiben.",
+		"This Project is archived.": "Dieses Projekt ist archiviert.",
 		"Not moved to the trash: {files}": "Nicht in den Papierkorb verschoben: {files}",
 		"Delete \"{project}\" for good?": "„{project}“ endgültig löschen?",
 		"Its Assets, Comments, Approvals, Review Links and Reviewers are deleted and cannot be restored. The files stay untouched.": "Seine Assets, Kommentare, Abnahmen, Review-Links und Reviewer werden gelöscht und lassen sich nicht wiederherstellen. Die Dateien bleiben unverändert.",

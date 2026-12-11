@@ -1,0 +1,26 @@
+---
+status: accepted
+---
+
+# An Archived Project is read only, and its review outlasts its files
+
+A finished job stayed in the Project list, could be changed for good, and its review depended on its files: a file deleted for good takes its Version and Comments along (ADR 0002), so freeing the space of a job's footage lost what was said and approved about it. Deleting the Project (ADR 0015) keeps it for a while only.
+
+Whoever may delete a Project may archive it, and unarchive it again. An Archived Project is listed under Archived Projects and only read: whoever sees it has View in it and nothing more, its owner too, whatever Files or the Project's Members give them. Its Review Links are closed, its files unlocked (ADR 0018), nothing about it is notified and Auto Intake takes nothing in; it still holds its files, so no other Project takes them.
+
+The Member archiving it may send the files of its Versions to the trash of Files with it, as when deleting it. While a Project is archived, a Version whose file is deleted for good stays, Missing, with its Comments and Approvals; once the Project is unarchived it stays still, until a Member removes it. That is the exception to ADR 0002.
+
+Its Proxies and Scrub Proxies are deleted 30 days after it was archived, so that archiving by mistake costs none, and made again when it is unarchived. The Thumbnail Strips and Waveforms stay: they are small, and once the files are gone they are all there is to look at. The Review view then shows the strip's nearest picture on the stage.
+
+## Considered Options
+
+- Keeping the Proxies as well, so that an Archived Project still plays without its files: what archiving frees would be mostly kept.
+- Versions outlasting their files in every Project: every file deleted on purpose would leave a Missing Version behind to remove by hand.
+- A level of its own in each Member's Access instead of one cap over all: many more places to keep right, and an owner has no entry to lower.
+
+## Consequences
+
+- Once its files are gone, an Archived Project is seen by whoever reaches its folder and by whoever made it; a Member who saw it by one of its files alone no longer does.
+- Without ffmpeg the Proxies a browser made are gone after the 30 days, and a browser has to make them again (ADR 0019).
+- Exports take Manage, so a Project is unarchived first for one.
+- An Archived Project can be deleted; restored, it is archived as before. Deleted for good, all of it goes.

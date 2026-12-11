@@ -1,5 +1,5 @@
 ---
-status: accepted; what a Project is and who its Members are is superseded by 0009
+status: accepted; what a Project is and who its Members are is superseded by 0009; a Version outlasting its file in an Archived Project by 0024
 ---
 
 # Files is the source of truth; Deliver stores only review state

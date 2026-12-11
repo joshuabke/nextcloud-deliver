@@ -455,13 +455,13 @@ class ProjectService {
 
 	/**
 	 * A Version whose derived media the Member may see: not where Nextcloud
-	 * hides the content of the share they reach its file through.
+	 * hides the content of the share they reach its file through, or, once that is gone, what they see the Version by.
 	 *
 	 * @throws NotFoundException the Version is gone, out of reach, or its content hidden from them
 	 */
 	public function contentOf(string $uid, int $versionId): Version {
-		[$version, $file] = $this->reachVersion($uid, $versionId);
-		if ($file !== null && !self::viewable($file)) {
+		[$version, $file, , $by] = $this->reachVersion($uid, $versionId);
+		if (($file ?? $by) !== null && !self::viewable($file ?? $by)) {
 			throw new NotFoundException('Version not found');
 		}
 		return $version;
@@ -512,7 +512,7 @@ class ProjectService {
 	 * whose file is in the trash, is seen by whoever sees the rest of its Stack,
 	 * or its Project.
 	 *
-	 * @return array{0: Version, 1: ?File, 2: Grant}
+	 * @return array{0: Version, 1: ?File, 2: Grant, 3?: ?Node} of a Missing Version also the file or folder it is seen by, null for whoever made its Project or enabled it
 	 * @throws NotFoundException the Version is gone or out of reach, or its Project is kept from this Member
 	 */
 	private function reachVersion(string $uid, int $versionId): array {
@@ -537,19 +537,19 @@ class ProjectService {
 		foreach ($this->versions->findByAsset($version->getAssetId()) as $sibling) {
 			$other = $home->getFirstNodeById($sibling->getFileId());
 			if ($other instanceof File) {
-				return [$version, null, $this->access->grantOfFile($uid, $project, $other)];
+				return [$version, null, $this->access->grantOfFile($uid, $project, $other), $other];
 			}
 		}
 		if ($project === null) {
 			$asset = $this->assets->find($version->getAssetId()) ?? throw new NotFoundException('Version not found');
 			if ($asset->getEnabledBy() === $uid) {
-				return [$version, null, $this->access->grant($uid, null, true, static fn () => true)];
+				return [$version, null, $this->access->grant($uid, null, true, static fn () => true), null];
 			}
 			throw new NotFoundException('Version not found');
 		}
 		$folder = $this->access->folderOf($project, $home);
 		if ($folder !== null || $project->getOwnerUid() === $uid) {
-			return [$version, null, $this->access->grant($uid, $project, $folder === null || Access::canWrite($folder), fn () => $this->access->mayReshare($uid, $project))];
+			return [$version, null, $this->access->grant($uid, $project, $folder === null || Access::canWrite($folder), fn () => $this->access->mayReshare($uid, $project)), $folder];
 		}
 		throw new NotFoundException('Version not found');
 	}
@@ -1186,7 +1186,7 @@ class ProjectService {
 	private function assertNotHeld(File $file, string $uid): void {
 		$projectId = $this->versions->findByFile($file->getId())?->getProjectId();
 		if ($this->projects->isArchived($projectId) && !$this->projects->isDeleted($projectId)) {
-			throw new ProjectConflictException($this->l->t('This file belongs to an archived Project. Take the Project out of the archive first.'));
+			throw new ProjectConflictException($this->l->t('This file belongs to an archived Project. Unarchive the Project first.'));
 		}
 		if ($this->projects->isDeleted($projectId)) {
 			throw $this->deletedConflict($this->projects->find((int)$projectId), $uid, $this->l->t('This file belongs to a Project you may not change'));
@@ -1270,7 +1270,7 @@ class ProjectService {
 		[$project, $folder] = $this->visible($uid, $id);
 		if (!$this->mayEdit($project, $folder, $uid)) {
 			throw new AccessDeniedException($project->isArchived()
-				? $this->l->t('This Project is archived and can only be read. Take it out of the archive first.')
+				? $this->l->t('This Project is archived and can only be read. Unarchive it first.')
 				: 'Only a Member with Manage changes a Project');
 		}
 		return [$project, $folder];

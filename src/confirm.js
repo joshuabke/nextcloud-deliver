@@ -30,36 +30,54 @@ export function confirmOtherDate() {
 	})
 }
 
+/** Whether a question about a Project's files is being asked: a second click meanwhile asks no other */
+let asking = false
+
+/**
+ * @param {number} id - the Project
+ * @param {object} question - the dialog's name, message and button
+ * @return {Promise<?{trashFiles: boolean}>} whether its files go too; null when the person cancelled
+ */
+async function askWithFiles(id, question) {
+	if (asking) {
+		return null
+	}
+	asking = true
+	try {
+		// The question does not depend on what it offers on top
+		return await spawnDialog(ProjectFilesDialog, { ...question, files: await getProjectFiles(id).catch(() => null) })
+	} finally {
+		asking = false
+	}
+}
+
 /**
  * Asks before a Project is deleted, which goes to Deleted Projects first (story 9, ADR 0015), and whether its files go to the trash.
  *
- * @param {number} id - the Project
+ * @param {{id: number, name: string}} project - the Project
  * @return {Promise<?{trashFiles: boolean}>} whether its files go too; null when the person cancelled
  */
-export async function confirmProjectRemoval(id) {
-	return spawnDialog(ProjectFilesDialog, {
-		name: t('deliver', 'Delete Project?'),
+export function confirmProjectRemoval(project) {
+	return askWithFiles(project.id, {
+		name: t('deliver', 'Delete "{project}"?', { project: project.name }),
 		message: t('deliver', 'It goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good.'),
 		confirm: t('deliver', 'Delete Project'),
-		// Deleting does not wait for what it offers on top
-		files: await getProjectFiles(id).catch(() => null),
 	})
 }
 
 /**
  * Asks before a Project is archived (ADR 0024), and whether its files go to the trash.
  *
- * @param {number} id - the Project
+ * @param {{id: number, name: string}} project - the Project
  * @return {Promise<?{trashFiles: boolean}>} whether its files go too; null when the person cancelled
  */
-export async function confirmArchive(id) {
-	return spawnDialog(ProjectFilesDialog, {
-		name: t('deliver', 'Archive Project?'),
-		message: t('deliver', 'It moves to the archived Projects under the Project list, where it can be read and unarchived at any time. Its Review Links are closed meanwhile.'),
+export function confirmArchive(project) {
+	return askWithFiles(project.id, {
+		name: t('deliver', 'Archive "{project}"?', { project: project.name }),
+		message: t('deliver', 'It moves to the archived Projects under the Project list, to look at and to unarchive at any time. Its Review Links are closed meanwhile.'),
 		confirm: t('deliver', 'Archive Project'),
 		variant: 'primary',
-		kept: t('deliver', 'Comments, Approvals, hover previews and Waveforms stay.'),
-		files: await getProjectFiles(id).catch(() => null),
+		kept: t('deliver', 'Comments, Approvals, preview pictures and Waveforms stay.'),
 	})
 }
 

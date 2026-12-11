@@ -179,11 +179,15 @@ function saveSettings(settings) {
 
 /** Deletes the Project: it goes to Deleted Projects (story 9) */
 async function remove() {
-	const options = await confirmProjectRemoval(project.value.id)
+	// The sidebar may move on to another folder before the question is there
+	const doomed = project.value
+	const options = await confirmProjectRemoval(doomed)
 	if (options) {
 		await run(async () => {
-			tellKept(await removeProject(project.value.id, options))
-			project.value = null
+			tellKept(await removeProject(doomed.id, options))
+			if (project.value?.id === doomed.id) {
+				project.value = null
+			}
 		})
 	}
 }

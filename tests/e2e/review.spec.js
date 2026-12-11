@@ -113,7 +113,7 @@ test.describe('Review view', () => {
 		try {
 			await page.goto('/apps/deliver/')
 			const tile = page.locator('.deliver-project-card', { hasText: name })
-			const ask = page.getByRole('dialog', { name: 'Delete Project?' })
+			const ask = page.getByRole('dialog', { name: `Delete "${name}"?` })
 			const open = async () => {
 				await tile.click({ button: 'right' })
 				await page.getByRole('menuitem', { name: 'Delete Project' }).click()
@@ -137,6 +137,60 @@ test.describe('Review view', () => {
 		} finally {
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/deleted-projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
+	test('an Archived Project is read without its files: the strip\'s picture at each Comment, and nothing to change (#87)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-archive-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const created = await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const { id } = (await created.json()).ocs.data
+		const newest = async () => (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets[0].versions[0]
+		const version = (await newest()).id
+		const derived = async () => (await (await api.get(`${ocs}/versions/${version}?format=json`)).json()).ocs.data.versions[0].derived
+		try {
+			execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+			expect((await derived()).thumbs.state).toBe('ready')
+			await api.post(`${ocs}/versions/${version}/comments?format=json`, { data: { inFrame: 30, body: 'look here' } })
+
+			await page.goto('/apps/deliver/')
+			await page.locator('.deliver-project-card', { hasText: name }).click({ button: 'right' })
+			await page.getByRole('menuitem', { name: 'Archive Project' }).click()
+			const ask = page.getByRole('dialog', { name: `Archive "${name}"?` })
+			await ask.locator('.checkbox-radio-switch__content').click()
+			await expect(ask).toContainText('Comments, Approvals, preview pictures and Waveforms stay.')
+			await ask.getByRole('button', { name: 'Archive Project' }).click()
+			await expect(page.locator('.deliver-project-card', { hasText: name })).toHaveCount(0)
+			expect((await api.fetch(`${dav}/clip.webm`, { method: 'PROPFIND' })).status()).toBe(404)
+
+			await page.getByRole('button', { name: /^Archived Projects \(\d+\)$/ }).click()
+			await page.getByRole('link', { name }).click()
+			await expect(page.getByText(/^Archived on .+ by /)).toBeVisible()
+			await expect(page.getByRole('button', { name: 'Upload' })).toHaveCount(0)
+			// The Proxy stays for 30 days; here it never was, as the clip plays as it is
+			await page.locator('.deliver-card__link').first().click()
+			await expect(page).toHaveURL(new RegExp(`/versions/${version}$`))
+			await expect(page.locator('.deliver-player__still image')).toHaveCount(1)
+			await expect(page.locator('.deliver-player__notice')).toHaveCount(0)
+			const comment = page.locator('.deliver-comment', { hasText: 'look here' })
+			await comment.getByRole('button').first().click()
+			await expect(page.locator('.deliver-player__timecode')).not.toContainText('00:00:00:00')
+			await expect(page.getByRole('textbox', { name: /omment/ })).toHaveCount(0)
+
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await page.getByRole('button', { name: 'Unarchive' }).click()
+			await expect(page.getByText(/^Archived on .+ by /)).toHaveCount(0)
+			await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeVisible()
+		} finally {
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.delete(`${ocs}/deleted-projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
 		}
@@ -2293,7 +2347,7 @@ test.describe('Menus on a phone', () => {
 		await expect(rate).toHaveValue(`${before.num}/${before.den}`)
 		await page.unroute(projectUrl)
 		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
-		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
+		const confirm = page.getByRole('dialog', { name: `Delete "${folder}"?` })
 		// Taken in: the focus goes back from where the confirmation took it
 		await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused()
 		await confirm.getByRole('button', { name: 'Cancel' }).tap()

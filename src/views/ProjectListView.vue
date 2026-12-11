@@ -120,7 +120,7 @@ async function save(project, fields) {
  * @param {object} project - the Project to remove
  */
 async function remove(project) {
-	const options = await confirmProjectRemoval(project.id)
+	const options = await confirmProjectRemoval(project)
 	if (options) {
 		try {
 			await store.remove(project.id, options)
@@ -135,7 +135,7 @@ async function remove(project) {
  * @param {object} project - the Project to archive, after asking (ADR 0024)
  */
 async function archive(project) {
-	const options = await confirmArchive(project.id)
+	const options = await confirmArchive(project)
 	if (options) {
 		try {
 			await store.archive(project.id, options)
