@@ -74,17 +74,28 @@ class Access {
 	 * @return T
 	 */
 	public function asInUse(\Closure $check): mixed {
+		$archives = $this->archives;
 		$this->archives = false;
 		try {
 			return $check();
 		} finally {
-			$this->archives = true;
+			$this->archives = $archives;
 		}
 	}
 
 	/** What Files and the Project's Members give this person on one of its files */
 	public function grantOfFile(string $uid, ?Project $project, File $file): Grant {
 		return $this->grant($uid, $project, self::canWrite($file), fn () => $project !== null && $this->mayReshare($uid, $project));
+	}
+
+	/**
+	 * Whether they keep an Archived Project in sight once its files are gone:
+	 * whoever archived it, and a Member with Manage by an entry of their own or
+	 * of their group, as Files no longer tells who reaches it.
+	 */
+	public function keepsArchive(string $uid, Project $project): bool {
+		return $project->isArchived() && ($project->getArchivedBy() === $uid
+			|| $this->asInUse(fn () => $this->grant($uid, $project, false, static fn () => false))->manages());
 	}
 
 	/** What they may do in the Project as a whole: with Files' write access to its folder they manage it, else they comment */

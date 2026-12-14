@@ -12,6 +12,7 @@ use OCA\Deliver\Db\MuteMapper;
 use OCA\Deliver\Db\Project;
 use OCA\Deliver\Db\ProjectMapper;
 use OCA\Deliver\Db\RemovedMapper;
+use OCA\Deliver\Db\ReviewLinkMapper;
 use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -65,6 +66,7 @@ class ProjectService {
 		private NotificationService $notifications,
 		private FileLock $fileLock,
 		private ProjectFiles $files,
+		private ReviewLinkMapper $links,
 		private IL10N $l,
 		private LoggerInterface $logger,
 	) {
@@ -87,7 +89,7 @@ class ProjectService {
 			}
 			$folder = $this->access->folderOf($project, $home);
 			$stacks = $this->visibleStacks($project, $uid, $home, false);
-			if ($folder === null && $stacks[0] === [] && $project->getOwnerUid() !== $uid) {
+			if ($folder === null && $stacks[0] === [] && $project->getOwnerUid() !== $uid && !$this->access->keepsArchive($uid, $project)) {
 				continue;
 			}
 			$result[] = $this->serialize($project, $folder, $uid) + [
@@ -401,7 +403,7 @@ class ProjectService {
 		$project = $this->projectOf($asset);
 		// Someone with no access to the Project learns only that the file is in review (ADR 0016)
 		if ($project !== null && !$this->access->sees($uid, $project)) {
-			return ['restricted' => true];
+			return ['restricted' => true, 'locked' => $this->fileLock->heldByDeliver($file)];
 		}
 		$grant = $this->access->grantOfFile($uid, $project, $file);
 		return [
@@ -413,6 +415,9 @@ class ProjectService {
 			'state' => $version->getState(),
 			'deliveredBy' => $this->deliveredBy($version),
 			'comments' => $this->comments->countByVersions([$version->getId()])[$version->getId()] ?? 0,
+			// Files says only who locked it (ADR 0018)
+			'locked' => $this->fileLock->heldByDeliver($file),
+			'archived' => $project?->isArchived() ?? false,
 			// Auto Intake holds the file while it lies in the Folder Project's folder
 			'autoIntake' => $project !== null && $project->getAutoIntake() && $this->projects->findAbove($file)?->getId() === $project->getId(),
 			// Manage its Asset: enable and disable it, stack it
@@ -548,7 +553,7 @@ class ProjectService {
 			throw new NotFoundException('Version not found');
 		}
 		$folder = $this->access->folderOf($project, $home);
-		if ($folder !== null || $project->getOwnerUid() === $uid) {
+		if ($folder !== null || $project->getOwnerUid() === $uid || $this->access->keepsArchive($uid, $project)) {
 			return [$version, null, $this->access->grant($uid, $project, $folder === null || Access::canWrite($folder), fn () => $this->access->mayReshare($uid, $project)), $folder];
 		}
 		throw new NotFoundException('Version not found');
@@ -968,6 +973,9 @@ class ProjectService {
 		$project->setDeletedAt($this->time->getTime());
 		$project->setDeletedBy($uid);
 		$this->projects->update($project);
+		foreach ($this->versions->findByProject($id) as $version) {
+			$this->fileLock->release($version);
+		}
 		$this->close($id);
 		// Last, so that nobody hears of each file and none is locked any more
 		return $trashFiles ? $this->files->trash($uid, $id) : [];
@@ -990,7 +998,15 @@ class ProjectService {
 		$project->setArchivedBy($uid);
 		$this->projects->update($project);
 		$this->close($id);
-		$failed = $trashFiles ? $this->files->trash($uid, $id) : [];
+		$failed = [];
+		if ($trashFiles) {
+			// The locks stay in the archive, but not on what goes to the trash; what stays is locked again
+			foreach ($this->versions->findByProject($id) as $version) {
+				$this->fileLock->release($version);
+			}
+			$failed = $this->files->trash($uid, $id);
+			$this->syncLocks($id);
+		}
 		foreach ($this->versions->findByProject($id) as $version) {
 			if ($version->getState() === Version::STATE_MISSING) {
 				$this->media->abandon($version);
@@ -999,12 +1015,18 @@ class ProjectService {
 		return $failed;
 	}
 
-	/** Takes a Project out of the archive, its Review Links as they were; Proxies it lost meanwhile are made again */
+	/** Takes a Project out of the archive with its Review Links paused, for a Member to switch on again; Proxies it lost meanwhile are made again */
 	public function unarchive(string $uid, int $id): array {
 		[$project, $folder] = $this->access->asInUse(fn () => $this->editable($uid, $id));
 		// Those whose file is deleted for good by now are found while the archive still keeps them; in use already, as from another Member's stale page, this check would purge them
-		foreach ($project->isArchived() ? $this->versions->findByProject($id) : [] as $version) {
-			$this->stacks->check($version);
+		if ($project->isArchived()) {
+			foreach ($this->versions->findByProject($id) as $version) {
+				$this->stacks->check($version);
+			}
+			foreach ($this->links->findAllOf($id) as $link) {
+				$link->setReview(false);
+				$this->links->update($link);
+			}
 		}
 		$project->setArchivedAt(null);
 		$project->setArchivedBy(null);
@@ -1068,10 +1090,9 @@ class ProjectService {
 		return $project;
 	}
 
-	/** A Project just deleted or archived: its files are unlocked, so that they can go to the trash meanwhile (ADR 0018), and the notifications about it dismissed */
+	/** A Project just deleted or archived: the notifications about it are dismissed */
 	private function close(int $id): void {
 		foreach ($this->versions->findByProject($id) as $version) {
-			$this->fileLock->release($version);
 			$this->notifications->versionGone($version, array_map(static fn ($comment) => $comment->getId(), $this->comments->findByVersion($version->getId())));
 		}
 		foreach ($this->assets->findByProject($id) as $asset) {
@@ -1265,7 +1286,7 @@ class ProjectService {
 		}
 		$home = $this->root->getUserFolder($uid);
 		$folder = $this->access->folderOf($project, $home);
-		if ($folder === null && $project->getOwnerUid() !== $uid && $this->visibleStacks($project, $uid, $home, false)[0] === []) {
+		if ($folder === null && $project->getOwnerUid() !== $uid && !$this->access->keepsArchive($uid, $project) && $this->visibleStacks($project, $uid, $home, false)[0] === []) {
 			throw new NotFoundException('Project not found');
 		}
 		return [$project, $folder];
@@ -1459,8 +1480,8 @@ class ProjectService {
 		$versions = $project === null
 			? $this->versions->findByAssets(array_map(static fn (Asset $asset) => $asset->getId(), $this->assets->findUnassigned($uid)))
 			: $this->versions->findByProject($project->getId());
-		// Who sees the Project as a whole sees Stacks whose files are all Missing too: its folder's Members, and who made it
-		$whole = $project === null || $project->getOwnerUid() === $uid || $this->access->folderOf($project, $home) !== null;
+		// Who sees the Project as a whole sees Stacks whose files are all Missing too: its folder's Members, who made it, and who keeps it in the archive
+		$whole = $project === null || $project->getOwnerUid() === $uid || $this->access->folderOf($project, $home) !== null || $this->access->keepsArchive($uid, $project);
 		$byAsset = [];
 		$files = [];
 		$openable = $nodes ? [] : $this->openFiles->among($home, array_map(static fn (Version $version) => $version->getFileId(), $versions));

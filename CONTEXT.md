@@ -23,7 +23,7 @@ A Project a Member deleted, kept under Deleted Projects for a time the admin set
 _Avoid_: Trashed Project, Project trash (the trash is Files')
 
 **Archived Project**:
-A Project a Member archived once its job was done: anyone who sees it only reads it, its Review Links are closed, and its Comments and Approvals stay even when its files are deleted for good. Unarchived, it is as before.
+A Project a Member archived once its job was done: anyone who sees it only reads it, its Review Links are closed, and its Comments and Approvals stay even when its files are deleted for good. Unarchived, it is as before, but its Review Links stay paused until switched on.
 _Avoid_: Closed Project, finished Project
 
 **Auto Intake**:
@@ -105,7 +105,7 @@ One person's decision on a Version: approved, or changes requested. Members with
 _Avoid_: Sign-off, status, vote
 
 **Locked**:
-The state of the file of a Version with Comments or Approvals: Deliver holds a lock on it, so that nothing outside Deliver overwrites, renames or deletes it (ADR 0018). Files shows it as locked by Deliver. A Project setting switches it off.
+The state of the file of a Version with Comments or Approvals: Deliver holds a lock on it, so that nothing outside Deliver overwrites, renames or deletes it (ADR 0018). Files shows it as locked by Deliver; the Deliver tab of its sidebar says why. A Project setting switches it off.
 _Avoid_: Frozen, protected, read-only
 
 ### People
@@ -195,7 +195,7 @@ The time in which a Version's derived media is being made. The original plays me
 _Avoid_: Transcoding, rendering, conversion
 
 **Missing**:
-The state of a Version whose file has gone to trash. Comments stay until the file is permanently deleted or a Member removes the Version; while its Project is deleted they outlast the file, and the Version stays Missing.
+The state of a Version whose file has gone to trash. Comments stay until the file is permanently deleted or a Member removes the Version; while its Project is deleted or archived they outlast the file, and the Version stays Missing.
 _Avoid_: Orphaned, broken, deleted
 
 ### Delivery

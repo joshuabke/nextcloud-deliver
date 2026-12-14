@@ -186,6 +186,9 @@ test.describe('Review view', () => {
 
 			await page.goto(`/apps/deliver/projects/${id}`)
 			await page.getByRole('button', { name: 'Unarchive' }).click()
+			const back = page.getByRole('dialog', { name: 'Unarchive Project?' })
+			await expect(back).toContainText('Its Review Links stay paused')
+			await back.getByRole('button', { name: 'Unarchive' }).click()
 			await expect(page.getByText(/^Archived on .+ by /)).toHaveCount(0)
 			await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeVisible()
 		} finally {

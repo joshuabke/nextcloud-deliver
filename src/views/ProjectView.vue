@@ -57,7 +57,7 @@ import VersionStack from '../components/VersionStack.vue'
 import { assignAsset, deleteAsset, disableAsset, enableFile, errorMessage, regenerateVersion, removeProxy, renameFile, stackVersion, updateAsset } from '../api.js'
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
-import { confirmOtherDate, confirmRemoval } from '../confirm.js'
+import { confirmOtherDate, confirmRemoval, confirmUnarchive } from '../confirm.js'
 import { day } from '../lib/day.js'
 import { addToSelection, allMissing, between, canSelect, FILTER_LABELS, FILTERS, found, passes, selectAll, SORT_OPTIONS, sortAssets, SORTS } from '../lib/filters.js'
 import { folderLevel, groupByFolder, inFolder, projectDavPath, projectDir } from '../lib/folders.js'
@@ -107,8 +107,11 @@ const project = computed(() => store.details[props.id])
 const managing = ref(null)
 const managed = computed(() => project.value?.assets.find((asset) => asset.id === managing.value) ?? null)
 
-/** Takes the Project out of the archive (ADR 0024) */
+/** Takes the Project out of the archive once the Member said so (ADR 0024) */
 async function unarchive() {
+	if (!await confirmUnarchive(project.value)) {
+		return
+	}
 	try {
 		await store.unarchive(props.id)
 	} catch (e) {

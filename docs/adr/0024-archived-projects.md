@@ -6,9 +6,9 @@ status: accepted
 
 A finished job stayed in the Project list, could be changed for good, and its review depended on its files: a file deleted for good takes its Version and Comments along (ADR 0002), so freeing the space of a job's footage lost what was said and approved about it. Deleting the Project (ADR 0015) keeps it for a while only.
 
-Whoever may delete a Project may archive it, and unarchive it again. An Archived Project is listed under Archived Projects and only read: whoever sees it has View in it and nothing more, its owner too, whatever Files or the Project's Members give them. Its Review Links are closed, its files unlocked (ADR 0018), nothing about it is notified and Auto Intake takes nothing in; it still holds its files, so no other Project takes them.
+Whoever may delete a Project may archive it, and unarchive it again. Unarchiving asks first, and the Project's Review Links stay paused until a Member with Share switches them on, so that no client finds an old link open again unasked. An Archived Project is listed under Archived Projects and only read: whoever sees it has View in it and nothing more, its owner too, whatever Files or the Project's Members give them. Its Review Links are closed, its files stay locked (ADR 0018) but for those sent to the trash with it, nothing about it is notified and Auto Intake takes nothing in; it still holds its files, so no other Project takes them.
 
-The Member archiving it may send the files of its Versions to the trash of Files with it, as when deleting it. While a Project is archived, a Version whose file is deleted for good stays, Missing, with its Comments and Approvals; once the Project is unarchived it stays still, until a Member removes it. That is the exception to ADR 0002.
+The Member archiving it may send the files of its Versions to the trash of Files with it, as when deleting it. While a Project is archived, a Version whose file is deleted for good stays, Missing, with its Comments and Approvals; once the Project is unarchived it stays still, until a Member removes it. That is the exception to ADR 0002, the same ADR 0015 makes for a Deleted Project.
 
 Its Proxies and Scrub Proxies are deleted 30 days after it was archived, so that archiving by mistake costs none, and made again when it is unarchived, or, where a file only comes back from the trash later, then. The Thumbnail Strips and Waveforms stay: they are small, and once the files are gone they are all there is to look at. The Review view then shows the strip's nearest picture on the stage.
 
@@ -20,7 +20,8 @@ Its Proxies and Scrub Proxies are deleted 30 days after it was archived, so that
 
 ## Consequences
 
-- Once its files are gone, an Archived Project is seen by whoever reaches its folder and by whoever made it; a Member who saw it by one of its files alone no longer does.
+- Once its files are gone, an Archived Project is seen by whoever reaches its folder, whoever made it, whoever archived it and a Member with Manage by an entry of their own or their group's; a Member who saw it by one of its files alone no longer does.
+- Files shows a locked file as locked by Deliver and no more, so the Deliver tab of its sidebar says why: the Version has Comments or Approvals, in an Archived Project or not.
 - Without ffmpeg the Proxies a browser made are gone after the 30 days, and a browser has to make them again (ADR 0019).
 - Exports take Manage, so a Project is unarchived first for one.
 - An Archived Project can be deleted; restored, it is archived as before. Deleted for good, all of it goes.

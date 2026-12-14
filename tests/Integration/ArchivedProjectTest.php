@@ -92,7 +92,9 @@ class ArchivedProjectTest extends TestCase {
 		$listed = array_column($this->nc->ocs('GET', '/projects')['data'], null, 'id')[$this->projectId];
 		self::assertGreaterThanOrEqual($before, $listed['archivedAt']);
 		self::assertSame([self::USER, true, false], [$listed['archivedBy'], $listed['unarchives'], $listed['manages']]);
-		self::assertNull($this->nc->lockedBy("{$this->root}/cut.mp4"), 'its files are no longer locked');
+		self::assertSame('Deliver', $this->nc->lockedBy("{$this->root}/cut.mp4"), 'its files stay locked');
+		$sidebar = $this->nc->ocs('GET', "/files/{$cut['fileId']}/asset")['data'];
+		self::assertSame([true, true], [$sidebar['locked'], $sidebar['archived']], 'and the Files sidebar tells why');
 		self::assertSame(404, $visitor->call('GET', '/api/assets')['status'], 'its Review Links are closed');
 
 		$comments = $this->nc->ocs('GET', "/versions/{$cut['id']}/comments");
@@ -120,7 +122,10 @@ class ArchivedProjectTest extends TestCase {
 		self::assertNull($this->project()['archivedAt']);
 		self::assertTrue($this->project()['manages']);
 		self::assertSame('Deliver', $this->nc->lockedBy("{$this->root}/cut.mp4"));
-		self::assertSame(200, $visitor->call('GET', '/api/assets')['status'], 'its Review Links as they were');
+		self::assertSame(404, $visitor->call('GET', '/api/assets')['status'], 'its Review Links paused');
+		self::assertFalse($this->nc->ocs('GET', "/projects/{$this->projectId}/links")['data']['links'][0]['review']);
+		self::assertSame(200, $this->nc->ocs('PUT', "/links/{$link['id']}", ['review' => true])['status']);
+		self::assertSame(200, $visitor->call('GET', '/api/assets')['status'], 'until a Member switches them on');
 	}
 
 	/** @return list<array{bool}> whether the hourly scan sees the files gone before the Project is unarchived */
@@ -133,7 +138,7 @@ class ArchivedProjectTest extends TestCase {
 		$cut = $this->version('cut');
 		$this->nc->ocs('POST', "/versions/{$cut['id']}/comments", ['inFrame' => 1, 'body' => 'note']);
 		$this->archive(true);
-		self::assertSame(404, $this->nc->davStatus('PROPFIND', "{$this->root}/cut.mp4"));
+		self::assertSame(404, $this->nc->davStatus('PROPFIND', "{$this->root}/cut.mp4"), 'its lock does not keep it from the trash');
 		$this->nc->emptyTrash();
 		if ($scanned) {
 			$this->scan();
@@ -202,6 +207,18 @@ class ArchivedProjectTest extends TestCase {
 		$sql("UPDATE *PREFIX*deliver_projects SET archived_at = archived_at - 30 * 86400 WHERE id = {$this->projectId}");
 		$this->scan();
 		self::assertSame(['none', 'none', 'ready', 'ready'], $states());
+	}
+
+	public function testWhoeverManagesItKeepsItInSightOnceItsFilesAreGone(): void {
+		$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/{$this->root}/cut.mp4", 'shareType' => 0, 'shareWith' => self::MATE, 'permissions' => 19]);
+		self::assertSame(200, $this->nc->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => self::MATE, 'level' => 'manage'])['status']);
+		$cut = $this->version('cut');
+		$this->archive(true);
+		$this->nc->emptyTrash();
+		$this->scan();
+		self::assertNotNull($this->project($this->mate)['archivedAt'] ?? null, 'Files no longer tells, their entry does');
+		self::assertSame(200, $this->mate->ocs('GET', "/versions/{$cut['id']}/comments")['status']);
+		self::assertSame(200, $this->mate->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
 	}
 
 	public function testOnlyWhoeverMayDeleteAProjectArchivesIt(): void {

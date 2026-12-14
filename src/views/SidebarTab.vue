@@ -198,6 +198,9 @@ async function remove() {
 		<p class="deliver-tab__hint">
 			{{ t('deliver', 'This file is in review in a Project.') }}
 		</p>
+		<p v-if="asset.locked" class="deliver-tab__hint">
+			{{ t('deliver', 'Locked by Deliver because this file has Comments or Approvals.') }}
+		</p>
 	</div>
 	<div v-else class="deliver-tab">
 		<template v-if="isFolder">
@@ -255,6 +258,11 @@ async function remove() {
 			<template v-if="asset.state === 'missing'">
 				· {{ t('deliver', 'Missing') }}
 			</template>
+		</p>
+		<p v-if="asset?.locked" class="deliver-tab__hint">
+			{{ asset.archived
+				? t('deliver', 'Locked by Deliver because this Version has Comments or Approvals in an archived Project.')
+				: t('deliver', 'Locked by Deliver because this Version has Comments or Approvals: nothing outside Deliver may change the file under them.') }}
 		</p>
 		<p v-if="proxy" class="deliver-tab__hint">
 			{{ proxy }}

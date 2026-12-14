@@ -60,8 +60,8 @@ A Review Link shows only the files whoever made it may share in Files. A file sh
 
 ### Archived Projects
 
-- Archiving a Project, in its menu or its settings, moves it to **Archived Projects** under the Project list. Everyone who sees it can still open it, but nobody can comment, approve, upload or change anything there. Its Review Links are closed, nobody is notified about it, and its files are no longer locked.
-- Whoever may delete a Project may archive it and unarchive it. Unarchived, it is as before, its Review Links too.
+- Archiving a Project, in its menu or its settings, moves it to **Archived Projects** under the Project list. Everyone who sees it can still open it, but nobody can comment, approve, upload or change anything there. Its Review Links are closed and nobody is notified about it. Its files stay locked, except those sent to the trash with it.
+- Whoever may delete a Project may archive it and unarchive it. Unarchiving asks first; afterwards the Project is as before, but its Review Links stay paused until someone with Share switches them on.
 - As when deleting, a switch sends the files of its Versions to the trash of Files. Comments and Approvals stay even when the files are deleted for good, and so do the Thumbnail Strip and the Waveform: the Review view then shows the strip's picture at each Comment.
 - Its Proxies are deleted after 30 days and made again when it is unarchived.
 

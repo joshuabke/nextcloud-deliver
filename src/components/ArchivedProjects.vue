@@ -5,6 +5,7 @@ import { ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { useBusy } from '../composables/busy.js'
+import { confirmUnarchive } from '../confirm.js'
 import { day } from '../lib/day.js'
 import { t } from '../lib/l10n.js'
 import { useProjectsStore } from '../store/projects.js'
@@ -15,6 +16,17 @@ const emit = defineEmits(['remove'])
 const store = useProjectsStore()
 const open = ref(false)
 const { busy, error, run } = useBusy()
+
+/**
+ * Takes a Project out of the archive once the Member said so
+ *
+ * @param {object} project - the Archived Project
+ */
+async function unarchive(project) {
+	if (await confirmUnarchive(project)) {
+		await run(() => store.unarchive(project.id))
+	}
+}
 </script>
 
 <template>
@@ -37,7 +49,7 @@ const { busy, error, run } = useBusy()
 					<span>{{ t('deliver', 'Archived on {date} by {name}', { date: day(project.archivedAt), name: project.archivedBy }) }}</span>
 				</div>
 				<template v-if="project.unarchives">
-					<NcButton :disabled="busy" @click="run(() => store.unarchive(project.id))">
+					<NcButton :disabled="busy" @click="unarchive(project)">
 						{{ t('deliver', 'Unarchive') }}
 					</NcButton>
 					<NcButton :disabled="busy" variant="error" @click="emit('remove', project)">
