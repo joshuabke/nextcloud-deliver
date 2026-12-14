@@ -6,12 +6,11 @@ import http from 'node:http'
 import { readFileSync, existsSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
-import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const envFile = process.env.DRIVE_PROTO_ENV ?? join(homedir(), '.config/deliver-drive-proto/env')
+const envFile = process.env.DRIVE_PROTO_ENV ?? join(here, '.env')
 const KEYS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_API_KEY', 'GOOGLE_PROJECT_NUMBER', 'PORT', 'PUBLIC_URL']
 const cfg = { PORT: '8796', PUBLIC_URL: 'http://localhost:8796', ...readEnv(envFile) }
 for (const k of KEYS) if (process.env[k]) cfg[k] = process.env[k]
