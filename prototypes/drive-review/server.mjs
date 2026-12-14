@@ -207,7 +207,7 @@ async function route(req, res) {
 		if (missing.length) return json(res, 500, { error: 'missing config', missing, envFile })
 		const state = randomBytes(16).toString('base64url')
 		const target = new URL(url.searchParams.get('next') || '/', cfg.PUBLIC_URL)
-		pending.set(state, target.origin === new URL(cfg.PUBLIC_URL).origin ? target.pathname + target.search : '/')
+		pending.set(state, target.origin === new URL(cfg.PUBLIC_URL).origin ? target.pathname.replace(/^[\/\\]+/, '/') + target.search : '/')
 		const q = new URLSearchParams({
 			client_id: cfg.GOOGLE_CLIENT_ID, redirect_uri: cfg.PUBLIC_URL + '/auth/callback', response_type: 'code',
 			scope: SCOPES.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state,
