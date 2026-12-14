@@ -6,6 +6,7 @@ namespace OCA\Deliver\Service;
 
 use OCA\Deliver\Db\MemberMapper;
 use OCA\Deliver\Db\Project;
+use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCP\Constants;
 use OCP\Files\File;
@@ -89,13 +90,16 @@ class Access {
 	}
 
 	/**
-	 * Whether they keep an Archived Project in sight once its files are gone:
-	 * whoever archived it, and a Member with Manage by an entry of their own or
-	 * of their group, as Files no longer tells who reaches it.
+	 * Whether they keep an Archived Project in sight once all its files are
+	 * gone, as Files then no longer tells who reaches it: whoever archived it,
+	 * and a Member with Manage by an entry of their own or of their group.
+	 * While a file is there, Files decides as ever, so access taken away in
+	 * Files is not given back by this.
 	 */
 	public function keepsArchive(string $uid, Project $project): bool {
-		return $project->isArchived() && ($project->getArchivedBy() === $uid
-			|| $this->asInUse(fn () => $this->grant($uid, $project, false, static fn () => false))->manages());
+		return $project->isArchived()
+			&& ($project->getArchivedBy() === $uid || $this->asInUse(fn () => $this->grant($uid, $project, false, static fn () => false))->manages())
+			&& array_filter($this->versions->findByProject($project->getId()), static fn (Version $version) => $version->getState() === Version::STATE_READY) === [];
 	}
 
 	/** What they may do in the Project as a whole: with Files' write access to its folder they manage it, else they comment */
