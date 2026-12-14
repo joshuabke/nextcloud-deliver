@@ -49,18 +49,18 @@ function show() { document.getElementById('client').textContent = JSON.stringify
 function render() {
   document.getElementById('title').textContent = asset.meta.name
   document.getElementById('comments').innerHTML = '<tr><th>Frame</th><th>Von</th><th>Text</th><th>Revision</th></tr>' + asset.comments.map(c =>
-    '<tr class="c" data-f="' + c.frame + '"><td>' + c.frame + '</td><td>' + esc(c.author) + '</td><td>' + esc(c.text) + '</td><td>' + (c.revision || '').slice(0, 8) + '</td></tr>').join('')
+    '<tr class="c" data-f="' + esc(c.frame) + '"><td>' + esc(c.frame) + '</td><td>' + esc(c.author) + '</td><td>' + esc(c.text) + '</td><td>' + esc((c.revision || '').slice(0, 8)) + '</td></tr>').join('')
   document.querySelectorAll('.c').forEach(r => r.onclick = () => { v.pause(); v.currentTime = (Number(r.dataset.f) + 0.5) / fps() })
   document.getElementById('metrics').innerHTML = '<tr><th>Zeit</th><th>Von</th><th>Range</th><th>Status</th><th>TTFB ms</th><th>MB</th><th>gesamt ms</th></tr>' + asset.metrics.map(m =>
-    '<tr><td>' + m.at.slice(11, 19) + '</td><td>' + m.by + '</td><td>' + m.range + '</td><td>' + m.status + '</td><td>' + m.ttfbMs + '</td><td>' + (m.bytes / 1e6).toFixed(2) + '</td><td>' + (m.totalMs ?? 'läuft/abgebrochen') + '</td></tr>').join('')
+    '<tr><td>' + esc(m.at.slice(11, 19)) + '</td><td>' + esc(m.by) + '</td><td>' + esc(m.range) + '</td><td>' + esc(m.status) + '</td><td>' + esc(m.ttfbMs) + '</td><td>' + (m.bytes / 1e6).toFixed(2) + '</td><td>' + esc(m.totalMs ?? 'läuft/abgebrochen') + '</td></tr>').join('')
   document.getElementById('versions').innerHTML = '<tr><th>Gesehen</th><th>Revision</th><th>md5</th><th>Größe</th></tr>' + asset.versions.map(x =>
-    '<tr><td>' + x.seenAt.slice(0, 19) + '</td><td>' + x.headRevisionId + '</td><td>' + x.md5Checksum + '</td><td>' + x.size + '</td></tr>').join('')
+    '<tr><td>' + esc(x.seenAt.slice(0, 19)) + '</td><td>' + esc(x.headRevisionId) + '</td><td>' + esc(x.md5Checksum) + '</td><td>' + esc(x.size) + '</td></tr>').join('')
   document.getElementById('state').textContent = JSON.stringify(asset, null, 2)
   if (!link) {
     document.getElementById('owner').style.display = ''
     if (document.activeElement !== document.getElementById('fps')) document.getElementById('fps').value = asset.fps
     document.getElementById('lock').textContent = asset.locked ? 'In Drive entsperren' : 'In Drive sperren (Review)'
-    document.getElementById('links').innerHTML = asset.links.map(l => '<li><a href="' + l + '" target="_blank">' + l + '</a></li>').join('')
+    document.getElementById('links').innerHTML = asset.links.map(l => '<li><a href="' + esc(l) + '" target="_blank">' + esc(l) + '</a></li>').join('')
   }
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))

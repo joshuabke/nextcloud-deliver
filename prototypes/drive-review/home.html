@@ -24,11 +24,12 @@ code{background:#000;padding:1px 4px;border-radius:4px}
 </div>
 <script>
 let cfg
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 async function load() {
   cfg = await (await fetch('/api/config')).json()
   const s = document.getElementById('setup')
   s.innerHTML = '<h2>Einrichtung</h2>' + (cfg.missing.length
-    ? '<p class="bad">Es fehlen in <code>' + cfg.envFile + '</code>: ' + cfg.missing.join(', ') + '</p>'
+    ? '<p class="bad">Es fehlen in <code>' + esc(cfg.envFile) + '</code>: ' + esc(cfg.missing.join(', ')) + '</p>'
     : '<p class="good">Konfiguration vollständig.</p>') +
     '<table><tr><td>JavaScript-Ursprung</td><td><code>' + cfg.origin + '</code></td></tr>' +
     '<tr><td>OAuth-Weiterleitungs-URI</td><td><code>' + cfg.redirectUri + '</code></td></tr>' +
@@ -47,8 +48,8 @@ async function load() {
 async function refresh() {
   const st = await (await fetch('/api/state')).json()
   document.getElementById('assets').innerHTML = '<tr><th>Name</th><th>Typ</th><th>Größe</th><th>Über</th><th>Kommentare</th><th>Gesperrt</th></tr>' +
-    st.assets.map(a => '<tr><td><a href="/review/' + a.fileId + '">' + a.meta.name + '</a></td><td>' + a.meta.mimeType + '</td><td>' +
-      (a.meta.size ? (a.meta.size / 1e6).toFixed(1) + ' MB' : '–') + '</td><td>' + a.via + '</td><td>' + a.comments.length + '</td><td>' + (a.locked ? 'ja' : 'nein') + '</td></tr>').join('')
+    st.assets.map(a => '<tr><td><a href="/review/' + esc(a.fileId) + '">' + esc(a.meta.name) + '</a></td><td>' + esc(a.meta.mimeType) + '</td><td>' +
+      (a.meta.size ? (a.meta.size / 1e6).toFixed(1) + ' MB' : '–') + '</td><td>' + esc(a.via) + '</td><td>' + a.comments.length + '</td><td>' + (a.locked ? 'ja' : 'nein') + '</td></tr>').join('')
   document.getElementById('events').textContent = st.events.map(e => e.at.slice(11, 19) + '  ' + e.msg).join('\n')
   document.getElementById('state').textContent = JSON.stringify(st, null, 2)
 }

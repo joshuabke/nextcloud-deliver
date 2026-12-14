@@ -73,6 +73,7 @@ const metaPath = id => `files/${id}?fields=${FIELDS}&supportsAllDrives=true`
 async function register(sess, fileId, via) {
 	const meta = await drive(sess, metaPath(fileId))
 	let a = assets.get(fileId)
+	if (a && a.ownerEmail !== sess.email) throw new Error('this file was opened by another account first; one owner per file in the prototype')
 	if (!a) {
 		a = { fileId, owner: sess, ownerEmail: sess.email, via, fps: 25, comments: [], versions: [], metrics: [] }
 		assets.set(fileId, a)
@@ -123,7 +124,9 @@ async function media(req, res, a, by) {
 	const ac = new AbortController()
 	res.on('close', () => ac.abort())
 	const headers = { authorization: 'Bearer ' + (await accessToken(a.owner)) }
-	if (req.headers.range) headers.range = req.headers.range
+	const range = req.headers.range
+	if (range && !/^bytes=\d*-\d*$/.test(range)) { res.writeHead(416); return res.end() }
+	if (range) headers.range = range
 	let up
 	try {
 		up = await fetch(`https://www.googleapis.com/drive/v3/files/${a.fileId}?alt=media&supportsAllDrives=true`, { headers, signal: ac.signal })
@@ -131,12 +134,20 @@ async function media(req, res, a, by) {
 		if (!res.headersSent) { res.writeHead(502); res.end(String(e)) }
 		return
 	}
-	const m = { at: new Date().toISOString(), by, range: req.headers.range ?? '(none)', status: up.status, ttfbMs: Math.round(performance.now() - t0), bytes: 0, totalMs: null }
+	const m = { at: new Date().toISOString(), by, range: range ?? '(none)', status: up.status, ttfbMs: Math.round(performance.now() - t0), bytes: 0, totalMs: null }
 	a.metrics.unshift(m)
 	a.metrics.length = Math.min(a.metrics.length, 100)
 	if (!up.ok) log(`Media "${a.meta.name}": Drive answered ${up.status}`)
-	const out = { 'cache-control': 'no-store' }
-	for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+	// Serve only audio and video, and never as a page on this origin
+	const out = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'", 'content-disposition': 'inline; filename="media"' }
+	const type = up.headers.get('content-type') ?? ''
+	if (up.ok && !/^(video|audio)\//.test(type)) {
+		ac.abort()
+		res.writeHead(415, out)
+		return res.end()
+	}
+	out['content-type'] = up.ok ? type : 'text/plain; charset=utf-8'
+	for (const h of ['content-length', 'content-range', 'accept-ranges']) {
 		const v = up.headers.get(h)
 		if (v) out[h] = v
 	}
@@ -187,12 +198,16 @@ async function route(req, res) {
 			apiKey: cfg.GOOGLE_API_KEY ?? null, appId: cfg.GOOGLE_PROJECT_NUMBER ?? null, scopes: SCOPES,
 		})
 	}
-	if (p === '/api/state') return json(res, 200, { signedIn: sess?.email ?? null, assets: [...assets.values()].map(publicAsset), events })
+	if (p === '/api/state') {
+		if (!sess) return json(res, 200, { signedIn: null, assets: [], events: [] })
+		return json(res, 200, { signedIn: sess.email, assets: [...assets.values()].filter(a => a.ownerEmail === sess.email).map(publicAsset), events })
+	}
 
 	if (p === '/login') {
 		if (missing.length) return json(res, 500, { error: 'missing config', missing, envFile })
 		const state = randomBytes(16).toString('base64url')
-		pending.set(state, url.searchParams.get('next') || '/')
+		const next = url.searchParams.get('next') ?? ''
+		pending.set(state, /^\/(?![\/\\])/.test(next) ? next : '/')
 		const q = new URLSearchParams({
 			client_id: cfg.GOOGLE_CLIENT_ID, redirect_uri: cfg.PUBLIC_URL + '/auth/callback', response_type: 'code',
 			scope: SCOPES.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state,
