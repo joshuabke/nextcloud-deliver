@@ -35,8 +35,8 @@ function readEnv(path) {
 	return out
 }
 
-function log(msg) {
-	events.unshift({ at: new Date().toISOString(), msg })
+function log(msg, owner = null) {
+	events.unshift({ at: new Date().toISOString(), owner, msg })
 	events.length = Math.min(events.length, 200)
 	console.log(new Date().toISOString(), msg)
 }
@@ -55,7 +55,7 @@ async function tokenRequest(params) {
 async function accessToken(sess) {
 	if (sess.token.expires_at > Date.now() + 60_000) return sess.token.access_token
 	sess.token = { ...sess.token, ...(await tokenRequest({ grant_type: 'refresh_token', refresh_token: sess.token.refresh_token })) }
-	log('Access token refreshed for ' + sess.email)
+	log('Access token refreshed for ' + sess.email, sess.email)
 	return sess.token.access_token
 }
 
@@ -77,7 +77,7 @@ async function register(sess, fileId, via) {
 	if (!a) {
 		a = { fileId, owner: sess, ownerEmail: sess.email, via, fps: 25, comments: [], versions: [], metrics: [] }
 		assets.set(fileId, a)
-		log(`Asset "${meta.name}" added via ${via}`)
+		log(`Asset "${meta.name}" added via ${via}`, sess.email)
 	}
 	a.owner = sess
 	noteMeta(a, meta)
@@ -89,7 +89,7 @@ function noteMeta(a, meta) {
 	const last = a.versions[0]
 	if (!last || last.headRevisionId !== meta.headRevisionId || last.md5Checksum !== meta.md5Checksum) {
 		a.versions.unshift({ headRevisionId: meta.headRevisionId, md5Checksum: meta.md5Checksum, size: meta.size, modifiedTime: meta.modifiedTime, seenAt: new Date().toISOString() })
-		if (last) log(`New version of "${meta.name}" detected (revision ${meta.headRevisionId})`)
+		if (last) log(`New version of "${meta.name}" detected (revision ${meta.headRevisionId})`, a.ownerEmail)
 	}
 }
 
@@ -98,7 +98,7 @@ async function poll() {
 		try {
 			noteMeta(a, await drive(a.owner, metaPath(a.fileId)))
 		} catch (e) {
-			log(`Poll ${a.fileId}: ${e.message}`)
+			log(`Poll ${a.fileId}: ${e.message}`, a.ownerEmail)
 		}
 	}
 }
@@ -137,7 +137,7 @@ async function media(req, res, a, by) {
 	const m = { at: new Date().toISOString(), by, range: range ?? '(none)', status: up.status, ttfbMs: Math.round(performance.now() - t0), bytes: 0, totalMs: null }
 	a.metrics.unshift(m)
 	a.metrics.length = Math.min(a.metrics.length, 100)
-	if (!up.ok) log(`Media "${a.meta.name}": Drive answered ${up.status}`)
+	if (!up.ok) log(`Media "${a.meta.name}": Drive answered ${up.status}`, a.ownerEmail)
 	// Serve only audio and video, and never as a page on this origin
 	const out = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'", 'content-disposition': 'inline; filename="media"' }
 	const type = up.headers.get('content-type') ?? ''
@@ -200,14 +200,14 @@ async function route(req, res) {
 	}
 	if (p === '/api/state') {
 		if (!sess) return json(res, 200, { signedIn: null, assets: [], events: [] })
-		return json(res, 200, { signedIn: sess.email, assets: [...assets.values()].filter(a => a.ownerEmail === sess.email).map(publicAsset), events })
+		return json(res, 200, { signedIn: sess.email, assets: [...assets.values()].filter(a => a.ownerEmail === sess.email).map(publicAsset), events: events.filter(e => e.owner === sess.email) })
 	}
 
 	if (p === '/login') {
 		if (missing.length) return json(res, 500, { error: 'missing config', missing, envFile })
 		const state = randomBytes(16).toString('base64url')
-		const next = url.searchParams.get('next') ?? ''
-		pending.set(state, /^\/(?![\/\\])/.test(next) ? next : '/')
+		const target = new URL(url.searchParams.get('next') || '/', cfg.PUBLIC_URL)
+		pending.set(state, target.origin === new URL(cfg.PUBLIC_URL).origin ? target.pathname + target.search : '/')
 		const q = new URLSearchParams({
 			client_id: cfg.GOOGLE_CLIENT_ID, redirect_uri: cfg.PUBLIC_URL + '/auth/callback', response_type: 'code',
 			scope: SCOPES.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state,
@@ -225,14 +225,14 @@ async function route(req, res) {
 		const s = { email, token, scope: token.scope }
 		sessions.set(sid, s)
 		for (const a of assets.values()) if (a.ownerEmail === email) a.owner = s
-		log(`Signed in: ${email}, granted: ${token.scope}`)
+		log(`Signed in: ${email}, granted: ${token.scope}`, email)
 		res.setHeader('set-cookie', `sid=${sid}; HttpOnly; Secure; SameSite=Lax; Path=/`)
 		return redirect(res, next)
 	}
 	// Drive UI "Open with": Drive sends the browser here with ?state={"ids":[...],"action":"open","userId":"..."}
 	if (p === '/open') {
 		const state = JSON.parse(url.searchParams.get('state') ?? '{}')
-		log('Open with: ' + JSON.stringify(state))
+		log('Open with: ' + JSON.stringify(state), sess?.email ?? null)
 		if (!sess) return redirect(res, '/login?' + new URLSearchParams({ next: p + url.search, hint: state.userId ?? '' }))
 		if (state.action !== 'open' || !state.ids?.length) return json(res, 400, { error: 'only "open" with file ids is handled', state })
 		for (const id of state.ids) await register(sess, id, 'open-with')
@@ -264,7 +264,7 @@ async function route(req, res) {
 				author: isOwner ? a.ownerEmail : String(b.author || 'Reviewer').slice(0, 80), revision: a.meta.headRevisionId, at: new Date().toISOString(),
 			})
 			a.comments.sort((x, y) => x.frame - y.frame)
-			log(`Comment on "${a.meta.name}" at frame ${b.frame}`)
+			log(`Comment on "${a.meta.name}" at frame ${b.frame}`, a.ownerEmail)
 			return json(res, 200, publicAsset(a))
 		}
 		if (!isOwner) return json(res, 403, { error: 'owner only' })
@@ -275,7 +275,7 @@ async function route(req, res) {
 		if (action === 'link' && req.method === 'POST') {
 			const t = randomBytes(12).toString('base64url')
 			links.set(t, a.fileId)
-			log(`Review Link for "${a.meta.name}" created`)
+			log(`Review Link for "${a.meta.name}" created`, a.ownerEmail)
 			return json(res, 200, publicAsset(a))
 		}
 		if (action === 'lock' && req.method === 'POST') {
@@ -285,7 +285,7 @@ async function route(req, res) {
 				body: JSON.stringify({ contentRestrictions: [locked ? { readOnly: true, reason: 'In review in Deliver' } : { readOnly: false }] }),
 			})
 			noteMeta(a, meta)
-			log(`"${a.meta.name}" ${locked ? 'locked' : 'unlocked'} in Drive`)
+			log(`"${a.meta.name}" ${locked ? 'locked' : 'unlocked'} in Drive`, a.ownerEmail)
 			return json(res, 200, publicAsset(a))
 		}
 		if (action === 'check' && req.method === 'POST') {
