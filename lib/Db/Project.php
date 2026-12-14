@@ -35,6 +35,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setArchivedAt(?int $archivedAt)
  * @method ?string getArchivedBy()
  * @method void setArchivedBy(?string $archivedBy)
+ * @method ?string getArchivedKeepers()
+ * @method void setArchivedKeepers(?string $archivedKeepers)
  * @method ?string getNewcomers()
  * @method void setNewcomers(?string $newcomers)
  */
@@ -61,6 +63,8 @@ class Project extends Entity {
 	/** When and by whom it was archived (ADR 0024) */
 	protected ?int $archivedAt = null;
 	protected ?string $archivedBy = null;
+	/** Who reached it in Files and managed it by an entry as it was archived, as JSON: they keep it in sight once its files are gone */
+	protected ?string $archivedKeepers = null;
 	/** What someone newly given access in Files starts with: view or none; null leaves them as Files has them (ADR 0016) */
 	protected ?string $newcomers = null;
 
@@ -95,7 +99,12 @@ class Project extends Entity {
 		return $this->archivedAt !== null;
 	}
 
-	/** Deleted or archived: its Review Links are closed, its files unlocked and nothing about it is notified */
+	/** @return list<string> the user ids of getArchivedKeepers() */
+	public function keepers(): array {
+		return $this->archivedKeepers === null ? [] : array_values(array_map('strval', json_decode($this->archivedKeepers, true, flags: JSON_THROW_ON_ERROR)));
+	}
+
+	/** Deleted or archived: its Review Links are closed and nothing about it is notified */
 	public function isClosed(): bool {
 		return $this->isDeleted() || $this->isArchived();
 	}

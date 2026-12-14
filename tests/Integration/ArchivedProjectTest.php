@@ -218,6 +218,15 @@ class ArchivedProjectTest extends TestCase {
 		self::assertSame(404, $this->mate->ocs('GET', "/projects/{$this->projectId}")['status'], 'Files took it away');
 	}
 
+	public function testAnEntryWithoutFilesInReachKeepsNoArchiveInSight(): void {
+		$share = $this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/{$this->root}/cut.mp4", 'shareType' => 0, 'shareWith' => self::MATE, 'permissions' => 19]);
+		self::assertSame(200, $this->nc->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => self::MATE, 'level' => 'manage'])['status']);
+		$this->nc->ocsForm('DELETE', "/ocs/v2.php/apps/files_sharing/api/v1/shares/{$share['data']['id']}");
+		$this->archive(true);
+		self::assertSame(404, $this->mate->ocs('GET', "/projects/{$this->projectId}")['status'], 'their entry stayed, their access did not');
+		self::assertSame(404, $this->mate->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
+	}
+
 	public function testWhoeverManagesItKeepsItInSightOnceItsFilesAreGone(): void {
 		$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/{$this->root}/cut.mp4", 'shareType' => 0, 'shareWith' => self::MATE, 'permissions' => 19]);
 		self::assertSame(200, $this->nc->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => self::MATE, 'level' => 'manage'])['status']);

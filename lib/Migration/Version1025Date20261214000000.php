@@ -16,12 +16,16 @@ class Version1025Date20261214000000 extends SimpleMigrationStep {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
 		$projects = $schema->getTable('deliver_projects');
-		if ($projects->hasColumn('archived_at')) {
+		// All null while the Project is in use; a test instance may have the first two from before
+		if (!$projects->hasColumn('archived_at')) {
+			$projects->addColumn('archived_at', Types::BIGINT, ['notnull' => false]);
+			$projects->addColumn('archived_by', Types::STRING, ['notnull' => false, 'length' => 64]);
+		}
+		if ($projects->hasColumn('archived_keepers')) {
 			return null;
 		}
-		// Both null while the Project is in use
-		$projects->addColumn('archived_at', Types::BIGINT, ['notnull' => false]);
-		$projects->addColumn('archived_by', Types::STRING, ['notnull' => false, 'length' => 64]);
+		// JSON list of user ids
+		$projects->addColumn('archived_keepers', Types::TEXT, ['notnull' => false]);
 		return $schema;
 	}
 }

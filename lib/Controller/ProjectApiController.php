@@ -220,7 +220,7 @@ class ProjectApiController extends OCSController {
 	#[NoAdminRequired]
 	/** The Project becomes an Archived Project (ADR 0024), as destroy() its files go too where asked */
 	public function archive(int $id, bool $trashFiles = false): Response {
-		return $this->guard(fn () => ['kept' => $this->service->archive((string)$this->userId, $id, $trashFiles)]);
+		return $this->guard(fn () => ['kept' => $this->service->archive((string)$this->userId, $id, $trashFiles, $this->members->keepers(...))]);
 	}
 
 	#[NoAdminRequired]

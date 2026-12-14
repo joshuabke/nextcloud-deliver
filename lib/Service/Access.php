@@ -92,14 +92,20 @@ class Access {
 	/**
 	 * Whether they keep an Archived Project in sight once all its files are
 	 * gone, as Files then no longer tells who reaches it: whoever archived it,
-	 * and a Member with Manage by an entry of their own or of their group.
-	 * While a file is there, Files decides as ever, so access taken away in
-	 * Files is not given back by this.
+	 * and who reached it in Files as it was archived and manages it by an
+	 * entry of their own or of their group (ProjectMembers::keepers()). While
+	 * a file is there, Files decides as ever, so access taken away in Files is
+	 * not given back by this.
 	 */
 	public function keepsArchive(string $uid, Project $project): bool {
 		return $project->isArchived()
-			&& ($project->getArchivedBy() === $uid || $this->asInUse(fn () => $this->grant($uid, $project, false, static fn () => false))->manages())
+			&& ($project->getArchivedBy() === $uid || (in_array($uid, $project->keepers(), true) && $this->managesByEntry($uid, $project)))
 			&& array_filter($this->versions->findByProject($project->getId()), static fn (Version $version) => $version->getState() === Version::STATE_READY) === [];
+	}
+
+	/** Whether an entry, their own or a group's, or owning it gives them Manage, whatever Files gives them and an archive aside */
+	public function managesByEntry(string $uid, Project $project): bool {
+		return $this->asInUse(fn () => $this->grant($uid, $project, false, static fn () => false))->manages();
 	}
 
 	/** What they may do in the Project as a whole: with Files' write access to its folder they manage it, else they comment */

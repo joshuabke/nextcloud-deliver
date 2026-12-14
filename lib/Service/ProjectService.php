@@ -985,15 +985,17 @@ class ProjectService {
 	 * Archives a Project: it can only be read until it is taken out again,
 	 * its Review Links are closed, and its review data outlasts its files,
 	 * which go to the trash of Files with it where the Member says so
-	 * (ADR 0024). Whoever may delete it may archive it.
+	 * (ADR 0024); the others stay locked. Whoever may delete it may archive it.
 	 *
+	 * @param ?\Closure(Project): list<string> $keepers who keep it in sight once its files are gone (ProjectMembers::keepers())
 	 * @return list<string> the names of files that were to go and did not
 	 * @throws AccessDeniedException the user may not change this Project, or one of its Assets
 	 * @throws InvalidRequestException its files are to go to a trash there is none of
 	 */
-	public function archive(string $uid, int $id, bool $trashFiles = false): array {
+	public function archive(string $uid, int $id, bool $trashFiles = false, ?\Closure $keepers = null): array {
 		$project = $this->whole($uid, $id);
 		$this->assertTrash($uid, $trashFiles);
+		$project->setArchivedKeepers($keepers === null ? null : json_encode($keepers($project), JSON_THROW_ON_ERROR));
 		$project->setArchivedAt($this->time->getTime());
 		$project->setArchivedBy($uid);
 		$this->projects->update($project);
@@ -1030,6 +1032,7 @@ class ProjectService {
 		}
 		$project->setArchivedAt(null);
 		$project->setArchivedBy(null);
+		$project->setArchivedKeepers(null);
 		$this->projects->update($project);
 		$this->syncLocks($id);
 		foreach ($this->versions->findByProject($id) as $version) {
