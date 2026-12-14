@@ -1,0 +1,70 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deliver × Drive (Prototyp)</title><style>
+body{font:14px/1.45 system-ui,sans-serif;margin:0;background:#111;color:#eee}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+.banner{background:#7a4b00;color:#fff;padding:6px 16px;font-weight:600}
+a{color:#7cc4ff} button,input{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid #555;background:#222;color:#eee}
+button{cursor:pointer} button:disabled{opacity:.4;cursor:default} button.primary{background:#0b6bcb;border-color:#0b6bcb}
+.card{background:#1b1b1b;border:1px solid #333;border-radius:10px;padding:12px 14px;margin:12px 0}
+pre{background:#0a0a0a;padding:10px;border-radius:8px;overflow:auto;max-height:420px;font-size:12px}
+table{border-collapse:collapse;width:100%} td,th{border-bottom:1px solid #333;padding:4px 6px;text-align:left;font-size:13px}
+code{background:#000;padding:1px 4px;border-radius:4px}
+.bad{color:#ff8a8a}.good{color:#8aff9e}
+</style></head><body>
+<div class="banner">PROTOTYP – Wegwerfcode. Alles liegt im Speicher, ein Neustart vergisst es.</div>
+<div class="wrap">
+<h1>Deliver × Google Drive</h1>
+<div id="setup" class="card"></div>
+<div class="card"><h2>Datei wählen</h2>
+<p id="who"></p>
+<button class="primary" id="pick" disabled>Aus Google Drive wählen (Picker)</button>
+<p>Oder in Google Drive: Rechtsklick auf ein Video → <b>Öffnen mit → Deliver Prototype</b>.</p></div>
+<div class="card"><h2>Assets</h2><table id="assets"></table></div>
+<div class="card"><h2>Ereignisse</h2><pre id="events"></pre></div>
+<div class="card"><h2>Zustand</h2><pre id="state"></pre></div>
+</div>
+<script>
+let cfg
+async function load() {
+  cfg = await (await fetch('/api/config')).json()
+  const s = document.getElementById('setup')
+  s.innerHTML = '<h2>Einrichtung</h2>' + (cfg.missing.length
+    ? '<p class="bad">Es fehlen in <code>' + cfg.envFile + '</code>: ' + cfg.missing.join(', ') + '</p>'
+    : '<p class="good">Konfiguration vollständig.</p>') +
+    '<table><tr><td>JavaScript-Ursprung</td><td><code>' + cfg.origin + '</code></td></tr>' +
+    '<tr><td>OAuth-Weiterleitungs-URI</td><td><code>' + cfg.redirectUri + '</code></td></tr>' +
+    '<tr><td>Drive „Öffnen mit“-URL</td><td><code>' + cfg.openUrl + '</code></td></tr>' +
+    '<tr><td>Scopes</td><td><code>' + cfg.scopes.join(' ') + '</code></td></tr>' +
+    '<tr><td>Erteilt</td><td><code>' + (cfg.grantedScope ?? '–') + '</code></td></tr></table>'
+  document.getElementById('who').innerHTML = cfg.signedIn
+    ? 'Angemeldet als <b>' + cfg.signedIn + '</b>'
+    : (cfg.missing.length ? 'Anmeldung erst nach der Einrichtung.' : '<a href="/login">Mit Google anmelden</a>')
+  document.getElementById('pick').disabled = !cfg.signedIn
+  if (cfg.signedIn && !window.gapi) {
+    const sc = document.createElement('script'); sc.src = 'https://apis.google.com/js/api.js'
+    sc.onload = () => gapi.load('picker', () => {}); document.head.appendChild(sc)
+  }
+}
+async function refresh() {
+  const st = await (await fetch('/api/state')).json()
+  document.getElementById('assets').innerHTML = '<tr><th>Name</th><th>Typ</th><th>Größe</th><th>Über</th><th>Kommentare</th><th>Gesperrt</th></tr>' +
+    st.assets.map(a => '<tr><td><a href="/review/' + a.fileId + '">' + a.meta.name + '</a></td><td>' + a.meta.mimeType + '</td><td>' +
+      (a.meta.size ? (a.meta.size / 1e6).toFixed(1) + ' MB' : '–') + '</td><td>' + a.via + '</td><td>' + a.comments.length + '</td><td>' + (a.locked ? 'ja' : 'nein') + '</td></tr>').join('')
+  document.getElementById('events').textContent = st.events.map(e => e.at.slice(11, 19) + '  ' + e.msg).join('\n')
+  document.getElementById('state').textContent = JSON.stringify(st, null, 2)
+}
+document.getElementById('pick').onclick = async () => {
+  const { accessToken } = await (await fetch('/api/token')).json()
+  const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
+    .setMimeTypes('video/mp4,video/quicktime,video/webm,video/x-matroska,audio/mpeg,audio/wav,audio/x-wav,audio/flac,audio/mp4,audio/aac')
+    .setIncludeFolders(true)
+  new google.picker.PickerBuilder()
+    .addView(view).enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+    .setOAuthToken(accessToken).setDeveloperKey(cfg.apiKey).setAppId(cfg.appId)
+    .setCallback(async d => {
+      if (d.action !== google.picker.Action.PICKED) return
+      for (const doc of d.docs) await fetch('/api/assets', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: doc.id }) })
+      refresh()
+    }).build().setVisible(true)
+}
+load(); refresh(); setInterval(refresh, 5000)
+</script></body></html>
