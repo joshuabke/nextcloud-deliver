@@ -35,7 +35,7 @@ exact URLs to enter in the Google Cloud console.
 4. **Credentials → API key**, restricted to the Google Picker API.
 5. **Google Drive API → Drive UI integration**: application name "Deliver Prototype", Open URL
    `https://<host>.<tailnet>.ts.net:8445/open`, default MIME types `video/mp4 video/quicktime video/webm audio/mpeg audio/wav`,
-   icons (any 32/128/256 px PNG).
+   application icons: `icons/deliver-{16,32,48,64,128,256}.png` (PNG, transparent corners; Drive may take up to 24 h to show them).
 6. Write the values to `~/.config/deliver-drive-proto/env` (outside the repo, never commit it):
 
 ```sh
