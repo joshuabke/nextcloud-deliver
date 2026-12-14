@@ -1,0 +1,36 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Drive-Vorschau überwachen? (Prototyp)</title>
+<style>body{font:14px/1.4 system-ui,sans-serif;margin:0;background:#111;color:#eee}.wrap{max-width:1100px;margin:0 auto;padding:16px}.banner{background:#7a4b00;padding:6px 16px;font-weight:600}
+iframe{width:100%;aspect-ratio:16/9;border:0;background:#000}button,input{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid #555;background:#222;color:#eee}
+pre{background:#000;padding:10px;border-radius:8px;max-height:360px;overflow:auto;font-size:12px}</style></head><body>
+<div class="banner">PROTOTYP – Kann eine Seite die Abspielposition einer eingebetteten Drive-Vorschau lesen?</div>
+<div class="wrap">
+<p><input id="id" size="40"> <button id="a">Vorschau laden</button> <button id="b">Vorschau mit enablejsapi=1 laden</button></p>
+<iframe id="f" allow="autoplay; fullscreen"></iframe>
+<p>Abspielen, springen, pausieren. Unten erscheint alles, was der Player an diese Seite schickt, und was beim Auslesen passiert.</p>
+<pre id="log"></pre>
+</div>
+<script>
+const params = new URLSearchParams(location.search)
+document.getElementById('id').value = params.get('id') || "18-v-2iAftDn03yJJ5UEc5QOLfcSJ0cpG"
+const f = document.getElementById('f'), out = document.getElementById('log')
+const lines = []
+const log = s => { lines.unshift(new Date().toISOString().slice(11, 23) + '  ' + s); lines.length = Math.min(lines.length, 300); out.textContent = lines.join('\n') }
+function load(api) {
+  const id = document.getElementById('id').value.trim()
+  f.src = 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/preview' + (api ? '?enablejsapi=1&origin=' + encodeURIComponent(location.origin) : '')
+  log('geladen: ' + f.src)
+}
+document.getElementById('a').onclick = () => load(false)
+document.getElementById('b').onclick = () => load(true)
+window.addEventListener('message', e => log('Nachricht von ' + e.origin + ': ' + (typeof e.data === 'string' ? e.data : JSON.stringify(e.data)).slice(0, 400)))
+let n = 0
+setInterval(() => {
+  if (!f.src) return
+  try { const d = f.contentWindow.document; log('DOM lesbar: ' + d.querySelectorAll('video').length + ' video-Elemente') } catch (e) { if (n % 10 === 0) log('DOM nicht lesbar: ' + e.name + ' – ' + e.message) }
+  // Handshake und Befehle der YouTube-IFrame-API, falls Drive's Player sie versteht
+  const w = f.contentWindow
+  w.postMessage(JSON.stringify({ event: 'listening', id: 'deliver', channel: 'widget' }), '*')
+  w.postMessage(JSON.stringify({ event: 'command', func: 'getCurrentTime', args: [], id: 'deliver', channel: 'widget' }), '*')
+  n++
+}, 1000)
+</script></body></html>
