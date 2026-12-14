@@ -105,6 +105,11 @@ async function poll() {
 	}
 }
 setInterval(poll, 30_000)
+// For reading the run afterwards: the whole state, without tokens, in .scratch of this worktree
+import { writeFileSync, mkdirSync } from 'node:fs'
+const dumpDir = join(here, '../../.scratch')
+mkdirSync(dumpDir, { recursive: true })
+setInterval(() => writeFileSync(join(dumpDir, 'drive-proto-state.json'), JSON.stringify({ assets: [...assets.values()].map(publicAsset), events }, null, 2)), 10_000)
 
 function publicAsset(a) {
 	return {
