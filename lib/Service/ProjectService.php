@@ -1031,9 +1031,13 @@ class ProjectService {
 		return ['projects' => $listed, 'days' => $days];
 	}
 
-	/** Brings a Deleted Project back with everything whose file is still there, its Review Links as they were */
+	/** Brings a Deleted Project back with all its review data, its Review Links as they were; Versions whose file is gone stay Missing */
 	public function restore(string $uid, int $id): void {
 		$project = $this->deletedEditable($uid, $id);
+		// Those whose file is deleted for good by now are found while their Project still keeps them
+		foreach ($this->versions->findByProject($id) as $version) {
+			$this->stacks->check($version);
+		}
 		$project->setDeletedAt(null);
 		$project->setDeletedBy(null);
 		$this->projects->update($project);
