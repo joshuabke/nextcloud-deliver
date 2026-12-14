@@ -299,6 +299,38 @@ class ProjectApiTest extends TestCase {
 		self::assertSame([2 => 'ready', 1 => 'missing'], $states(), 'which come back from the trash of Files');
 	}
 
+	public function testTheReviewOfADeletedProjectOutlastsItsFiles(): void {
+		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
+		$this->nc->put("{$this->root}/teaser.mp4", 'not really a video');
+		$projectId = $this->createProject($this->nc, $this->nc->fileId($this->root))['id'];
+		$ids = array_column(array_column($this->nc->ocs('GET', "/projects/$projectId")['data']['assets'], 'versions', 'name'), 0);
+		foreach ($ids as $version) {
+			$this->nc->ocs('POST', "/versions/{$version['id']}/comments", ['inFrame' => 1, 'body' => 'note']);
+		}
+		// A Member with Manage deletes it, the folder being somebody else's: the files go to its owner's trash, out of the Member's reach
+		$asMember = $this->createUser();
+		$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/{$this->root}", 'shareType' => 0, 'shareWith' => end($this->users), 'permissions' => 31]);
+		self::assertSame(200, $asMember->ocs('DELETE', "/projects/$projectId", ['trashFiles' => true])['status']);
+		// teaser.mp4 stays in the trash, cut.mp4 is deleted for good before the restore
+		$this->nc->request('DELETE', '/remote.php/dav/trashbin/' . rawurlencode(getenv('DELIVER_TEST_USER') ?: 'admin') . '/trash/' . $this->trashName('cut.mp4'));
+
+		self::assertSame(200, $asMember->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
+		$shown = $asMember->ocs('GET', "/projects/$projectId")['data']['assets'];
+		self::assertSame(['cut' => 'missing', 'teaser' => 'missing'], array_map(static fn (array $versions) => $versions[0]['state'], array_column($shown, 'versions', 'name')), 'restored with all its review');
+		foreach ($ids as $version) {
+			self::assertSame('note', $this->nc->ocs('GET', "/versions/{$version['id']}/comments")['data']['comments'][0]['body'] ?? null);
+		}
+		$this->nc->restoreFromTrash('teaser.mp4');
+		self::assertSame('ready', array_column($this->nc->ocs('GET', "/projects/$projectId")['data']['assets'], 'versions', 'name')['teaser'][0]['state'], 'its file back from the trash');
+	}
+
+	/** The name a top-level file has in the trash of Files */
+	private function trashName(string $name): string {
+		$trash = $this->nc->request('PROPFIND', '/remote.php/dav/trashbin/' . rawurlencode(getenv('DELIVER_TEST_USER') ?: 'admin') . '/trash', null, ['Depth: 1'])['body'];
+		self::assertSame(1, preg_match('#/trash/(' . preg_quote(rawurlencode($name), '#') . '\.d\d+)/?<#', $trash, $m), "$name is not in the trash");
+		return $m[1];
+	}
+
 	public function testFilesTheMemberMayNotDeleteStayWhenTheProjectIsDeleted(): void {
 		$this->nc->put("{$this->root}/mine.mp4", 'not really a video');
 		$this->nc->mkdir("{$this->root}/folder");

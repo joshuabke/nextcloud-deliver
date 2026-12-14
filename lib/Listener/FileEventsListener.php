@@ -146,7 +146,7 @@ class FileEventsListener implements IEventListener {
 	}
 
 	/**
-	 * Deleted for good: the Version goes with its review data (story 19), unless its Project is archived; a
+	 * Deleted for good: the Version goes with its review data (story 19), unless its Project is deleted or archived; a
 	 * Folder Project keeps its Assets without its folder (story 11). Versions
 	 * inside a deleted folder are purged by the next periodic check.
 	 */

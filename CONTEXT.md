@@ -195,7 +195,7 @@ The time in which a Version's derived media is being made. The original plays me
 _Avoid_: Transcoding, rendering, conversion
 
 **Missing**:
-The state of a Version whose file has gone to trash. Comments stay until the file is permanently deleted or a Member removes the Version.
+The state of a Version whose file has gone to trash. Comments stay until the file is permanently deleted or a Member removes the Version; while its Project is deleted they outlast the file, and the Version stays Missing.
 _Avoid_: Orphaned, broken, deleted
 
 ### Delivery
