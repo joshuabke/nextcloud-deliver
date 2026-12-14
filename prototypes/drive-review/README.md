@@ -36,7 +36,8 @@ exact URLs to enter in the Google Cloud console.
 5. **Google Drive API → Drive UI integration**: application name "Deliver Prototype", Open URL
    `https://<host>.<tailnet>.ts.net:8445/open`, default MIME types `video/mp4 video/quicktime video/webm audio/mpeg audio/wav`,
    application icons: `icons/deliver-{16,32,48,64,128,256}.png` (PNG, transparent corners; Drive may take up to 24 h to show them).
-6. Write the values to `prototypes/drive-review/.env` (ignored by git through the repo's `.env` rule):
+6. Write the values to `.env.google` in the root of the main checkout, not the worktree, so they outlive it. The repo does not ignore
+   that name: add it to the main checkout's `.git/info/exclude` and never commit it:
 
 ```sh
 GOOGLE_CLIENT_ID=…apps.googleusercontent.com
