@@ -44,6 +44,7 @@ class PurgeTest extends TestCase {
 
 	protected function tearDown(): void {
 		self::occ('app:enable deliver');
+		$this->webServerSees(true);
 		$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/{$this->owner}");
 	}
 
@@ -51,6 +52,18 @@ class PurgeTest extends TestCase {
 	private static function occ(string $arguments): array {
 		exec('php /var/www/html/occ ' . $arguments . ' 2>&1', $output, $code);
 		return [$code, implode("\n", $output)];
+	}
+
+	/** Waits for the web server to follow a switch occ made: it keeps the app config in its local cache for some seconds */
+	private function webServerSees(bool $enabled): void {
+		for ($tries = 0; $tries < 50; $tries++) {
+			$apps = $this->admin->ocsForm('GET', '/ocs/v2.php/cloud/apps?filter=enabled')['data']['apps'] ?? [];
+			if (in_array('deliver', $apps, true) === $enabled) {
+				return;
+			}
+			usleep(200_000);
+		}
+		self::fail('the web server takes Deliver for ' . ($enabled ? 'disabled' : 'enabled') . ' still');
 	}
 
 	private static function tableExists(string $table): bool {
@@ -68,6 +81,7 @@ class PurgeTest extends TestCase {
 		self::assertTrue(self::tableExists('deliver_comments'), 'its data stays');
 
 		self::assertSame(0, self::occ('app:enable deliver')[0]);
+		$this->webServerSees(true);
 		$comments = $this->nc->ocs('GET', "/versions/{$this->versionId}/comments");
 		self::assertSame([200, 1], [$comments['status'], count($comments['data']['comments'])], 'and is there again');
 		if ($locked) {
@@ -89,11 +103,13 @@ class PurgeTest extends TestCase {
 			self::assertFalse(self::tableExists($table), "$table is gone");
 		}
 		self::assertStringNotContainsString('"deliver"', self::occ('app:list --enabled --output=json')[1], 'Deliver is disabled');
+		$this->webServerSees(false);
 		self::assertNull($this->nc->lockedBy($path), 'its lock is gone');
 		self::assertSame('not really a video', $this->nc->get($path), 'the file is as it was');
 		self::assertSame(201, $this->nc->davStatus('PUT', "{$this->root}/cut_v2.mp4", 'the next cut'), 'and the folder takes files');
 
 		self::assertSame(0, self::occ('app:enable deliver')[0], 'enabling it again starts afresh');
+		$this->webServerSees(true);
 		$projects = $this->nc->ocs('GET', '/projects');
 		self::assertSame(200, $projects['status']);
 		self::assertNotContains($this->projectId, array_column($projects['data'], 'id'), 'with none of the old Projects');

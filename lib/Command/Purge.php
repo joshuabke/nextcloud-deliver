@@ -38,6 +38,9 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
 class Purge extends Command {
 	private const JOBS = [ProcessDerivedMedia::class, ScanProjects::class, RemindDueDates::class, AskBrowserPass::class];
 
+	/** Seconds the web server may go on taking Deliver for enabled: Nextcloud keeps the app config in its local cache for 3 */
+	private const WEB_SERVER_LAG = 4;
+
 	public function __construct(
 		private VersionMapper $versions,
 		private FileLock $locks,
@@ -74,7 +77,13 @@ class Purge extends Command {
 			}
 		}
 
-		// The locks first: they live in files_lock, not in Deliver's tables, and stay unless lifted
+		// Disabled first, and only then its data goes: the web server hears of it once its copy
+		// of the app config has run out, and until then a request could still write or read
+		$this->appManager->disableApp(Application::APP_ID);
+		$output->writeln('Disabled Deliver, waiting ' . self::WEB_SERVER_LAG . ' seconds for the web server to follow');
+		sleep(self::WEB_SERVER_LAG);
+
+		// The locks live in files_lock, not in Deliver's tables, and stay unless lifted
 		$versions = $this->db->tableExists('deliver_versions') ? $this->versions->findAll() : [];
 		foreach ($versions as $version) {
 			$this->locks->release($version);
@@ -99,8 +108,6 @@ class Purge extends Command {
 		$this->config->deleteAppFromAllUsers(Application::APP_ID);
 		$output->writeln('Removed background jobs, notifications and personal settings');
 
-		// Disabled before its tables go, so that no request reads them meanwhile
-		$this->appManager->disableApp(Application::APP_ID);
 		$dropped = 0;
 		foreach (Tables::ALL as $table) {
 			if ($this->db->tableExists($table)) {
