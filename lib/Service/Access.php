@@ -6,6 +6,7 @@ namespace OCA\Deliver\Service;
 
 use OCA\Deliver\Db\MemberMapper;
 use OCA\Deliver\Db\Project;
+use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCP\Constants;
 use OCP\Files\File;
@@ -21,7 +22,8 @@ use OCP\IUserManager;
  * own entry before their groups', the highest of several groups, each at its
  * entry or its default), and else what Files gives (read Comment, write Manage,
  * Approve for Manage only) or, for someone who got access after the Project's
- * newcomers setting was last changed, what the Project says. Which Assets they
+ * newcomers setting was last changed, what the Project says. An Archived
+ * Project is only read, by its owner too (ADR 0024). Which Assets they
  * see is not decided here: that follows the files (ADR 0009).
  */
 class Access {
@@ -35,6 +37,8 @@ class Access {
 	private array $owners = [];
 	/** @var array<string, bool> */
 	private array $reshares = [];
+	/** Whether an Archived Project is only read, off while asInUse() runs */
+	private bool $archives = true;
 
 	public function __construct(
 		private MemberMapper $members,
@@ -55,16 +59,53 @@ class Access {
 		if ($project === null) {
 			return new Grant($write ? Grant::MANAGE : Grant::COMMENT, true, $write);
 		}
-		if ($this->ownerOf($project) === $uid) {
-			return new Grant(Grant::MANAGE, true, true);
+		$grant = $this->ownerOf($project) === $uid ? new Grant(Grant::MANAGE, true, true) : $this->standing($uid, $project, $write);
+		if ($this->archives && $project->isArchived()) {
+			return $grant->readOnly();
 		}
-		$grant = $this->standing($uid, $project, $write);
-		return $grant->share && !$reshare() ? $grant->withoutShare() : $grant;
+		return $grant->share && $this->ownerOf($project) !== $uid && !$reshare() ? $grant->withoutShare() : $grant;
+	}
+
+	/**
+	 * Runs a check with what everyone may do in an Archived Project once it
+	 * is in use again: who may take it out of the archive, or delete it.
+	 *
+	 * @template T
+	 * @param \Closure(): T $check
+	 * @return T
+	 */
+	public function asInUse(\Closure $check): mixed {
+		$archives = $this->archives;
+		$this->archives = false;
+		try {
+			return $check();
+		} finally {
+			$this->archives = $archives;
+		}
 	}
 
 	/** What Files and the Project's Members give this person on one of its files */
 	public function grantOfFile(string $uid, ?Project $project, File $file): Grant {
 		return $this->grant($uid, $project, self::canWrite($file), fn () => $project !== null && $this->mayReshare($uid, $project));
+	}
+
+	/**
+	 * Whether they keep an Archived Project in sight once all its files are
+	 * gone, as Files then no longer tells who reaches it: whoever archived it,
+	 * and who reached it in Files as it was archived and manages it by an
+	 * entry of their own or of their group (ProjectMembers::keepers()). While
+	 * a file is there, Files decides as ever, so access taken away in Files is
+	 * not given back by this.
+	 */
+	public function keepsArchive(string $uid, Project $project): bool {
+		return $project->isArchived()
+			&& ($project->getArchivedBy() === $uid || (in_array($uid, $project->keepers(), true) && $this->managesByEntry($uid, $project)))
+			&& array_filter($this->versions->findByProject($project->getId()), static fn (Version $version) => $version->getState() === Version::STATE_READY) === [];
+	}
+
+	/** Whether an entry, their own or a group's, or owning it gives them Manage, whatever Files gives them and an archive aside */
+	public function managesByEntry(string $uid, Project $project): bool {
+		return $this->asInUse(fn () => $this->grant($uid, $project, false, static fn () => false))->manages();
 	}
 
 	/** What they may do in the Project as a whole: with Files' write access to its folder they manage it, else they comment */

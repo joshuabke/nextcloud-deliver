@@ -219,10 +219,11 @@ class AccessTest extends TestCase {
 		self::assertNotContains($this->projectId, array_column($member->ocs('GET', '/projects')['data'], 'id'));
 		self::assertSame(404, $member->ocs('GET', "/folders/{$this->admin->fileId($this->root)}/project")['status']);
 
-		// The Files sidebar learns that the file is in review, and nothing else
+		// The Files sidebar learns that the file is in review, and why Files shows it locked, nothing else
 		$sidebar = $member->ocs('GET', "/files/$fileId/asset");
 		self::assertSame(200, $sidebar['status']);
-		self::assertSame(['restricted' => true], $sidebar['data']);
+		self::assertSame(['restricted', 'locked'], array_keys($sidebar['data']));
+		self::assertTrue($sidebar['data']['restricted']);
 
 		// No notifications and no Mentions
 		$member->ocsForm('DELETE', '/ocs/v2.php/apps/notifications/api/v2/notifications');

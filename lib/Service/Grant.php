@@ -55,6 +55,11 @@ final class Grant {
 		return new self($this->level, false, $this->approve);
 	}
 
+	/** In an Archived Project, whoever sees it only reads it (ADR 0024) */
+	public function readOnly(): self {
+		return new self($this->sees() ? self::VIEW : self::NONE, false, false);
+	}
+
 	/** @return array{level: string, share: bool, approve: bool} */
 	public function toArray(): array {
 		return ['level' => $this->level, 'share' => $this->share, 'approve' => $this->approve];

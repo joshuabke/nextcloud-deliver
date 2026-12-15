@@ -57,6 +57,13 @@ export const getProjectFiles = (id) => axios.get(url(`/projects/${id}/files`)).t
  * @return {Promise<{kept: string[]}>} the files that were to go and did not
  */
 export const removeProject = (id, options) => axios.delete(url(`/projects/${id}`), { params: options }).then(data)
+/**
+ * @param {number} id - the Project to archive (ADR 0024)
+ * @param {{trashFiles: boolean}} options - whether its files go to the trash of Files too
+ * @return {Promise<{kept: string[]}>} the files that were to go and did not
+ */
+export const archiveProject = (id, options) => axios.post(url(`/projects/${id}/archive`), options).then(data)
+export const unarchiveProject = (id) => axios.delete(url(`/projects/${id}/archive`)).then(data)
 export const listDeletedProjects = () => axios.get(url('/deleted-projects')).then(data)
 export const restoreProject = (id) => axios.post(url(`/deleted-projects/${id}/restore`))
 export const deleteProjectForGood = (id) => axios.delete(url(`/deleted-projects/${id}`))

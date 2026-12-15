@@ -66,6 +66,37 @@ export function confirmProjectRemoval(project) {
 }
 
 /**
+ * Asks before a Project is archived (ADR 0024), and whether its files go to the trash.
+ *
+ * @param {{id: number, name: string}} project - the Project
+ * @return {Promise<?{trashFiles: boolean}>} whether its files go too; null when the person cancelled
+ */
+export function confirmArchive(project) {
+	return askWithFiles(project.id, {
+		name: t('deliver', 'Archive Project?'),
+		message: t('deliver', '"{project}" moves to the archived Projects under the Project list, to look at and to unarchive at any time. Its Review Links are closed meanwhile.', { project: project.name }),
+		confirm: t('deliver', 'Archive Project'),
+		variant: 'primary',
+		kept: t('deliver', 'Comments, Approvals, preview pictures and Waveforms stay.'),
+	})
+}
+
+/**
+ * Asks before a Project is taken out of the archive: its Review Links stay paused (ADR 0024).
+ *
+ * @param {object} project - the Project, with its name
+ * @return {Promise<boolean>} whether the person confirmed
+ */
+export function confirmUnarchive(project) {
+	return spawnDialog(ConfirmDialog, {
+		name: t('deliver', 'Unarchive Project?'),
+		message: t('deliver', '"{project}" can be changed again and gets its Proxies back. Its Review Links stay paused until someone with Share switches them on.', { project: project.name }),
+		confirm: t('deliver', 'Unarchive'),
+		variant: 'primary',
+	})
+}
+
+/**
  * Asks before a Deleted Project goes for good (story 150).
  *
  * @param {string} name - the Project's name

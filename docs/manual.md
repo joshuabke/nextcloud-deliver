@@ -46,7 +46,7 @@ A Review Link shows only the files whoever made it may share in Files. A file sh
 ### When files go to the trash or are deleted for good
 
 - A file in the trash of Files makes its Version **Missing**. Its Comments stay, and restoring the file in Files brings the Version back.
-- A file deleted for good, from the trash or by emptying it, takes its Version and all of its Comments along. This holds in every Project but a deleted one: there the Version stays, Missing, with its Comments, and so it stays once the Project is restored.
+- A file deleted for good, from the trash or by emptying it, takes its Version and all of its Comments along. This holds in every Project but a deleted or archived one: there the Version stays, Missing, with its Comments, and so it stays once the Project is restored or taken out of the archive.
 - A Folder Project whose folder is deleted for good keeps its Assets, without a folder and without Auto Intake.
 
 ### Deleted Projects
@@ -57,6 +57,13 @@ A Review Link shows only the files whoever made it may share in Files. A file sh
 - A Project cannot be deleted while it holds an Asset you may not change; Deliver names those you can open and counts the others. Move them to another Project or remove them first, or ask whoever can.
 - While deleted, a Project still holds its files: no other Project and no Auto Intake takes them. Its Review Links are closed, and nobody is notified about it. Making its folder a Project again, or enabling one of its files, offers whoever may change the Project to restore it, or to delete it for good and start afresh.
 - Deleted for good, when its time is up or by hand, everything of the Project goes: Assets, Versions, Comments, Approvals, Drawings, attachments, Proxies, Review Links and its Reviewers. The files stay where they are in Files. A Reviewer whose Comments live on in another Project, on an Asset moved there, keeps their name there. To keep the people you worked with, save them to your address book from their menu.
+
+### Archived Projects
+
+- Archiving a Project, in its menu or its settings, moves it to **Archived Projects** under the Project list. Everyone who sees it can still open it, but nobody can comment, approve, upload or change anything there. Its Review Links are closed and nobody is notified about it. Its files stay locked, except those sent to the trash with it.
+- Whoever may delete a Project may archive it and unarchive it. Unarchiving asks first; afterwards the Project is as before, but its Review Links stay paused until someone with Share switches them on.
+- As when deleting, a switch sends the files of its Versions to the trash of Files. Comments and Approvals stay even when the files are deleted for good, and so do the Thumbnail Strip and the Waveform: the Review view then shows the strip's picture at each Comment.
+- Its Proxies are deleted after 30 days and made again when it is unarchived.
 
 ### When an account is deleted
 

@@ -55,8 +55,8 @@ class ReviewLinks {
 	/** @throws NotFoundException no link with this token */
 	public function byToken(string $token): ReviewLink {
 		$record = $this->linkRecords->findByToken($token);
-		// A Deleted Project's links answer as a deleted one does (ADR 0015)
-		if ($record === null || $this->projects->isDeleted($record->getProjectId())) {
+		// The links of a Deleted or Archived Project answer as a deleted one does (ADR 0015, 0024)
+		if ($record === null || $this->projects->isClosed($record->getProjectId())) {
 			throw new NotFoundException('Link not found');
 		}
 		return $this->of($record);

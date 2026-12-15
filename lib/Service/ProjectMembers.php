@@ -83,10 +83,32 @@ class ProjectMembers {
 		return $this->row($project, $type, $principal);
 	}
 
+	/**
+	 * Who reaches the Project in Files and manages it by an entry, noted as
+	 * it is archived: they keep it in sight once its files are gone (ADR 0024).
+	 *
+	 * @return list<string> user ids
+	 */
+	public function keepers(Project $project): array {
+		if (array_filter($this->access->entries($project), static fn (Grant $grant) => $grant->manages()) === []) {
+			return [];
+		}
+		[$users, $groups] = $this->reachers($project);
+		foreach (array_keys($groups) as $gid) {
+			foreach ($this->groups->get((string)$gid)?->getUsers() ?? [] as $user) {
+				$users[$user->getUID()] = true;
+			}
+		}
+		return array_values(array_filter(
+			array_map('strval', array_keys($users)),
+			fn (string $uid) => $this->access->managesByEntry($uid, $project),
+		));
+	}
+
 	/** For the periodic scan: whoever lost access to a Project since is forgotten in it, as listing its Members does */
 	public function forgetLostAll(): void {
 		foreach ($this->projectMapper->findAll() as $project) {
-			if (!$project->isDeleted()) {
+			if (!$project->isClosed()) {
 				$this->rows($project);
 			}
 		}

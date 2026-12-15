@@ -56,14 +56,15 @@ class AssetMapper extends Mapper {
 
 	/**
 	 * @param list<string> $days YYYY-MM-DD
-	 * @return list<Asset> the Assets due on one of the days, but those of a Deleted Project (ADR 0015)
+	 * @return list<Asset> the Assets due on one of the days, but those of a Deleted or Archived Project (ADR 0015, 0024)
 	 */
 	public function findDueOn(array $days): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('a.*')->from($this->getTableName(), 'a')
 			->leftJoin('a', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'a.project_id'))
 			->where($qb->expr()->in('a.due_date', $qb->createNamedParameter($days, IQueryBuilder::PARAM_STR_ARRAY)))
-			->andWhere($qb->expr()->isNull('p.deleted_at'));
+			->andWhere($qb->expr()->isNull('p.deleted_at'))
+			->andWhere($qb->expr()->isNull('p.archived_at'));
 		return $this->findEntities($qb);
 	}
 }

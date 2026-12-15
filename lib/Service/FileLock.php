@@ -44,7 +44,7 @@ class FileLock {
 		return $this->locks->isLockProviderAvailable();
 	}
 
-	/** Brings the lock of a Version's file in line with what it has: locked while it has Comments or Approvals, its Project locks files and it is not in a Deleted Project */
+	/** Brings the lock of a Version's file in line with what it has: locked while it has Comments or Approvals, its Project locks files and is not deleted; an Archived Project keeps its locks (ADR 0024) */
 	public function sync(Version $version): void {
 		if (!$this->available()) {
 			return;
@@ -78,7 +78,7 @@ class FileLock {
 		$this->config->setValueBool(Application::APP_ID, 'files_in_review_locked', true);
 	}
 
-	/** Lifts the lock, as the Version leaves Deliver or its Project is deleted */
+	/** Lifts the lock, as the Version leaves Deliver, its Project is deleted or its file goes to the trash with an Archived Project */
 	public function release(Version $version): void {
 		if ($this->available()) {
 			$this->apply($version, false);
@@ -90,6 +90,14 @@ class FileLock {
 		return $this->available() && array_filter(
 			$this->locks->getLocks($node->getId()),
 			static fn (ILock $lock) => $lock->getOwner() !== ($lock->getType() === ILock::TYPE_APP ? Application::APP_ID : $uid),
+		) !== [];
+	}
+
+	/** Whether Deliver holds its lock on the file, for the reason Files does not show */
+	public function heldByDeliver(Node $node): bool {
+		return $this->available() && array_filter(
+			$this->locks->getLocks($node->getId()),
+			static fn (ILock $lock) => $lock->getType() === ILock::TYPE_APP && $lock->getOwner() === Application::APP_ID,
 		) !== [];
 	}
 

@@ -52,7 +52,7 @@ const ownedByAutoIntake = computed(() => !isFolder.value && asset.value?.autoInt
 const NO_PROJECT = { id: 0, label: t('deliver', 'No Project') }
 const projectOptions = computed(() => [
 	NO_PROJECT,
-	...projects.value.filter((each) => !each.none).map((each) => ({ id: each.id, label: each.name })),
+	...projects.value.filter((each) => !each.none && each.archivedAt === null).map((each) => ({ id: each.id, label: each.name })),
 ])
 const assignedTo = computed(() => projectOptions.value.find((each) => each.id === asset.value?.projectId)
 	?? (asset.value ? { id: asset.value.projectId, label: asset.value.projectName ?? '' } : null))
@@ -198,13 +198,16 @@ async function remove() {
 		<p class="deliver-tab__hint">
 			{{ t('deliver', 'This file is in review in a Project.') }}
 		</p>
+		<p v-if="asset.locked" class="deliver-tab__hint">
+			{{ t('deliver', 'Locked by Deliver because this file has Comments or Approvals.') }}
+		</p>
 	</div>
 	<div v-else class="deliver-tab">
 		<template v-if="isFolder">
 			<NcCheckboxRadioSwitch
 				type="switch"
 				:modelValue="project ? project.autoIntake : intake"
-				:disabled="busy || !filesWrite"
+				:disabled="busy || !filesWrite || project?.archivedAt > 0"
 				@update:modelValue="setIntake">
 				{{ t('deliver', 'Auto Intake: review every media file in this folder') }}
 			</NcCheckboxRadioSwitch>
@@ -226,6 +229,9 @@ async function remove() {
 		</NcCheckboxRadioSwitch>
 		<p v-if="ownedByAutoIntake" class="deliver-tab__hint">
 			{{ t('deliver', 'This folder is on Auto Intake, so the file stays in its Project. Removed, it stays out until it is added for review again.') }}
+		</p>
+		<p v-else-if="isFolder && project?.archivedAt" class="deliver-tab__hint">
+			{{ t('deliver', 'This Project is archived.') }}
 		</p>
 		<p v-else-if="!filesWrite" class="deliver-tab__hint">
 			{{ isFolder
@@ -252,6 +258,11 @@ async function remove() {
 			<template v-if="asset.state === 'missing'">
 				· {{ t('deliver', 'Missing') }}
 			</template>
+		</p>
+		<p v-if="asset?.locked" class="deliver-tab__hint">
+			{{ asset.archived
+				? t('deliver', 'Locked by Deliver because this Version has Comments or Approvals in an archived Project.')
+				: t('deliver', 'Locked by Deliver because this Version has Comments or Approvals: nothing outside Deliver may change the file under them.') }}
 		</p>
 		<p v-if="proxy" class="deliver-tab__hint">
 			{{ proxy }}

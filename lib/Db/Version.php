@@ -105,7 +105,7 @@ class Version extends Entity {
 	protected ?string $derivedError = null;
 	/** When its file was last overwritten under Comments; Comments made before are marked (ADR 0018) */
 	protected ?int $overwrittenAt = null;
-	/** When its file was found deleted for good while its Project was deleted: the Version stays, Missing, until a Member removes it or the Project goes for good (ADR 0015) */
+	/** When its file was found deleted for good while its Project was deleted or archived: the Version stays, Missing, until a Member removes it or the Project goes for good (ADRs 0015, 0024) */
 	protected ?int $fileGoneAt = null;
 	protected int $createdAt = 0;
 

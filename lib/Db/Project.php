@@ -31,6 +31,12 @@ use OCP\AppFramework\Db\Entity;
  * @method void setDeletedAt(?int $deletedAt)
  * @method ?string getDeletedBy()
  * @method void setDeletedBy(?string $deletedBy)
+ * @method ?int getArchivedAt()
+ * @method void setArchivedAt(?int $archivedAt)
+ * @method ?string getArchivedBy()
+ * @method void setArchivedBy(?string $archivedBy)
+ * @method ?string getArchivedKeepers()
+ * @method void setArchivedKeepers(?string $archivedKeepers)
  * @method ?string getNewcomers()
  * @method void setNewcomers(?string $newcomers)
  */
@@ -54,12 +60,18 @@ class Project extends Entity {
 	/** When and by whom it was deleted: a Deleted Project, until it goes for good (ADR 0015) */
 	protected ?int $deletedAt = null;
 	protected ?string $deletedBy = null;
+	/** When and by whom it was archived (ADR 0024) */
+	protected ?int $archivedAt = null;
+	protected ?string $archivedBy = null;
+	/** Who reached it in Files and managed it by an entry as it was archived, as JSON: they keep it in sight once its files are gone */
+	protected ?string $archivedKeepers = null;
 	/** What someone newly given access in Files starts with: view or none; null leaves them as Files has them (ADR 0016) */
 	protected ?string $newcomers = null;
 
 	public function __construct() {
 		$this->addType('folderId', 'integer');
 		$this->addType('deletedAt', 'integer');
+		$this->addType('archivedAt', 'integer');
 		$this->addType('autoIntake', 'boolean');
 		$this->addType('allowOlder', 'boolean');
 		$this->addType('lockFiles', 'boolean');
@@ -80,5 +92,25 @@ class Project extends Entity {
 	/** A Deleted Project (ADR 0015): nobody opens it, nothing runs for it, and it still holds its files */
 	public function isDeleted(): bool {
 		return $this->deletedAt !== null;
+	}
+
+	/** An Archived Project (ADR 0024): read, never changed, and it still holds its files */
+	public function isArchived(): bool {
+		return $this->archivedAt !== null;
+	}
+
+	/** @return list<string> the user ids of getArchivedKeepers() */
+	public function keepers(): array {
+		return $this->archivedKeepers === null ? [] : array_values(array_map('strval', json_decode($this->archivedKeepers, true, flags: JSON_THROW_ON_ERROR)));
+	}
+
+	/** Deleted or archived: its Review Links are closed and nothing about it is notified */
+	public function isClosed(): bool {
+		return $this->isDeleted() || $this->isArchived();
+	}
+
+	/** Whether Auto Intake takes in new files of its folder */
+	public function takesIn(): bool {
+		return $this->autoIntake === true && !$this->isClosed();
 	}
 }

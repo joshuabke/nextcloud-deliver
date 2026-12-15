@@ -46,6 +46,8 @@ return [
 		['name' => 'project_api#update', 'url' => '/api/v1/projects/{id}', 'verb' => 'PUT'],
 		['name' => 'project_api#destroy', 'url' => '/api/v1/projects/{id}', 'verb' => 'DELETE'],
 		['name' => 'project_api#files', 'url' => '/api/v1/projects/{id}/files', 'verb' => 'GET'],
+		['name' => 'project_api#archive', 'url' => '/api/v1/projects/{id}/archive', 'verb' => 'POST'],
+		['name' => 'project_api#unarchive', 'url' => '/api/v1/projects/{id}/archive', 'verb' => 'DELETE'],
 		['name' => 'project_api#deleted', 'url' => '/api/v1/deleted-projects', 'verb' => 'GET'],
 		['name' => 'project_api#restore', 'url' => '/api/v1/deleted-projects/{id}/restore', 'verb' => 'POST'],
 		['name' => 'project_api#deleteForGood', 'url' => '/api/v1/deleted-projects/{id}', 'verb' => 'DELETE'],

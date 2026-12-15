@@ -41,15 +41,37 @@ class ProjectMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return Project[] the Archived Projects */
+	public function findArchived(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->isNotNull('archived_at'));
+		return $this->findEntities($qb);
+	}
+
 	/** Whether the Project is a Deleted Project; a Project deleted for good is none */
 	public function isDeleted(?int $id): bool {
+		return $this->has($id, 'deleted_at');
+	}
+
+	/** Whether the Project is an Archived Project, which may be deleted meanwhile */
+	public function isArchived(?int $id): bool {
+		return $this->has($id, 'archived_at');
+	}
+
+	/** Whether the Project is deleted or archived (Project::isClosed) */
+	public function isClosed(?int $id): bool {
+		return $this->isDeleted($id) || $this->isArchived($id);
+	}
+
+	private function has(?int $id, string $column): bool {
 		if ($id === null) {
 			return false;
 		}
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id')->from($this->getTableName())
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->isNotNull('deleted_at'));
+			->andWhere($qb->expr()->isNotNull($column));
 		$result = $qb->executeQuery();
 		$found = $result->fetchOne() !== false;
 		$result->closeCursor();

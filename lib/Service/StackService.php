@@ -297,7 +297,7 @@ class StackService {
 
 	/**
 	 * Looks at a Version's file wherever it lies: gone for good purges the
-	 * Version unless its Project is deleted, only in the trash makes it Missing, anywhere else it follows
+	 * Version unless its Project is deleted or archived, only in the trash makes it Missing, anywhere else it follows
 	 * the file (stories 18 to 20). Deleting a folder from the trash fires no
 	 * event per file, so this is how those Versions go.
 	 *
@@ -330,11 +330,15 @@ class StackService {
 	 * Version is not Missing, and its name and folder follow the file.
 	 */
 	public function follow(Version $version, File $file): void {
-		if ($version->getState() !== Version::STATE_READY || $version->getName() !== $file->getName()) {
+		$back = $version->getState() !== Version::STATE_READY;
+		if ($back || $version->getName() !== $file->getName()) {
 			$version->setState(Version::STATE_READY);
 			$version->setFileGoneAt(null);
 			$version->setName($file->getName());
 			$this->versions->update($version);
+		}
+		if ($back && !$this->projects->isArchived($version->getProjectId())) {
+			$this->media->resume($version);
 		}
 		$asset = $this->assets->find($version->getAssetId());
 		$parentId = $file->getParent()->getId();
@@ -346,12 +350,13 @@ class StackService {
 
 	/**
 	 * The file is deleted for good: the Version goes with its review data
-	 * (story 19), but while its Project is deleted it stays, Missing, and
-	 * stays so once the Project is restored (ADR 0015).
+	 * (story 19), but while its Project is deleted or archived it stays,
+	 * Missing, and stays so once the Project is restored or taken out of the
+	 * archive (ADRs 0015, 0024).
 	 */
 	public function fileGone(Version $version): void {
 		if ($version->getFileGoneAt() === null) {
-			if (!$this->projects->isDeleted($version->getProjectId())) {
+			if (!$this->projects->isClosed($version->getProjectId())) {
 				$this->purge($version);
 				return;
 			}
