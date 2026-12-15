@@ -50,8 +50,11 @@ class PublicController extends AuthPublicShareController {
 	 * The password form of a link with a password. Core's default renders the
 	 * template of a Files share, which needs an IShare and fails without one,
 	 * so a Review Link brings a form of its own; core still checks the password,
-	 * keeps the session and throttles guessing.
+	 * keeps the session and throttles guessing. The attributes do not come
+	 * along with an override, so they are repeated here.
 	 */
+	#[PublicPage]
+	#[NoCSRFRequired]
 	public function showAuthenticate(): TemplateResponse {
 		return $this->passwordForm(false);
 	}
