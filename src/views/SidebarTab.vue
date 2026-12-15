@@ -25,6 +25,7 @@ import { confirmProjectRemoval, confirmRemoval } from '../confirm.js'
 import { proxiesByFile } from '../filesUploads.js'
 import { n, t } from '../lib/l10n.js'
 import { proxyLine } from '../lib/uploadStatus.js'
+import { tellKept } from '../projectFiles.js'
 
 // The Files app also sets folder, view and active on the web component; only node is used
 const props = defineProps({
@@ -178,10 +179,15 @@ function saveSettings(settings) {
 
 /** Deletes the Project: it goes to Deleted Projects (story 9) */
 async function remove() {
-	if (await confirmProjectRemoval()) {
+	// The sidebar may move on to another folder before the question is there
+	const doomed = project.value
+	const options = await confirmProjectRemoval(doomed)
+	if (options) {
 		await run(async () => {
-			await removeProject(project.value.id)
-			project.value = null
+			tellKept(await removeProject(doomed.id, options))
+			if (project.value?.id === doomed.id) {
+				project.value = null
+			}
 		})
 	}
 }

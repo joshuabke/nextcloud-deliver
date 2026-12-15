@@ -276,6 +276,122 @@ class ProjectApiTest extends TestCase {
 		self::assertSame(200, $this->nc->ocs('DELETE', "/deleted-projects/$projectId")['status']);
 	}
 
+	public function testADeletedProjectTakesItsFilesToTheTrashWhereAsked(): void {
+		$this->nc->put("{$this->root}/cut_v1.mp4", 'not really a video');
+		$this->nc->put("{$this->root}/cut_v2.mp4", 'not really a video');
+		$this->nc->put("{$this->root}/notes.txt", 'none of Deliver\'s');
+		$projectId = $this->createProject($this->nc, $this->nc->fileId($this->root))['id'];
+		self::assertSame(
+			['trash' => true, 'count' => 2, 'size' => 36, 'kept' => [], 'unseen' => 0],
+			$this->nc->ocs('GET', "/projects/$projectId/files")['data'],
+			'told before',
+		);
+
+		self::assertSame(['status' => 200, 'data' => ['kept' => []]], $this->nc->ocs('DELETE', "/projects/$projectId", ['trashFiles' => true]));
+		self::assertSame(404, $this->nc->davStatus('PROPFIND', "{$this->root}/cut_v1.mp4"));
+		self::assertSame(404, $this->nc->davStatus('PROPFIND', "{$this->root}/cut_v2.mp4"));
+		self::assertSame(207, $this->nc->davStatus('PROPFIND', "{$this->root}/notes.txt"), 'what is no Version stays');
+
+		self::assertSame(200, $this->nc->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
+		$states = fn () => array_column($this->nc->ocs('GET', "/projects/$projectId")['data']['assets'][0]['versions'], 'state', 'number');
+		self::assertSame([2 => 'missing', 1 => 'missing'], $states(), 'restored without its files');
+		$this->nc->restoreFromTrash('cut_v2.mp4');
+		self::assertSame([2 => 'ready', 1 => 'missing'], $states(), 'which come back from the trash of Files');
+	}
+
+	public function testTheReviewOfADeletedProjectOutlastsItsFiles(): void {
+		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
+		$this->nc->put("{$this->root}/teaser.mp4", 'not really a video');
+		$projectId = $this->createProject($this->nc, $this->nc->fileId($this->root))['id'];
+		$ids = array_column(array_column($this->nc->ocs('GET', "/projects/$projectId")['data']['assets'], 'versions', 'name'), 0);
+		foreach ($ids as $version) {
+			$this->nc->ocs('POST', "/versions/{$version['id']}/comments", ['inFrame' => 1, 'body' => 'note']);
+		}
+		// A Member with Manage deletes it, the folder being somebody else's: the files go to its owner's trash, out of the Member's reach
+		$asMember = $this->createUser();
+		$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/{$this->root}", 'shareType' => 0, 'shareWith' => end($this->users), 'permissions' => 31]);
+		self::assertSame(200, $asMember->ocs('DELETE', "/projects/$projectId", ['trashFiles' => true])['status']);
+		// teaser.mp4 stays in the trash, cut.mp4 is deleted for good before the restore
+		$this->nc->request('DELETE', '/remote.php/dav/trashbin/' . rawurlencode(getenv('DELIVER_TEST_USER') ?: 'admin') . '/trash/' . $this->trashName('cut.mp4'));
+
+		self::assertSame(200, $asMember->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
+		$shown = $asMember->ocs('GET', "/projects/$projectId")['data']['assets'];
+		self::assertSame(['cut' => 'missing', 'teaser' => 'missing'], array_map(static fn (array $versions) => $versions[0]['state'], array_column($shown, 'versions', 'name')), 'restored with all its review');
+		foreach ($ids as $version) {
+			self::assertSame('note', $this->nc->ocs('GET', "/versions/{$version['id']}/comments")['data']['comments'][0]['body'] ?? null);
+		}
+		$this->nc->restoreFromTrash('teaser.mp4');
+		self::assertSame('ready', array_column($this->nc->ocs('GET', "/projects/$projectId")['data']['assets'], 'versions', 'name')['teaser'][0]['state'], 'its file back from the trash');
+	}
+
+	/** The name a top-level file has in the trash of Files */
+	private function trashName(string $name): string {
+		$trash = $this->nc->request('PROPFIND', '/remote.php/dav/trashbin/' . rawurlencode(getenv('DELIVER_TEST_USER') ?: 'admin') . '/trash', null, ['Depth: 1'])['body'];
+		self::assertSame(1, preg_match('#/trash/(' . preg_quote(rawurlencode($name), '#') . '\.d\d+)/?<#', $trash, $m), "$name is not in the trash");
+		return $m[1];
+	}
+
+	public function testFilesTheMemberMayNotDeleteStayWhenTheProjectIsDeleted(): void {
+		$this->nc->put("{$this->root}/mine.mp4", 'not really a video');
+		$this->nc->mkdir("{$this->root}/folder");
+		$this->nc->put("{$this->root}/folder/kept.mp4", 'not really a video');
+		$asMember = $this->createUser();
+		// On its own a share can always be deleted, which takes it from the Member alone; in a folder Files says no
+		foreach (["/{$this->root}/mine.mp4" => 3, "/{$this->root}/folder" => 3] as $path => $permissions) {
+			$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => $path, 'shareType' => 0, 'shareWith' => end($this->users), 'permissions' => $permissions]);
+		}
+		$asMember->put('own.mp4', 'not really a video');
+		$named = $asMember->ocs('POST', '/projects', ['name' => 'Borrowed'])['data']['id'];
+		$this->projects[] = [$asMember, $named];
+		foreach (['own.mp4', 'mine.mp4', 'folder/kept.mp4'] as $path) {
+			self::assertSame(201, $asMember->ocs('POST', '/assets', ['fileId' => $asMember->fileId($path), 'projectId' => $named])['status'], $path);
+		}
+		$told = $asMember->ocs('GET', "/projects/$named/files")['data'];
+		sort($told['kept']);
+		self::assertSame([1, ['kept.mp4', 'mine.mp4']], [$told['count'], $told['kept']]);
+		self::assertSame(404, $this->createUser()->ocs('GET', "/projects/$named/files")['status'], 'told to nobody else');
+
+		self::assertSame(200, $asMember->ocs('DELETE', "/projects/$named", ['trashFiles' => true])['status']);
+		self::assertSame(404, $asMember->davStatus('PROPFIND', 'own.mp4'));
+		self::assertSame(207, $asMember->davStatus('PROPFIND', 'mine.mp4'), 'still shared with them');
+		self::assertSame(207, $asMember->davStatus('PROPFIND', 'folder/kept.mp4'));
+	}
+
+	public function testAFileSomeoneElseLockedStaysWhenTheProjectIsDeleted(): void {
+		$this->nc->put("{$this->root}/a.mp4", 'not really a video');
+		$this->nc->put("{$this->root}/b.mp4", 'not really a video');
+		$projectId = $this->createProject($this->nc, $this->nc->fileId($this->root))['id'];
+		$asMember = $this->createUser();
+		$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/{$this->root}", 'shareType' => 0, 'shareWith' => end($this->users), 'permissions' => 15]);
+		$lock = '/ocs/v2.php/apps/files_lock/lock/' . $this->nc->fileId("{$this->root}/a.mp4");
+		self::assertSame(200, $asMember->ocsForm('PUT', $lock)['status'], 'locked by someone in Files');
+		try {
+			$told = $this->nc->ocs('GET', "/projects/$projectId/files")['data'];
+			$deleted = $this->nc->ocs('DELETE', "/projects/$projectId", ['trashFiles' => true])['data'];
+			self::assertSame([207, 404], array_map(fn (string $name) => $this->nc->davStatus('PROPFIND', "{$this->root}/$name"), ['a.mp4', 'b.mp4']));
+			self::assertSame(['a.mp4'], $told['kept']);
+			self::assertSame(['kept' => []], $deleted, 'told before, not after');
+		} finally {
+			$asMember->ocsForm('DELETE', $lock);
+		}
+	}
+
+	public function testAFileTooLargeForTheTrashStaysWhenTheProjectIsDeleted(): void {
+		$asMember = $this->createUser();
+		$asMember->put('small.mp4', 'small');
+		$asMember->put('large.mp4', 'not really a video');
+		$named = $asMember->ocs('POST', '/projects', ['name' => 'Done'])['data']['id'];
+		$this->projects[] = [$asMember, $named];
+		foreach (['small.mp4', 'large.mp4'] as $path) {
+			$asMember->ocs('POST', '/assets', ['fileId' => $asMember->fileId($path), 'projectId' => $named]);
+		}
+		// Files deletes for good what is no smaller than the trash may become
+		$this->inNextcloud("\\OCP\\Server::get(\\OCP\\Config\\IUserConfig::class)->setValueString('" . end($this->users) . "', 'files_trashbin', 'trashbin_size', '18');");
+		self::assertSame(['large.mp4'], $asMember->ocs('GET', "/projects/$named/files")['data']['kept']);
+		$asMember->ocs('DELETE', "/projects/$named", ['trashFiles' => true]);
+		self::assertSame([404, 207], [$asMember->davStatus('PROPFIND', 'small.mp4'), $asMember->davStatus('PROPFIND', 'large.mp4')]);
+	}
+
 	public function testAProjectWithAnAssetTheMemberMayNotChangeIsNotDeleted(): void {
 		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
 		$asMember = $this->createUser();

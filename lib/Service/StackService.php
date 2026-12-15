@@ -297,7 +297,7 @@ class StackService {
 
 	/**
 	 * Looks at a Version's file wherever it lies: gone for good purges the
-	 * Version, only in the trash makes it Missing, anywhere else it follows
+	 * Version unless its Project is deleted, only in the trash makes it Missing, anywhere else it follows
 	 * the file (stories 18 to 20). Deleting a folder from the trash fires no
 	 * event per file, so this is how those Versions go.
 	 *
@@ -310,7 +310,7 @@ class StackService {
 		$nodes = $this->root->getById($version->getFileId());
 		if ($nodes === []) {
 			if ($this->fileCache->getByFileId($version->getFileId()) === null) {
-				$this->purge($version);
+				$this->fileGone($version);
 			} else {
 				$this->markMissing($version);
 			}
@@ -332,6 +332,7 @@ class StackService {
 	public function follow(Version $version, File $file): void {
 		if ($version->getState() !== Version::STATE_READY || $version->getName() !== $file->getName()) {
 			$version->setState(Version::STATE_READY);
+			$version->setFileGoneAt(null);
 			$version->setName($file->getName());
 			$this->versions->update($version);
 		}
@@ -341,6 +342,23 @@ class StackService {
 			$asset->setParentId($parentId);
 			$this->assets->update($asset);
 		}
+	}
+
+	/**
+	 * The file is deleted for good: the Version goes with its review data
+	 * (story 19), but while its Project is deleted it stays, Missing, and
+	 * stays so once the Project is restored (ADR 0015).
+	 */
+	public function fileGone(Version $version): void {
+		if ($version->getFileGoneAt() === null) {
+			if (!$this->projects->isDeleted($version->getProjectId())) {
+				$this->purge($version);
+				return;
+			}
+			$version->setFileGoneAt($this->time->getTime());
+			$this->versions->update($version);
+		}
+		$this->markMissing($version);
 	}
 
 	/** Deliver sends this file to the trash and deletes its Version itself (story 141) */

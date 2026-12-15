@@ -1,5 +1,7 @@
 import { spawnDialog } from '@nextcloud/vue/functions/dialog'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import ProjectFilesDialog from './components/ProjectFilesDialog.vue'
+import { getProjectFiles } from './api.js'
 import { t } from './lib/l10n.js'
 
 /**
@@ -28,17 +30,39 @@ export function confirmOtherDate() {
 	})
 }
 
+/** Whether a question about a Project's files is being asked: a second click meanwhile asks no other */
+let asking = false
+
 /**
- * Asks before a Project is deleted; it goes to Deleted Projects first (story 9, ADR 0015).
- *
- * @return {Promise<boolean>} whether the person confirmed
+ * @param {number} id - the Project
+ * @param {object} question - the dialog's name, message and button
+ * @return {Promise<?{trashFiles: boolean}>} whether its files go too; null when the person cancelled
  */
-export function confirmProjectRemoval() {
-	return confirmRemoval(
-		t('deliver', 'Delete Project?'),
-		t('deliver', 'It goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good. The files stay untouched.'),
-		t('deliver', 'Delete Project'),
-	)
+async function askWithFiles(id, question) {
+	if (asking) {
+		return null
+	}
+	asking = true
+	try {
+		// The question does not depend on what it offers on top
+		return await spawnDialog(ProjectFilesDialog, { ...question, files: await getProjectFiles(id).catch(() => null) })
+	} finally {
+		asking = false
+	}
+}
+
+/**
+ * Asks before a Project is deleted, which goes to Deleted Projects first (story 9, ADR 0015), and whether its files go to the trash.
+ *
+ * @param {{id: number, name: string}} project - the Project
+ * @return {Promise<?{trashFiles: boolean}>} whether its files go too; null when the person cancelled
+ */
+export function confirmProjectRemoval(project) {
+	return askWithFiles(project.id, {
+		name: t('deliver', 'Delete Project?'),
+		message: t('deliver', '"{project}" goes to Deleted Projects at the end of the Project list, where it can be restored until it is deleted for good.', { project: project.name }),
+		confirm: t('deliver', 'Delete Project'),
+	})
 }
 
 /**

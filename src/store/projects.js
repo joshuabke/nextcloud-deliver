@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { createNamedProject, createProject, getProject, listProjects, muteProject, removeProject, updateProject } from '../api.js'
 import { t } from '../lib/l10n.js'
+import { tellKept } from '../projectFiles.js'
 
 /**
  * @param {object} project - a Project as the server sends it
@@ -54,8 +55,12 @@ export const useProjectsStore = defineStore('projects', {
 				}
 			}
 		},
-		async remove(id) {
-			await removeProject(id)
+		/**
+		 * @param {number} id - the Project to delete
+		 * @param {{trashFiles: boolean}} options - whether its files go to the trash of Files too
+		 */
+		async remove(id, options) {
+			tellKept(await removeProject(id, options))
 			this.projects = this.projects.filter((each) => each.id !== id)
 			delete this.details[id]
 		},

@@ -147,7 +147,7 @@ class FileEventsListener implements IEventListener {
 	}
 
 	/**
-	 * Deleted for good: the Version goes with its review data (story 19); a
+	 * Deleted for good: the Version goes with its review data (story 19), unless its Project is deleted; a
 	 * Folder Project keeps its Assets without its folder (story 11). Versions
 	 * inside a deleted folder are purged by the next periodic check.
 	 */
@@ -166,7 +166,7 @@ class FileEventsListener implements IEventListener {
 		}
 		$version = $this->versionOf($node);
 		if ($version !== null) {
-			$this->stacks->purge($version);
+			$this->stacks->fileGone($version);
 		}
 	}
 
