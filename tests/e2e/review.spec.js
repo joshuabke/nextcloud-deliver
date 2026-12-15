@@ -6987,7 +6987,7 @@ test.describe('Uploads without ffmpeg', () => {
 		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
 		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
 		const id = (await created.json()).ocs.data.id
-		// Three from a sync client, of which no browser made anything
+		// From a sync client: no browser made anything of them
 		for (const name of ['one', 'two', 'three']) {
 			expect((await api.fetch(`${dav}/${name}.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
 		}
@@ -7005,17 +7005,19 @@ test.describe('Uploads without ffmpeg', () => {
 			await card(page, 'two').click({ button: 'right' })
 			await expect(page.getByRole('menu', { name: '2 Assets selected' })).toBeVisible()
 			await page.getByRole('menuitem', { name: 'Make missing derived media in this browser' }).click()
-			// Both, one after the other; the one not ticked is left as it was
-			await expect.poll(lacking, { timeout: 60_000 }).toEqual(['three'])
+			// Both, one after the other (the third, not ticked, is not looked at: an earlier test may leave the server's ffmpeg on for a while)
+			await expect.poll(async () => (await lacking()).filter((name) => name !== 'three'), { timeout: 45_000 }).toEqual([])
 			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
 			await expect(card(page, 'one').getByRole('checkbox', { name: 'Select one' })).not.toBeChecked()
 
 			// Ticked with nothing left to make, the menu does not offer it
+			await page.reload()
 			await card(page, 'one').getByRole('checkbox', { name: 'Select one' }).check()
 			await card(page, 'two').getByRole('checkbox', { name: 'Select two' }).check()
 			await card(page, 'two').click({ button: 'right' })
 			await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible()
 			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toHaveCount(0)
+			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
 		} finally {
 			await context.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)

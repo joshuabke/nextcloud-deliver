@@ -532,6 +532,8 @@ function openMenu(event, asset) {
 		title: many ? n('deliver', '%n Asset selected', '%n Assets selected', selected.value.length) : null,
 		head: many ? null : assetHead(asset),
 		items: (many ? selectionItems() : assetItems(asset)).filter(Boolean),
+		// Redrawn when the checks of the ticked Assets are in, and only then
+		selection: many,
 	}
 	menuAgain = () => {
 		const fresh = project.value.assets.find((each) => each.id === asset.id)
@@ -585,7 +587,7 @@ function checkOf(asset) {
 			proxyChecks.value[key] = offered === 'cannot' ? { reason: cannotConvert(seen) } : { offered }
 			if (menu.value && menuFor === asset) {
 				menu.value.items = assetItems(asset).filter(Boolean)
-			} else if (menu.value && menuFor === null && selected.value.includes(asset.id)) {
+			} else if (menu.value?.selection && selected.value.includes(asset.id)) {
 				menu.value.items = selectionItems().filter(Boolean)
 			}
 		})
@@ -668,7 +670,10 @@ function lacksDerivedMedia(asset) {
 async function makeMissingFor(assets) {
 	error.value = null
 	selected.value = selected.value.filter((id) => !assets.some((asset) => asset.id === id))
-	const ended = await Promise.all(assets.map((asset) => uploads.makeMissing(asset.versions[0]).catch(() => ({ state: 'failed' }))))
+	// Each card shows its own as soon as it is done, not after the last
+	const ended = await Promise.all(assets.map((asset) => uploads.makeMissing(asset.versions[0])
+		.catch(() => ({ state: 'failed' }))
+		.finally(() => store.fetch(props.id).catch(() => {}))))
 	const failed = ended.find((status) => status.state !== 'ready')
 	if (failed) {
 		error.value = failed.error ?? t('deliver', 'This browser could not make the derived media.')
