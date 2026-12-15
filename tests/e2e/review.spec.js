@@ -6981,6 +6981,48 @@ test.describe('Uploads without ffmpeg', () => {
 			await api.dispose()
 		}
 	})
+	test('ticked Assets get their missing derived media made in this browser from one menu', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const id = (await created.json()).ocs.data.id
+		// Three from a sync client, of which no browser made anything
+		for (const name of ['one', 'two', 'three']) {
+			expect((await api.fetch(`${dav}/${name}.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+		const lacking = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets
+			.filter((asset) => asset.versions[0].derivedFromBrowser.includes('thumbs')).map((asset) => asset.name).sort()
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		const page = await context.newPage()
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await card(page, 'one').getByRole('checkbox', { name: 'Select one' }).check()
+			await card(page, 'two').getByRole('checkbox', { name: 'Select two' }).check()
+			await card(page, 'two').click({ button: 'right' })
+			await expect(page.getByRole('menu', { name: '2 Assets selected' })).toBeVisible()
+			await page.getByRole('menuitem', { name: 'Make missing derived media in this browser' }).click()
+			// Both, one after the other; the one not ticked is left as it was
+			await expect.poll(lacking, { timeout: 60_000 }).toEqual(['three'])
+			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
+			await expect(card(page, 'one').getByRole('checkbox', { name: 'Select one' })).not.toBeChecked()
+
+			// Ticked with nothing left to make, the menu does not offer it
+			await card(page, 'one').getByRole('checkbox', { name: 'Select one' }).check()
+			await card(page, 'two').getByRole('checkbox', { name: 'Select two' }).check()
+			await card(page, 'two').click({ button: 'right' })
+			await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible()
+			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toHaveCount(0)
+		} finally {
+			await context.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
 })
 
 /**

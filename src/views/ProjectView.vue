@@ -567,6 +567,33 @@ function checkKey(version) {
 }
 
 /**
+ * Whether this browser can make what the newest Version of an Asset lacks:
+ * read once from the headers of the file it would decode, the open menu
+ * redrawn once known
+ *
+ * @param {object} asset - an Asset whose newest Version lacks derived media
+ * @return {?object} {offered} or {reason} once read, null while being read
+ */
+function checkOf(asset) {
+	const version = asset.versions[0]
+	const key = checkKey(version)
+	if (proxyChecks.value[key] === undefined) {
+		proxyChecks.value[key] = null
+		// A few range requests for the headers, not the whole file; what the card plays is the lightest file there is
+		inspect(version.playUrl, 0, proxySettings).catch(() => null).then((seen) => {
+			const offered = offer(seen, version.derivedFromBrowser)
+			proxyChecks.value[key] = offered === 'cannot' ? { reason: cannotConvert(seen) } : { offered }
+			if (menu.value && menuFor === asset) {
+				menu.value.items = assetItems(asset).filter(Boolean)
+			} else if (menu.value && menuFor === null && selected.value.includes(asset.id)) {
+				menu.value.items = selectionItems().filter(Boolean)
+			}
+		})
+	}
+	return proxyChecks.value[key]
+}
+
+/**
  * The action for a Version that lacks derived media where the server has no
  * ffmpeg (#168): offered once this browser has read the headers of the file
  * it would decode, the Proxy where there is one, else the original, and can
@@ -577,19 +604,7 @@ function checkKey(version) {
  */
 function missingItem(asset) {
 	const version = asset.versions[0]
-	const key = checkKey(version)
-	const check = proxyChecks.value[key]
-	if (check === undefined) {
-		proxyChecks.value[key] = null
-		// A few range requests for the headers, not the whole file; what the card plays is the lightest file there is
-		inspect(version.playUrl, 0, proxySettings).catch(() => null).then((seen) => {
-			const offered = offer(seen, version.derivedFromBrowser)
-			proxyChecks.value[key] = offered === 'cannot' ? { reason: cannotConvert(seen) } : { offered }
-			if (menu.value && menuFor === asset) {
-				menu.value.items = assetItems(asset).filter(Boolean)
-			}
-		})
-	}
+	const check = checkOf(asset)
 	if (check?.offered === null) {
 		return false
 	}
@@ -631,11 +646,34 @@ function missingFromFileItem(asset) {
  * @return {object[]} the menu entries, none where nothing is missing
  */
 function missingEntries(asset) {
+	return lacksDerivedMedia(asset) ? [missingItem(asset), missingFromFileItem(asset)].filter(Boolean) : []
+}
+
+/**
+ * @param {object} asset - an Asset
+ * @return {boolean} whether its newest Version lacks derived media this browser could make, its Manager asking and no pass on it already
+ */
+function lacksDerivedMedia(asset) {
 	const newest = asset.versions[0]
-	if (!asset.manages || !newest.derivedFromBrowser?.length || !newest.playUrl || uploads.passing(newest.id)) {
-		return []
+	return Boolean(asset.manages && newest.derivedFromBrowser?.length && newest.playUrl && !uploads.passing(newest.id))
+}
+
+/**
+ * Makes what each of several Assets lacks in this browser, one pass after the
+ * other (convertInTurn); each card shows how far its own has got, and the
+ * first reason one of them could not is said
+ *
+ * @param {object[]} assets - Assets whose newest Version lacks derived media
+ */
+async function makeMissingFor(assets) {
+	error.value = null
+	selected.value = selected.value.filter((id) => !assets.some((asset) => asset.id === id))
+	const ended = await Promise.all(assets.map((asset) => uploads.makeMissing(asset.versions[0]).catch(() => ({ state: 'failed' }))))
+	const failed = ended.find((status) => status.state !== 'ready')
+	if (failed) {
+		error.value = failed.error ?? t('deliver', 'This browser could not make the derived media.')
 	}
-	return [missingItem(asset), missingFromFileItem(asset)].filter(Boolean)
+	await store.fetch(props.id).catch(() => {})
 }
 
 /**
@@ -761,8 +799,11 @@ function selectionItems() {
 		]
 	}
 	const failed = assets.filter((asset) => asset.versions[0].processingFailed)
+	// Those this browser has found it can make, once it has read their headers
+	const lacking = assets.filter((asset) => lacksDerivedMedia(asset) && checkOf(asset)?.offered === 'make')
 	return [
 		failed.length > 0 && { label: t('deliver', 'Process again'), icon: retryIcon, action: () => processAgain(failed) },
+		lacking.length > 0 && { label: t('deliver', 'Make missing derived media in this browser'), icon: proxyIcon, action: () => makeMissingFor(lacking) },
 		{ label: t('deliver', 'Set a Due Date'), icon: dueIcon, action: () => { dueFor.value = assets } },
 		{ label: t('deliver', 'Move to Project…'), icon: moveIcon, action: () => openAssign(assets) },
 		{ label: t('deliver', 'Clear the selection'), icon: clearIcon, action: () => { selected.value = [] } },
