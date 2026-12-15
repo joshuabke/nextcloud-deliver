@@ -37,3 +37,9 @@ Zweite Wahl ist **C**, falls das Icon in der Kopfleiste so viel Gewicht haben so
 - `kopfleiste.png`: alle Varianten in der nachgebauten Kopfleiste.
 
 Gerendert mit Chromium headless (Playwright chromium-1208) in 1:1-Pixeln.
+
+## C mit großem Play (15.12., auf Wunsch)
+
+- **C2** (`c2-negativ-play-gross`): das Play so groß, dass das D rundum mindestens 2,5 Einheiten breit bleibt (bei 16 px etwa 1,7 px). Dreieck etwa doppelt so hoch wie in C.
+- **C3** (`c3-negativ-play-maximal`): dasselbe mit 2 Einheiten Wand (bei 16 px etwa 1,3 px), das Maximum, bevor das D bei 16 px zerfällt.
+- Vergleich: `c-gross.html`, `c-gross.png`.
