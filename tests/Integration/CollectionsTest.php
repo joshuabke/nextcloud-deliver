@@ -107,6 +107,35 @@ class CollectionsTest extends TestCase {
 		self::assertNotContains($project, array_column($this->guest->ocs('GET', '/projects')['data'], 'id'), 'a file in the owner\'s trash opens for nobody else');
 	}
 
+	public function testAFileItsOwnerTrashedKeepsTheReviewOfWhoeverItWasSharedWith(): void {
+		$this->shareWithGuest('clients/acme/cut.mp4', 19);
+		$project = $this->guest->ocs('POST', '/projects', ['name' => 'Guest cut'])['data']['id'];
+		// The lock would stop what this tests: the owner deleting the file under its Comments
+		$this->guest->ocs('PUT', "/projects/$project", ['lockFiles' => false]);
+		$enabled = $this->guest->ocs('POST', '/assets', ['fileId' => $this->guest->fileId('cut.mp4'), 'projectId' => $project]);
+		self::assertSame(201, $enabled['status'], json_encode($enabled['data']));
+		$versionId = $enabled['data']['versionId'];
+		self::assertSame(201, $this->guest->ocs('POST', "/versions/$versionId/comments", ['inFrame' => 4, 'body' => 'keep me'])['status']);
+
+		// In the owner's trash the file is out of the guest's reach, but not gone
+		$this->owner->delete('clients/acme/cut.mp4');
+		$shown = $this->guest->ocs('GET', "/projects/$project");
+		self::assertSame(200, $shown['status']);
+		self::assertSame(['missing'], array_column($shown['data']['assets'][0]['versions'] ?? [], 'state'), 'Missing while it waits in the trash');
+
+		$this->owner->restoreFromTrash('cut.mp4');
+		$assets = $this->guest->ocs('GET', "/projects/$project")['data']['assets'];
+		self::assertSame(['cut'], array_column($assets, 'name'), 'restored, the file brings its Asset back');
+		$comments = $this->guest->ocs('GET', "/versions/$versionId/comments")['data']['comments'];
+		self::assertSame(['keep me'], array_column($comments, 'body'), 'with the Comments made while it was shared');
+
+		// Deleted for good, it takes its review with it (story 19)
+		$this->owner->delete('clients/acme/cut.mp4');
+		$this->owner->emptyTrash();
+		self::assertSame([], $this->guest->ocs('GET', "/projects/$project")['data']['assets']);
+		self::assertSame(404, $this->guest->ocs('GET', "/versions/$versionId/comments")['status']);
+	}
+
 	public function testAVersionWhoseFileIsNotSharedStaysClosed(): void {
 		$project = $this->owner->ocs('POST', '/projects', ['name' => 'Acme spot'])['data']['id'];
 		$cut = $this->enable('clients/acme/cut.mp4', $project);
