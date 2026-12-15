@@ -43,3 +43,7 @@ Gerendert mit Chromium headless (Playwright chromium-1208) in 1:1-Pixeln.
 - **C2** (`c2-negativ-play-gross`): das Play so groß, dass das D rundum mindestens 2,5 Einheiten breit bleibt (bei 16 px etwa 1,7 px). Dreieck etwa doppelt so hoch wie in C.
 - **C3** (`c3-negativ-play-maximal`): dasselbe mit 2 Einheiten Wand (bei 16 px etwa 1,3 px), das Maximum, bevor das D bei 16 px zerfällt.
 - Vergleich: `c-gross.html`, `c-gross.png`.
+
+## Gewählt: C2, Play weiter rechts (15.12., Joshua)
+
+`c2r-negativ-play-rechts`: wie C2, das Play beginnt eine Einheit weiter rechts (x 7,5 statt 6,5) und ist dafür etwas kleiner (halbe Höhe 6,3 statt 6,85), damit der Rand am Bauch 2,5 bleibt. Vergleich: `c2-rechts.html`, `c2-rechts.png`. Noch nicht in `img/` und `src/` eingebaut.
