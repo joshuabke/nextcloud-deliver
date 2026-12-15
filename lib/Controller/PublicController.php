@@ -18,6 +18,7 @@ use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\Files\NotFoundException;
+use OCP\IL10N;
 use OCP\IRequest;
 use OCP\ISession;
 use OCP\IURLGenerator;
@@ -40,8 +41,37 @@ class PublicController extends AuthPublicShareController {
 		private ReviewerService $reviewers,
 		private IUserSession $userSession,
 		private IInitialState $initialState,
+		private IL10N $l10n,
 	) {
 		parent::__construct($appName, $request, $session, $urls);
+	}
+
+	/**
+	 * The password form of a link with a password. Core's default renders the
+	 * template of a Files share, which needs an IShare and fails without one,
+	 * so a Review Link brings a form of its own; core still checks the password,
+	 * keeps the session and throttles guessing.
+	 */
+	public function showAuthenticate(): TemplateResponse {
+		return $this->passwordForm(false);
+	}
+
+	protected function showAuthFailed(): TemplateResponse {
+		return $this->passwordForm(true);
+	}
+
+	/** A Review Link hands out no temporary passwords, so asking for one is answered like a wrong password */
+	protected function showIdentificationResult(bool $success): TemplateResponse {
+		return $this->passwordForm(true);
+	}
+
+	private function passwordForm(bool $wrong): TemplateResponse {
+		return new TemplateResponse(Application::APP_ID, 'authenticate', [
+			'title' => $this->l10n->t('This review is protected by a password'),
+			'label' => $this->l10n->t('Password'),
+			'submit' => $this->l10n->t('Open'),
+			'wrong' => $wrong ? $this->l10n->t('The password is not right. Please try again.') : null,
+		], TemplateResponse::RENDER_AS_GUEST);
 	}
 
 	#[PublicPage]
