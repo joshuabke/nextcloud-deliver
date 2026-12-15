@@ -22,6 +22,7 @@ use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception as DbException;
+use OCP\Files\Cache\IFileAccess;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
@@ -58,6 +59,7 @@ class StackService {
 		private MemberMapper $members,
 		private RemovedMapper $removed,
 		private IRootFolder $root,
+		private IFileAccess $fileCache,
 		private ITimeFactory $time,
 		private IDBConnection $db,
 		private AttachmentStore $attachmentFiles,
@@ -298,11 +300,20 @@ class StackService {
 	 * Version, only in the trash makes it Missing, anywhere else it follows
 	 * the file (stories 18 to 20). Deleting a folder from the trash fires no
 	 * event per file, so this is how those Versions go.
+	 *
+	 * A web request finds files only through the mounts of whoever asks, so a
+	 * file shared with them that its owner put in their own trash is not
+	 * found at all (#381): only the file cache, which knows every user's
+	 * files, tells that apart from a file deleted for good.
 	 */
 	public function check(Version $version): void {
 		$nodes = $this->root->getById($version->getFileId());
 		if ($nodes === []) {
-			$this->purge($version);
+			if ($this->fileCache->getByFileId($version->getFileId()) === null) {
+				$this->purge($version);
+			} else {
+				$this->markMissing($version);
+			}
 			return;
 		}
 		foreach ($nodes as $node) {
