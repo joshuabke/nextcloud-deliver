@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.24.0 – 2026-12-15
+
+### Added
+
+- Delete a Project together with its files ([#384](https://github.com/joshuabke/nextcloud-deliver/pull/384)).
+- Archive finished Projects ([#385](https://github.com/joshuabke/nextcloud-deliver/pull/385)).
+- Make missing derived media for several Assets at once ([#387](https://github.com/joshuabke/nextcloud-deliver/pull/387)).
+
+### Fixed
+
+- Review lost when the owner of a shared file moves it to the trash ([#383](https://github.com/joshuabke/nextcloud-deliver/pull/383)).
+
 ## 0.23.0 – 2026-12-11
 
 ### Added
