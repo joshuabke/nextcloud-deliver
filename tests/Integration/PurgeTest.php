@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\Deliver\Tests\Integration;
+
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Taking Deliver out of an instance: disabling it lifts its file locks and
+ * keeps its data, `occ deliver:purge` deletes the data and disables it, and
+ * the files in review stay as they are. Like the other occ-driven tests this
+ * runs inside the Nextcloud container. It leaves Deliver enabled again, with
+ * empty tables, for the tests after it.
+ */
+class PurgeTest extends TestCase {
+	private NextcloudClient $admin;
+	private NextcloudClient $nc;
+	private string $owner;
+	private string $root;
+	private int $projectId;
+	private int $versionId;
+
+	protected function setUp(): void {
+		$this->admin = new NextcloudClient(
+			getenv('DELIVER_TEST_URL') ?: 'http://localhost',
+			getenv('DELIVER_TEST_USER') ?: 'admin',
+			getenv('DELIVER_TEST_PASSWORD') ?: 'adminadmin123',
+		);
+		$this->owner = 'deliver-purge-' . bin2hex(random_bytes(4));
+		$password = 'Deliver-' . bin2hex(random_bytes(8));
+		$this->admin->ocsForm('POST', '/ocs/v2.php/cloud/users', ['userid' => $this->owner, 'password' => $password]);
+		$this->nc = $this->admin->withUser($this->owner, $password);
+		$this->root = 'deliver-test-' . bin2hex(random_bytes(4));
+		$this->nc->mkdir($this->root);
+		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
+		$created = $this->nc->ocs('POST', '/projects', ['folderId' => $this->nc->fileId($this->root)]);
+		self::assertSame(201, $created['status'], json_encode($created['data']));
+		$this->projectId = $created['data']['id'];
+		$this->versionId = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'][0]['id'];
+		$comment = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 5, 'body' => 'warmer please']);
+		self::assertSame(201, $comment['status'], json_encode($comment['data']));
+	}
+
+	protected function tearDown(): void {
+		self::occ('app:enable deliver');
+		$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/{$this->owner}");
+	}
+
+	/** @return array{0: int, 1: string} exit code and output of an occ command */
+	private static function occ(string $arguments): array {
+		exec('php /var/www/html/occ ' . $arguments . ' 2>&1', $output, $code);
+		return [$code, implode("\n", $output)];
+	}
+
+	private static function tableExists(string $table): bool {
+		$code = sprintf("require '/var/www/html/lib/base.php'; echo json_encode(\\OCP\\Server::get(\\OCP\\IDBConnection::class)->tableExists(%s));", var_export($table, true));
+		exec('php -r ' . escapeshellarg($code), $output);
+		return json_decode((string)end($output), true) === true;
+	}
+
+	public function testDisablingLiftsTheLocksAndKeepsTheData(): void {
+		$path = "{$this->root}/cut.mp4";
+		$locked = $this->nc->lockedBy($path) !== null;
+
+		self::assertSame(0, self::occ('app:disable deliver')[0]);
+		self::assertNull($this->nc->lockedBy($path), 'nobody is locked out of a file while Deliver is off');
+		self::assertTrue(self::tableExists('deliver_comments'), 'its data stays');
+
+		self::assertSame(0, self::occ('app:enable deliver')[0]);
+		$comments = $this->nc->ocs('GET', "/versions/{$this->versionId}/comments");
+		self::assertSame([200, 1], [$comments['status'], count($comments['data']['comments'])], 'and is there again');
+		if ($locked) {
+			exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\ScanProjects' --output=json", $listed);
+			exec('php /var/www/html/occ background-job:execute ' . json_decode(implode('', $listed), true)[0]['id'] . ' --force-execute 2>&1');
+			self::assertSame('Deliver', $this->nc->lockedBy($path), 'the hourly scan locks it again');
+		}
+	}
+
+	public function testPurgeTakesDeliverOutAndLeavesTheFiles(): void {
+		$path = "{$this->root}/cut.mp4";
+		[$refused] = self::occ('deliver:purge --no-interaction');
+		self::assertSame(1, $refused, 'not without --yes');
+		self::assertTrue(self::tableExists('deliver_projects'));
+
+		[$code, $output] = self::occ('deliver:purge --yes');
+		self::assertSame(0, $code, $output);
+		foreach (['deliver_projects', 'deliver_versions', 'deliver_comments', 'deliver_reviewers', 'deliver_review_links'] as $table) {
+			self::assertFalse(self::tableExists($table), "$table is gone");
+		}
+		self::assertStringNotContainsString('"deliver"', self::occ('app:list --enabled --output=json')[1], 'Deliver is disabled');
+		self::assertNull($this->nc->lockedBy($path), 'its lock is gone');
+		self::assertSame('not really a video', $this->nc->get($path), 'the file is as it was');
+		self::assertSame(201, $this->nc->davStatus('PUT', "{$this->root}/cut_v2.mp4", 'the next cut'), 'and the folder takes files');
+
+		self::assertSame(0, self::occ('app:enable deliver')[0], 'enabling it again starts afresh');
+		$projects = $this->nc->ocs('GET', '/projects');
+		self::assertSame(200, $projects['status']);
+		self::assertNotContains($this->projectId, array_column($projects['data'], 'id'), 'with none of the old Projects');
+	}
+}

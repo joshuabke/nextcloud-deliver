@@ -167,6 +167,19 @@ Every check below works through the web UI without SSH access (including on host
 
 **Backups:** Deliver stores all data in Nextcloud's database (`oc_deliver_*` tables) and derived media in app data, so a standard Nextcloud backup covers everything. Deliver intentionally has no separate table dump (tables include Reviewer emails and link password hashes).
 
+## Removing Deliver
+
+Disabling Deliver keeps all of its data, so that enabling it again finds everything as it was; it only lifts its file locks, which nothing would release while it is off, and the hourly scan sets them again once it is back. Nextcloud runs an app's uninstall steps on every disable, which is why disabling never deletes anything.
+
+`occ app:remove deliver` deletes the code and nothing else. To take everything out, Projects, Comments, Review Links, Reviewers with their addresses, derived media, file locks, background jobs and settings, purge first:
+
+```sh
+occ deliver:purge        # asks before it deletes; --yes for scripts
+occ app:remove deliver
+```
+
+The purge leaves Deliver disabled; `occ app:enable deliver` instead starts it afresh, with empty tables. The files in review stay where they are, untouched.
+
 ## Deployment
 
 `deploy/` contains a ready-to-use Docker Compose setup for self-hosting: Nextcloud with `ffmpeg` and VAAPI drivers, PostgreSQL, Redis, a Cron container and an optional derived-media worker. See [deploy/README.md](../deploy/README.md).
