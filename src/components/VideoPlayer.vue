@@ -1515,6 +1515,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 				<NcActions
 					v-if="captions.length"
 					variant="tertiary"
+					class="deliver-player__captions"
 					:pressed="captionLanguage !== null"
 					:aria-label="t('deliver', 'Captions')"
 					:title="t('deliver', 'Captions')">
@@ -2027,9 +2028,24 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	}
 }
 
-/* A narrow player has no room for the Guides button beside a Range: it steps aside while one is set, and G still works */
-@container deliver-player (max-width: 640px) {
+/*
+ * A narrow player has no room for the Guides button beside a Range: it steps aside while one is set, and G still works.
+ * How narrow depends on the menus after it, measured with the Comment panel open: the CC button, the quality menu, both.
+ */
+@container deliver-player (max-width: 680px) {
 	.deliver-player__chip ~ .deliver-player__guides {
+		display: none;
+	}
+}
+
+@container deliver-player (max-width: 800px) {
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__quality) {
+		display: none;
+	}
+}
+
+@container deliver-player (max-width: 880px) {
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__quality) {
 		display: none;
 	}
 }

@@ -1110,15 +1110,55 @@ test.describe('Review view', () => {
 		await expect(guides.locator('svg')).toHaveCount(0)
 		await page.keyboard.press('g')
 		await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
-		// A narrow player gives a Range the room of the button, which comes back without it
-		await page.setViewportSize({ width: 1024, height: 640 })
-		await page.keyboard.press('i')
-		const chip = page.locator('.deliver-player__chip')
-		await expect(page.getByRole('button', { name: 'Guides' })).toBeHidden()
-		const timecode = await page.locator('.deliver-player__timecode').boundingBox()
-		expect((await chip.boundingBox()).x).toBeGreaterThanOrEqual(timecode.x + timecode.width)
-		await page.keyboard.press('Escape')
-		await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+		// A narrow player gives a Range the room of the button, with the quality menu and the CC button too, and it comes back
+		// wherever there is room; the menus are forced, as the test clip takes neither a Proxy nor Captions
+		const versionCall = /\/api\/v1\/(versions|projects)\/\d+(\?|$)/
+		const timecodeEnd = async () => {
+			const box = await page.locator('.deliver-player__timecode').boundingBox()
+			return box.x + box.width
+		}
+		for (const extra of [{}, { captions: true }, { quality: true }, { captions: true, quality: true }]) {
+			await page.unroute(versionCall)
+			await page.route(versionCall, async (route) => {
+				const response = await route.fetch()
+				const body = await response.json()
+				const walk = (node) => {
+					if (node && typeof node === 'object') {
+						if (node.id === stack[0].id && 'derived' in node) {
+							if (extra.quality) {
+								node.derived = { ...node.derived, proxy: { ...node.derived?.proxy, state: 'ready', url: node.url, resolution: 180 } }
+							}
+							if (extra.captions) {
+								node.captions = [{ language: 'de', url: node.url }]
+							}
+						}
+						Object.values(node).forEach(walk)
+					}
+				}
+				walk(body)
+				await route.fulfill({ response, json: body })
+			})
+			await page.setViewportSize({ width: 1024, height: 640 })
+			await page.reload()
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect(page.locator('.deliver-player__quality')).toHaveCount(extra.quality ? 1 : 0)
+			await expect(page.locator('.deliver-player__captions')).toHaveCount(extra.captions ? 1 : 0)
+			await page.keyboard.press('i')
+			const chip = page.locator('.deliver-player__chip')
+			for (let width = 1024; width <= 1344; width += 20) {
+				await page.setViewportSize({ width, height: 640 })
+				await expect.poll(async () => (await page.locator('.deliver-player').boundingBox()).width).toBeLessThan(width)
+				if (await page.getByRole('button', { name: 'Guides' }).isVisible()) {
+					expect((await chip.boundingBox()).x, `${JSON.stringify(extra)} at ${width} px`).toBeGreaterThanOrEqual(await timecodeEnd() - 0.5)
+				}
+			}
+			await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+			await page.setViewportSize({ width: 1024, height: 640 })
+			await expect(page.getByRole('button', { name: 'Guides' })).toBeHidden()
+			await page.keyboard.press('Escape')
+			await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+		}
+		await page.unroute(versionCall)
 		await page.setViewportSize({ width: 1280, height: 720 })
 
 		// Compare frames both pictures alike
