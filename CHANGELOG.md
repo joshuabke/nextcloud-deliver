@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1 – 2026-12-16
+
+- Download all on a Review Link giving a TAR on a Mac ([#392](https://github.com/joshuabke/nextcloud-deliver/pull/392)).
+
 ## 0.24.0 – 2026-12-15
 
 ### Added
