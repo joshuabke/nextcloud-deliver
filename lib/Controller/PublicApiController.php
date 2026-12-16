@@ -10,6 +10,7 @@ use OCA\Deliver\Db\LinkActivityMapper;
 use OCA\Deliver\Db\Reviewer;
 use OCA\Deliver\Db\Version;
 use OCA\Deliver\Http\RangeFileResponse;
+use OCA\Deliver\Http\ZipRequest;
 use OCA\Deliver\Service\AccessDeniedException;
 use OCA\Deliver\Service\ApprovalService;
 use OCA\Deliver\Service\Captions;
@@ -187,7 +188,7 @@ class PublicApiController extends PublicShareController {
 			if ($zipped === []) {
 				return new Response(Http::STATUS_NOT_FOUND);
 			}
-			$zip = new ZipResponse($this->request, $link->title() !== '' ? $link->title() : 'download');
+			$zip = new ZipResponse(new ZipRequest($this->request), $link->title() !== '' ? $link->title() : 'download');
 			$names = [];
 			foreach ($zipped as $version) {
 				// downloadable() found it
