@@ -1,4 +1,5 @@
 <script setup>
+import guidesIcon from '@mdi/svg/svg/aspect-ratio.svg?raw'
 import frameIcon from '@mdi/svg/svg/camera-outline.svg?raw'
 import menuIcon from '@mdi/svg/svg/chevron-down.svg?raw'
 import caretIcon from '@mdi/svg/svg/chevron-up.svg?raw'
@@ -29,15 +30,18 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import CommentCard from './CommentCard.vue'
 import DrawingLayer from './DrawingLayer.vue'
 import DrawToolbar from './DrawToolbar.vue'
+import GuidesLayer from './GuidesLayer.vue'
 import WaveformStage from './WaveformStage.vue'
 import { useFullscreen } from '../composables/fullscreen.js'
 import { useGestures } from '../composables/gestures.js'
+import { useGuides } from '../composables/guides.js'
 import { useLongPress } from '../composables/longpress.js'
 import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
 import { COLORS, drawingsAt } from '../lib/drawing.js'
 import { frameFileName } from '../lib/frameImage.js'
 import { TAP_SLOP } from '../lib/gestures.js'
+import { GUIDES, guidesShown } from '../lib/guides.js'
 import { actionFor } from '../lib/hotkeys.js'
 import { n, t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
@@ -202,6 +206,8 @@ function showOnBar(comment) {
 	barCard.value = { ...barCard.value, id: comment.id }
 	store.selected = comment.id
 }
+/** The guides over the picture (story 194): this browser's choice, the same in every player */
+const { guides, pickRatio, toggleSafe, toggle: toggleGuides } = useGuides()
 const tool = ref('pen')
 const color = ref(COLORS[0])
 /** The picture's own size, for placing drawings on it */
@@ -841,7 +847,7 @@ function setSpeed(rate) {
  */
 function onKey(event) {
 	const action = actionFor(event)
-	if (action === null || (action === 'comment' && !props.canComment) || (action === 'downloadFrame' && !framePicture.value)) {
+	if (action === null || (action === 'comment' && !props.canComment) || (action === 'guides' && props.version.audioOnly) || (action === 'downloadFrame' && !framePicture.value)) {
 		return
 	}
 	event.preventDefault()
@@ -857,6 +863,7 @@ function onKey(event) {
 		markOut,
 		comment,
 		clearRange,
+		guides: toggleGuides,
 		downloadFrame,
 	}
 	actions[action]()
@@ -1042,6 +1049,12 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 							:height="strip.sheetHeight" />
 					</svg>
 				</svg>
+				<GuidesLayer
+					v-if="(source || still) && !version.audioOnly"
+					:pictureWidth="picture.width || version.width || 0"
+					:pictureHeight="picture.height || version.height || 0"
+					:ratio="guides.ratio"
+					:safe="guides.safe" />
 				<DrawingLayer
 					v-if="(source || still) && !version.audioOnly"
 					v-model:draft="draft"
@@ -1371,6 +1384,28 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 							{{ t('deliver', 'Captions: {language}', { language: languageName(each.language, locale) }) }}
 						</NcActionButton>
 					</template>
+					<template v-if="!version.audioOnly">
+						<NcActionSeparator />
+						<NcActionButton
+							:modelValue="guides.ratio === null"
+							type="radio"
+							closeAfterClick
+							@click="pickRatio(null)">
+							{{ t('deliver', 'No guide') }}
+						</NcActionButton>
+						<NcActionButton
+							v-for="each in GUIDES"
+							:key="each.id"
+							:modelValue="guides.ratio === each.id"
+							type="radio"
+							closeAfterClick
+							@click="pickRatio(each.id)">
+							{{ t('deliver', 'Guide: {ratio}', { ratio: each.label }) }}
+						</NcActionButton>
+						<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">
+							{{ t('deliver', 'Safe margins') }}
+						</NcActionButton>
+					</template>
 					<NcActionSeparator />
 					<NcActionButton
 						v-for="each in modesFor(clock)"
@@ -1496,8 +1531,40 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 					</template>
 				</NcButton>
 				<NcActions
+					v-if="!version.audioOnly"
+					variant="tertiary"
+					class="deliver-player__guides"
+					:pressed="guidesShown(guides)"
+					:aria-label="t('deliver', 'Guides')"
+					:title="t('deliver', 'Guides (G)')">
+					<template #icon>
+						<NcIconSvgWrapper :svg="guidesIcon" />
+					</template>
+					<NcActionButton
+						:modelValue="guides.ratio === null"
+						type="radio"
+						closeAfterClick
+						@click="pickRatio(null)">
+						{{ t('deliver', 'No guide') }}
+					</NcActionButton>
+					<NcActionButton
+						v-for="each in GUIDES"
+						:key="each.id"
+						:modelValue="guides.ratio === each.id"
+						type="radio"
+						closeAfterClick
+						@click="pickRatio(each.id)">
+						{{ each.label }}
+					</NcActionButton>
+					<NcActionSeparator />
+					<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">
+						{{ t('deliver', 'Safe margins') }}
+					</NcActionButton>
+				</NcActions>
+				<NcActions
 					v-if="captions.length"
 					variant="tertiary"
+					class="deliver-player__captions"
 					:pressed="captionLanguage !== null"
 					:aria-label="t('deliver', 'Captions')"
 					:title="t('deliver', 'Captions')">
@@ -1543,6 +1610,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 				<NcButton
 					v-if="framePicture"
 					variant="tertiary"
+					class="deliver-player__frame-download"
 					:disabled="!source"
 					:aria-label="t('deliver', 'Download the Frame as PNG (Shift+S)')"
 					:title="t('deliver', 'Download the Frame as PNG (Shift+S)')"
@@ -2017,6 +2085,43 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 
 @container deliver-player (max-width: 390px) {
 	.deliver-player__controls--comment .deliver-player__duration {
+		display: none;
+	}
+}
+
+/*
+ * A narrow player has no room for the Guides button beside a Range: it steps aside while one is set, and G still works.
+ * How narrow depends on what follows it, measured with the Comment panel open: the CC button, the quality menu and the
+ * Frame download button. With the last, the row runs out at 648 px alone, 704 px with CC, 848 px with the quality menu
+ * and 920 px with both.
+ */
+@container deliver-player (max-width: 680px) {
+	.deliver-player__chip ~ .deliver-player__guides {
+		display: none;
+	}
+}
+
+@container deliver-player (max-width: 736px) {
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__frame-download) {
+		display: none;
+	}
+}
+
+@container deliver-player (max-width: 800px) {
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__quality) {
+		display: none;
+	}
+}
+
+@container deliver-player (max-width: 880px) {
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__quality),
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__quality):has(~ .deliver-player__frame-download) {
+		display: none;
+	}
+}
+
+@container deliver-player (max-width: 960px) {
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__quality):has(~ .deliver-player__frame-download) {
 		display: none;
 	}
 }

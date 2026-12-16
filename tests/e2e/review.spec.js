@@ -1412,6 +1412,172 @@ test.describe('Review view', () => {
 		await expect.poll(shown).toEqual([])
 	})
 
+	test('Guides frame the picture in another aspect ratio under a mask, with safe margins, remembered in this browser, in Compare, on a Review Link and on a phone (#397)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		const files = ['guides.webm', 'guides_v2.webm']
+		const assetOf = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json())
+			.ocs.data.assets.find((each) => each.name.startsWith('guides'))
+		const versionCall = /\/api\/v1\/(versions|projects)\/\d+(\?|$)/
+		let phone
+		try {
+			for (const name of files) {
+				expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+			}
+			await expect.poll(async () => (await assetOf())?.versions.length).toBe(2)
+			const stack = (await assetOf()).versions
+			const token = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data.token
+			/** Where a video's picture shows inside its element, and where the guide's frame stands */
+			const pictureOf = (video) => video.evaluate((element) => {
+				const box = element.getBoundingClientRect()
+				const scale = Math.min(box.width / element.videoWidth, box.height / element.videoHeight)
+				const [width, height] = [element.videoWidth * scale, element.videoHeight * scale]
+				return { x: box.left + (box.width - width) / 2, y: box.top + (box.height - height) / 2, width, height }
+			})
+			const expectFramed = async (video, frame, ratio) => {
+				const picture = await pictureOf(video)
+				const box = await frame.boundingBox()
+				expect(box.width / box.height).toBeCloseTo(ratio, 1)
+				// As wide or as high as the picture, in its middle
+				expect(Math.max(box.width / picture.width, box.height / picture.height)).toBeCloseTo(1, 1)
+				expect(box.x + box.width / 2).toBeCloseTo(picture.x + picture.width / 2, 0)
+				expect(box.y + box.height / 2).toBeCloseTo(picture.y + picture.height / 2, 0)
+			}
+
+			await page.goto(`/apps/deliver/versions/${stack[0].id}`)
+			const video = page.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			const guides = page.locator('.deliver-player .deliver-guides')
+			// Nothing over the picture until someone picks a guide
+			await expect(guides.locator('svg')).toHaveCount(0)
+			await page.getByRole('button', { name: 'Guides' }).click()
+			await page.getByRole('menuitemradio', { name: '2.39:1' }).click()
+			await expectFramed(video, guides.locator('.deliver-guides__frame'), 2.39)
+			await expect(guides.locator('.deliver-guides__mask')).toHaveCount(1)
+			await page.getByRole('button', { name: 'Guides' }).click()
+			await page.getByRole('menuitemradio', { name: '9:16' }).click()
+			await expectFramed(video, guides.locator('.deliver-guides__frame'), 9 / 16)
+			await page.getByRole('button', { name: 'Guides' }).click()
+			await page.getByRole('menuitemcheckbox', { name: 'Safe margins' }).click()
+			await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
+			await page.keyboard.press('Escape')
+
+			// Remembered in this browser; G hides them and brings them back
+			await page.reload()
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expectFramed(video, guides.locator('.deliver-guides__frame'), 9 / 16)
+			await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
+			await page.keyboard.press('g')
+			await expect(guides.locator('svg')).toHaveCount(0)
+			await page.keyboard.press('g')
+			await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
+			// A narrow player gives a Range the room of the button, with the quality menu, the CC button and the Frame download
+			// button too, and it comes back wherever there is room; the menus are forced, as the test clip takes neither a Proxy
+			// nor Captions
+			const timecodeEnd = async () => {
+				const box = await page.locator('.deliver-player__timecode').boundingBox()
+				return box.x + box.width
+			}
+			for (const extra of [{}, { captions: true }, { quality: true }, { captions: true, quality: true }]) {
+				await page.unroute(versionCall)
+				await page.route(versionCall, async (route) => {
+					const response = await route.fetch()
+					const body = await response.json()
+					const walk = (node) => {
+						if (node && typeof node === 'object') {
+							if (node.id === stack[0].id && 'derived' in node) {
+								if (extra.quality) {
+									node.derived = { ...node.derived, proxy: { ...node.derived?.proxy, state: 'ready', url: node.url, resolution: 180 } }
+								}
+								if (extra.captions) {
+									node.captions = [{ language: 'de', url: node.url }]
+								}
+							}
+							Object.values(node).forEach(walk)
+						}
+					}
+					walk(body)
+					await route.fulfill({ response, json: body })
+				})
+				await page.setViewportSize({ width: 1024, height: 640 })
+				await page.reload()
+				await expect(video).toHaveJSProperty('readyState', 4)
+				await expect(page.locator('.deliver-player__quality')).toHaveCount(extra.quality ? 1 : 0)
+				await expect(page.locator('.deliver-player__captions')).toHaveCount(extra.captions ? 1 : 0)
+				await page.keyboard.press('i')
+				const chip = page.locator('.deliver-player__chip')
+				for (let width = 1024; width <= 1424; width += 20) {
+					await page.setViewportSize({ width, height: 640 })
+					await expect.poll(async () => (await page.locator('.deliver-player').boundingBox()).width).toBeLessThan(width)
+					if (await page.getByRole('button', { name: 'Guides' }).isVisible()) {
+						expect((await chip.boundingBox()).x, `${JSON.stringify(extra)} at ${width} px`).toBeGreaterThanOrEqual(await timecodeEnd() - 0.5)
+					}
+				}
+				await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+				await page.setViewportSize({ width: 1024, height: 640 })
+				await expect(page.getByRole('button', { name: 'Guides' })).toBeHidden()
+				await page.keyboard.press('Escape')
+				await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+			}
+			await page.unroute(versionCall)
+			await page.setViewportSize({ width: 1280, height: 720 })
+
+			// Compare frames both pictures alike
+			await page.goto(`/apps/deliver/compare/${stack[0].id}/${stack[1].id}`)
+			const sides = page.locator('.deliver-compare__side')
+			await expect(sides.locator('video').first()).toHaveJSProperty('readyState', 4)
+			for (const index of [0, 1]) {
+				await expectFramed(sides.nth(index).locator('video'), sides.nth(index).locator('.deliver-guides__frame'), 9 / 16)
+			}
+			await page.getByRole('button', { name: 'Guides' }).click()
+			await page.getByRole('menuitemradio', { name: '1:1' }).click()
+			await expectFramed(sides.nth(1).locator('video'), sides.nth(1).locator('.deliver-guides__frame'), 1)
+			// Beside a Range in a narrow window it steps aside there too, so nothing in the row reaches into the next, and comes back
+			await page.keyboard.press('i')
+			await expect(page.getByRole('button', { name: 'Clear the Range (Esc)' })).toBeVisible()
+			const clear = () => page.locator('.deliver-compare__controls').evaluate((row) => {
+				const player = row.closest('.deliver-compare').getBoundingClientRect()
+				const parts = [...row.querySelectorAll('button, input, .deliver-compare__timecode')].map((each) => each.getBoundingClientRect()).filter((box) => box.width > 0)
+				return parts.every((box, i) => box.left >= (parts[i - 1]?.right ?? player.left) - 0.5 && box.right <= player.right + 0.5)
+			})
+			for (let width = 1024; width <= 1264; width += 20) {
+				await page.setViewportSize({ width, height: 720 })
+				await expect.poll(clear, `Compare at ${width} px`).toBe(true)
+			}
+			await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+			await page.setViewportSize({ width: 1024, height: 720 })
+			await expect(page.getByRole('button', { name: 'Guides' })).toBeHidden()
+			await page.keyboard.press('Escape')
+			await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+			await page.setViewportSize({ width: 1280, height: 720 })
+			await page.evaluate(() => localStorage.removeItem('deliver.guides'))
+
+			// A Reviewer on a phone, through a Review Link, picks one from the player's menu
+			phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+			const reviewer = await phone.newPage()
+			await reviewer.goto(`/apps/deliver/s/${token}/versions/${stack[0].id}`)
+			const phoneVideo = reviewer.locator('video.deliver-player__video')
+			await expect(phoneVideo).toHaveJSProperty('readyState', 4)
+			await reviewer.getByRole('button', { name: 'Playback settings' }).tap()
+			await reviewer.getByRole('menuitemradio', { name: 'Guide: 4:5' }).tap()
+			await expectFramed(phoneVideo, reviewer.locator('.deliver-player .deliver-guides__frame'), 4 / 5)
+		} finally {
+			// Nothing of it is left for the tests after it: no route, no Guides choice, no phone, and no stack in the Project's grid
+			await phone?.close()
+			await page.unroute(versionCall)
+			await page.setViewportSize({ width: 1280, height: 720 })
+			await page.evaluate(() => localStorage.removeItem('deliver.guides')).catch(() => {})
+			const asset = await assetOf()
+			if (asset) {
+				await api.delete(`/ocs/v2.php/apps/deliver/api/v1/assets/${asset.id}/files?format=json`)
+			}
+			for (const name of files) {
+				await api.fetch(`${dav}/${name}`, { method: 'DELETE' })
+			}
+			await api.dispose()
+		}
+	})
+
 	test('the timeline hover scrubs through what plays where this browser cannot play the Scrub Proxy', async () => {
 		// ffmpeg makes the clip's Scrub Proxy, an H.264 MP4, which open-source Chromium does not decode
 		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
