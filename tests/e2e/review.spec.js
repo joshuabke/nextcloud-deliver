@@ -1180,16 +1180,18 @@ test.describe('Review view', () => {
 	test('Guides frame the picture in another aspect ratio under a mask, with safe margins, remembered in this browser, in Compare, on a Review Link and on a phone (#397)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const dav = `/remote.php/dav/files/${USER}/${folder}`
-		for (const name of ['guides.webm', 'guides_v2.webm']) {
-			expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
-		}
-		const stackOf = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json())
-			.ocs.data.assets.find((each) => each.name.startsWith('guides'))?.versions ?? []
-		await expect.poll(async () => (await stackOf()).length).toBe(2)
-		const stack = await stackOf()
-		const token = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data.token
-		await api.dispose()
+		const files = ['guides.webm', 'guides_v2.webm']
+		const assetOf = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json())
+			.ocs.data.assets.find((each) => each.name.startsWith('guides'))
+		const versionCall = /\/api\/v1\/(versions|projects)\/\d+(\?|$)/
+		let phone
 		try {
+			for (const name of files) {
+				expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+			}
+			await expect.poll(async () => (await assetOf())?.versions.length).toBe(2)
+			const stack = (await assetOf()).versions
+			const token = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data.token
 			/** Where a video's picture shows inside its element, and where the guide's frame stands */
 			const pictureOf = (video) => video.evaluate((element) => {
 				const box = element.getBoundingClientRect()
@@ -1236,7 +1238,6 @@ test.describe('Review view', () => {
 			await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
 			// A narrow player gives a Range the room of the button, with the quality menu and the CC button too, and it comes back
 			// wherever there is room; the menus are forced, as the test clip takes neither a Proxy nor Captions
-			const versionCall = /\/api\/v1\/(versions|projects)\/\d+(\?|$)/
 			const timecodeEnd = async () => {
 				const box = await page.locator('.deliver-player__timecode').boundingBox()
 				return box.x + box.width
@@ -1316,7 +1317,7 @@ test.describe('Review view', () => {
 			await page.evaluate(() => localStorage.removeItem('deliver.guides'))
 
 			// A Reviewer on a phone, through a Review Link, picks one from the player's menu
-			const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+			phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
 			const reviewer = await phone.newPage()
 			await reviewer.goto(`/apps/deliver/s/${token}/versions/${stack[0].id}`)
 			const phoneVideo = reviewer.locator('video.deliver-player__video')
@@ -1324,17 +1325,20 @@ test.describe('Review view', () => {
 			await reviewer.getByRole('button', { name: 'Playback settings' }).tap()
 			await reviewer.getByRole('menuitemradio', { name: 'Guide: 4:5' }).tap()
 			await expectFramed(phoneVideo, reviewer.locator('.deliver-player .deliver-guides__frame'), 4 / 5)
-			await phone.close()
 		} finally {
-			// Asset and files go, so the stack does not stand in the Project's grid for the tests after it
-			const cleanup = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
-			const asset = (await (await cleanup.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json())
-				.ocs.data.assets.find((each) => each.name.startsWith('guides'))
-			if (asset) {
-				await cleanup.delete(`/ocs/v2.php/apps/deliver/api/v1/assets/${asset.id}/files?format=json`)
-			}
-			await cleanup.dispose()
+			// Nothing of it is left for the tests after it: no route, no Guides choice, no phone, and no stack in the Project's grid
+			await phone?.close()
+			await page.unroute(versionCall)
 			await page.setViewportSize({ width: 1280, height: 720 })
+			await page.evaluate(() => localStorage.removeItem('deliver.guides')).catch(() => {})
+			const asset = await assetOf()
+			if (asset) {
+				await api.delete(`/ocs/v2.php/apps/deliver/api/v1/assets/${asset.id}/files?format=json`)
+			}
+			for (const name of files) {
+				await api.fetch(`${dav}/${name}`, { method: 'DELETE' })
+			}
+			await api.dispose()
 		}
 	})
 
