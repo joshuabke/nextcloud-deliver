@@ -772,7 +772,9 @@ OC.L10N.register(
 		"Filter: {name}": "Filter: {name}",
 		"Today": "Heute",
 		"Tomorrow": "Morgen",
-		"Comment (C)": "Kommentieren (C)"
+		"Comment (C)": "Kommentieren (C)",
+		"This review is protected by a password": "Dieses Review ist durch ein Passwort geschützt",
+		"The password is not right. Please try again.": "Das Passwort stimmt nicht. Bitte versuchen Sie es noch einmal."
 	},
 	undefined
 );

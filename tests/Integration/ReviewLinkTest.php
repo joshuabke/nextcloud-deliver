@@ -54,6 +54,12 @@ class ReviewLinkTest extends TestCase {
 		return new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
 	}
 
+	/** The CSRF token a page hands its forms */
+	private static function requestToken(string $page): string {
+		self::assertSame(1, preg_match('/name="requesttoken" value="([^"]+)"/', $page, $match), 'the form carries a request token');
+		return html_entity_decode($match[1]);
+	}
+
 	/** @return array<string, int> Asset name → newest Version id */
 	private function assets(): array {
 		$assets = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'];
@@ -130,10 +136,24 @@ class ReviewLinkTest extends TestCase {
 		$visitor = $this->visitor($link);
 		$versionId = $this->assets()['cut'];
 
-		$protected = $this->change($link['id'], ['password' => 'Review-' . bin2hex(random_bytes(6)), 'expireDate' => '2099-12-31']);
+		$password = 'Review-' . bin2hex(random_bytes(6));
+		$protected = $this->change($link['id'], ['password' => $password, 'expireDate' => '2099-12-31']);
 		self::assertSame([true, '2099-12-31'], [$protected['hasPassword'], $protected['expireDate']]);
 		self::assertSame(303, $visitor->raw('')['status'], 'core asks for the password');
 		self::assertSame(404, $visitor->call('GET', "/api/context?versionId=$versionId")['status'], 'the API answers nothing until the password is given');
+
+		// The form core asks on, which a Review Link brings itself: core's own needs a Files share
+		$form = $visitor->raw('/authenticate/showshare');
+		self::assertSame(200, $form['status'], 'the password form opens');
+		self::assertStringContainsString('name="password"', $form['body']);
+		$wrong = $visitor->form('/authenticate/showshare', ['password' => 'not-the-password', 'requesttoken' => self::requestToken($form['body'])]);
+		self::assertSame(200, $wrong['status'], 'a wrong password shows the form again');
+		self::assertStringContainsString('role="alert"', $wrong['body']);
+		self::assertSame(404, $visitor->call('GET', "/api/context?versionId=$versionId")['status'], 'and opens nothing');
+		$given = $visitor->form('/authenticate/showshare', ['password' => $password, 'requesttoken' => self::requestToken($wrong['body'])]);
+		self::assertSame(303, $given['status'], 'the right password leads on to the review page');
+		self::assertSame(200, $visitor->call('GET', "/api/context?versionId=$versionId")['status'], 'and opens the API to this browser');
+		self::assertSame(404, $visitor->otherDevice()->call('GET', "/api/context?versionId=$versionId")['status'], 'but not to another one');
 
 		$this->change($link['id'], ['password' => '', 'expireDate' => '']);
 		self::assertSame(200, $visitor->raw('')['status']);
