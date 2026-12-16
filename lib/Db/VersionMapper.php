@@ -174,6 +174,26 @@ class VersionMapper extends Mapper {
 		return $qb->executeStatement() === 1;
 	}
 
+	/** Notes that a browser's pass was heard of now, or the original read (story 201) */
+	public function setPassAt(int $id, int $now): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('pass_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+	}
+
+	/** @return Version[] Versions nobody was told of yet, whose file is there, the newest first */
+	public function findUntold(int $limit): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->isNull('told_at'))
+			->andWhere($qb->expr()->eq('state', $qb->createNamedParameter(Version::STATE_READY)))
+			->orderBy('id', 'DESC')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
 	/** Copies an Asset's Project onto its Versions */
 	public function setProjectOfAsset(int $assetId, ?int $projectId): void {
 		$qb = $this->db->getQueryBuilder();

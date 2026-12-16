@@ -670,6 +670,12 @@ class ProjectService {
 		return [];
 	}
 
+	/** A browser's pass without a Proxy is still at the Version (story 201) */
+	public function passProgress(string $uid, int $versionId): array {
+		$this->media->passProgress($this->writableVersion($uid, $versionId));
+		return [];
+	}
+
 	/**
 	 * A Proxy handed in: made by a browser where the server has no ffmpeg
 	 * (ADR 0019), or by hand with and without ffmpeg (ADR 0020), uploaded

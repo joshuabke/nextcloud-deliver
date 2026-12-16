@@ -416,6 +416,7 @@ class DerivedMedia {
 			// may be about to say that it does, or be handing it in right now, so nobody is asked yet (askBrowserPass);
 			// nor is anyone told of the Version before the browser had its time for the rest (tellWhenReady)
 			if ($this->needsProxy($version, (int)filesize($path)) || $version->getHasVideo() || $version->getHasAudio() && $waveform === null) {
+				$this->versions->setPassAt($version->getId(), $this->time->getTime());
 				$this->jobList->scheduleAfter(AskBrowserPass::class, $this->time->getTime() + self::BROWSER_LAPSE, $version->getId());
 			}
 			return;
@@ -1097,6 +1098,7 @@ class DerivedMedia {
 		$version->setProxyState(self::STATE_RUNNING);
 		$version->setDerivedError(null);
 		$this->versions->update($version);
+		$this->passProgress($version);
 	}
 
 	/**
@@ -1253,6 +1255,7 @@ class DerivedMedia {
 		$this->notifications->browserPassDone($version);
 		// Without ffmpeg the same browser's Thumbnail Strip and Waveform come after the Proxy: they have their time again
 		if ($version->getToldAt() === null && $this->withoutFfmpeg()) {
+			$this->passProgress($version);
 			$this->jobList->scheduleAfter(AskBrowserPass::class, $this->time->getTime() + self::BROWSER_LAPSE, $version->getId());
 		}
 		$this->tellWhenReady($version->getId());
@@ -1296,43 +1299,47 @@ class DerivedMedia {
 	 * (story 201): read, with the Proxy it takes, its Thumbnail Strip if it has
 	 * a picture and its Waveform if it has sound; a Still at once. Where one of
 	 * them failed, or the file could not be read, its Managers hear of that
-	 * instead, once nothing else is on its way. Without ffmpeg a Proxy that
-	 * failed is a browser's to make again (askBrowserPass), and only a browser
-	 * makes a Thumbnail Strip and other audio's Waveform: once it had its time
-	 * (`$lapsed`), what it did not bring holds nothing up, but a Proxy still
-	 * does. Called wherever derived media are done; telling happens once, so a
-	 * regeneration, a retry or the file written again tells nobody anew.
+	 * instead, once nothing else is on its way. With ffmpeg, one that nothing
+	 * makes (ffmpeg came after the read, a lower Proxy bitrate threshold) is
+	 * queued. Without ffmpeg a Proxy that failed is a browser's to make again
+	 * (askBrowserPass), and only a browser makes a Thumbnail Strip and other
+	 * audio's Waveform: they hold the Version up until no browser's pass has
+	 * reported for two minutes (passAt), a Proxy for good. Called wherever
+	 * derived media are done; telling happens once, so a regeneration, a retry
+	 * or the file written again tells nobody anew.
 	 *
-	 * @param bool $lapsed the time a browser has for its pass is up (AskBrowserPass)
+	 * @return ?int seconds until a browser's pass has had its time, when only that holds the Version up
 	 */
-	public function tellWhenReady(int $versionId, bool $lapsed = false): void {
+	public function tellWhenReady(int $versionId): ?int {
 		// Telling never fails what made the derived media
 		try {
-			$this->tell($versionId, $lapsed);
+			return $this->tell($versionId);
 		} catch (\Throwable $e) {
 			$this->logger->warning('Deliver could not tell of Version {version}', ['version' => $versionId, 'exception' => $e]);
+			return null;
 		}
 	}
 
-	private function tell(int $versionId, bool $lapsed): void {
+	private function tell(int $versionId): ?int {
 		$version = $this->versions->find($versionId);
 		$file = $version === null || $version->getToldAt() !== null || $version->getState() !== Version::STATE_READY ? null : $this->fileOf($version);
 		if ($version === null || $file === null) {
-			return;
+			return null;
 		}
 		if (Reviewable::image($file->getMimeType())) {
 			$this->arrivals->ready($version);
-			return;
+			return null;
 		}
 		$content = $file->getMTime() . ':' . $file->getSize();
 		if ($version->getPlayable() === null) {
 			if ($version->getDerivedError() !== null && $this->jobs->findPending($versionId, Job::KIND_PROBE) === null) {
 				$this->arrivals->failed($version, [Job::KIND_PROBE], $content);
 			}
-			return;
+			return null;
 		}
 		// Not looked for anew: in a background job that would put cron's PATH in the web server's place (Ffmpeg::probe)
 		$without = $this->withoutFfmpegNow ?? !$this->ffmpeg->available();
+		$quiet = $this->time->getTime() - (int)$version->getPassAt();
 		$failed = [];
 		foreach ([
 			Job::KIND_PROXY => $this->needsProxy($version, (int)$file->getSize()),
@@ -1340,11 +1347,21 @@ class DerivedMedia {
 			Job::KIND_WAVEFORM => (bool)$version->getHasAudio(),
 		] as $kind => $needed) {
 			$state = self::stateOf($version, $kind);
-			if (!$needed || $state === self::STATE_READY || $without && $lapsed && $kind !== Job::KIND_PROXY && $state === self::STATE_NONE) {
+			if (!$needed || $state === self::STATE_READY) {
 				continue;
 			}
+			if ($without && $kind !== Job::KIND_PROXY && $state === self::STATE_NONE) {
+				if ($quiet >= self::BROWSER_LAPSE) {
+					continue;
+				}
+				return self::BROWSER_LAPSE - $quiet;
+			}
+			if (!$without && $state === self::STATE_NONE && $this->jobs->findPending($versionId, $kind) === null) {
+				$this->enqueue($versionId, $kind);
+				return null;
+			}
 			if ($state !== self::STATE_FAILED || $without && $kind === Job::KIND_PROXY) {
-				return;
+				return null;
 			}
 			$failed[] = $kind;
 		}
@@ -1353,6 +1370,43 @@ class DerivedMedia {
 		} else {
 			$this->arrivals->failed($version, $failed, $content);
 		}
+		return null;
+	}
+
+	/**
+	 * Looks at a Version again, some time after it was read: whether a browser
+	 * still has to make its Proxy (askBrowserPass), else whether it can be told
+	 * of (tellWhenReady). The AskBrowserPass job and the hourly scan look so.
+	 *
+	 * @return ?int seconds until it is to be looked at again, null when it is settled
+	 */
+	public function lookAgain(int $versionId): ?int {
+		return $this->askBrowserPass($versionId) ?? $this->tellWhenReady($versionId);
+	}
+
+	/**
+	 * Looks again at the newest Versions nobody was told of (story 201): with
+	 * ffmpeg installed after they were read, or a Proxy bitrate threshold
+	 * lowered since, nothing else would make what they lack, ask for it or tell.
+	 */
+	public function lookAtUntold(int $limit): void {
+		foreach ($this->versions->findUntold($limit) as $version) {
+			try {
+				$this->lookAgain($version->getId());
+			} catch (\Throwable $e) {
+				$this->logger->warning('Deliver could not look at Version {version}', ['version' => $version->getId(), 'exception' => $e]);
+			}
+		}
+	}
+
+	/**
+	 * A browser's pass at a Version without a Proxy reports that it is still
+	 * at it, also while it waits for its turn behind another, so that the
+	 * Version is not told of before its Thumbnail Strip and Waveform come
+	 * (story 201). A pass with a Proxy reports through proxyProgress.
+	 */
+	public function passProgress(Version $version): void {
+		$this->versions->setPassAt($version->getId(), $this->time->getTime());
 	}
 
 	/**

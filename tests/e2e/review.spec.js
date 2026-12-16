@@ -7458,6 +7458,9 @@ test.describe('Uploads without ffmpeg', () => {
 			const versionId = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets[0]?.versions[0].id
 			return versionId && (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${versionId}?format=json`)).json()).ocs.data.versions[0].derived
 		}
+		// A pass without a Proxy says that it is at the Version, so nobody is told of it before its strip (story 201)
+		const reports = []
+		page.on('request', (request) => request.url().includes('/pass/progress') && reports.push(request.method()))
 		try {
 			await login(page)
 			await page.goto(`/apps/files/files?dir=/${folder}`)
@@ -7465,6 +7468,7 @@ test.describe('Uploads without ffmpeg', () => {
 			// VP9 plays as it is, so no Proxy; the pass decodes it all the same, also without an H.264 encoder for the Scrub Proxy
 			await expect.poll(async () => (await derived())?.thumbs.state, { timeout: 60_000 }).toBe('ready')
 			expect((await derived()).proxy.state).toBe('none')
+			expect(reports).toContain('POST')
 		} finally {
 			await context.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)

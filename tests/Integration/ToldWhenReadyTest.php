@@ -271,14 +271,51 @@ class ToldWhenReadyTest extends TestCase {
 		self::assertSame($once, $this->told());
 	}
 
+	/** The minutes pass: what a browser's pass last said of this Version, or its read, lies so far back */
+	private function passAgo(int $versionId, int $seconds): void {
+		exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; \\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeStatement("UPDATE *PREFIX*deliver_versions SET pass_at = ' . (time() - $seconds) . ' WHERE id = ' . $versionId . '");') . ' 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+	}
+
 	public function testWithoutFfmpegWhatNoBrowserBringsHoldsItUpOnlyForAWhile(): void {
 		$this->withoutFfmpeg();
 		// As from a sync client: it plays as it is, and no browser makes its Thumbnail Strip
 		$id = $this->versionOf($this->deliver('cut.mp4', self::H264));
 		$this->worker();
+		$this->cron($id);
 		self::assertSame([[], []], $this->told(), 'the uploading browser may still bring it');
+		$this->passAgo($id, 121);
 		$this->cron($id);
 		self::assertSame([['New Version 1 of cut'], ['Version 1 of cut.mp4 is ready for review']], $this->told());
 		self::assertSame('none', $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0]['derived']['thumbs']['state']);
+	}
+
+	public function testWithoutFfmpegABrowserPassThatReportsHoldsItUpUntilItStops(): void {
+		$this->withoutFfmpeg();
+		// Three clips at once: the pass of the last waits for the other two
+		$id = $this->versionOf($this->deliver('cut.mp4', self::H264));
+		$this->worker();
+		$this->passAgo($id, 300);
+		self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/pass/progress")['status']);
+		$this->cron($id);
+		self::assertSame([[], []], $this->told(), 'its pass is at it');
+		self::assertSame(403, $this->member->ocs('POST', "/versions/$id/pass/progress")['status'], 'only from whoever manages it, who hands it in');
+
+		// The tab closed
+		$this->passAgo($id, 121);
+		$this->cron($id);
+		self::assertSame([['New Version 1 of cut'], ['Version 1 of cut.mp4 is ready for review']], $this->told());
+	}
+
+	public function testAVersionReadWithoutFfmpegGetsItsDerivedMediaOnceFfmpegCame(): void {
+		$this->withoutFfmpeg();
+		$id = $this->versionOf($this->deliver('cut.mp4', self::H264));
+		$this->worker();
+		self::assertSame(200, $this->admin->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
+		exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\ScanProjects' --output=json", $listed);
+		exec('php /var/www/html/occ background-job:execute ' . json_decode(implode('', $listed), true)[0]['id'] . ' --force-execute 2>&1');
+		$this->worker();
+		self::assertSame('ready', $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0]['derived']['thumbs']['state'], 'the hourly scan queued what nothing else would');
+		self::assertSame([['New Version 1 of cut'], ['Version 1 of cut.mp4 is ready for review']], $this->told());
 	}
 }

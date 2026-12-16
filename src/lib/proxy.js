@@ -6,7 +6,7 @@
  * fit into memory. The rules come from proxyPlan.js.
  */
 import axios from '@nextcloud/axios'
-import { chunkSizeFor, errorMessage, getVersion, giveProxy, giveScrub, giveThumbs, giveWaveform, reportProxy, uploadsUrl } from '../api.js'
+import { chunkSizeFor, errorMessage, getVersion, giveProxy, giveScrub, giveThumbs, giveWaveform, reportPass, reportProxy, uploadsUrl } from '../api.js'
 import { t } from './l10n.js'
 import { AUDIO_BITRATE, fits, lowerTarget, needsProxy, plays, proxyBytes, proxySize, SCRUB_BITRATE, scrubFits, scrubSize, THUMB_WIDTH, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
 import { unsupported } from './unsupported.js'
@@ -632,10 +632,13 @@ export async function handInPass(versionId, making, status, controller) {
 		dropProxy(making, status, controller)
 		return false
 	}
-	// Also while the Proxy uploads, which takes minutes for a long one: silent for two minutes, the server takes this tab as gone
+	// Also while the Proxy uploads, which takes minutes for a long one: silent for two minutes, the server takes this tab as gone.
+	// A pass without a Proxy reports too, also while it waits its turn, so that nobody is told of the Version before its Thumbnail Strip and Waveform (story 201)
 	let reported = Promise.resolve()
 	const report = () => {
-		if (status.proxy && ['running', 'uploading'].includes(status.state)) {
+		if (!status.proxy && ['running', 'handing'].includes(status.state)) {
+			reportPass(versionId).catch(() => {})
+		} else if (status.proxy && ['running', 'uploading'].includes(status.state)) {
 			reported = reportProxy(versionId, status.state === 'running' ? status.progress : 99).catch((error) => {
 				// A Proxy came by hand meanwhile, or ffmpeg makes one: this one is not wanted any more (ADR 0020)
 				if (error.response?.status === 409 && status.state === 'running') {

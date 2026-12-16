@@ -66,6 +66,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setFileGoneAt(?int $fileGoneAt)
  * @method ?int getToldAt()
  * @method void setToldAt(?int $toldAt)
+ * @method ?int getPassAt()
+ * @method void setPassAt(?int $passAt)
  * @method ?string getFailureTold()
  * @method void setFailureTold(?string $failureTold)
  * @method int getCreatedAt()
@@ -116,6 +118,8 @@ class Version extends Entity {
 	protected ?int $toldAt = null;
 	/** The modification time and size ("mtime:size") of the file its Managers were last told the derived media of failed, so that they hear once per content */
 	protected ?string $failureTold = null;
+	/** Without ffmpeg: when its original was read or a browser's pass at it last reported, from which a browser has two minutes to bring what it makes (story 201) */
+	protected ?int $passAt = null;
 
 	public function __construct() {
 		$this->addType('projectId', 'integer');
@@ -138,5 +142,6 @@ class Version extends Entity {
 		$this->addType('fileGoneAt', 'integer');
 		$this->addType('createdAt', 'integer');
 		$this->addType('toldAt', 'integer');
+		$this->addType('passAt', 'integer');
 	}
 }
