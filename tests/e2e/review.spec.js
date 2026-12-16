@@ -91,13 +91,48 @@ test.describe('Review view', () => {
 		await page.getByRole('link', { name: folder, exact: true }).click()
 		await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`))
 
-		// The Project list finds a Project by name, and a right click opens it too
+		// The Project list finds a Project by name (story 198), and a right click on its tile opens it too
 		await page.goto('/apps/deliver/')
-		await page.getByRole('searchbox', { name: 'Find a Project' }).fill(folder)
-		await expect(page.locator('.deliver-project-card')).toHaveCount(1)
+		const search = page.getByRole('searchbox', { name: 'Search all Projects' })
+		await search.fill(folder)
+		const projects = page.locator('.deliver-search__group[data-kind=projects]')
+		await expect(projects.getByRole('link')).toHaveText([folder])
+		await projects.getByRole('link').click()
+		await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`))
+		await page.goto('/apps/deliver/')
 		await tile.click({ button: 'right' })
 		await page.getByRole('menuitem', { name: 'Open', exact: true }).click()
 		await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`))
+	})
+
+	test('the search on the Project list finds a Comment and opens the Review view at it', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const word = 'pelican' + randomBytes(3).toString('hex')
+		const made = await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${versionId}/comments?format=json`, { data: { inFrame: 25, body: `The ${word} flies in too early, cut a second` } })
+		const commentId = (await made.json()).ocs.data.id
+		await api.dispose()
+		try {
+			await page.goto('/apps/deliver/')
+			await page.getByRole('searchbox', { name: 'Search all Projects' }).fill(word.toUpperCase())
+			const comments = page.locator('.deliver-search__group[data-kind=comments]')
+			const hit = comments.getByRole('link')
+			await expect(hit).toHaveCount(1)
+			// Author, timecode at 25 fps, the text with the match marked, and where it is
+			await expect(hit).toContainText(USER)
+			await expect(hit).toContainText('00:00:01:00')
+			await expect(hit.locator('mark')).toHaveText(word)
+			await expect(hit).toContainText(`· V1 · ${folder}`)
+			await expect(page.locator('.deliver-project-card')).toHaveCount(0)
+			await hit.click()
+			await expect(page).toHaveURL(new RegExp(`/versions/${versionId}(\\?comment=${commentId})?$`))
+			// Back on the list, the search is as it was left
+			await page.goBack()
+			await expect(page.locator('.deliver-search__group[data-kind=comments]').getByRole('link')).toHaveCount(1)
+		} finally {
+			const cleanup = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+			await cleanup.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${commentId}?format=json`)
+			await cleanup.dispose()
+		}
 	})
 
 	test('deleting a Project sends its files to the trash where the Member switches that on', async ({ playwright }) => {

@@ -129,7 +129,8 @@ class SearchTest extends TestCase {
 		$this->share("{$this->word}_folder");
 		self::assertSame([$folder['data']['id']], array_column($this->search($this->guest, $this->word)['projects'], 'id'));
 		$this->guest->move("{$this->word}_folder", 'renamed');
-		self::assertSame([], $this->search($this->guest, $this->word)['projects'], 'under another name in their Files, not by the owner\'s');	}
+		self::assertSame([], $this->search($this->guest, $this->word)['projects'], 'under another name in their Files, not by the owner\'s');
+	}
 
 	private function share(string $path): void {
 		$shared = $this->owner->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
@@ -137,6 +138,19 @@ class SearchTest extends TestCase {
 		]);
 		self::assertSame(200, $shared['status'], json_encode($shared['data']));
 		$this->shareIds[] = (int)$shared['data']['id'];
+	}
+
+	public function testNextcloudsUnifiedSearchFindsTheSame(): void {
+		$project = $this->owner->ocs('POST', '/projects', ['name' => 'Spot'])['data']['id'];
+		$cut = $this->enable("spot/{$this->word}_cut.mp4", $project);
+		$this->comment($cut['versionId'], "the {$this->word} jumps too early");
+		$unified = fn (NextcloudClient $who) => $who->ocsForm('GET', '/ocs/v2.php/search/providers/deliver/search?' . http_build_query(['term' => $this->word]));
+
+		$found = $unified($this->owner);
+		self::assertSame(200, $found['status'], json_encode($found['data']));
+		self::assertSame(["{$this->word}_cut", "the {$this->word} jumps too early"], array_column($found['data']['entries'], 'title'));
+		self::assertStringEndsWith("/versions/{$cut['versionId']}", $found['data']['entries'][0]['resourceUrl']);
+		self::assertSame([], $unified($this->guest)['data']['entries'], 'nothing of a Project they do not see');
 	}
 
 	public function testPercentAndUnderscoreAreTakenLiterallyAndOneLetterFindsNothing(): void {
