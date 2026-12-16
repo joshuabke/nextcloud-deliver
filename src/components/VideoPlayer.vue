@@ -201,7 +201,7 @@ function showOnBar(comment) {
 	barCard.value = { ...barCard.value, id: comment.id }
 	store.selected = comment.id
 }
-/** The guides over the picture (story 191): this browser's choice, the same in every player */
+/** The guides over the picture (story 194): this browser's choice, the same in every player */
 const { guides, pickRatio, toggleSafe, toggle: toggleGuides } = useGuides()
 const tool = ref('pen')
 const color = ref(COLORS[0])

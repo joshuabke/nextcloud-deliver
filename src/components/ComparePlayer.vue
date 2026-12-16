@@ -75,7 +75,7 @@ const { outPoint, loop, range, loopsWhole, markIn, markOut, clearRange, wrapFrom
 const { mixing, start: startMix, hear, together, late } = useSoundMix()
 /** Each pass of the loop plays the other side (A2c); off until asked for, every time */
 const alternate = ref(false)
-/** The guides over both pictures (story 191), as in the player */
+/** The guides over both pictures (story 194), as in the player */
 const { guides, pickRatio, toggleSafe, toggle: toggleGuides } = useGuides()
 /** Each side's picture size once its video knows it, so the guides sit on the picture */
 const pictures = ref({ a: null, b: null })

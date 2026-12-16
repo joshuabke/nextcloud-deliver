@@ -1,5 +1,5 @@
 /**
- * Guides over the picture (story 191, #397): the frame of another aspect ratio with a
+ * Guides over the picture (story 194, #397): the frame of another aspect ratio with a
  * dimmed mask outside it, and the title and action safe margins. Pure geometry and the
  * choice this browser remembers; free of the DOM so Vitest can check it.
  */
