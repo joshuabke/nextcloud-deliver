@@ -59,8 +59,8 @@ class ReviewerMail {
 
 	/** Mails the Reply to the Reviewer who wrote the Comment it answers, if they want Replies (story 65) */
 	public function replied(Comment $reply, Comment $parent, Version $version, string $author): void {
-		// What only Members see never goes to a Reviewer (story 196)
-		if ($reply->getInternal() || $parent->getInternal()) {
+		// What only Members see never goes to a Reviewer (story 196); a Reply is internal where its Comment is
+		if ($reply->getInternal()) {
 			return;
 		}
 		$reviewer = $parent->getReviewerId() === null ? null : $this->reviewers->find((int)$parent->getReviewerId());
@@ -80,7 +80,7 @@ class ReviewerMail {
 	 * but not to its author, nor to the one a Reply already reached.
 	 */
 	public function commented(Comment $comment, ?Comment $parent, Version $version, string $author): void {
-		if ($comment->getInternal() || $parent?->getInternal()) {
+		if ($comment->getInternal()) {
 			return;
 		}
 		foreach ($this->reviewersOf($version) as $reviewer) {

@@ -8,6 +8,7 @@ import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import penIcon from '@mdi/svg/svg/draw.svg?raw'
 import reactIcon from '@mdi/svg/svg/emoticon-plus-outline.svg?raw'
 import fileIcon from '@mdi/svg/svg/file-outline.svg?raw'
+import internalIcon from '@mdi/svg/svg/lock-outline.svg?raw'
 import { formatFileSize } from '@nextcloud/files'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, nextTick, ref, watch } from 'vue'
@@ -172,6 +173,13 @@ function saveReply() {
 					:relativeTime="fresh ? 'short' : false"
 					:format="{ dateStyle: 'medium' }" />
 				<span v-if="unseen" class="deliver-comment__new">{{ t('deliver', 'Unseen') }}</span>
+				<span
+					v-if="comment.internal && !isReply"
+					class="deliver-comment__internal"
+					:title="t('deliver', 'Only Members see it, never Reviewers on a Review Link')">
+					<NcIconSvgWrapper :svg="internalIcon" :size="14" inline />
+					{{ t('deliver', 'Internal') }}
+				</span>
 				<span class="deliver-comment__spacer" />
 				<span v-if="number !== null" class="deliver-comment__number">#{{ number }}</span>
 				<NcButton
@@ -314,7 +322,7 @@ function saveReply() {
 					v-model="reply"
 					class="deliver-comment__input"
 					rows="2"
-					:placeholder="t('deliver', 'Write a Reply')" />
+					:placeholder="comment.internal ? t('deliver', 'Write an internal Reply') : t('deliver', 'Write a Reply')" />
 				<div class="deliver-comment__buttons">
 					<NcButton variant="tertiary" @click="replying = false">
 						{{ t('deliver', 'Cancel') }}
@@ -474,6 +482,20 @@ function saveReply() {
 	border-radius: var(--border-radius-pill);
 	background: var(--color-primary-element);
 	color: var(--color-primary-element-text);
+	font-size: 11px;
+	font-weight: bold;
+}
+
+/* Only Members see it (story 196) */
+.deliver-comment__internal {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 2px;
+	padding: 0 6px;
+	border-radius: var(--border-radius-pill);
+	background: color-mix(in srgb, var(--color-warning) 22%, transparent);
+	color: var(--color-warning-text);
 	font-size: 11px;
 	font-weight: bold;
 }
