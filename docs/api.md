@@ -96,6 +96,7 @@ Reviewers never touch OCS. Their surface hangs off the token of a Review Link, n
 | GET | `/apps/deliver/s/{token}/download` `?assetIds=1,2` | The newest Version of every Asset the link shows, or of those given, as one ZIP, where the link allows downloads |
 | GET | `/apps/deliver/s/{token}/media/{versionId}/{kind}` | Derived media, Captions (`captions-{language}`), or `original` where downloads are allowed or no Proxy is made; `?download=1` downloads it where both the link and the Member's own access allow downloads, and notes that in the link's activity |
 | POST | `/apps/deliver/s/{token}/api/reviewer` `{name, email}` | Name yourself; the answer carries the Personal Link through this link. An address the Project knows answers 202 and mails that Reviewer their Personal Link through it instead |
+| PUT | `/apps/deliver/s/{token}/api/reviewer` `{name, email, mailReplies, mailComments, mailVersions, mailEvery, language}` | Change your name, address, what is mailed and how often: `mailEvery` `now`, `hour` or `day`, the last two as a Digest; a new address gets the Personal Link |
 | GET/POST | `/apps/deliver/s/{token}/api/versions/{id}/comments` | Read and write Comments as a Reviewer |
 | PUT/DELETE | `/apps/deliver/s/{token}/api/comments/{id}` | Change or remove one's own Comment |
 

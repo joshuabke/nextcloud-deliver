@@ -313,13 +313,14 @@ class PublicApiController extends PublicShareController {
 	}
 
 	/**
-	 * A Reviewer changes their name, address or what they want mailed; null
-	 * keeps the name. A new address gets the Personal Link, as on naming oneself.
+	 * A Reviewer changes their name, address or what they want mailed and how
+	 * often (now, hour or day, story 200); null keeps the name. A new address
+	 * gets the Personal Link, as on naming oneself.
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
-	public function settings(?string $name = null, ?string $email = null, ?bool $mailReplies = null, ?bool $mailComments = null, ?bool $mailVersions = null, ?string $language = null): Response {
-		return $this->guard(function () use ($name, $email, $mailReplies, $mailComments, $mailVersions, $language) {
+	public function settings(?string $name = null, ?string $email = null, ?bool $mailReplies = null, ?bool $mailComments = null, ?bool $mailVersions = null, ?string $language = null, ?string $mailEvery = null): Response {
+		return $this->guard(function () use ($name, $email, $mailReplies, $mailComments, $mailVersions, $language, $mailEvery) {
 			$reviewer = $this->reviewer() ?? throw new AccessDeniedException('Give a name first');
 			$renamed = $name !== null && trim($name) !== $reviewer->getName();
 			$readdressed = $email !== null && mb_strtolower(trim($email)) !== mb_strtolower((string)$reviewer->getEmail());
@@ -339,7 +340,7 @@ class PublicApiController extends PublicShareController {
 				$this->limiter->registerAnonRequest('deliver-reviewer-address', 10, 3600, $this->request->getRemoteAddress());
 			}
 			$this->links->assertAddressFree($reviewer, $email);
-			$wishes = ['replies' => $mailReplies, 'comments' => $mailComments, 'versions' => $mailVersions];
+			$wishes = ['replies' => $mailReplies, 'comments' => $mailComments, 'versions' => $mailVersions, 'every' => $mailEvery];
 			$reviewer = $this->reviewers->updateSettings($reviewer, $email, $wishes, $name, $language);
 			$key = $this->reviewers->keyOn($reviewer, $this->getToken()) ?? throw new AccessDeniedException('Give a name first');
 			$mailed = $changed && $this->mail->welcome($reviewer, $this->link()->personalLink($key), $language);

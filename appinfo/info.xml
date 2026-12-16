@@ -109,6 +109,7 @@ Screenshots: Filmmaterial aus Tears of Steel, (CC) Blender Foundation | mango.bl
 		<job>OCA\Deliver\BackgroundJob\ProcessDerivedMedia</job>
 		<job>OCA\Deliver\BackgroundJob\ScanProjects</job>
 		<job>OCA\Deliver\BackgroundJob\RemindDueDates</job>
+		<job>OCA\Deliver\BackgroundJob\SendDigests</job>
 	</background-jobs>
 	<commands>
 		<command>OCA\Deliver\Command\Worker</command>
