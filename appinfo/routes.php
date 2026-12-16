@@ -7,6 +7,7 @@ return [
 		['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
 		['name' => 'page#index', 'url' => '/projects/{id}', 'verb' => 'GET', 'postfix' => 'project'],
 		['name' => 'page#index', 'url' => '/versions/{id}', 'verb' => 'GET', 'postfix' => 'version'],
+		['name' => 'page#index', 'url' => '/versions/{id}/record', 'verb' => 'GET', 'postfix' => 'record'],
 		['name' => 'page#index', 'url' => '/compare/{a}/{b}', 'verb' => 'GET', 'postfix' => 'compare'],
 		['name' => 'media#attachment', 'url' => '/attachments/{id}', 'verb' => 'GET'],
 		['name' => 'media#logo', 'url' => '/projects/{id}/logo', 'verb' => 'GET'],
