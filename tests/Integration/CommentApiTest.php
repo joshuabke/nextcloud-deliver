@@ -179,6 +179,40 @@ class CommentApiTest extends TestCase {
 		self::assertSame(404, $this->nc->ocs('POST', '/versions/999999/comments', ['inFrame' => 1, 'body' => 'nowhere'])['status']);
 	}
 
+	public function testACommentAboutTheWholeAssetHasNoFrame(): void {
+		$late = $this->comment($this->nc, ['inFrame' => 40, 'body' => 'cut is late']);
+		$first = $this->comment($this->nc, ['inFrame' => 0, 'body' => 'black first frame']);
+		$whole = $this->comment($this->nc, ['inFrame' => null, 'body' => 'fine overall, sound too low']);
+		self::assertSame([null, null], [$whole['inFrame'], $whole['outFrame']], 'no Frame stored, and no seconds either');
+		$reply = $this->comment($this->nc, ['inFrame' => 12, 'body' => 'will raise it', 'parentId' => $whole['id']]);
+		self::assertNull($reply['inFrame'], 'a Reply takes the missing Frame of its parent');
+
+		$listed = $this->nc->ocs('GET', "/versions/{$this->versionId}/comments")['data']['comments'];
+		self::assertSame([$whole['id'], $reply['id'], $first['id'], $late['id']], array_column($listed, 'id'), 'those about the whole Asset first, then Frame order');
+
+		self::assertSame(400, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['body' => 'no anchor said'])['status'], 'only an explicit null means the whole Asset');
+		self::assertSame(400, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => null, 'outFrame' => 30, 'body' => 'a Range from nowhere'])['status']);
+		$shapes = [['tool' => 'arrow', 'color' => '#ff0000', 'points' => [[0.1, 0.1], [0.5, 0.4]]]];
+		self::assertSame(400, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => null, 'body' => 'here', 'annotation' => $shapes])['status'], 'a drawing needs a Frame');
+		$resolved = $this->nc->ocs('PUT', "/comments/{$whole['id']}/resolved", ['resolved' => true]);
+		self::assertSame([200, true], [$resolved['status'], $resolved['data']['resolved']]);
+		$this->nc->ocs('PUT', "/comments/{$whole['id']}/resolved", ['resolved' => false]);
+
+		// Only the CSV takes it: marker exports have no place on the timeline for it
+		$export = "/apps/deliver/versions/{$this->versionId}/export";
+		$csv = array_map(static fn (string $line) => str_getcsv($line, ',', '"', ''), explode("\n", trim($this->nc->request('GET', "$export/csv")['body'])));
+		self::assertSame(['', '', '', '', 'admin', 'fine overall, sound too low', 'admin: will raise it', 'no'], $csv[1], 'first, without Frames or timecodes');
+		self::assertSame(['0', '40'], [$csv[2][0], $csv[3][0]]);
+		$edl = $this->nc->request('GET', "$export/edl")['body'];
+		self::assertSame(2, substr_count($edl, '|M:'));
+		self::assertStringNotContainsString('sound too low', $edl);
+		$xml = simplexml_load_string($this->nc->request('GET', "$export/fcpxml")['body']);
+		self::assertCount(2, $xml->sequence->media->video->track->clipitem->marker);
+		$fcpx = simplexml_load_string($this->nc->request('GET', "$export/fcpx")['body']);
+		self::assertCount(2, $fcpx->library->event->project->sequence->spine->{'asset-clip'}->marker);
+		self::assertStringNotContainsString('sound too low', $this->nc->request('GET', "$export/reaper")['body']);
+	}
+
 	public function testRepliesShareTheirParentsAnchorAndDoNotNest(): void {
 		$parent = $this->comment($this->nc, ['inFrame' => 90, 'outFrame' => 120, 'body' => 'this cut is late']);
 		$reply = $this->comment($this->nc, ['inFrame' => 5, 'body' => 'agreed', 'parentId' => $parent['id']]);

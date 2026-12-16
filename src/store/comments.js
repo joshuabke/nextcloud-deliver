@@ -11,7 +11,7 @@ import {
 	resolveComment,
 	updateComment,
 } from '../api.js'
-import { mergeComments } from '../lib/merge.js'
+import { aboutWholeAsset, mergeComments } from '../lib/merge.js'
 import { numbersOf } from '../lib/reviewRecord.js'
 
 /** How often the Review view asks for changes, in ms; a hidden tab asks less often */
@@ -43,8 +43,8 @@ export const useCommentsStore = defineStore('comments', {
 		seenUntil: 0,
 		/** The thread last clicked, revealed or opened on the Waveform, lifted out in the list and ringed on the Waveform, as Frame.io does */
 		selected: null,
-		/** The Comment being written: the field under the list and the one at the Waveform (N12) show the same text, files and Internal switch (story 196) */
-		draft: { body: '', files: [], internal: false },
+		/** The Comment being written: the field under the list and the one at the Waveform (N12) show the same text, files, Internal switch (story 196) and whether it is about the whole Asset (story 195) */
+		draft: { body: '', files: [], internal: false, whole: false },
 		/** Replies being written, by the Comment they answer, kept while the list's field for them is closed */
 		replies: {},
 		/** The Comment whose Reply field the list opens and focuses next: Reply on a circle's card (#273) */
@@ -72,6 +72,12 @@ export const useCommentsStore = defineStore('comments', {
 				...comment,
 				replies: state.comments.filter((reply) => reply.parentId === comment.id),
 			})),
+		/**
+		 * @return {Array<object>} the threads with a Frame, which the timeline and the Waveform show; those about the whole Asset have no place there (#398)
+		 */
+		timed() {
+			return this.threads.filter((thread) => !aboutWholeAsset(thread))
+		},
 		/**
 		 * @return {Map<number, number>} Comment id → its place in the order Comments were written, as the list and the cards number them
 		 */
@@ -165,7 +171,7 @@ export const useCommentsStore = defineStore('comments', {
 		 * Posts a Comment, then attaches its files one by one (story 92)
 		 *
 		 * @param {object} fields - the Comment
-		 * @param {number} fields.inFrame - its Frame, or where its Range starts
+		 * @param {number|null} fields.inFrame - its Frame, or where its Range starts; null for one about the whole Asset
 		 * @param {number|null} fields.outFrame - where its Range ends
 		 * @param {string} fields.body - its text
 		 * @param {number|null} fields.parentId - the Comment it replies to

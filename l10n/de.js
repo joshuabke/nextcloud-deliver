@@ -801,10 +801,9 @@ OC.L10N.register(
 		"{shown} of {total}": "{shown} von {total}",
 		"{shown} of {total} Comments shown": "{shown} von {total} Kommentaren angezeigt",
 		"Sort by: {order}": "Sortieren nach: {order}",
-		"{asset}, Version {number}, could not be read": "{asset}, Version {number}, konnte nicht gelesen werden",
-		"Deliver could not make the {what} of {asset}, Version {number}": "Deliver konnte für {asset}, Version {number}, nicht erzeugen: {what}",
-		"Its Members and Reviewers hear of this Version once its derived media are made.": "Ihre Mitglieder und Reviewer erfahren von dieser Version erst, wenn ihre abgeleiteten Medien erzeugt sind.",
-		"%1$s and %2$s": "%1$s und %2$s",
+		"About the whole Asset": "Zum ganzen Asset",
+		"On the timeline": "Auf der Timeline",
+		"Whole Asset": "Ganzes Asset",
 		"_%n person_::_%n people_": [
 			"%n Person",
 			"%n Personen"
@@ -836,7 +835,26 @@ OC.L10N.register(
 		"{asset} · V{number} · {project}": "{asset} · V{number} · {project}",
 		"Search all Projects": "In allen Projekten suchen",
 		"%1$s · V%2$s": "%1$s · V%2$s",
-		"%1$s on %2$s · V%3$s · %4$s": "%1$s zu %2$s · V%3$s · %4$s"
+		"%1$s on %2$s · V%3$s · %4$s": "%1$s zu %2$s · V%3$s · %4$s",
+		"Dark": "Dunkel",
+		"Light": "Hell",
+		"How the Review Links of this Project look to Reviewers.": "So sehen Reviewer die Review-Links dieses Projekts.",
+		"Appearance": "Darstellung",
+		"Accent colour": "Akzentfarbe",
+		"Use Nextcloud's colour": "Farbe von Nextcloud nehmen",
+		"Logo": "Logo",
+		"Replace logo…": "Logo ersetzen …",
+		"Upload logo…": "Logo hochladen …",
+		"Remove logo": "Logo entfernen",
+		"PNG, JPEG or WebP, up to 1 MB. It stands at the top of the Review Link, so pick one that shows on the appearance above.": "PNG, JPEG oder WebP, bis 1 MB. Es steht oben auf dem Review-Link, nimm also eines, das auf der Darstellung oben gut zu sehen ist.",
+		"No file arrived": "Es ist keine Datei angekommen",
+		"A logo has at most 1 MB": "Ein Logo hat höchstens 1 MB",
+		"A logo is a PNG, JPEG or WebP picture. SVG is not taken, as it can carry scripts.": "Ein Logo ist ein PNG-, JPEG- oder WebP-Bild. SVG wird nicht angenommen, da es Skripte enthalten kann.",
+		"A logo is at most 4096 pixels wide and high": "Ein Logo ist höchstens 4096 Pixel breit und hoch",
+		"{asset}, Version {number}, could not be read": "{asset}, Version {number}, konnte nicht gelesen werden",
+		"Deliver could not make the {what} of {asset}, Version {number}": "Deliver konnte für {asset}, Version {number}, nicht erzeugen: {what}",
+		"Its Members and Reviewers hear of this Version once its derived media are made.": "Ihre Mitglieder und Reviewer erfahren von dieser Version erst, wenn ihre abgeleiteten Medien erzeugt sind.",
+		"%1$s and %2$s": "%1$s und %2$s"
 	},
 	undefined
 );

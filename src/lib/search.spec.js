@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hitRoute, searchable, snippet } from './search.js'
+import { hitPlace, hitRoute, searchable, snippet } from './search.js'
 
 describe('searchable', () => {
 	it('asks the server from two characters on, spaces aside', () => {
@@ -31,6 +31,17 @@ describe('snippet', () => {
 	it('shows the start where the text is nowhere in it', () => {
 		expect(snippet('@Anna Berg look here', 'anna.b')).toEqual({ before: '', match: '', after: '@Anna Berg look here' })
 		expect(snippet('a '.repeat(100), 'zz', 10).after).toBe('a a a a a a a a a a…')
+	})
+})
+
+describe('hitPlace', () => {
+	const clock = { fps: { num: 25, den: 1 }, mode: 'smpte', startFrame: 0, dropFrame: false }
+
+	it('shows a Comment\'s Frame or Range, one about the whole Asset as such, and nothing on a Still (story 195)', () => {
+		expect(hitPlace({ inFrame: 30, outFrame: null, clock })).toBe('00:00:01:05')
+		expect(hitPlace({ inFrame: 30, outFrame: 60, clock })).toBe('00:00:01:05 – 00:00:02:10')
+		expect(hitPlace({ inFrame: null, outFrame: null, clock })).toBe('Whole Asset')
+		expect(hitPlace({ inFrame: 0, outFrame: null, clock: { ...clock, still: true } })).toBeNull()
 	})
 })
 

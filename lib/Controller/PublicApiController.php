@@ -13,9 +13,11 @@ use OCA\Deliver\Http\RangeFileResponse;
 use OCA\Deliver\Http\ZipRequest;
 use OCA\Deliver\Service\AccessDeniedException;
 use OCA\Deliver\Service\ApprovalService;
+use OCA\Deliver\Service\Branding;
 use OCA\Deliver\Service\Captions;
 use OCA\Deliver\Service\CommentService;
 use OCA\Deliver\Service\DerivedMedia;
+use OCA\Deliver\Service\InvalidRequestException;
 use OCA\Deliver\Service\ProjectService;
 use OCA\Deliver\Service\ReviewerMail;
 use OCA\Deliver\Service\ReviewerService;
@@ -69,6 +71,7 @@ class PublicApiController extends PublicShareController {
 		private ILimiter $limiter,
 		private CommentMapper $commentRows,
 		private ApprovalMapper $approvalRows,
+		private Branding $branding,
 	) {
 		parent::__construct($appName, $request, $session);
 	}
@@ -268,6 +271,18 @@ class PublicApiController extends PublicShareController {
 		}
 	}
 
+	/** The logo of the link's Project (story 199): through its own token only, so no other Project's */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function logo(): Response {
+		try {
+			$project = $this->link()->project() ?? throw new NotFoundException('No Project');
+			return LogoResponse::of($this->branding->logo($project));
+		} catch (NotFoundException) {
+			return new Response(Http::STATUS_NOT_FOUND);
+		}
+	}
+
 	/**
 	 * A Reviewer names themselves once; the answer carries their Personal
 	 * Link, mailed to the address they give (story 54). Rate limited, so
@@ -379,10 +394,16 @@ class PublicApiController extends PublicShareController {
 
 	#[PublicPage]
 	#[NoCSRFRequired]
-	public function create(int $versionId, int $inFrame, ?int $outFrame = null, string $body = '', ?int $parentId = null, mixed $annotation = null): Response {
+	public function create(int $versionId, ?int $inFrame, ?int $outFrame = null, string $body = '', ?int $parentId = null, mixed $annotation = null): Response {
 		return $this->onVersion(
 			$versionId,
-			fn ($viewer, $version) => $this->comments->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation),
+			function ($viewer, $version) use ($inFrame, $outFrame, $body, $parentId, $annotation) {
+				// Null is a Comment about the whole Asset (#398), so it has to be said, not left out
+				if (!array_key_exists('inFrame', $this->request->getParams())) {
+					throw new InvalidRequestException('A Comment needs inFrame: its Frame, or null for the whole Asset');
+				}
+				return $this->comments->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation);
+			},
 			Http::STATUS_CREATED,
 		);
 	}

@@ -66,6 +66,7 @@ class StackService {
 		private ReviewerMapper $reviewers,
 		private FileLock $fileLock,
 		private Captions $captions,
+		private Branding $branding,
 	) {
 	}
 
@@ -437,6 +438,7 @@ class StackService {
 		foreach ($this->linkRecords->findAllOf($project->getId()) as $link) {
 			$this->linkRecords->forget($link);
 		}
+		$this->branding->forget($project->getId());
 		$this->projects->delete($project);
 	}
 

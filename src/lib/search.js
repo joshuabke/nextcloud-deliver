@@ -4,6 +4,10 @@
  * leads.
  */
 
+import { t } from './l10n.js'
+import { aboutWholeAsset } from './merge.js'
+import { formatRange } from './timecode.js'
+
 /** Shorter text finds nothing, as on the server (SearchService::MIN_LENGTH) */
 export const MIN_QUERY = 2
 
@@ -65,6 +69,17 @@ function cutEnd(text, most) {
 	const head = text.slice(0, most)
 	const space = head.lastIndexOf(' ')
 	return (space > most / 2 ? head.slice(0, space) : head) + '…'
+}
+
+/**
+ * @param {{inFrame: ?number, outFrame: ?number, clock: object}} hit - a Comment found, with its Version's clock
+ * @return {string|null} its Frame or Range as the Review view shows it, "Whole Asset" for one without a Frame (story 195); none on a Still, which has no time
+ */
+export function hitPlace(hit) {
+	if (hit.clock.still) {
+		return null
+	}
+	return aboutWholeAsset(hit) ? t('deliver', 'Whole Asset') : formatRange(hit, hit.clock)
 }
 
 /**

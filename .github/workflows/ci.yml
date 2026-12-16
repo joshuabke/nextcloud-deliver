@@ -129,6 +129,9 @@ jobs:
           $COMPOSE pull --ignore-buildable || { sleep 30; $COMPOSE pull --ignore-buildable; }
           $COMPOSE build || { sleep 30; $COMPOSE build; }
       - run: make up COMPOSE="$COMPOSE"
+      # What changes a Version, its file's cache row and the background jobs, for the dump below (#406)
+      - name: Record changes to Versions
+        run: $COMPOSE exec -T db psql -U nextcloud -d nextcloud -q -v ON_ERROR_STOP=1 < tests/e2e/audit.sql
       - name: Browser tests
         env:
           CHROME: mirror.gcr.io/chromedp/headless-shell
@@ -140,3 +143,24 @@ jobs:
       - name: Nextcloud log on failure
         if: failure()
         run: $COMPOSE exec -T nextcloud tail -n 100 data/nextcloud.log || true
+      # A failure that only CI meets leaves enough to tell what happened: the recorded changes, Deliver's
+      # tables, which file each Version points at, Nextcloud's log and every request the web server took
+      - name: Instance state on failure
+        if: failure()
+        run: |
+          mkdir -p e2e-state
+          sql() { $COMPOSE exec -T db psql -U nextcloud -d nextcloud --csv -c "$1" > "e2e-state/$2.csv" 2>&1 || true; }
+          sql "select to_char(at, 'HH24:MI:SS.MS') as at, tbl, op, old, new, query, backend from deliver_e2e_audit order by at" audit
+          sql "select v.id, v.project_id, v.asset_id, v.number, v.name, v.state, v.playable, v.file_id, f.storage, f.path from oc_deliver_versions v left join oc_filecache f on f.fileid = v.file_id order by v.id" versions
+          for table in assets projects jobs comments; do sql "select * from oc_deliver_$table order by id" "deliver_$table"; done
+          sql "select id, class, to_timestamp(last_run) as last_run, reserved_at, execution_duration from oc_jobs order by last_run" jobs
+          $COMPOSE exec -T nextcloud cat data/nextcloud.log > e2e-state/nextcloud.log 2>&1 || true
+          $COMPOSE logs --no-color --timestamps nextcloud > e2e-state/web.log 2>&1 || true
+          cp -r test-results e2e-state/ 2>/dev/null || true
+      - name: Keep the instance state
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-state
+          path: e2e-state
+          retention-days: 14

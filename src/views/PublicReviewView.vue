@@ -39,6 +39,8 @@ const props = defineProps({
 	versionId: { type: Number, default: null },
 	/** The link's title and description for that grid, the Reviewer this browser knows, the ZIP of all and, for a Member's preview, the way into the app */
 	link: { type: Object, default: () => ({ title: '', description: null, reviewer: null, downloadAll: null, memberUrl: null }) },
+	/** How the Project's Review Links look: accent colour, light or dark, logo (story 199) */
+	branding: { type: Object, default: () => ({ accent: null, theme: 'dark', logo: null }) },
 })
 
 const store = useCommentsStore()
@@ -198,6 +200,8 @@ async function claim({ name, email, mail }) {
 			v-model:sort="landingSort"
 			:link="link"
 			:assets="newest"
+			:logo="branding.logo"
+			:light="branding.theme === 'light'"
 			@open="current = $event">
 			<template #me>
 				<ReviewerMenu v-if="!link.memberUrl" v-model:reviewer="reviewer" />
@@ -208,8 +212,17 @@ async function claim({ name, email, mail }) {
 				<NcLoadingIcon />
 			</template>
 		</NcEmptyContent>
-		<ReviewLayout v-else v-model:panelOpen="panelOpen" :menu="menu">
+		<ReviewLayout
+			v-else
+			v-model:panelOpen="panelOpen"
+			:menu="menu"
+			:light="branding.theme === 'light'">
 			<template #start>
+				<img
+					v-if="branding.logo && !isMobile"
+					class="deliver-public__logo"
+					:src="branding.logo"
+					alt="">
 				<NcButton
 					v-if="assetCount > 1"
 					variant="tertiary"
@@ -271,7 +284,7 @@ async function claim({ name, email, mail }) {
 				v-model:draft="draft"
 				v-model:drawing="drawing"
 				:version="version"
-				:comments="store.threads"
+				:comments="store.timed"
 				:clock="clock"
 				:canComment="store.canComment === true && store.me?.type !== 'unnamed'"
 				:commentButton="collapsed"
@@ -322,6 +335,14 @@ async function claim({ name, email, mail }) {
 </template>
 
 <style scoped>
+
+/* As high as the buttons beside it, never wider than a short name */
+.deliver-public__logo {
+	flex: none;
+	max-width: 160px;
+	max-height: 32px;
+	object-fit: contain;
+}
 
 .deliver-public__crumbs {
 	display: flex;

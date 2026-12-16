@@ -86,8 +86,21 @@ class ProjectApiController extends OCSController {
 		?string $name = null,
 		?string $newcomers = null,
 		?bool $lockFiles = null,
+		?string $accent = null,
+		?string $theme = null,
 	): Response {
-		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles));
+		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $accent, $theme));
+	}
+
+	/** Gives the Project's Review Links the uploaded `file` as their logo (story 199) */
+	#[NoAdminRequired]
+	public function logo(int $id): Response {
+		return $this->guard(fn () => $this->service->setLogo((string)$this->userId, $id, $this->request->getUploadedFile('file')));
+	}
+
+	#[NoAdminRequired]
+	public function removeLogo(int $id): Response {
+		return $this->guard(fn () => $this->service->removeLogo((string)$this->userId, $id));
 	}
 
 	#[NoAdminRequired]

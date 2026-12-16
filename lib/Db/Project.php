@@ -39,6 +39,12 @@ use OCP\AppFramework\Db\Entity;
  * @method void setArchivedKeepers(?string $archivedKeepers)
  * @method ?string getNewcomers()
  * @method void setNewcomers(?string $newcomers)
+ * @method ?string getBrandAccent()
+ * @method void setBrandAccent(?string $brandAccent)
+ * @method ?string getBrandTheme()
+ * @method void setBrandTheme(?string $brandTheme)
+ * @method ?int getBrandLogoAt()
+ * @method void setBrandLogoAt(?int $brandLogoAt)
  */
 class Project extends Entity {
 	/** The newcomers setting that leaves them as Files has them; the column holds null for it */
@@ -67,11 +73,18 @@ class Project extends Entity {
 	protected ?string $archivedKeepers = null;
 	/** What someone newly given access in Files starts with: view or none; null leaves them as Files has them (ADR 0016) */
 	protected ?string $newcomers = null;
+	/** The accent colour of its Review Links as #rrggbb; null keeps Nextcloud's (story 199) */
+	protected ?string $brandAccent = null;
+	/** light; null for dark, as the Review view always was */
+	protected ?string $brandTheme = null;
+	/** When its logo was handed in; null for none */
+	protected ?int $brandLogoAt = null;
 
 	public function __construct() {
 		$this->addType('folderId', 'integer');
 		$this->addType('deletedAt', 'integer');
 		$this->addType('archivedAt', 'integer');
+		$this->addType('brandLogoAt', 'integer');
 		$this->addType('autoIntake', 'boolean');
 		$this->addType('allowOlder', 'boolean');
 		$this->addType('lockFiles', 'boolean');

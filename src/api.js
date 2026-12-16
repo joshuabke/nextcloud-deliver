@@ -51,6 +51,17 @@ export const updateProject = (id, settings) => axios.put(url(`/projects/${id}`),
  * @param {number} id - the Project
  * @return {Promise<{trash: boolean, count: number, size: number, kept: string[], unseen: number}>} what sending its files to the trash would take
  */
+/**
+ * @param {number} id - the Project
+ * @param {File} file - a PNG, JPEG or WebP picture
+ * @return {Promise<object>} the Project, with the logo of its Review Links (story 199)
+ */
+export function uploadProjectLogo(id, file) {
+	const form = new FormData()
+	form.append('file', file)
+	return axios.post(url(`/projects/${id}/logo`), form).then(data)
+}
+export const removeProjectLogo = (id) => axios.delete(url(`/projects/${id}/logo`)).then(data)
 export const getProjectFiles = (id) => axios.get(url(`/projects/${id}/files`)).then(data)
 /**
  * @param {number} id - the Project
