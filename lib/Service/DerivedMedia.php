@@ -1306,6 +1306,15 @@ class DerivedMedia {
 	 * @param bool $lapsed the time a browser has for its pass is up (AskBrowserPass)
 	 */
 	public function tellWhenReady(int $versionId, bool $lapsed = false): void {
+		// Telling never fails what made the derived media
+		try {
+			$this->tell($versionId, $lapsed);
+		} catch (\Throwable $e) {
+			$this->logger->warning('Deliver could not tell of Version {version}', ['version' => $versionId, 'exception' => $e]);
+		}
+	}
+
+	private function tell(int $versionId, bool $lapsed): void {
 		$version = $this->versions->find($versionId);
 		$file = $version === null || $version->getToldAt() !== null || $version->getState() !== Version::STATE_READY ? null : $this->fileOf($version);
 		if ($version === null || $file === null) {
