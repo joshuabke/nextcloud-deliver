@@ -111,6 +111,20 @@ export function confirmDeleteForGood(name) {
 }
 
 /**
+ * Asks before a Deleted Asset goes for good (story 202).
+ *
+ * @param {string} name - the Asset's name
+ * @return {Promise<boolean>} whether the person confirmed
+ */
+export function confirmDeleteAssetForGood(name) {
+	return confirmRemoval(
+		t('deliver', 'Delete "{asset}" for good?', { asset: name }),
+		t('deliver', 'Its Versions, Comments, Drawings and Approvals are deleted and cannot be restored. Its files stay where they are, in the trash of Files too.'),
+		t('deliver', 'Delete for good'),
+	)
+}
+
+/**
  * Offers a Deleted Project back when its folder or one of its files is wanted in review again (story 149).
  *
  * @param {string} name - the Deleted Project's name

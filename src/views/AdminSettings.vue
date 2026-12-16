@@ -116,7 +116,7 @@ function save() {
 					type="number"
 					min="1"
 					max="365"
-					:label="t('deliver', 'Keep Deleted Projects, in days')"
+					:label="t('deliver', 'Keep deleted Projects and Assets, in days')"
 					:helperText="t('deliver', 'Then they are deleted for good with all their review data. The files stay untouched.')" />
 				<NcTextField
 					v-model="settings.projectFolder"

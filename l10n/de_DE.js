@@ -544,10 +544,6 @@ OC.L10N.register(
 			"Dieses Asset löschen?",
 			"%n Assets löschen?"
 		],
-		"_The files of all its Versions go to the trash of Files. Its Comments, Drawings and Approvals are deleted._::_The files of all their Versions go to the trash of Files. Their Comments, Drawings and Approvals are deleted._": [
-			"Die Dateien aller seiner Versionen kommen in den Papierkorb von Dateien. Seine Kommentare, Zeichnungen und Abnahmen werden gelöscht.",
-			"Die Dateien aller ihrer Versionen kommen in den Papierkorb von Dateien. Ihre Kommentare, Zeichnungen und Abnahmen werden gelöscht."
-		],
 		"Clear the selection": "Auswahl aufheben",
 		"_Remove this Asset from Deliver?_::_Remove %n Assets from Deliver?_": [
 			"Dieses Asset aus Deliver entfernen?",
@@ -570,10 +566,6 @@ OC.L10N.register(
 			"%n Assets ausgewählt"
 		],
 		"Missing Assets are selected only together with other Missing ones": "Fehlende Assets lassen sich nur zusammen mit anderen fehlenden auswählen",
-		"_Its files are in the trash of Files already. Its Comments, Drawings and Approvals are deleted._::_Their files are in the trash of Files already. Their Comments, Drawings and Approvals are deleted._": [
-			"Seine Dateien liegen schon im Papierkorb von Dateien. Seine Kommentare, Zeichnungen und Abnahmen werden gelöscht.",
-			"Ihre Dateien liegen schon im Papierkorb von Dateien. Ihre Kommentare, Zeichnungen und Abnahmen werden gelöscht."
-		],
 		"The folder could not be made.": "Der Ordner konnte nicht angelegt werden.",
 		"Where the folder of the new Project goes": "Wohin der Ordner des neuen Projekts kommt",
 		"Folder: {path}": "Ordner: {path}",
@@ -631,7 +623,6 @@ OC.L10N.register(
 		"Deleted Projects ({count})": "Gelöschte Projekte ({count})",
 		"Deleted on {date} by {name}": "Gelöscht am {date} von {name}",
 		"Will be deleted for good on {date}": "Wird am {date} endgültig gelöscht",
-		"Keep Deleted Projects, in days": "Gelöschte Projekte aufbewahren, in Tagen",
 		"Then they are deleted for good with all their review data. The files stay untouched.": "Danach werden sie mit allen Review-Daten endgültig gelöscht. Die Dateien bleiben unverändert.",
 		"You may not change every Asset of this Project: %s. Move them to another Project or remove them first.": "Sie dürfen nicht jedes Asset dieses Projekts ändern: %s. Verschieben Sie sie zuerst in ein anderes Projekt oder entfernen Sie sie.",
 		"This belongs to the deleted Project \"%s\". Restore it, or delete it for good to start afresh.": "Das gehört zum gelöschten Projekt „%s“. Stellen Sie es wieder her oder löschen Sie es endgültig, um neu anzufangen.",
@@ -787,7 +778,27 @@ OC.L10N.register(
 		"_%n person_::_%n people_": [
 			"%n Person",
 			"%n Personen"
-		]
+		],
+		"Delete \"{asset}\" for good?": "„{asset}“ endgültig löschen?",
+		"Its Versions, Comments, Drawings and Approvals are deleted and cannot be restored. Its files stay where they are, in the trash of Files too.": "Seine Versionen, Kommentare, Zeichnungen und Abnahmen werden gelöscht und lassen sich nicht wiederherstellen. Seine Dateien bleiben, wo sie sind, auch im Papierkorb von Dateien.",
+		"Deleted Assets": "Gelöschte Assets",
+		"Restored, an Asset comes back with its Comments, Drawings and Approvals, and its files from your trash of Files while they are still there.": "Wiederhergestellt kommt ein Asset mit seinen Kommentaren, Zeichnungen und Abnahmen zurück, und seine Dateien aus Ihrem Papierkorb von Dateien, solange sie dort noch liegen.",
+		"No deleted Assets": "Keine gelöschten Assets",
+		"_%n Version_::_%n Versions_": [
+			"%n Version",
+			"%n Versionen"
+		],
+		"Keep deleted Projects and Assets, in days": "Gelöschte Projekte und Assets aufbewahren, in Tagen",
+		"Deleted Assets ({count})": "Gelöschte Assets ({count})",
+		"_Its files are in the trash of Files already. It goes to Deleted Assets in the menu of the Project in the Project list, from where it can be restored with its Comments until it is deleted for good._::_Their files are in the trash of Files already. They go to Deleted Assets in the menu of the Project in the Project list, from where they can be restored with their Comments until they are deleted for good._": [
+			"Seine Dateien liegen schon im Papierkorb von Dateien. Es kommt zu den gelöschten Assets im Menü des Projekts in der Projektliste, von wo es sich mit seinen Kommentaren wiederherstellen lässt, bis es endgültig gelöscht wird.",
+			"Ihre Dateien liegen schon im Papierkorb von Dateien. Sie kommen zu den gelöschten Assets im Menü des Projekts in der Projektliste, von wo sie sich mit ihren Kommentaren wiederherstellen lassen, bis sie endgültig gelöscht werden."
+		],
+		"_The files of all its Versions go to the trash of Files. It goes to Deleted Assets in the menu of the Project in the Project list, from where it can be restored with its files and Comments until it is deleted for good._::_The files of all their Versions go to the trash of Files. They go to Deleted Assets in the menu of the Project in the Project list, from where they can be restored with their files and Comments until they are deleted for good._": [
+			"Die Dateien aller seiner Versionen kommen in den Papierkorb von Dateien. Es kommt zu den gelöschten Assets im Menü des Projekts in der Projektliste, von wo es sich mit seinen Dateien und Kommentaren wiederherstellen lässt, bis es endgültig gelöscht wird.",
+			"Die Dateien aller ihrer Versionen kommen in den Papierkorb von Dateien. Sie kommen zu den gelöschten Assets im Menü des Projekts in der Projektliste, von wo sie sich mit ihren Dateien und Kommentaren wiederherstellen lassen, bis sie endgültig gelöscht werden."
+		],
+		"This file belongs to a deleted Asset. Restore it under Deleted Assets in the menu of its Project, or delete it for good there.": "Diese Datei gehört zu einem gelöschten Asset. Stellen Sie es unter „Gelöschte Assets“ im Menü seines Projekts wieder her oder löschen Sie es dort endgültig."
 	},
 	undefined
 );

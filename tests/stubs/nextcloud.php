@@ -36,6 +36,7 @@ namespace OCA\Files_Trashbin\Events {
 
 namespace OCA\Files_Trashbin\Trash {
 	interface ITrashItem extends \OCP\Files\FileInfo {
+		public function getId(): ?int;
 	}
 
 	interface ITrashManager {

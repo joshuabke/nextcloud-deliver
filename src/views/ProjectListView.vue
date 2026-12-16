@@ -4,6 +4,7 @@ import muteIcon from '@mdi/svg/svg/bell-off-outline.svg?raw'
 import unmuteIcon from '@mdi/svg/svg/bell-outline.svg?raw'
 import settingsIcon from '@mdi/svg/svg/cog-outline.svg?raw'
 import removeIcon from '@mdi/svg/svg/delete-outline.svg?raw'
+import restoreIcon from '@mdi/svg/svg/delete-restore.svg?raw'
 import filesIcon from '@mdi/svg/svg/folder-outline.svg?raw'
 import icon from '@mdi/svg/svg/folder-play-outline.svg?raw'
 import noProjectIcon from '@mdi/svg/svg/inbox-outline.svg?raw'
@@ -24,6 +25,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import ArchivedProjects from '../components/ArchivedProjects.vue'
 import ContextMenu from '../components/ContextMenu.vue'
+import DeletedAssetsDialog from '../components/DeletedAssetsDialog.vue'
 import DeletedProjects from '../components/DeletedProjects.vue'
 import DeliverDialog from '../components/DeliverDialog.vue'
 import FilterBar from '../components/FilterBar.vue'
@@ -48,6 +50,8 @@ const error = ref(null)
 const settings = ref(null)
 /** The Deleted Projects under the list, told when one more is deleted */
 const deleted = ref(null)
+/** The Project whose Deleted Assets are open (story 202) */
+const deletedAssetsOf = ref(null)
 // Every visit shows the news as they are now
 store.fetchAll()
 
@@ -96,6 +100,7 @@ function openMenu(event, project) {
 				? { label: t('deliver', 'Notify me again'), icon: unmuteIcon, action: () => save(project, { muted: false }) }
 				: { label: t('deliver', 'Mute notifications'), icon: muteIcon, action: () => save(project, { muted: true }) },
 			project.path && { label: t('deliver', 'Open in Files'), icon: filesIcon, href: generateUrl('/apps/files/') + '?' + new URLSearchParams({ dir: projectDir(project.path) }) },
+			project.deletedAssets > 0 && { label: t('deliver', 'Deleted Assets ({count})', { count: project.deletedAssets }), icon: restoreIcon, action: () => { deletedAssetsOf.value = project } },
 			project.manages && { label: t('deliver', 'Archive Project'), icon: archiveIcon, action: () => archive(project) },
 			project.manages && { label: t('deliver', 'Delete Project'), icon: removeIcon, danger: true, action: () => remove(project) },
 		].filter(Boolean),
@@ -319,6 +324,11 @@ async function create() {
 			v-if="menu"
 			v-bind="menu"
 			@close="menu = null" />
+		<DeletedAssetsDialog
+			v-if="deletedAssetsOf"
+			:project="deletedAssetsOf"
+			@changed="store.fetchAll()"
+			@close="deletedAssetsOf = null" />
 		<ProjectSettingsDialog
 			v-if="settings"
 			:project="settings"

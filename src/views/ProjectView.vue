@@ -876,7 +876,7 @@ async function remove(assets) {
 
 /**
  * Deletes Assets with their files: the files go to the trash of Files, the
- * Assets leave at once instead of turning Missing (story 141)
+ * Assets to Deleted Assets instead of turning Missing (stories 141 and 202)
  *
  * @param {object[]} assets - the Assets to delete
  */
@@ -884,8 +884,8 @@ async function deleteFiles(assets) {
 	const confirmed = await confirmRemoval(
 		n('deliver', 'Delete this Asset?', 'Delete %n Assets?', assets.length),
 		assets.every(allMissing)
-			? n('deliver', 'Its files are in the trash of Files already. Its Comments, Drawings and Approvals are deleted.', 'Their files are in the trash of Files already. Their Comments, Drawings and Approvals are deleted.', assets.length)
-			: n('deliver', 'The files of all its Versions go to the trash of Files. Its Comments, Drawings and Approvals are deleted.', 'The files of all their Versions go to the trash of Files. Their Comments, Drawings and Approvals are deleted.', assets.length),
+			? n('deliver', 'Its files are in the trash of Files already. It goes to Deleted Assets in the menu of the Project in the Project list, from where it can be restored with its Comments until it is deleted for good.', 'Their files are in the trash of Files already. They go to Deleted Assets in the menu of the Project in the Project list, from where they can be restored with their Comments until they are deleted for good.', assets.length)
+			: n('deliver', 'The files of all its Versions go to the trash of Files. It goes to Deleted Assets in the menu of the Project in the Project list, from where it can be restored with its files and Comments until it is deleted for good.', 'The files of all their Versions go to the trash of Files. They go to Deleted Assets in the menu of the Project in the Project list, from where they can be restored with their files and Comments until they are deleted for good.', assets.length),
 		t('deliver', 'Delete'),
 	)
 	if (confirmed) {

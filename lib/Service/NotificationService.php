@@ -168,7 +168,7 @@ class NotificationService {
 			return;
 		}
 		$asset = $this->assets->find($version->getAssetId());
-		if ($asset?->isDeleted() === true) {
+		if ($asset !== null && $asset->isDeleted()) {
 			return;
 		}
 		$notification = $this->notifications->createNotification();
