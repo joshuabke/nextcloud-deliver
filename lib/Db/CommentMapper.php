@@ -38,6 +38,27 @@ class CommentMapper extends ReviewDataMapper {
 		return $this->findEntities($qb);
 	}
 
+	/**
+	 * Comments and Replies whose text holds the text, the newest first; not
+	 * those of Deleted Projects (ADR 0015). Who may read them is the caller's
+	 * to decide.
+	 *
+	 * @return list<Comment>
+	 */
+	public function search(string $text, int $limit, int $offset): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('c.*')->from($this->getTableName(), 'c')
+			->innerJoin('c', 'deliver_versions', 'v', $qb->expr()->eq('v.id', 'c.version_id'))
+			->leftJoin('v', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'v.project_id'))
+			->where($qb->expr()->isNull('p.deleted_at'))
+			->andWhere($qb->expr()->iLike('c.body', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($text) . '%')))
+			->orderBy('c.created_at', 'DESC')
+			->addOrderBy('c.id', 'DESC')
+			->setFirstResult($offset)
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
 	/** @return Comment[] the Replies of one Comment */
 	public function findByParent(int $parentId): array {
 		$qb = $this->db->getQueryBuilder();

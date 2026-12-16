@@ -40,6 +40,7 @@ return [
 	],
 	'ocs' => [
 		['name' => 'project_api#index', 'url' => '/api/v1/projects', 'verb' => 'GET'],
+		['name' => 'search_api#index', 'url' => '/api/v1/search', 'verb' => 'GET'],
 		['name' => 'project_api#create', 'url' => '/api/v1/projects', 'verb' => 'POST'],
 		['name' => 'project_api#byFolder', 'url' => '/api/v1/folders/{folderId}/project', 'verb' => 'GET'],
 		['name' => 'project_api#intake', 'url' => '/api/v1/folders/{folderId}/intake', 'verb' => 'GET'],

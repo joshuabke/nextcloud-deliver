@@ -59,11 +59,15 @@ Extrapolated to a 10-minute master: a 1080p one has its Proxy in well under a mi
 
 The Review view asks for changes every five seconds (thirty in a hidden tab). Where Nextcloud runs the [notify_push](https://github.com/nextcloud/notify_push) app, every new or changed Comment, Reaction or Approval is pushed to the Project's Members as well, and their open Review views update at once. Reviewers on a Review Link have no account to push to and keep polling.
 
+## Mail to Reviewers
+
+Reviewers with an address choose in their menu what Deliver mails them and how often: at once, hourly or daily. Hourly and daily bundle everything since the last mail into one Digest, which a background job sends: the hourly ones with each of its hourly runs, the daily ones with its first run from 8:00 on, in the instance's `default_timezone` (UTC unless set), as the Due Date reminders. A Digest that could not be sent is tried again with the next run. Members get Nextcloud's own notifications and the mails Nextcloud bundles from them.
+
 ## Troubleshooting
 
 Everything here works without a shell, as on a hosted Nextcloud.
 
-- **Overview** (Administration settings → Overview) carries two checks of Deliver's: background jobs should run by Cron, since with AJAX Deliver makes media only while someone has a page open and Due Date reminders come late; and failed media jobs, with a link to Deliver's settings.
+- **Overview** (Administration settings → Overview) carries two checks of Deliver's: background jobs should run by Cron, since with AJAX Deliver makes media only while someone has a page open and Due Date reminders and Reviewers' Digests come late; and failed media jobs, with a link to Deliver's settings.
 - **Deliver's settings** show the queue and the last failure with ffmpeg's output, and retry all failed jobs once the cause is fixed.
 - **Large uploads that fail**: Deliver uploads in chunks of the size Nextcloud announces (`files.chunked_upload.max_size`, 100 MiB by default), as the Files app does. Behind a proxy that limits request bodies, such as Cloudflare at 100 MB, lower it: `occ config:system:set files.chunked_upload.max_size --value 52428800 --type integer`.
 - **The Nextcloud log** (the Logging app) has every failed media job and every mail that could not be sent, under the app `deliver`.
