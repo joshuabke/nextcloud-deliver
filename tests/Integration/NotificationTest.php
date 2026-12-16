@@ -79,6 +79,17 @@ class NotificationTest extends TestCase {
 		return array_column($deliver, 'link', 'subject');
 	}
 
+	/** Puts a second of video into the Project's folder and makes its derived media: Members hear of a Version once they are made (story 201) */
+	private function deliverVideo(string $name): void {
+		$fixture = sys_get_temp_dir() . '/deliver-notified-' . bin2hex(random_bytes(4)) . '.mp4';
+		exec('ffmpeg -v error -y -f lavfi -i testsrc=size=160x90:rate=25:duration=1 -c:v libx264 -pix_fmt yuv420p ' . escapeshellarg($fixture) . ' 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+		$this->nc->put("{$this->root}/$name", (string)file_get_contents($fixture));
+		unlink($fixture);
+		exec('php /var/www/html/occ deliver:worker --once 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+	}
+
 	public function testMembersHearOfCommentsVersionsAndMissingFiles(): void {
 		// The lock would stop the file going to the trash, which this tests
 		$this->nc->ocs('PUT', "/projects/{$this->projectId}", ['lockFiles' => false]);
@@ -93,8 +104,7 @@ class NotificationTest extends TestCase {
 		self::assertStringEndsWith("/apps/deliver/versions/{$this->versionId}?comment={$comment['data']['id']}", $this->links($this->nc)["{$this->user} commented on cut, Version 1"]);
 		self::assertStringEndsWith("/apps/deliver/versions/{$this->versionId}?comment={$reply['id']}", $this->links($this->member)["{$this->owner} replied on cut, Version 1"]);
 
-		$this->nc->put("{$this->root}/cut_v2.mp4", 'not really a video');
-		$this->nc->ocs('GET', "/projects/{$this->projectId}");
+		$this->deliverVideo('cut_v2.mp4');
 		self::assertContains('cut_v2.mp4 was stacked as Version 2 of cut, going by its name', $this->subjects($this->member));
 
 		$this->nc->delete("{$this->root}/cut.mp4");
@@ -164,8 +174,7 @@ class NotificationTest extends TestCase {
 		$changed = $reviewer->call('PUT', '/api/reviewer', ['email' => $email, 'mailComments' => false, 'mailVersions' => true]);
 		self::assertSame(['replies' => true, 'comments' => false, 'versions' => true], $changed['data']['mail']);
 		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 2, 'body' => 'one more']);
-		$this->nc->put("{$this->root}/cut_v2.mp4", 'not really a video');
-		$this->nc->ocs('GET', "/projects/{$this->projectId}");
+		$this->deliverVideo('cut_v2.mp4');
 		self::assertSame(['Version 2 of cut_v2.mp4 is ready for review', "{$this->owner} commented on cut.mp4", 'Your Personal Link to the review'], $this->subjectsTo($email));
 		self::assertSame(403, (new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']))->call('PUT', '/api/reviewer', ['mailVersions' => false])['status'], 'only as the Reviewer');
 	}

@@ -195,7 +195,7 @@ The integrated loudness (LUFS, ITU-R BS.1770 / EBU R 128) and the true peak (dBT
 _Avoid_: Volume, level, LUFS value
 
 **Processing**:
-The time in which a Version's derived media is being made. The original plays meanwhile; a failed part can be made again.
+The time in which a Version's derived media is being made. The original plays meanwhile; a failed part can be made again. Members and Reviewers hear of a new Version once its Processing is done (story 201).
 _Avoid_: Transcoding, rendering, conversion
 
 **Missing**:
