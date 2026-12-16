@@ -29,7 +29,7 @@ use Psr\Log\LoggerInterface;
  * Emails to Reviewers who gave an address, about what they asked for when
  * naming themselves or later: Replies to their Comments (story 65, on by
  * default), every new Comment, new Versions; at once, or hourly or daily in a
- * Digest (story 200).
+ * Digest (story 200). Never an Internal Comment (story 196).
  */
 class ReviewerMail {
 	/** What a Member's own message to an invited Reviewer may hold */
@@ -74,6 +74,10 @@ class ReviewerMail {
 
 	/** Mails the Reply to the Reviewer who wrote the Comment it answers, if they want Replies (story 65) */
 	public function replied(Comment $reply, Comment $parent, Version $version, string $author): void {
+		// What only Members see never goes to a Reviewer (story 196); a Reply is internal where its Comment is
+		if ($reply->getInternal()) {
+			return;
+		}
 		$reviewer = $parent->getReviewerId() === null ? null : $this->reviewers->find((int)$parent->getReviewerId());
 		if ($reviewer === null || $reply->getReviewerId() === $reviewer->getId() || !$reviewer->mailWishes()['replies']) {
 			return;
@@ -95,6 +99,9 @@ class ReviewerMail {
 	 * but not to its author, nor to the one a Reply already reached.
 	 */
 	public function commented(Comment $comment, ?Comment $parent, Version $version, string $author): void {
+		if ($comment->getInternal()) {
+			return;
+		}
 		foreach ($this->reviewersOf($version) as $reviewer) {
 			$repliedTo = $parent !== null && $parent->getReviewerId() === $reviewer->getId() && $reviewer->mailWishes()['replies'];
 			if ($reviewer->getId() === $comment->getReviewerId() || $repliedTo || !$reviewer->mailWishes()['comments']
@@ -212,7 +219,8 @@ class ReviewerMail {
 				DigestItem::COMMENT => $wishes['comments'],
 				default => $wishes['versions'],
 			};
-			if ($version === null || !$wanted || ($item->getCommentId() !== null && $comment === null)) {
+			// An Internal Comment never reaches a Reviewer (story 196), whatever waited
+			if ($version === null || !$wanted || ($item->getCommentId() !== null && ($comment === null || $comment->getInternal()))) {
 				continue;
 			}
 			$link = $this->linkFor($reviewer, $version, $comment);

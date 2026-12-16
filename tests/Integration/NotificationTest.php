@@ -182,6 +182,8 @@ class NotificationTest extends TestCase {
 		$question = $kim->call('POST', "/api/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'final grade?'])['data'];
 		$reply = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'yes, final', 'parentId' => $question['id']])['data'];
 		$comment = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 8, 'body' => 'logo <b>bigger</b>'])['data'];
+		$internal = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 9, 'body' => 'the client must not read this', 'internal' => true]);
+		self::assertTrue($internal['data']['internal']);
 		$this->nc->put("{$this->root}/teaser.mp4", 'not really a video');
 		$this->nc->put("{$this->root}/cut_v2.mp4", 'not really a video');
 		$assets = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'];
@@ -204,6 +206,7 @@ class NotificationTest extends TestCase {
 		self::assertStringContainsString("{$this->owner} replied to your Comment on Version 1", $mail['Text']);
 		self::assertStringContainsString('Version 2 is ready for review', $mail['Text']);
 		self::assertStringContainsString('logo &lt;b&gt;bigger&lt;/b&gt;', $mail['HTML'], 'what people write is text, not markup');
+		self::assertStringNotContainsString('the client must not read this', $mail['Text'], 'never an Internal Comment (story 196)');
 	}
 
 	public function testADailyDigestWaitsForTheMorningAndTheMenuStillTurnsMailsOff(): void {

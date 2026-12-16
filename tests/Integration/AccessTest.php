@@ -301,6 +301,21 @@ class AccessTest extends TestCase {
 		self::assertSame($fileId, $this->admin->fileId("{$this->root}/renamed.mp4"));
 	}
 
+	public function testTheFrameDownloadsWhereFilesLetsThemDownload(): void {
+		[, $downloads] = $this->member(1);
+		[$viewer, $views] = $this->member();
+		$shared = $this->admin->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
+			'path' => "/{$this->root}", 'shareType' => 0, 'shareWith' => $viewer, 'permissions' => 1,
+			'attributes' => json_encode([['scope' => 'permissions', 'key' => 'download', 'value' => false]]),
+		]);
+		self::assertSame(200, $shared['status'], json_encode($shared['data']));
+
+		$canDownload = fn (NextcloudClient $as) => array_column($as->ocs('GET', "/versions/{$this->versionId}")['data']['versions'], 'canDownload');
+		self::assertSame([true], $canDownload($this->admin), 'the owner may');
+		self::assertSame([true], $canDownload($downloads), 'a share that allows downloads');
+		self::assertSame([false], $canDownload($views), 'a share to view only keeps the Frame in the player too');
+	}
+
 	public function testShareIsOfferedWhereFilesLetsThemReshare(): void {
 		[$reshares, $withShare] = $this->member(17);
 		[$onlyReads, $reads] = $this->member(1);
