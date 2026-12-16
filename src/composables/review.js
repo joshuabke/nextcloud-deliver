@@ -70,7 +70,7 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		loose = false
 		written = false
 		// A Comment half written belongs to its Version, as the field under the list did when it went with the view
-		store.draft = { body: '', files: [] }
+		store.draft = { body: '', files: [], whole: false }
 		drawing.value = false
 		draft.value = []
 		player.value?.clearRange?.()
@@ -103,6 +103,8 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 	 * @param {{inFrame: number, outFrame: ?number}} where - the Frame or Range to comment on
 	 */
 	function pin(where) {
+		// C, a long press or a Range is about that place, not the whole Asset (#398)
+		store.draft.whole = false
 		pinnedByTyping = false
 		loose = audio.value && where.outFrame === null
 		pinned.value = where
@@ -157,7 +159,7 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 	}, { immediate: true })
 
 	/**
-	 * @param {{inFrame: number}} comment - the Comment to seek to
+	 * @param {{id: number, inFrame: ?number}} comment - the Comment to seek to; one about the whole Asset is only shown in the list
 	 */
 	function jump(comment) {
 		// On a phone a list in place of the picture steps down, so the Frame shows above it
@@ -165,6 +167,9 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 			sheet.level.value = 1
 		}
 		panel.value?.reveal(comment.id)
+		if (comment.inFrame === null) {
+			return
+		}
 		// A Comment is read standing still
 		player.value?.pause?.()
 		if (player.value?.show) {
@@ -302,7 +307,7 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		document.removeEventListener('focusin', onEnter)
 		document.removeEventListener('pointerdown', onEnter, true)
 		clearTimeout(recheck)
-		store.draft = { body: '', files: [] }
+		store.draft = { body: '', files: [], whole: false }
 	})
 
 	return { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, pin, hold, release, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange }

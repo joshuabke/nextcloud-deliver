@@ -19,6 +19,7 @@ import PersonAvatar from './PersonAvatar.vue'
 import SortMenu from './SortMenu.vue'
 import { COMMENT_SORTS, commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, SHOW_LABELS, sortComments } from '../lib/commentFilter.js'
 import { t } from '../lib/l10n.js'
+import { aboutWholeAsset } from '../lib/merge.js'
 import { useCommentsStore } from '../store/comments.js'
 
 defineProps({
@@ -99,6 +100,20 @@ watch(() => store.me, (me) => {
 }, { immediate: true })
 
 const threads = computed(() => sortComments(filterComments(store.threads, filter.value), sort.value))
+
+/**
+ * Those about the whole Asset come first, under a heading of their own; the rest, if any, under another (#398)
+ *
+ * @param {number} index - a thread's place in the list
+ * @return {string|null} the heading above it
+ */
+function headingAt(index) {
+	const [before, here] = [threads.value[index - 1], threads.value[index]]
+	if (aboutWholeAsset(here)) {
+		return before ? null : t('deliver', 'About the whole Asset')
+	}
+	return before && aboutWholeAsset(before) ? t('deliver', 'On the timeline') : null
+}
 
 /** Why the list is empty: no Comments yet, or none that pass the search or the filter */
 const emptyText = computed(() => {
@@ -298,15 +313,18 @@ function claim() {
 			@keydown.esc="searching = false; filter.query = ''">
 
 		<ul v-if="threads.length" ref="list" class="deliver-comments__list">
-			<CommentItem
-				v-for="thread in threads"
-				:key="thread.id"
-				:comment="thread"
-				:clock="clock"
-				:number="store.numbers.get(thread.id)"
-				:selected="store.selected === thread.id"
-				@click="store.selected = thread.id"
-				@jump="emit('jump', $event)" />
+			<template v-for="(thread, index) in threads" :key="thread.id">
+				<li v-if="headingAt(index)" class="deliver-comments__group">
+					{{ headingAt(index) }}
+				</li>
+				<CommentItem
+					:comment="thread"
+					:clock="clock"
+					:number="store.numbers.get(thread.id)"
+					:selected="store.selected === thread.id"
+					@click="store.selected = thread.id"
+					@jump="emit('jump', $event)" />
+			</template>
 		</ul>
 		<p v-else class="deliver-comments__empty">
 			{{ emptyText }}
@@ -466,6 +484,14 @@ function claim() {
 		flex: none;
 		height: 100%;
 	}
+}
+
+/* Over those about the whole Asset, and over the rest after them */
+.deliver-comments__group {
+	margin-bottom: calc(-2 * var(--default-grid-baseline));
+	color: var(--color-text-maxcontrast);
+	font-size: 12px;
+	font-weight: bold;
 }
 
 /* The Comment jumped to */

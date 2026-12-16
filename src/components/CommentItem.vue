@@ -1,4 +1,5 @@
 <script setup>
+import wholeIcon from '@mdi/svg/svg/arrow-expand-horizontal.svg?raw'
 import openIcon from '@mdi/svg/svg/check-circle-outline.svg?raw'
 import resolvedIcon from '@mdi/svg/svg/check-circle.svg?raw'
 import expandedIcon from '@mdi/svg/svg/chevron-down.svg?raw'
@@ -25,6 +26,7 @@ import { day } from '../lib/day.js'
 import { n, t } from '../lib/l10n.js'
 import { linkify } from '../lib/links.js'
 import { splitMentions } from '../lib/mentions.js'
+import { aboutWholeAsset } from '../lib/merge.js'
 import { formatRange } from '../lib/timecode.js'
 import { useCommentsStore } from '../store/comments.js'
 
@@ -228,8 +230,14 @@ function saveReply() {
 				{{ t('deliver', 'before the overwrite on {date}', { date: overwriteDay }) }}
 			</span>
 
+			<!-- About the whole Asset: no Frame to go to (#398) -->
+			<span v-if="!isReply && aboutWholeAsset(comment)" class="deliver-comment__anchor deliver-comment__anchor--whole">
+				<NcIconSvgWrapper :svg="wholeIcon" :size="14" inline />
+				{{ t('deliver', 'Whole Asset') }}
+			</span>
+
 			<button
-				v-if="!isReply && !clock.still"
+				v-else-if="!isReply && !clock.still"
 				type="button"
 				class="deliver-comment__anchor"
 				:title="t('deliver', 'Go to this Frame')"
@@ -500,6 +508,14 @@ function saveReply() {
 
 .deliver-comment__anchor:hover {
 	text-decoration: underline;
+}
+
+.deliver-comment__anchor--whole {
+	cursor: default;
+}
+
+.deliver-comment__anchor--whole:hover {
+	text-decoration: none;
 }
 
 .deliver-comment__mention {
