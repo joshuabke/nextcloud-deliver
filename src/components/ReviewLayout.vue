@@ -16,6 +16,8 @@ const panelOpen = defineModel('panelOpen', { type: Boolean, default: true })
 defineProps({
 	/** What does not fit into a phone's bar: { items, head, title } as ContextMenu takes them, or null */
 	menu: { type: Object, default: null },
+	/** A Review Link of a Project that chose light (story 199): the bar and the Comments light, the player dark as ever */
+	light: { type: Boolean, default: false },
 })
 
 /** Whether the menu's sheet is open; turned sideways it goes, and stays closed when upright again */
@@ -112,6 +114,7 @@ function step() {
 				'deliver-layout--middle': upright && level === 1 && !writing,
 				'deliver-layout--up': upright && level === 2 && !writing,
 				'deliver-layout--writing': isMobile && writing,
+				'deliver-layout--light': light,
 			}">
 			<!-- Sideways a slim one; while writing there the keyboard leaves no room for it -->
 			<div v-show="!(sideways && writing)" class="deliver-layout__bar">
@@ -218,7 +221,9 @@ body.deliver-review footer {
 </style>
 
 <style scoped>
-.deliver-layout {
+/* Dark, the whole view; on a light Review Link (story 199) the player alone, the rest in Nextcloud's light */
+.deliver-layout:not(.deliver-layout--light),
+.deliver-layout--light .deliver-layout__main {
 	--color-main-background: #141416;
 	--color-main-background-rgb: 20, 20, 22;
 	--color-main-text: #ececef;
@@ -245,6 +250,20 @@ body.deliver-review footer {
 	--deliver-comment: #1c1c20;
 	--deliver-comment-selected: #26262b;
 	--deliver-timecode: #6ea8ff;
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	color-scheme: dark;
+}
+
+.deliver-layout--light {
+	--deliver-card: var(--color-main-background);
+	--deliver-comment: var(--color-background-hover);
+	--deliver-comment-selected: var(--color-background-dark);
+	--deliver-timecode: var(--color-primary-element-light-text);
+	color-scheme: light;
+}
+
+.deliver-layout {
 	position: fixed;
 	inset: 0;
 	z-index: 1000;
@@ -254,7 +273,6 @@ body.deliver-review footer {
 	min-width: 0;
 	background: var(--color-main-background);
 	color: var(--color-main-text);
-	color-scheme: dark;
 }
 
 .deliver-layout__bar {

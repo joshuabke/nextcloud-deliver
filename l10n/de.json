@@ -781,6 +781,21 @@
 		"_%n person_::_%n people_": [
 			"%n Person",
 			"%n Personen"
-		]
+		],
+		"Dark": "Dunkel",
+		"Light": "Hell",
+		"How the Review Links of this Project look to Reviewers.": "So sehen Reviewer die Review-Links dieses Projekts.",
+		"Appearance": "Darstellung",
+		"Accent colour": "Akzentfarbe",
+		"Use Nextcloud's colour": "Farbe von Nextcloud nehmen",
+		"Logo": "Logo",
+		"Replace logo…": "Logo ersetzen …",
+		"Upload logo…": "Logo hochladen …",
+		"Remove logo": "Logo entfernen",
+		"PNG, JPEG or WebP, up to 1 MB. It stands at the top of the Review Link, so pick one that shows on the appearance above.": "PNG, JPEG oder WebP, bis 1 MB. Es steht oben auf dem Review-Link, nimm also eines, das auf der Darstellung oben gut zu sehen ist.",
+		"No file arrived": "Es ist keine Datei angekommen",
+		"A logo has at most 1 MB": "Ein Logo hat höchstens 1 MB",
+		"A logo is a PNG, JPEG or WebP picture. SVG is not taken, as it can carry scripts.": "Ein Logo ist ein PNG-, JPEG- oder WebP-Bild. SVG wird nicht angenommen, da es Skripte enthalten kann.",
+		"A logo is at most 4096 pixels wide and high": "Ein Logo ist höchstens 4096 Pixel breit und hoch"
 	}
 }

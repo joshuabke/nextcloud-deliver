@@ -89,7 +89,7 @@ class BrandingTest extends TestCase {
 
 		$page = self::pageBranding($visitor);
 		self::assertSame(['#ff6600', 'light'], [$page['accent'], $page['theme']], 'every Review Link of the Project wears it');
-		self::assertStringStartsWith('/index.php/apps/deliver/s/' . $link['token'] . '/logo?v=', (string)$page['logo'], 'its logo through the link itself');
+		self::assertMatchesRegularExpression('#/apps/deliver/s/' . $link['token'] . '/logo\?v=\d+$#', (string)$page['logo'], 'its logo through the link itself');
 		$public = $visitor->raw('/logo');
 		self::assertSame([200, 'image/png', base64_decode(self::PNG)], [$public['status'], $public['type'], $public['body']]);
 

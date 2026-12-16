@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { archiveProject, createNamedProject, createProject, getProject, listProjects, muteProject, removeProject, unarchiveProject, updateProject } from '../api.js'
+import { archiveProject, createNamedProject, createProject, getProject, listProjects, muteProject, removeProject, removeProjectLogo, unarchiveProject, updateProject, uploadProjectLogo } from '../api.js'
 import { t } from '../lib/l10n.js'
 import { tellKept } from '../projectFiles.js'
 
@@ -52,7 +52,20 @@ export const useProjectsStore = defineStore('projects', {
 		 * @param {boolean} [fields.muted] - my notifications from this Project, instead of a setting
 		 */
 		async save(id, { muted, ...settings }) {
-			const changed = muted === undefined ? await updateProject(id, settings) : await muteProject(id, muted)
+			this.changed(id, muted === undefined ? await updateProject(id, settings) : await muteProject(id, muted))
+		},
+		/**
+		 * @param {number} id - the Project
+		 * @param {?File} file - the logo of its Review Links, or null to remove it (story 199)
+		 */
+		async setLogo(id, file) {
+			this.changed(id, file === null ? await removeProjectLogo(id) : await uploadProjectLogo(id, file))
+		},
+		/**
+		 * @param {number} id - the Project
+		 * @param {object} changed - what the server answered of it
+		 */
+		changed(id, changed) {
 			for (const project of [this.projects.find((each) => each.id === id), this.details[id]]) {
 				if (project) {
 					Object.assign(project, changed)
