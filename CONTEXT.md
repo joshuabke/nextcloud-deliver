@@ -146,6 +146,10 @@ _Avoid_: Project Link (it need not show the whole Project), Project share, colle
 A Review Link URL carrying the key of one Reviewer on that link, so that whoever opens it is that Reviewer there, forever, on any device. Each link a Reviewer is on has a Personal Link of its own (ADR 0014). Issued by a Member as an invitation, or mailed or shown to a Reviewer after they name themselves; copied from the Reviewer's menu whenever this browser knows them.
 _Avoid_: Invite link, magic link, session (a browser remembering a Reviewer is their session, which they end from their menu; the Personal Link outlives it)
 
+**Digest**:
+One mail to a Reviewer with everything they asked to hear of since the last one, by Project and Asset, hourly or daily as they chose in their menu; at once, one mail each, is the default. Members have none of Deliver's: Nextcloud bundles its own notification mails.
+_Avoid_: Newsletter, summary, batch mail
+
 **Unseen**:
 A Comment or Reply the current person has not yet had on screen since it was written. Tracked per person per Version.
 _Avoid_: New, unread (unread is for notifications)
@@ -226,6 +230,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Delivered by | Geliefert von (the filter: „Von mir geliefert“) |
 | Review Link, Personal Link | Review-Link, Persönlicher Link |
 | Unseen | Ungesehen |
+| Digest | Sammelmail |
 | Proxy, Thumbnail Strip, Waveform | Proxy, Vorschauleiste, Wellenform |
 | Proxy bitrate threshold | Proxy-Bitratengrenze |
 | Scrub Proxy | Scrub-Proxy |

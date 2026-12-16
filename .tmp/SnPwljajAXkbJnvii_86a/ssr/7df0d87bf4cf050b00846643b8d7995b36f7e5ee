@@ -1,0 +1,11 @@
+__vite_ssr_exportName__("default", () => { try { return WorkerWrapper } catch {} });
+function WorkerWrapper(options) {
+            return new Worker(
+              "/src/lib/loudness.worker.js?worker_file&type=module",
+              {
+          type: "module",
+          name: options?.name
+        }
+            );
+          }
+//# vitestCache=W3siZmlsZSI6IjEiLCJpZCI6IjIiLCJ1cmwiOiIzIiwiaW1wb3J0ZWRVcmxzIjoiNCIsIm1hcHBpbmdzIjpmYWxzZSwiZGVwcyI6IjUiLCJkeW5hbWljRGVwcyI6IjYiLCJzdGF0aWNNb2NrcyI6bnVsbH0sIi9ob21lL2ZhY3RvcnkvcHJvamVjdHMvbmV4dGNsb3VkLWRlbGl2ZXIvLmNsYXVkZS93b3JrdHJlZXMvcmV2aWV3ZXItZGlnZXN0L3NyYy9saWIvbG91ZG5lc3Mud29ya2VyLmpzIiwiL2hvbWUvZmFjdG9yeS9wcm9qZWN0cy9uZXh0Y2xvdWQtZGVsaXZlci8uY2xhdWRlL3dvcmt0cmVlcy9yZXZpZXdlci1kaWdlc3Qvc3JjL2xpYi9sb3VkbmVzcy53b3JrZXIuanM/d29ya2VyJmlubGluZSIsIi9zcmMvbGliL2xvdWRuZXNzLndvcmtlci5qcz93b3JrZXImaW5saW5lIixbXSxbXSxbXV0=
