@@ -363,6 +363,7 @@ function upload(event) {
 			:clock="clock"
 			:canComment="store.canComment === true"
 			:commentButton="collapsed"
+			:canDownload="version.canDownload === true"
 			:pending="pinned"
 			:composing="composing"
 			@comment="startComment"

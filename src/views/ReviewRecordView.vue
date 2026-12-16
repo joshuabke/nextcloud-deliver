@@ -1,5 +1,6 @@
 <script setup>
 import backIcon from '@mdi/svg/svg/arrow-left.svg?raw'
+import internalIcon from '@mdi/svg/svg/lock-outline.svg?raw'
 import printIcon from '@mdi/svg/svg/printer-outline.svg?raw'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -222,6 +223,13 @@ function print() {
 							<p class="deliver-record__meta">
 								<span class="deliver-record__number">#{{ thread.number }}</span>
 								<span v-if="placeOf(thread, version, clock)" class="deliver-record__place">{{ placeOf(thread, version, clock) }}</span>
+								<span
+									v-if="thread.internal"
+									class="deliver-record__internal"
+									:title="t('deliver', 'Only Members see it, never Reviewers on a Review Link')">
+									<NcIconSvgWrapper :svg="internalIcon" :size="14" inline />
+									{{ t('deliver', 'Internal') }}
+								</span>
 								<span v-if="thread.resolved" class="deliver-record__resolved">{{ t('deliver', 'Resolved') }}</span>
 							</p>
 							<p class="deliver-record__by">
@@ -413,6 +421,18 @@ function print() {
 	color: #1b5e20;
 	font-size: 11px;
 	font-weight: normal;
+}
+
+/* Only Members see it (story 196), as the list marks it */
+.deliver-record__internal {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 0 6px;
+	border: 1px solid #8a5300;
+	border-radius: 4px;
+	color: #8a5300;
+	font-size: 11px;
 }
 
 .deliver-record__comment--resolved .deliver-record__body {

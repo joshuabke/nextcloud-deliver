@@ -24,6 +24,12 @@ describe('recordThreads', () => {
 		expect(recordThreads(comments).every((thread) => !thread.beforeOverwrite)).toBe(true)
 	})
 
+	it('keeps Internal Comments with their Replies, marked, as only Members open the record (story 196)', () => {
+		const comments = [comment(1, 0, 100, { internal: true }), { ...comment(2, 0, 200, { internal: true }), parentId: 1 }, comment(3, 5, 150)]
+		const threads = recordThreads(comments)
+		expect(threads.map((thread) => [thread.id, thread.internal, thread.replies.map((reply) => reply.id)])).toEqual([[1, true, [2]], [3, false, []]])
+	})
+
 	it('numbers as the Comment list does, by when they were written', () => {
 		expect([...numbersOf([comment(7, 0, 5), comment(3, 0, 5), comment(1, 0, 9)])]).toEqual([[3, 1], [7, 2], [1, 3]])
 	})

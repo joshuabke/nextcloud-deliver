@@ -22,9 +22,9 @@ export function numbersOf(threads) {
 }
 
 /**
- * Every Comment the Member sees goes in, resolved ones too (marked where
- * shown); a kind of Comment that is not to leave the house would be taken
- * out here, the one place that picks them.
+ * Every Comment the Member sees goes in, resolved ones too, and Internal
+ * ones (story 196), as only Members open the record: marked where shown,
+ * their Replies with them in the thread.
  *
  * @param {Array<object>} comments - the Comments and Replies of a Version, as the API lists them
  * @param {?number} overwrittenAt - when the Version's file was overwritten under its Comments, or null
@@ -38,6 +38,7 @@ export function recordThreads(comments, overwrittenAt = null) {
 			...thread,
 			number: numbers.get(thread.id),
 			beforeOverwrite: overwrittenAt !== null && thread.createdAt <= overwrittenAt,
+			internal: thread.internal === true,
 			replies: comments.filter((reply) => reply.parentId === thread.id).sort(byWriting),
 		}))
 		.sort((a, b) => a.inFrame - b.inFrame || byWriting(a, b))

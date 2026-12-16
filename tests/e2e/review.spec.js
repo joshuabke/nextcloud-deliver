@@ -218,6 +218,8 @@ test.describe('Review view', () => {
 			const later = await post(api, { inFrame: 50, body: 'later place' })
 			const drawn = await post(mate, { inFrame: 10, outFrame: 20, body: 'first place\nsecond line', annotation: [{ tool: 'box', color: '#ff0000', points: [[0.1, 0.1], [0.5, 0.5]] }] })
 			await post(api, { inFrame: 10, body: 'on it', parentId: drawn.id })
+			// Only Members see it, and only Members open the record: in it, marked (story 196)
+			await post(api, { inFrame: 70, body: 'between us', internal: true })
 			expect((await api.put(`${ocs}/comments/${later.id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
 			expect((await api.put(`${ocs}/versions/${version}/approval?format=json`, { data: { status: 'approved' } })).ok()).toBe(true)
 
@@ -236,9 +238,9 @@ test.describe('Review view', () => {
 			await expect(record.locator('.deliver-record__over')).toHaveText(`Review Record · ${name}`)
 			await expect(record.locator('.deliver-record__facts')).toContainText('Version 1 · clip.webm')
 			await expect(record.locator('.deliver-record__facts')).toContainText(/Approved: deliver-e2e, /)
-			await expect(record.locator('.deliver-record__facts')).toContainText('2 Comments · 1 resolved')
+			await expect(record.locator('.deliver-record__facts')).toContainText('3 Comments · 1 resolved')
 			const comments = record.locator('.deliver-record__comment')
-			await expect(comments).toHaveCount(2)
+			await expect(comments).toHaveCount(3)
 			const texts = await comments.evaluateAll((all) => all.map((each) => [
 				each.querySelector('.deliver-record__number').textContent,
 				each.querySelector('.deliver-record__place').textContent,
@@ -246,14 +248,16 @@ test.describe('Review view', () => {
 				each.querySelector('.deliver-record__body').textContent,
 				[...each.querySelectorAll('.deliver-record__reply .deliver-record__body')].map((reply) => reply.textContent),
 				Boolean(each.querySelector('.deliver-record__resolved')),
+				each.querySelector('.deliver-record__internal')?.textContent.trim() ?? null,
 			]))
 			expect(texts).toEqual([
-				['#2', '00:00:00:10 – 00:00:00:20', expect.stringMatching(/^Mara Mate · /), 'first place\nsecond line', ['on it'], false],
-				['#1', '00:00:02:00', expect.stringMatching(/^deliver-e2e · /), 'later place', [], true],
+				['#2', '00:00:00:10 – 00:00:00:20', expect.stringMatching(/^Mara Mate · /), 'first place\nsecond line', ['on it'], false, null],
+				['#1', '00:00:02:00', expect.stringMatching(/^deliver-e2e · /), 'later place', [], true, null],
+				['#3', '00:00:02:20', expect.stringMatching(/^deliver-e2e · /), 'between us', [], false, 'Internal'],
 			])
 			// Each picture is the Frame as it plays, the Drawing over the first
 			const pictures = await comments.locator('.deliver-record__picture img').evaluateAll((all) => all.map((image) => [image.complete, image.naturalWidth, image.naturalHeight]))
-			expect(pictures).toEqual([[true, 320, 180], [true, 320, 180]])
+			expect(pictures).toEqual([[true, 320, 180], [true, 320, 180], [true, 320, 180]])
 			await expect(comments.nth(0).locator('.deliver-record__drawing path')).toHaveAttribute('stroke', '#ff0000')
 			await expect(comments.nth(1).locator('.deliver-record__drawing')).toHaveCount(0)
 
@@ -282,7 +286,7 @@ test.describe('Review view', () => {
 			await expect.poll(async () => (await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(204)
 			await page.goto(`/apps/deliver/versions/${version}/record`)
 			await expect(print).toBeEnabled()
-			await expect(record.locator('.deliver-record__overwritten')).toHaveCount(2)
+			await expect(record.locator('.deliver-record__overwritten')).toHaveCount(3)
 			await expect(record.locator('.deliver-record__overwritten').first()).toContainText('The file was overwritten after this Comment was made')
 
 			// Archived with its files sent to the trash, the pictures come from the Thumbnail Strip (ADR 0024)
@@ -292,7 +296,7 @@ test.describe('Review view', () => {
 			await page.reload()
 			await expect(print).toBeEnabled()
 			await expect(record).toContainText('the pictures are the nearest of its Thumbnail Strip')
-			await expect.poll(() => comments.locator('.deliver-record__picture img').evaluateAll((all) => all.map((image) => image.naturalWidth > 0))).toEqual([true, true])
+			await expect.poll(() => comments.locator('.deliver-record__picture img').evaluateAll((all) => all.map((image) => image.naturalWidth > 0))).toEqual([true, true, true])
 			await expect(comments.nth(0).locator('.deliver-record__drawing path')).toHaveCount(1)
 		} finally {
 			await api.delete(`${ocs}/projects/${id}?format=json`)
@@ -1047,6 +1051,59 @@ test.describe('Review view', () => {
 		await visitor.close()
 	})
 
+	test('a Member writes an Internal Comment that a Reviewer on the link never sees (#402)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-internal-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const { id } = (await (await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav) } })).json()).ocs.data
+		let visitor
+		try {
+			const version = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets[0].versions[0].id
+			const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}/links?format=json`)).json()).ocs.data
+
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			// Off at first; switched on, the field says so
+			const field = page.locator('#deliver-comment-body')
+			await field.fill('our cut is better')
+			const internal = page.locator('.deliver-comments__internal-switch input')
+			await expect(internal).not.toBeChecked()
+			await page.locator('.deliver-comments__internal-switch').click()
+			await expect(internal).toBeChecked()
+			await expect(page.locator('.deliver-comments__box .deliver-comments__internal')).toHaveText('Internal')
+			await page.locator('.deliver-comments__form button[title="Send (Enter)"]').click()
+			const posted = page.locator('.deliver-comment').filter({ hasText: 'our cut is better' })
+			await expect(posted.locator('.deliver-comment__internal')).toHaveText('Internal')
+			// Each Comment decides for itself: the next one starts open
+			await expect(internal).not.toBeChecked()
+			await expect(page.locator('.deliver-comments__box .deliver-comments__internal')).toHaveCount(0)
+			// Its Replies are internal too
+			await posted.getByRole('button', { name: 'Reply' }).click()
+			await expect(posted.getByPlaceholder('Write an internal Reply')).toBeVisible()
+			await posted.getByRole('button', { name: 'Cancel' }).click()
+			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`, { data: { inFrame: 40, body: 'for the client' } })
+
+			visitor = await browser.newContext({ baseURL: BROWSER_URL })
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
+			await reviewer.locator('#deliver-reviewer-name').fill('Mara')
+			await reviewer.getByRole('button', { name: 'Start reviewing' }).click()
+			await expect(reviewer.locator('.deliver-comment').filter({ hasText: 'for the client' })).toBeVisible()
+			await expect(reviewer.locator('.deliver-comment')).toHaveCount(1)
+			await expect(reviewer.getByText('our cut is better')).toHaveCount(0)
+			// One circle on the bar, and no switch to write one
+			await expect(reviewer.locator('.deliver-player__circle')).toHaveCount(1)
+			await expect(reviewer.locator('.deliver-comments__internal-switch')).toHaveCount(0)
+		} finally {
+			await visitor?.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('the navigation lists a colleague\'s link and says who made it', async ({ playwright }) => {
 		const mate = await playwright.request.newContext({ baseURL: URL, httpCredentials: { username: MATE, password: MATE_PASSWORD, send: 'always' }, extraHTTPHeaders: ocsHeaders })
 		// Reading and resharing in Files is not Share in Deliver: the owner switches it on
@@ -1453,6 +1510,139 @@ test.describe('Review view', () => {
 		}
 		await api.delete(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}?format=json`)
 		await api.dispose()
+	})
+
+	test('the Frame under the playhead downloads as PNG named after the file and its timecode, where the person may download (#396)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-frame-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const { id } = (await created.json()).ocs.data
+		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()
+		const version = project.ocs.data.assets[0].versions[0].id
+		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}/links?format=json`)).json()).ocs.data
+		// The Frames ffmpeg decodes from the same file, to tell which one the browser took
+		const decoded = (frame) => execFileSync('docker', ['compose', 'exec', '-T', '-w', '/var/www/html/custom_apps/deliver', 'nextcloud', 'ffmpeg', '-loglevel', 'error', '-i', 'tests/e2e/media/clip-25fps.webm', '-vf', `select=eq(n\\,${frame})`, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-']).toString('base64')
+		/** Keeps every picture the page hands to a download, to read it back */
+		const keep = (on) => on.evaluate(() => {
+			const make = URL.createObjectURL
+			window.deliverPictures = []
+			URL.createObjectURL = (blob) => {
+				window.deliverPictures.push(blob)
+				return make.call(URL, blob)
+			}
+		})
+		/** The kept picture: its type, its size and how far it is from each of the given PNGs, by pixel */
+		const compare = (on, references) => on.evaluate(async (pngs) => {
+			const pixels = async (blob) => {
+				const bitmap = await createImageBitmap(blob)
+				const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+				const context = canvas.getContext('2d')
+				context.drawImage(bitmap, 0, 0)
+				return { size: [bitmap.width, bitmap.height], data: context.getImageData(0, 0, bitmap.width, bitmap.height).data }
+			}
+			const picture = window.deliverPictures.at(-1)
+			const mine = await pixels(picture)
+			const apart = []
+			for (const png of pngs) {
+				const other = await pixels(new Blob([Uint8Array.from(atob(png), (char) => char.charCodeAt(0))], { type: 'image/png' }))
+				let sum = 0
+				for (let i = 0; i < mine.data.length; i++) {
+					sum += Math.abs(mine.data[i] - other.data[i])
+				}
+				apart.push(sum / mine.data.length)
+			}
+			return { type: picture.type, size: mine.size, apart }
+		}, references)
+		try {
+			// A Member who may download: the button and Shift+S, stopped on Frame 12
+			await page.goto(`/apps/deliver/versions/${version}`)
+			const video = page.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await keep(page)
+			const button = page.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' })
+			await expect(button).toBeVisible()
+			await page.locator('.deliver-review__title').click()
+			for (let i = 0; i < 12; i++) {
+				await page.keyboard.press('ArrowRight')
+			}
+			await expect(page.locator('.deliver-player__timecode')).toContainText('00:00:00:12')
+			let download = page.waitForEvent('download')
+			await page.keyboard.press('Shift+S')
+			expect((await download).suggestedFilename()).toBe('clip_00-00-00-12.png')
+			const taken = await compare(page, [11, 12, 13].map(decoded))
+			expect([taken.type, taken.size]).toEqual(['image/png', [320, 180]])
+			expect(taken.apart[1], 'the Frame on screen, not one beside it').toBeLessThan(Math.min(taken.apart[0], taken.apart[2]))
+
+			// While it plays, the button stops it and takes the Frame where it stopped, named by the time shown then
+			await page.keyboard.press('Space')
+			await expect.poll(() => video.evaluate((element) => element.paused)).toBe(false)
+			await page.waitForTimeout(600)
+			download = page.waitForEvent('download')
+			await button.click()
+			const named = (await download).suggestedFilename()
+			await expect.poll(() => video.evaluate((element) => element.paused)).toBe(true)
+			const shown = (await page.locator('.deliver-player__timecode').textContent()).match(/\d\d:\d\d:\d\d:\d\d/)[0]
+			expect(named).toBe(`clip_${shown.replaceAll(':', '-')}.png`)
+			expect(named).not.toBe('clip_00-00-00-12.png')
+
+			// Stopped with Space, the playhead stands anywhere within a Frame: the picture is still the Frame in the name
+			for (const ms of [130, 210, 290, 370, 450]) {
+				await page.keyboard.press('Space')
+				await expect.poll(() => video.evaluate((element) => element.paused)).toBe(false)
+				await page.waitForTimeout(ms)
+				await page.keyboard.press('Space')
+				await expect.poll(() => video.evaluate((element) => element.paused)).toBe(true)
+				download = page.waitForEvent('download')
+				await page.keyboard.press('Shift+S')
+				const [, seconds, frames] = (await download).suggestedFilename().match(/^clip_00-00-(\d\d)-(\d\d)\.png$/)
+				const at = Number(seconds) * 25 + Number(frames)
+				const stopped = await compare(page, [at - 1, at, at + 1].map(decoded))
+				expect(stopped.apart[1], `Frame ${at} after ${ms} ms`).toBeLessThan(Math.min(stopped.apart[0], stopped.apart[2]))
+			}
+
+			// On a phone it is an entry of the player's menu
+			const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+			const touch = await phone.newPage()
+			await login(touch)
+			await touch.goto(`/apps/deliver/versions/${version}`)
+			await expect(touch.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await touch.getByRole('button', { name: 'Playback settings' }).tap()
+			download = touch.waitForEvent('download')
+			await touch.getByRole('menuitem', { name: 'Download the Frame as PNG' }).tap()
+			expect((await download).suggestedFilename()).toBe('clip_00-00-00-00.png')
+			await phone.close()
+
+			// A Review Link without downloads offers neither, and Shift+S takes nothing
+			expect((await api.put(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}?format=json`, { data: { canDownload: false } })).ok()).toBe(true)
+			const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
+			await expect(reviewer.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await keep(reviewer)
+			await expect(reviewer.getByRole('button', { name: 'Fullscreen' })).toBeVisible()
+			await expect(reviewer.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' })).toHaveCount(0)
+			await reviewer.locator('.deliver-layout__title').click()
+			await reviewer.keyboard.press('Shift+S')
+			await reviewer.waitForTimeout(500)
+			expect(await reviewer.evaluate(() => window.deliverPictures.length)).toBe(0)
+
+			// With downloads, the Reviewer gets it too
+			expect((await api.put(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}?format=json`, { data: { canDownload: true } })).ok()).toBe(true)
+			await reviewer.reload()
+			await expect(reviewer.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			download = reviewer.waitForEvent('download')
+			await reviewer.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' }).click()
+			expect((await download).suggestedFilename()).toBe('clip_00-00-00-00.png')
+			await visitor.close()
+		} finally {
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/deleted-projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
 	})
 
 	test('close Comments share a circle with their count, reached by Tab, and the bar grows under a mouse and takes a finger up to its edges', async ({ playwright }) => {
