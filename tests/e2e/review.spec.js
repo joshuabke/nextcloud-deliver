@@ -1053,6 +1053,88 @@ test.describe('Review view', () => {
 		await expect.poll(shown).toEqual([])
 	})
 
+	test('Guides frame the picture in another aspect ratio under a mask, with safe margins, remembered in this browser, in Compare, on a Review Link and on a phone (#397)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		for (const name of ['guides.webm', 'guides_v2.webm']) {
+			expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		const stackOf = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json())
+			.ocs.data.assets.find((each) => each.name.startsWith('guides'))?.versions ?? []
+		await expect.poll(async () => (await stackOf()).length).toBe(2)
+		const stack = await stackOf()
+		const token = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data.token
+		await api.dispose()
+
+		/** Where a video's picture shows inside its element, and where the guide's frame stands */
+		const pictureOf = (video) => video.evaluate((element) => {
+			const box = element.getBoundingClientRect()
+			const scale = Math.min(box.width / element.videoWidth, box.height / element.videoHeight)
+			const [width, height] = [element.videoWidth * scale, element.videoHeight * scale]
+			return { x: box.left + (box.width - width) / 2, y: box.top + (box.height - height) / 2, width, height }
+		})
+		const expectFramed = async (video, frame, ratio) => {
+			const picture = await pictureOf(video)
+			const box = await frame.boundingBox()
+			expect(box.width / box.height).toBeCloseTo(ratio, 1)
+			// As wide or as high as the picture, in its middle
+			expect(Math.max(box.width / picture.width, box.height / picture.height)).toBeCloseTo(1, 1)
+			expect(box.x + box.width / 2).toBeCloseTo(picture.x + picture.width / 2, 0)
+			expect(box.y + box.height / 2).toBeCloseTo(picture.y + picture.height / 2, 0)
+		}
+
+		await page.goto(`/apps/deliver/versions/${stack[0].id}`)
+		const video = page.locator('video.deliver-player__video')
+		await expect(video).toHaveJSProperty('readyState', 4)
+		const guides = page.locator('.deliver-player .deliver-guides')
+		// Nothing over the picture until someone picks a guide
+		await expect(guides.locator('svg')).toHaveCount(0)
+		await page.getByRole('button', { name: 'Guides' }).click()
+		await page.getByRole('menuitemradio', { name: '2.39:1' }).click()
+		await expectFramed(video, guides.locator('.deliver-guides__frame'), 2.39)
+		await expect(guides.locator('.deliver-guides__mask')).toHaveCount(1)
+		await page.getByRole('button', { name: 'Guides' }).click()
+		await page.getByRole('menuitemradio', { name: '9:16' }).click()
+		await expectFramed(video, guides.locator('.deliver-guides__frame'), 9 / 16)
+		await page.getByRole('button', { name: 'Guides' }).click()
+		await page.getByRole('menuitemcheckbox', { name: 'Safe margins' }).click()
+		await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
+		await page.keyboard.press('Escape')
+
+		// Remembered in this browser; G hides them and brings them back
+		await page.reload()
+		await expect(video).toHaveJSProperty('readyState', 4)
+		await expectFramed(video, guides.locator('.deliver-guides__frame'), 9 / 16)
+		await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
+		await page.keyboard.press('g')
+		await expect(guides.locator('svg')).toHaveCount(0)
+		await page.keyboard.press('g')
+		await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
+
+		// Compare frames both pictures alike
+		await page.goto(`/apps/deliver/compare/${stack[0].id}/${stack[1].id}`)
+		const sides = page.locator('.deliver-compare__side')
+		await expect(sides.locator('video').first()).toHaveJSProperty('readyState', 4)
+		for (const index of [0, 1]) {
+			await expectFramed(sides.nth(index).locator('video'), sides.nth(index).locator('.deliver-guides__frame'), 9 / 16)
+		}
+		await page.getByRole('button', { name: 'Guides' }).click()
+		await page.getByRole('menuitemradio', { name: '1:1' }).click()
+		await expectFramed(sides.nth(1).locator('video'), sides.nth(1).locator('.deliver-guides__frame'), 1)
+		await page.evaluate(() => localStorage.removeItem('deliver.guides'))
+
+		// A Reviewer on a phone, through a Review Link, picks one from the player's menu
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+		const reviewer = await phone.newPage()
+		await reviewer.goto(`/apps/deliver/s/${token}/versions/${stack[0].id}`)
+		const phoneVideo = reviewer.locator('video.deliver-player__video')
+		await expect(phoneVideo).toHaveJSProperty('readyState', 4)
+		await reviewer.getByRole('button', { name: 'Playback settings' }).tap()
+		await reviewer.getByRole('menuitemradio', { name: 'Guide: 4:5' }).tap()
+		await expectFramed(phoneVideo, reviewer.locator('.deliver-player .deliver-guides__frame'), 4 / 5)
+		await phone.close()
+	})
+
 	test('the timeline hover scrubs through what plays where this browser cannot play the Scrub Proxy', async () => {
 		// ffmpeg makes the clip's Scrub Proxy, an H.264 MP4, which open-source Chromium does not decode
 		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
