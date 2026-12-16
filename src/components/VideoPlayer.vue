@@ -1610,6 +1610,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 				<NcButton
 					v-if="framePicture"
 					variant="tertiary"
+					class="deliver-player__frame-download"
 					:disabled="!source"
 					:aria-label="t('deliver', 'Download the Frame as PNG (Shift+S)')"
 					:title="t('deliver', 'Download the Frame as PNG (Shift+S)')"
@@ -2090,10 +2091,18 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 
 /*
  * A narrow player has no room for the Guides button beside a Range: it steps aside while one is set, and G still works.
- * How narrow depends on the menus after it, measured with the Comment panel open: the CC button, the quality menu, both.
+ * How narrow depends on what follows it, measured with the Comment panel open: the CC button, the quality menu and the
+ * Frame download button. With the last, the row runs out at 648 px alone, 704 px with CC, 848 px with the quality menu
+ * and 920 px with both.
  */
 @container deliver-player (max-width: 680px) {
 	.deliver-player__chip ~ .deliver-player__guides {
+		display: none;
+	}
+}
+
+@container deliver-player (max-width: 736px) {
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__frame-download) {
 		display: none;
 	}
 }
@@ -2105,7 +2114,14 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 }
 
 @container deliver-player (max-width: 880px) {
-	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__quality) {
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__quality),
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__quality):has(~ .deliver-player__frame-download) {
+		display: none;
+	}
+}
+
+@container deliver-player (max-width: 960px) {
+	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__quality):has(~ .deliver-player__frame-download) {
 		display: none;
 	}
 }

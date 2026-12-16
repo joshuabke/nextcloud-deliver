@@ -1236,8 +1236,9 @@ test.describe('Review view', () => {
 			await expect(guides.locator('svg')).toHaveCount(0)
 			await page.keyboard.press('g')
 			await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
-			// A narrow player gives a Range the room of the button, with the quality menu and the CC button too, and it comes back
-			// wherever there is room; the menus are forced, as the test clip takes neither a Proxy nor Captions
+			// A narrow player gives a Range the room of the button, with the quality menu, the CC button and the Frame download
+			// button too, and it comes back wherever there is room; the menus are forced, as the test clip takes neither a Proxy
+			// nor Captions
 			const timecodeEnd = async () => {
 				const box = await page.locator('.deliver-player__timecode').boundingBox()
 				return box.x + box.width
@@ -1270,7 +1271,7 @@ test.describe('Review view', () => {
 				await expect(page.locator('.deliver-player__captions')).toHaveCount(extra.captions ? 1 : 0)
 				await page.keyboard.press('i')
 				const chip = page.locator('.deliver-player__chip')
-				for (let width = 1024; width <= 1344; width += 20) {
+				for (let width = 1024; width <= 1424; width += 20) {
 					await page.setViewportSize({ width, height: 640 })
 					await expect.poll(async () => (await page.locator('.deliver-player').boundingBox()).width).toBeLessThan(width)
 					if (await page.getByRole('button', { name: 'Guides' }).isVisible()) {
