@@ -180,7 +180,8 @@ test.describe('Review view', () => {
 			await expect(page.locator('.deliver-player__still image')).toHaveCount(1)
 			await expect(page.locator('.deliver-player__notice')).toHaveCount(0)
 			const comment = page.locator('.deliver-comment', { hasText: 'look here' })
-			await comment.getByRole('button').first().click()
+			// Its timecode, not the ⋯ before it, which every Comment has for Copy link (#394)
+			await comment.locator('.deliver-comment__anchor').click()
 			await expect(page.locator('.deliver-player__timecode')).not.toContainText('00:00:00:00')
 			await expect(page.getByRole('textbox', { name: /omment/ })).toHaveCount(0)
 
