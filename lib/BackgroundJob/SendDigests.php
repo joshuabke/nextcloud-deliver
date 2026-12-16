@@ -11,6 +11,7 @@ use OCA\Deliver\Service\ReviewerMail;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 use OCP\IConfig;
+use Psr\Log\LoggerInterface;
 
 /**
  * Every hour, mails each Reviewer who wants a Digest what waited for it: the
@@ -26,6 +27,7 @@ class SendDigests extends TimedJob {
 		private ReviewerMapper $reviewers,
 		private ReviewerMail $mail,
 		private IConfig $config,
+		private LoggerInterface $logger,
 	) {
 		parent::__construct($time);
 		$this->setInterval(3600);
@@ -44,9 +46,14 @@ class SendDigests extends TimedJob {
 				continue;
 			}
 			$items = $this->items->findByReviewer($reviewerId);
-			// A Reviewer who is gone takes what waited for them along
-			if ($reviewer === null || $this->mail->digest($reviewer, $items)) {
-				$this->items->deleteIds(array_map(static fn ($item) => $item->getId(), $items));
+			try {
+				// A Reviewer who is gone takes what waited for them along
+				if ($reviewer === null || $this->mail->digest($reviewer, $items)) {
+					$this->items->deleteIds(array_map(static fn ($item) => $item->getId(), $items));
+				}
+			} catch (\Throwable $e) {
+				// One Reviewer's failure, an offline storage behind their link say, keeps their items for the next run and stops nobody else's
+				$this->logger->warning('Deliver could not send a Reviewer their Digest', ['exception' => $e, 'reviewer' => $reviewerId]);
 			}
 		}
 	}

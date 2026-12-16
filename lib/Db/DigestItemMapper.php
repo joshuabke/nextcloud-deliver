@@ -18,7 +18,9 @@ class DigestItemMapper extends Mapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('reviewer_id')->selectAlias($qb->func()->min('created_at'), 'oldest')
 			->from($this->getTableName())
-			->groupBy('reviewer_id');
+			->groupBy('reviewer_id')
+			// In a stable order, never left to the database
+			->orderBy('reviewer_id');
 		$result = $qb->executeQuery();
 		$oldest = [];
 		foreach ($result->fetchAll() as $row) {
