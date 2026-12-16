@@ -33,12 +33,14 @@ class VersionMapper extends Mapper {
 		return $this->findEntities($qb)[0] ?? null;
 	}
 
-	/** @return Version[] all Versions of every Asset in the Project, newest Version Number first */
+	/** @return Version[] all Versions of every Asset in the Project, newest Version Number first; none of a Deleted Asset (ADR 0025) */
 	public function findByProject(int $projectId): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')->from($this->getTableName())
-			->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId)))
-			->orderBy('number', 'DESC');
+		$qb->select('v.*')->from($this->getTableName(), 'v')
+			->innerJoin('v', 'deliver_assets', 'a', $qb->expr()->eq('a.id', 'v.asset_id'))
+			->where($qb->expr()->eq('v.project_id', $qb->createNamedParameter($projectId)))
+			->andWhere($qb->expr()->isNull('a.deleted_at'))
+			->orderBy('v.number', 'DESC');
 		return $this->findEntities($qb);
 	}
 
@@ -73,16 +75,18 @@ class VersionMapper extends Mapper {
 
 	/**
 	 * @param list<int> $assetIds
-	 * @return Version[] all Versions of these Assets, newest Version Number first
+	 * @return Version[] all Versions of these Assets, newest Version Number first; none of a Deleted Asset (ADR 0025)
 	 */
 	public function findByAssets(array $assetIds): array {
 		if ($assetIds === []) {
 			return [];
 		}
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')->from($this->getTableName())
-			->where($qb->expr()->in('asset_id', $qb->createNamedParameter($assetIds, IQueryBuilder::PARAM_INT_ARRAY)))
-			->orderBy('number', 'DESC');
+		$qb->select('v.*')->from($this->getTableName(), 'v')
+			->innerJoin('v', 'deliver_assets', 'a', $qb->expr()->eq('a.id', 'v.asset_id'))
+			->where($qb->expr()->in('v.asset_id', $qb->createNamedParameter($assetIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($qb->expr()->isNull('a.deleted_at'))
+			->orderBy('v.number', 'DESC');
 		return $this->findEntities($qb);
 	}
 
@@ -93,33 +97,37 @@ class VersionMapper extends Mapper {
 		return $this->findEntities($qb);
 	}
 
-	/** @return Version[] video Versions that were read but have no Scrub Proxy, the newest first, without those of Deleted and Archived Projects */
+	/** @return Version[] video Versions that were read but have no Scrub Proxy, the newest first, without those of Deleted Assets and of Deleted and Archived Projects */
 	public function findWithoutScrub(int $limit): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('v.*')->from($this->getTableName(), 'v')
 			->leftJoin('v', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'v.project_id'))
+			->innerJoin('v', 'deliver_assets', 'a', $qb->expr()->eq('a.id', 'v.asset_id'))
 			->where($qb->expr()->eq('v.has_video', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->eq('v.scrub_state', $qb->createNamedParameter('none')))
 			->andWhere($qb->expr()->eq('v.state', $qb->createNamedParameter(Version::STATE_READY)))
 			->andWhere($qb->expr()->isNotNull('v.playable'))
 			->andWhere($qb->expr()->isNull('p.deleted_at'))
 			->andWhere($qb->expr()->isNull('p.archived_at'))
+			->andWhere($qb->expr()->isNull('a.deleted_at'))
 			->orderBy('v.id', 'DESC')
 			->setMaxResults($limit);
 		return $this->findEntities($qb);
 	}
 
-	/** @return Version[] Versions with sound that were read but have no Waveform, the newest first (below an id, where given), without those of Deleted and Archived Projects */
+	/** @return Version[] Versions with sound that were read but have no Waveform, the newest first (below an id, where given), without those of Deleted Assets and of Deleted and Archived Projects */
 	public function findWithoutWaveform(int $limit, ?int $below = null): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('v.*')->from($this->getTableName(), 'v')
 			->leftJoin('v', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'v.project_id'))
+			->innerJoin('v', 'deliver_assets', 'a', $qb->expr()->eq('a.id', 'v.asset_id'))
 			->where($qb->expr()->eq('v.has_audio', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
 			->andWhere($qb->expr()->eq('v.waveform_state', $qb->createNamedParameter('none')))
 			->andWhere($qb->expr()->eq('v.state', $qb->createNamedParameter(Version::STATE_READY)))
 			->andWhere($qb->expr()->isNotNull('v.playable'))
 			->andWhere($qb->expr()->isNull('p.deleted_at'))
 			->andWhere($qb->expr()->isNull('p.archived_at'))
+			->andWhere($qb->expr()->isNull('a.deleted_at'))
 			->orderBy('v.id', 'DESC')
 			->setMaxResults($limit);
 		if ($below !== null) {

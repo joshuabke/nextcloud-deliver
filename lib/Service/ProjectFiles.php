@@ -6,12 +6,14 @@ namespace OCA\Deliver\Service;
 
 use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
+use OCA\Files_Trashbin\Trash\ITrashManager;
 use OCP\App\IAppManager;
 use OCP\Config\IUserConfig;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
 use OCP\IUserManager;
+use OCP\Server;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -76,6 +78,33 @@ class ProjectFiles {
 			}
 		}
 		return [];
+	}
+
+	/**
+	 * Brings these files back from the trash of Files where this Member's own
+	 * trash holds them, as Files' own restore does (ADR 0025). A file in
+	 * somebody else's trash stays there for its owner to restore; one that
+	 * does not come back is left to them as well.
+	 *
+	 * @param list<int> $fileIds
+	 */
+	public function untrash(string $uid, array $fileIds): void {
+		$user = $this->users->get($uid);
+		if ($fileIds === [] || $user === null || !$this->trashAvailable($uid)) {
+			return;
+		}
+		$wanted = array_flip($fileIds);
+		$trash = Server::get(ITrashManager::class);
+		foreach ($trash->listTrashRoot($user) as $item) {
+			if (!isset($wanted[$item->getId()])) {
+				continue;
+			}
+			try {
+				$trash->restoreItem($item);
+			} catch (\Throwable $e) {
+				$this->logger->warning('Deliver could not restore a file from the trash', ['exception' => $e]);
+			}
+		}
 	}
 
 	/** @return array{0: list<File>, 1: list<File>, 2: int} the files this Member may send to the trash, those they may not, and how many they cannot open; none that is in the trash already */

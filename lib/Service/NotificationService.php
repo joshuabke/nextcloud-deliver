@@ -163,11 +163,14 @@ class NotificationService {
 	 * @param list<string> $recipients user ids
 	 */
 	private function send(Version $version, string $subject, string $objectType, string $objectId, array $parameters, array $recipients): void {
-		// Nothing about a Deleted or Archived Project is notified (ADR 0015, 0024)
+		// Nothing about a Deleted or Archived Project, nor a Deleted Asset, is notified (ADR 0015, 0024, 0025)
 		if ($recipients === [] || $this->projects->isClosed($version->getProjectId())) {
 			return;
 		}
 		$asset = $this->assets->find($version->getAssetId());
+		if ($asset?->isDeleted() === true) {
+			return;
+		}
 		$notification = $this->notifications->createNotification();
 		$notification->setApp(Application::APP_ID)
 			->setDateTime(new \DateTime('@' . $this->time->getTime()))

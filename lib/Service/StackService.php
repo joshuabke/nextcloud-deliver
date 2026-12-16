@@ -35,14 +35,6 @@ use OCP\IDBConnection;
  * (spec: Versions).
  */
 class StackService {
-	/**
-	 * Files Deliver itself sends to the trash with their Asset, in this
-	 * request: their Versions go, so the trash marks nothing Missing.
-	 *
-	 * @var array<int, true>
-	 */
-	private static array $deleting = [];
-
 	public function __construct(
 		private ProjectMapper $projects,
 		private AssetMapper $assets,
@@ -297,7 +289,7 @@ class StackService {
 
 	/**
 	 * Looks at a Version's file wherever it lies: gone for good purges the
-	 * Version unless its Project is deleted or archived, only in the trash makes it Missing, anywhere else it follows
+	 * Version unless it or its Project is deleted, or its Project archived, only in the trash makes it Missing, anywhere else it follows
 	 * the file (stories 18 to 20). Deleting a folder from the trash fires no
 	 * event per file, so this is how those Versions go.
 	 *
@@ -350,13 +342,13 @@ class StackService {
 
 	/**
 	 * The file is deleted for good: the Version goes with its review data
-	 * (story 19), but while its Project is deleted or archived it stays,
-	 * Missing, and stays so once the Project is restored or taken out of the
-	 * archive (ADRs 0015, 0024).
+	 * (story 19), but while its Asset or Project is deleted, or its Project
+	 * archived, it stays, Missing, and stays so once they are restored or
+	 * taken out of the archive (ADRs 0015, 0024, 0025).
 	 */
 	public function fileGone(Version $version): void {
 		if ($version->getFileGoneAt() === null) {
-			if (!$this->projects->isClosed($version->getProjectId())) {
+			if (!$this->projects->isClosed($version->getProjectId()) && !$this->assets->isDeleted($version->getAssetId())) {
 				$this->purge($version);
 				return;
 			}
@@ -364,11 +356,6 @@ class StackService {
 			$this->versions->update($version);
 		}
 		$this->markMissing($version);
-	}
-
-	/** Deliver sends this file to the trash and deletes its Version itself (story 141) */
-	public function deleting(int $fileId): void {
-		self::$deleting[$fileId] = true;
 	}
 
 	/**
@@ -389,7 +376,7 @@ class StackService {
 
 	/** The file went to the trash: the Version is Missing, its Comments stay (story 18) */
 	public function markMissing(Version $version): void {
-		if ($version->getState() === Version::STATE_MISSING || isset(self::$deleting[$version->getFileId()])) {
+		if ($version->getState() === Version::STATE_MISSING) {
 			return;
 		}
 		$version->setState(Version::STATE_MISSING);
@@ -421,15 +408,13 @@ class StackService {
 	}
 
 	/**
-	 * Deletes a Project for good with all its data: its Assets and their
-	 * review data, its Review Links and its Reviewers. The files stay where
-	 * they are, out of Deliver (story 150, ADR 0015).
+	 * Deletes a Project for good with all its data: its Assets, its Deleted
+	 * Assets too, and their review data, its Review Links and its Reviewers.
+	 * The files stay where they are, out of Deliver (story 150, ADR 0015).
 	 */
 	public function deleteProject(Project $project): void {
-		foreach ($this->assets->findByProject($project->getId()) as $asset) {
-			foreach ($this->versions->findByAsset($asset->getId()) as $version) {
-				$this->purge($version);
-			}
+		foreach ($this->assets->findByProject($project->getId(), true) as $asset) {
+			$this->deleteAsset($asset);
 		}
 		$this->reviewers->deleteByProject($project->getId(), $this->time->getTime());
 		$this->mutes->deleteByProject($project->getId());
@@ -439,6 +424,15 @@ class StackService {
 			$this->linkRecords->forget($link);
 		}
 		$this->projects->delete($project);
+	}
+
+	/** Deletes an Asset for good with its Versions and their review data; the files stay where they are, in the trash too (ADR 0025) */
+	public function deleteAsset(Asset $asset): void {
+		foreach ($this->versions->findByAsset($asset->getId()) as $version) {
+			$this->purge($version);
+		}
+		// One without a Version left, should there be any, goes as well
+		$this->dropIfEmpty($asset->getId());
 	}
 
 	private function nextNumber(int $assetId): int {

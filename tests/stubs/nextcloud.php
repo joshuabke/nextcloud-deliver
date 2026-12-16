@@ -34,6 +34,18 @@ namespace OCA\Files_Trashbin\Events {
 	}
 }
 
+namespace OCA\Files_Trashbin\Trash {
+	interface ITrashItem extends \OCP\Files\FileInfo {
+	}
+
+	interface ITrashManager {
+		/** @return ITrashItem[] */
+		public function listTrashRoot(\OCP\IUser $user): array;
+
+		public function restoreItem(ITrashItem $item);
+	}
+}
+
 namespace OCA\Files_Versions\Versions {
 	interface IVersion {
 		public function getSourceFile(): \OCP\Files\FileInfo;

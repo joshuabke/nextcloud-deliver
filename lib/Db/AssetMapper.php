@@ -16,19 +16,47 @@ class AssetMapper extends Mapper {
 	public function countByProject(int $projectId): int {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select($qb->func()->count('*'))->from($this->getTableName())
-			->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId)));
+			->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId)))
+			->andWhere($qb->expr()->isNull('deleted_at'));
 		$result = $qb->executeQuery();
 		$count = (int)$result->fetchOne();
 		$result->closeCursor();
 		return $count;
 	}
 
-	/** @return Asset[] */
-	public function findByProject(int $projectId): array {
+	/**
+	 * @param bool $withDeleted its Deleted Assets too (ADR 0025), which nothing else sees
+	 * @return Asset[]
+	 */
+	public function findByProject(int $projectId, bool $withDeleted = false): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
 			->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId)));
+		if (!$withDeleted) {
+			$qb->andWhere($qb->expr()->isNull('deleted_at'));
+		}
 		return $this->findEntities($qb);
+	}
+
+	/** @return Asset[] the Deleted Assets of every Project and of No Project, the longest deleted first (ADR 0025) */
+	public function findDeleted(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->isNotNull('deleted_at'))
+			->orderBy('deleted_at');
+		return $this->findEntities($qb);
+	}
+
+	/** Whether the Asset is a Deleted Asset; one deleted for good is none */
+	public function isDeleted(int $id): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')->from($this->getTableName())
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNotNull('deleted_at'));
+		$result = $qb->executeQuery();
+		$found = $result->fetchOne() !== false;
+		$result->closeCursor();
+		return $found;
 	}
 
 	/**
@@ -45,18 +73,19 @@ class AssetMapper extends Mapper {
 		return $this->findEntities($qb);
 	}
 
-	/** @return Asset[] the Assets of No Project a Member enabled (ADR 0009) */
+	/** @return Asset[] the Assets of No Project a Member enabled (ADR 0009), but Deleted Assets */
 	public function findUnassigned(string $uid): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
 			->where($qb->expr()->isNull('project_id'))
-			->andWhere($qb->expr()->eq('enabled_by', $qb->createNamedParameter($uid)));
+			->andWhere($qb->expr()->eq('enabled_by', $qb->createNamedParameter($uid)))
+			->andWhere($qb->expr()->isNull('deleted_at'));
 		return $this->findEntities($qb);
 	}
 
 	/**
 	 * @param list<string> $days YYYY-MM-DD
-	 * @return list<Asset> the Assets due on one of the days, but those of a Deleted or Archived Project (ADR 0015, 0024)
+	 * @return list<Asset> the Assets due on one of the days, but Deleted Assets and those of a Deleted or Archived Project (ADR 0015, 0024, 0025)
 	 */
 	public function findDueOn(array $days): array {
 		$qb = $this->db->getQueryBuilder();
@@ -64,7 +93,8 @@ class AssetMapper extends Mapper {
 			->leftJoin('a', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'a.project_id'))
 			->where($qb->expr()->in('a.due_date', $qb->createNamedParameter($days, IQueryBuilder::PARAM_STR_ARRAY)))
 			->andWhere($qb->expr()->isNull('p.deleted_at'))
-			->andWhere($qb->expr()->isNull('p.archived_at'));
+			->andWhere($qb->expr()->isNull('p.archived_at'))
+			->andWhere($qb->expr()->isNull('a.deleted_at'));
 		return $this->findEntities($qb);
 	}
 }
