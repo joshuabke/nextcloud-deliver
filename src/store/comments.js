@@ -12,6 +12,7 @@ import {
 	updateComment,
 } from '../api.js'
 import { aboutWholeAsset, mergeComments } from '../lib/merge.js'
+import { numbersOf } from '../lib/reviewRecord.js'
 
 /** How often the Review view asks for changes, in ms; a hidden tab asks less often */
 const POLL_INTERVAL = 5000
@@ -81,9 +82,7 @@ export const useCommentsStore = defineStore('comments', {
 		 * @return {Map<number, number>} Comment id → its place in the order Comments were written, as the list and the cards number them
 		 */
 		numbers() {
-			return new Map([...this.threads]
-				.sort((a, b) => a.createdAt - b.createdAt || a.id - b.id)
-				.map((thread, index) => [thread.id, index + 1]))
+			return numbersOf(this.threads)
 		},
 		mine: (state) => (comment) => state.me !== null
 			&& comment.author.type === state.me.type

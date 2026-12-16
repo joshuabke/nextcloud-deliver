@@ -25,6 +25,7 @@ import proxyIcon from '@mdi/svg/svg/movie-cog-outline.svg?raw'
 import uploadProxyIcon from '@mdi/svg/svg/movie-open-plus-outline.svg?raw'
 import removeProxyIcon from '@mdi/svg/svg/movie-open-remove-outline.svg?raw'
 import openIcon from '@mdi/svg/svg/open-in-app.svg?raw'
+import printIcon from '@mdi/svg/svg/printer-outline.svg?raw'
 import retryIcon from '@mdi/svg/svg/refresh.svg?raw'
 import renameIcon from '@mdi/svg/svg/rename-outline.svg?raw'
 import deleteIcon from '@mdi/svg/svg/trash-can-outline.svg?raw'
@@ -772,6 +773,7 @@ function assetItems(asset) {
 		asset.manages && newest.takesProxy && newest.url && !uploads.proxies[newest.id] && { label: t('deliver', 'Upload Proxy…'), icon: uploadProxyIcon, group: 'media', action: () => pickProxy(newest) },
 		asset.manages && newest.proxyHandedIn && !uploads.proxies[newest.id] && { label: t('deliver', 'Remove Proxy'), icon: removeProxyIcon, group: 'media', action: () => dropHandedIn(newest) },
 		asset.manages && asset.filesWrite && newest.url && newest.mimeType?.startsWith('video/') && { label: t('deliver', 'Add Captions…'), icon: captionsIcon, group: 'media', action: () => { captionsFor.value = newest } },
+		{ label: t('deliver', 'Print Review Record'), icon: printIcon, group: 'review', action: () => router.push(`/versions/${newest.id}/record`) },
 		asset.manages && !isMobile.value && { label: asset.dueDate ? t('deliver', 'Change the Due Date') : t('deliver', 'Set a Due Date'), icon: dueIcon, group: 'review', action: () => { dueFor.value = [asset] } },
 		asset.manages && { label: t('deliver', 'Manage Versions'), icon: stackIcon, action: () => { managing.value = asset.id } },
 		asset.manages && { label: t('deliver', 'Move to Project…'), icon: moveIcon, action: () => openAssign([asset]) },

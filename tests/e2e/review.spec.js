@@ -200,6 +200,113 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('prints a Version\'s Review Record: a picture of each Comment\'s Frame with its Drawing, its Replies and the Approval, from the strip once the file is gone (story 197)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const mate = await playwright.request.newContext({ baseURL: URL, httpCredentials: { username: MATE, password: MATE_PASSWORD, send: 'always' }, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-record-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		expect((await api.post('/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json', { form: { path: `/${name}`, shareType: 0, shareWith: MATE, permissions: 17 } })).ok()).toBe(true)
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		try {
+			const version = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets[0].versions[0].id
+			const post = async (as, data) => (await (await as.post(`${ocs}/versions/${version}/comments?format=json`, { data })).json()).ocs.data
+			// Written first, but later on the timeline: numbered 1, listed second
+			const later = await post(api, { inFrame: 50, body: 'later place' })
+			const drawn = await post(mate, { inFrame: 10, outFrame: 20, body: 'first place\nsecond line', annotation: [{ tool: 'box', color: '#ff0000', points: [[0.1, 0.1], [0.5, 0.5]] }] })
+			await post(api, { inFrame: 10, body: 'on it', parentId: drawn.id })
+			// Only Members see it, and only Members open the record: in it, marked (story 196)
+			await post(api, { inFrame: 70, body: 'between us', internal: true })
+			expect((await api.put(`${ocs}/comments/${later.id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
+			expect((await api.put(`${ocs}/versions/${version}/approval?format=json`, { data: { status: 'approved' } })).ok()).toBe(true)
+
+			// From the Review view, and from the Asset's menu
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await page.getByRole('link', { name: 'Print Review Record' }).click()
+			await expect(page).toHaveURL(new RegExp(`/versions/${version}/record$`))
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await card(page, 'clip').click({ button: 'right' })
+			await page.getByRole('menuitem', { name: 'Print Review Record' }).click()
+			await expect(page).toHaveURL(new RegExp(`/versions/${version}/record$`))
+
+			const record = page.locator('.deliver-record__sheet')
+			const print = page.getByRole('button', { name: 'Print or save as PDF' })
+			await expect(print).toBeEnabled()
+			await expect(record.locator('.deliver-record__over')).toHaveText(`Review Record · ${name}`)
+			await expect(record.locator('.deliver-record__facts')).toContainText('Version 1 · clip.webm')
+			await expect(record.locator('.deliver-record__facts')).toContainText(/Approved: deliver-e2e, /)
+			await expect(record.locator('.deliver-record__facts')).toContainText('3 Comments · 1 resolved')
+			const comments = record.locator('.deliver-record__comment')
+			await expect(comments).toHaveCount(3)
+			const texts = await comments.evaluateAll((all) => all.map((each) => [
+				each.querySelector('.deliver-record__number').textContent,
+				each.querySelector('.deliver-record__place').textContent,
+				each.querySelector('.deliver-record__by').textContent.trim(),
+				each.querySelector('.deliver-record__body').textContent,
+				[...each.querySelectorAll('.deliver-record__reply .deliver-record__body')].map((reply) => reply.textContent),
+				Boolean(each.querySelector('.deliver-record__resolved')),
+				each.querySelector('.deliver-record__internal')?.textContent.trim() ?? null,
+			]))
+			expect(texts).toEqual([
+				['#2', '00:00:00:10 – 00:00:00:20', expect.stringMatching(/^Mara Mate · /), 'first place\nsecond line', ['on it'], false, null],
+				['#1', '00:00:02:00', expect.stringMatching(/^deliver-e2e · /), 'later place', [], true, null],
+				['#3', '00:00:02:20', expect.stringMatching(/^deliver-e2e · /), 'between us', [], false, 'Internal'],
+			])
+			// Each picture is the Frame as it plays, the Drawing over the first
+			const pictures = await comments.locator('.deliver-record__picture img').evaluateAll((all) => all.map((image) => [image.complete, image.naturalWidth, image.naturalHeight]))
+			expect(pictures).toEqual([[true, 320, 180], [true, 320, 180], [true, 320, 180]])
+			await expect(comments.nth(0).locator('.deliver-record__drawing path')).toHaveAttribute('stroke', '#ff0000')
+			await expect(comments.nth(1).locator('.deliver-record__drawing')).toHaveCount(0)
+
+			// Printed, the record is all there is on the page
+			await page.emulateMedia({ media: 'print' })
+			await expect(page.locator('#header')).toBeHidden()
+			await expect(page.locator('.deliver-record__toolbar')).toBeHidden()
+			await expect(comments.nth(1)).toBeVisible()
+			// Nextcloud's fixed body would cut it at the window's height: the page grows with it, so it flows on over pages
+			const size = page.viewportSize()
+			await page.setViewportSize({ width: size.width, height: 300 })
+			expect(await page.evaluate(() => document.documentElement.scrollHeight >= document.querySelector('.deliver-record').scrollHeight)).toBe(true)
+			await page.setViewportSize(size)
+			const pdf = await page.pdf({ format: 'A4' })
+			expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+			await page.emulateMedia({ media: 'screen' })
+
+			// Another page still prints its own content: the record's print rules hold only while it is open
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await page.emulateMedia({ media: 'print' })
+			await expect(card(page, 'clip')).toBeVisible()
+			await page.emulateMedia({ media: 'screen' })
+
+			// Comments made before the file was overwritten say so, as their pictures come from the new file (ADR 0018)
+			expect((await api.put(`${ocs}/projects/${id}?format=json`, { data: { lockFiles: false } })).ok()).toBe(true)
+			await expect.poll(async () => (await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(204)
+			await page.goto(`/apps/deliver/versions/${version}/record`)
+			await expect(print).toBeEnabled()
+			await expect(record.locator('.deliver-record__overwritten')).toHaveCount(3)
+			await expect(record.locator('.deliver-record__overwritten').first()).toContainText('The file was overwritten after this Comment was made')
+
+			// Archived with its files sent to the trash, the pictures come from the Thumbnail Strip (ADR 0024)
+			execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+			expect((await api.post(`${ocs}/projects/${id}/archive?format=json`, { data: { trashFiles: true } })).ok()).toBe(true)
+			expect((await api.fetch(`${dav}/clip.webm`, { method: 'PROPFIND' })).status()).toBe(404)
+			await page.reload()
+			await expect(print).toBeEnabled()
+			await expect(record).toContainText('the pictures are the nearest of its Thumbnail Strip')
+			await expect.poll(() => comments.locator('.deliver-record__picture img').evaluateAll((all) => all.map((image) => image.naturalWidth > 0))).toEqual([true, true, true])
+			await expect(comments.nth(0).locator('.deliver-record__drawing path')).toHaveCount(1)
+		} finally {
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.delete(`${ocs}/deleted-projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+			await mate.dispose()
+		}
+	})
+
 	test('a Project opens as a list, a card keeps its actions as a row, and the cards are remembered for the Project', async () => {
 		await page.goto(`/apps/deliver/projects/${projectId}`)
 		const layout = page.getByRole('button', { name: 'Show the Assets as a list' })
@@ -2970,7 +3077,7 @@ test.describe('Menus on a phone', () => {
 		const menu = page.getByRole('menu')
 		await expect(menu).toHaveClass(/deliver-context-menu/)
 		await expect(page.getByRole('dialog')).toHaveCount(0)
-		expect(await labels(menu)).toEqual(['Open', 'Upload a new Version', 'Add Captions…', 'Set a Due Date', 'Manage Versions', 'Move to Project…', 'Download', 'Rename…', 'Show in Files', 'Select', 'Remove from Project', 'Delete'])
+		expect(await labels(menu)).toEqual(['Open', 'Upload a new Version', 'Add Captions…', 'Print Review Record', 'Set a Due Date', 'Manage Versions', 'Move to Project…', 'Download', 'Rename…', 'Show in Files', 'Select', 'Remove from Project', 'Delete'])
 		// A click on the other row closes the menu and neither ticks nor opens the row (#298)
 		await card(page, 'other').locator('.deliver-card__name').click()
 		await expect(menu).toHaveCount(0)
@@ -3356,7 +3463,7 @@ test.describe('Menus on a phone', () => {
 		const [circle, glyph] = await sheet.locator('.deliver-menu-sheet__pencil').evaluate((button) => [button, button.querySelector('svg')].map((each) => each.getBoundingClientRect()).map((box) => box.y + box.height / 2))
 		expect(Math.abs(circle - glyph)).toBeLessThanOrEqual(1)
 		// Upright Share is in the menu too, ahead of the steps
-		expect(await labels(sheet)).toEqual(['Share', 'Previous Asset', 'Next Asset', 'New Version'])
+		expect(await labels(sheet)).toEqual(['Share', 'Print Review Record', 'Previous Asset', 'Next Asset', 'New Version'])
 		// Turned sideways the sheet goes, and turned upright again it stays closed until ⋯ is tapped
 		await page.setViewportSize({ width: UPRIGHT.height, height: UPRIGHT.width })
 		await expect(sheet).toHaveCount(0)
