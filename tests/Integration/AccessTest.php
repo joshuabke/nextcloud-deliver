@@ -301,7 +301,7 @@ class AccessTest extends TestCase {
 		self::assertSame($fileId, $this->admin->fileId("{$this->root}/renamed.mp4"));
 	}
 
-public function testTheFrameDownloadsWhereFilesLetsThemDownload(): void {
+	public function testTheFrameDownloadsWhereFilesLetsThemDownload(): void {
 		[, $downloads] = $this->member(1);
 		[$viewer, $views] = $this->member();
 		$shared = $this->admin->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
