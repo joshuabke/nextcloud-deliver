@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Deliver\Db;
 
+use OCA\Deliver\Service\Digest;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -28,6 +29,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setMailComments(?bool $mailComments)
  * @method ?bool getMailVersions()
  * @method void setMailVersions(?bool $mailVersions)
+ * @method ?string getMailEvery()
+ * @method void setMailEvery(?string $mailEvery)
  * @method ?string getLanguage()
  * @method void setLanguage(?string $language)
  * @method int getCreatedAt()
@@ -47,6 +50,8 @@ class Reviewer extends Entity {
 	protected ?bool $mailReplies = null;
 	protected ?bool $mailComments = null;
 	protected ?bool $mailVersions = null;
+	/** How often: hour or day bundles them into a Digest (story 200); null is at once */
+	protected ?string $mailEvery = null;
 	/** de or en, for the mails to them; null leaves it to the request that sends one */
 	protected ?string $language = null;
 
@@ -59,12 +64,13 @@ class Reviewer extends Entity {
 		$this->addType('mailVersions', 'boolean');
 	}
 
-	/** @return array{replies: bool, comments: bool, versions: bool} what to mail, the defaults filled in */
+	/** @return array{replies: bool, comments: bool, versions: bool, every: string} what to mail and how often, the defaults filled in */
 	public function mailWishes(): array {
 		return [
 			'replies' => $this->getMailReplies() ?? true,
 			'comments' => $this->getMailComments() ?? false,
 			'versions' => $this->getMailVersions() ?? false,
+			'every' => $this->getMailEvery() ?? Digest::AT_ONCE,
 		];
 	}
 }

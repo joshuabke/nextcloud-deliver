@@ -25,7 +25,7 @@ import { baseLanguage, chooseLanguage } from '../lib/language.js'
 
 // The Reviewer's own menu, as on Frame.io: their name and address, what to mail, the language, and the end of the session
 const props = defineProps({
-	/** The Reviewer: { name, email, mail: { replies, comments, versions }, link }, link their Personal Link through this link; null before they named themselves */
+	/** The Reviewer: { name, email, mail: { replies, comments, versions, every }, link }, link their Personal Link through this link; null before they named themselves */
 	reviewer: { type: Object, default: null },
 })
 
@@ -35,6 +35,12 @@ const WISHES = [
 	{ id: 'replies', label: t('deliver', 'Replies to my Comments') },
 	{ id: 'comments', label: t('deliver', 'Every new Comment') },
 	{ id: 'versions', label: t('deliver', 'New Versions') },
+]
+// How often: one by one, or in a Digest (story 200)
+const EVERY = [
+	{ id: 'now', label: t('deliver', 'At once') },
+	{ id: 'hour', label: t('deliver', 'Hourly') },
+	{ id: 'day', label: t('deliver', 'Daily') },
 ]
 // The two languages Deliver ships, each in its own words
 const LANGUAGES = [
@@ -176,6 +182,17 @@ async function end() {
 				@update:modelValue="save({ mail: { [wish.id]: $event } })">
 				{{ wish.label }}
 			</NcActionCheckbox>
+			<NcActionCaption :name="t('deliver', 'How often')" />
+			<NcActionRadio
+				v-for="each in EVERY"
+				:key="each.id"
+				:value="each.id"
+				:modelValue="reviewer.mail.every"
+				:disabled="!reviewer.email"
+				name="deliver-mail-every"
+				@update:modelValue="save({ mail: { every: each.id } })">
+				{{ each.label }}
+			</NcActionRadio>
 			<NcActionSeparator />
 		</template>
 		<NcActionCaption :name="t('deliver', 'Language')" />
