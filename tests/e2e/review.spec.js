@@ -1110,6 +1110,16 @@ test.describe('Review view', () => {
 		await expect(guides.locator('svg')).toHaveCount(0)
 		await page.keyboard.press('g')
 		await expect(guides.locator('.deliver-guides__safe')).toHaveCount(2)
+		// A narrow player gives a Range the room of the button, which comes back without it
+		await page.setViewportSize({ width: 1024, height: 640 })
+		await page.keyboard.press('i')
+		const chip = page.locator('.deliver-player__chip')
+		await expect(page.getByRole('button', { name: 'Guides' })).toBeHidden()
+		const timecode = await page.locator('.deliver-player__timecode').boundingBox()
+		expect((await chip.boundingBox()).x).toBeGreaterThanOrEqual(timecode.x + timecode.width)
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+		await page.setViewportSize({ width: 1280, height: 720 })
 
 		// Compare frames both pictures alike
 		await page.goto(`/apps/deliver/compare/${stack[0].id}/${stack[1].id}`)

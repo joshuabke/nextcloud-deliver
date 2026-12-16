@@ -1484,6 +1484,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 				<NcActions
 					v-if="!version.audioOnly"
 					variant="tertiary"
+					class="deliver-player__guides"
 					:pressed="guidesShown(guides)"
 					:aria-label="t('deliver', 'Guides')"
 					:title="t('deliver', 'Guides (G)')">
@@ -2022,6 +2023,13 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 
 @container deliver-player (max-width: 390px) {
 	.deliver-player__controls--comment .deliver-player__duration {
+		display: none;
+	}
+}
+
+/* A narrow player has no room for the Guides button beside a Range: it steps aside while one is set, and G still works */
+@container deliver-player (max-width: 640px) {
+	.deliver-player__chip ~ .deliver-player__guides {
 		display: none;
 	}
 }
