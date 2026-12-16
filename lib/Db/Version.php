@@ -64,6 +64,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setOverwrittenAt(?int $overwrittenAt)
  * @method ?int getFileGoneAt()
  * @method void setFileGoneAt(?int $fileGoneAt)
+ * @method ?int getToldAt()
+ * @method void setToldAt(?int $toldAt)
+ * @method ?string getFailureTold()
+ * @method void setFailureTold(?string $failureTold)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $createdAt)
  */
@@ -108,6 +112,10 @@ class Version extends Entity {
 	/** When its file was found deleted for good while its Project was deleted or archived: the Version stays, Missing, until a Member removes it or the Project goes for good (ADRs 0015, 0024) */
 	protected ?int $fileGoneAt = null;
 	protected int $createdAt = 0;
+	/** When its Members and Reviewers were told of it, once its derived media were made (story 201); null until then */
+	protected ?int $toldAt = null;
+	/** The modification time and size ("mtime:size") of the file its Managers were last told the derived media of failed, so that they hear once per content */
+	protected ?string $failureTold = null;
 
 	public function __construct() {
 		$this->addType('projectId', 'integer');
@@ -129,5 +137,6 @@ class Version extends Entity {
 		$this->addType('overwrittenAt', 'integer');
 		$this->addType('fileGoneAt', 'integer');
 		$this->addType('createdAt', 'integer');
+		$this->addType('toldAt', 'integer');
 	}
 }

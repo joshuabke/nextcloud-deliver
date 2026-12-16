@@ -141,6 +141,39 @@ class VersionMapper extends Mapper {
 			->executeStatement();
 	}
 
+	/**
+	 * Notes that the Version's Members and Reviewers are told of it now (story 201)
+	 *
+	 * @return bool whether this call noted it, false where another did first
+	 */
+	public function claimTold(int $id, int $now): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('told_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('told_at'));
+		return $qb->executeStatement() === 1;
+	}
+
+	/**
+	 * Notes that the Managers are told the derived media of this content of the
+	 * file failed, while the Version is not told of yet
+	 *
+	 * @return bool whether this call noted it, false where they were told of this content already
+	 */
+	public function claimFailureTold(int $id, string $content): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('failure_told', $qb->createNamedParameter($content))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('told_at'))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->isNull('failure_told'),
+				$qb->expr()->neq('failure_told', $qb->createNamedParameter($content)),
+			));
+		return $qb->executeStatement() === 1;
+	}
+
 	/** Copies an Asset's Project onto its Versions */
 	public function setProjectOfAsset(int $assetId, ?int $projectId): void {
 		$qb = $this->db->getQueryBuilder();

@@ -784,6 +784,10 @@ OC.L10N.register(
 		"{shown} of {total}": "{shown} von {total}",
 		"{shown} of {total} Comments shown": "{shown} von {total} Kommentaren angezeigt",
 		"Sort by: {order}": "Sortieren nach: {order}",
+		"{asset}, Version {number}, could not be read": "{asset}, Version {number}, konnte nicht gelesen werden",
+		"Deliver could not make the {what} of {asset}, Version {number}": "Deliver konnte für {asset}, Version {number}, nicht erzeugen: {what}",
+		"Its Members and Reviewers hear of this Version once its derived media are made.": "Ihre Mitglieder und Reviewer erfahren von dieser Version erst, wenn ihre abgeleiteten Medien erzeugt sind.",
+		"%1$s and %2$s": "%1$s und %2$s",
 		"_%n person_::_%n people_": [
 			"%n Person",
 			"%n Personen"

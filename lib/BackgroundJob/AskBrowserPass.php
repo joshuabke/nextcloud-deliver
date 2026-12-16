@@ -13,7 +13,9 @@ use Psr\Log\LoggerInterface;
 /**
  * Looks, some time after the probe of a Version, whether a browser still has
  * to make its Proxy and tells the Managers then (ADR 0019); again later while
- * a browser is at it. One at most waits per Version: the argument is its id.
+ * a browser is at it. Without ffmpeg, the Version's Members and Reviewers are
+ * told of it then, where it lacks only what a browser did not bring (story 201).
+ * One at most waits per Version: the argument is its id.
  */
 class AskBrowserPass extends QueuedJob {
 	public function __construct(
@@ -29,6 +31,9 @@ class AskBrowserPass extends QueuedJob {
 		$versionId = (int)$argument;
 		try {
 			$later = $this->media->askBrowserPass($versionId);
+			if ($later === null) {
+				$this->media->tellWhenReady($versionId, lapsed: true);
+			}
 		} catch (\Throwable $e) {
 			// A storage or database away for a moment: nobody else would ask
 			$this->logger->warning('Deliver could not ask for the Proxy of Version {version}', ['version' => $versionId, 'exception' => $e]);

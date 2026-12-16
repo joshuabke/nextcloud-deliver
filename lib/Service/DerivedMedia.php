@@ -157,6 +157,7 @@ class DerivedMedia {
 		private BrowserPassMail $browserPassMail,
 		private ProjectMapper $projects,
 		private IJobList $jobList,
+		private Arrivals $arrivals,
 	) {
 	}
 
@@ -319,6 +320,7 @@ class DerivedMedia {
 			$this->guard();
 			$this->mark($version->getId(), $job->getKind(), self::STATE_READY);
 			$this->jobs->delete($job);
+			$this->tellWhenReady($version->getId());
 		} catch (\Throwable $e) {
 			if ($this->withdrawn($job)) {
 				$this->settle($version->getId(), (string)$job->getKind());
@@ -337,6 +339,7 @@ class DerivedMedia {
 			$job->setStderrTail($error);
 			$job->setFinishedAt($this->time->getTime());
 			$this->jobs->update($job);
+			$this->tellWhenReady($version->getId());
 		} finally {
 			$this->running = null;
 		}
@@ -410,8 +413,9 @@ class DerivedMedia {
 				$this->addWavLoudness($version);
 			}
 			// Without ffmpeg nothing queues the Proxy: a browser has to make it (ADR 0019). The one that uploaded
-			// may be about to say that it does, or be handing it in right now, so nobody is asked yet (askBrowserPass)
-			if ($this->needsProxy($version, (int)filesize($path))) {
+			// may be about to say that it does, or be handing it in right now, so nobody is asked yet (askBrowserPass);
+			// nor is anyone told of the Version before the browser had its time for the rest (tellWhenReady)
+			if ($this->needsProxy($version, (int)filesize($path)) || $version->getHasVideo() || $version->getHasAudio() && $waveform === null) {
 				$this->jobList->scheduleAfter(AskBrowserPass::class, $this->time->getTime() + self::BROWSER_LAPSE, $version->getId());
 			}
 			return;
@@ -732,6 +736,7 @@ class DerivedMedia {
 		$this->put($version, 'thumbs', $image, $size[2] === IMAGETYPE_JPEG ? self::THUMBS_JPEG : null);
 		$this->putThumbsIndex($version, $every, $count);
 		$this->mark($version->getId(), Job::KIND_THUMBS, self::STATE_READY);
+		$this->tellWhenReady($version->getId());
 	}
 
 	/**
@@ -1055,6 +1060,7 @@ class DerivedMedia {
 		if ($withdrawn && $loudness === null) {
 			$this->enqueue($version->getId(), Job::KIND_LOUDNESS);
 		}
+		$this->tellWhenReady($version->getId());
 		return $version;
 	}
 
@@ -1245,6 +1251,11 @@ class DerivedMedia {
 			$this->jobs->delete($job);
 		}
 		$this->notifications->browserPassDone($version);
+		// Without ffmpeg the same browser's Thumbnail Strip and Waveform come after the Proxy: they have their time again
+		if ($version->getToldAt() === null && $this->withoutFfmpeg()) {
+			$this->jobList->scheduleAfter(AskBrowserPass::class, $this->time->getTime() + self::BROWSER_LAPSE, $version->getId());
+		}
+		$this->tellWhenReady($version->getId());
 	}
 
 	/**
@@ -1278,6 +1289,61 @@ class DerivedMedia {
 			$this->versions->setBrowserPassTold($version->getId(), $content);
 		}
 		return null;
+	}
+
+	/**
+	 * Tells the Members and Reviewers of a new Version once it can be reviewed
+	 * (story 201): read, with the Proxy it takes, its Thumbnail Strip if it has
+	 * a picture and its Waveform if it has sound; a Still at once. Where one of
+	 * them failed, or the file could not be read, its Managers hear of that
+	 * instead, once nothing else is on its way. Without ffmpeg a Proxy that
+	 * failed is a browser's to make again (askBrowserPass), and only a browser
+	 * makes a Thumbnail Strip and other audio's Waveform: once it had its time
+	 * (`$lapsed`), what it did not bring holds nothing up, but a Proxy still
+	 * does. Called wherever derived media are done; telling happens once, so a
+	 * regeneration, a retry or the file written again tells nobody anew.
+	 *
+	 * @param bool $lapsed the time a browser has for its pass is up (AskBrowserPass)
+	 */
+	public function tellWhenReady(int $versionId, bool $lapsed = false): void {
+		$version = $this->versions->find($versionId);
+		$file = $version === null || $version->getToldAt() !== null || $version->getState() !== Version::STATE_READY ? null : $this->fileOf($version);
+		if ($version === null || $file === null) {
+			return;
+		}
+		if (Reviewable::image($file->getMimeType())) {
+			$this->arrivals->ready($version);
+			return;
+		}
+		$content = $file->getMTime() . ':' . $file->getSize();
+		if ($version->getPlayable() === null) {
+			if ($version->getDerivedError() !== null && $this->jobs->findPending($versionId, Job::KIND_PROBE) === null) {
+				$this->arrivals->failed($version, [Job::KIND_PROBE], $content);
+			}
+			return;
+		}
+		// Not looked for anew: in a background job that would put cron's PATH in the web server's place (Ffmpeg::probe)
+		$without = $this->withoutFfmpegNow ?? !$this->ffmpeg->available();
+		$failed = [];
+		foreach ([
+			Job::KIND_PROXY => $this->needsProxy($version, (int)$file->getSize()),
+			Job::KIND_THUMBS => (bool)$version->getHasVideo(),
+			Job::KIND_WAVEFORM => (bool)$version->getHasAudio(),
+		] as $kind => $needed) {
+			$state = self::stateOf($version, $kind);
+			if (!$needed || $state === self::STATE_READY || $without && $lapsed && $kind !== Job::KIND_PROXY && $state === self::STATE_NONE) {
+				continue;
+			}
+			if ($state !== self::STATE_FAILED || $without && $kind === Job::KIND_PROXY) {
+				return;
+			}
+			$failed[] = $kind;
+		}
+		if ($failed === []) {
+			$this->arrivals->ready($version);
+		} else {
+			$this->arrivals->failed($version, $failed, $content);
+		}
 	}
 
 	/**
@@ -1645,6 +1711,8 @@ class DerivedMedia {
 			|| ($version->getHasAudio() && $version->getWaveformState() === self::STATE_NONE))) {
 			$this->queue($version->getId());
 		}
+		// Back with all it needs, made while its file was away
+		$this->tellWhenReady($version->getId());
 	}
 
 	/** Ends what is queued or made of a Version whose file just went to the trash, instead of failing at it */
