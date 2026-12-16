@@ -88,6 +88,10 @@ _Avoid_: Tag, ping
 The Reviewer's name and the date, repeated across the picture on a Review Link that asks for it. An overlay in the player, not burned into the media.
 _Avoid_: Stamp, overlay (alone)
 
+**Guide**:
+The frame of another aspect ratio (2.39:1, 1.85:1, 16:9, 4:5, 1:1, 9:16) drawn over the picture in the player and in Compare, the picture outside it dimmed; with the title and action safe margins inside it where someone turns them on. Chosen in each browser for every Version alike, never stored on the server.
+_Avoid_: Mask (alone), crop, overlay (alone)
+
 **Captions**:
 The timed text of a Version in one language, from an SRT or WebVTT file a Member with Manage adds; one file per language. Shown in the player for whoever turns them on, Reviewers included, never in Compare. They live in Deliver's app data, outlive regenerating and rewriting the Version's file, and go with the Version.
 _Avoid_: Subtitles, subs, transcript
@@ -150,6 +154,10 @@ _Avoid_: Project Link (it need not show the whole Project), Project share, colle
 A Review Link URL carrying the key of one Reviewer on that link, so that whoever opens it is that Reviewer there, forever, on any device. Each link a Reviewer is on has a Personal Link of its own (ADR 0014). Issued by a Member as an invitation, or mailed or shown to a Reviewer after they name themselves; copied from the Reviewer's menu whenever this browser knows them.
 _Avoid_: Invite link, magic link, session (a browser remembering a Reviewer is their session, which they end from their menu; the Personal Link outlives it)
 
+**Digest**:
+One mail to a Reviewer with everything they asked to hear of since the last one, by Project and Asset, hourly or daily as they chose in their menu; at once, one mail each, is the default. Members have none of Deliver's: Nextcloud bundles its own notification mails.
+_Avoid_: Newsletter, summary, batch mail
+
 **Unseen**:
 A Comment or Reply the current person has not yet had on screen since it was written. Tracked per person per Version.
 _Avoid_: New, unread (unread is for notifications)
@@ -208,6 +216,10 @@ _Avoid_: Orphaned, broken, deleted
 A file generated from a Version's Comments for import into an editing application, such as an EDL.
 _Avoid_: Download, report
 
+**Review Record**:
+The Comments, Replies and Approvals of one Version as a page to print or save as PDF, each Comment with a picture of its Frame and its Drawing; for Members only. Made in the browser whenever it is opened, never stored.
+_Avoid_: Report, Export (that goes into an editing application)
+
 **Delivery**:
 One run of an editing application's Deliver action that puts new Versions or Takes into a Project. Several works can go out in one Delivery.
 _Avoid_: Publish, release, upload (and never Export, which is Comments going the other way)
@@ -231,6 +243,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Delivered by | Geliefert von (the filter: „Von mir geliefert“) |
 | Review Link, Personal Link | Review-Link, Persönlicher Link |
 | Unseen | Ungesehen |
+| Digest | Sammelmail |
 | Proxy, Thumbnail Strip, Waveform | Proxy, Vorschauleiste, Wellenform |
 | Proxy bitrate threshold | Proxy-Bitratengrenze |
 | Scrub Proxy | Scrub-Proxy |
@@ -239,6 +252,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Missing | Fehlt |
 | Locked | Gesperrt |
 | Export | Export |
+| Review Record | Review-Protokoll |
 | Delivery | Delivery |
 | Take, Take Folder, Session Time | Take, Take-Ordner, Session-Zeit (never „Aufnahme“, which is Auto Intake) |
 | Drawing | Zeichnung |
@@ -247,6 +261,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Attachment | Anhang |
 | Due Date | Fälligkeitsdatum |
 | Watermark | Wasserzeichen |
+| Guide, safe margins | Formatrahmen, Safe Areas |
 | Captions | Untertitel |
 | Still | Standbild |
 | Approval (approved, changes requested) | Abnahme (abgenommen, Änderungen gewünscht) |

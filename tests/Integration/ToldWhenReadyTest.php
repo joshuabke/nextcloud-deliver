@@ -59,7 +59,7 @@ class ToldWhenReadyTest extends TestCase {
 		$token = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data']['token'];
 		$this->email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
 		$named = (new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $token))->call('POST', '/api/reviewer', ['name' => 'Kim', 'email' => $this->email, 'mailVersions' => true]);
-		self::assertSame(['replies' => true, 'comments' => false, 'versions' => true], $named['data']['mail']);
+		self::assertSame(['replies' => true, 'comments' => false, 'versions' => true, 'every' => 'now'], $named['data']['mail']);
 		$this->fixture = sys_get_temp_dir() . '/deliver-told-' . bin2hex(random_bytes(4));
 	}
 
@@ -164,6 +164,38 @@ class ToldWhenReadyTest extends TestCase {
 		$this->deliver('cut_v2.mov', self::PRORES);
 		$this->worker();
 		self::assertSame([['cut_v2.mov was stacked as Version 2 of cut, going by its name'], ['Version 2 of cut_v2.mov is ready for review']], $this->told());
+	}
+
+	public function testAReviewerWithADigestGetsTheVersionInItOnceItCanBeReviewed(): void {
+		$token = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data']['token'];
+		$hourly = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
+		$lea = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $token);
+		$lea->call('POST', '/api/reviewer', ['name' => 'Lea', 'email' => $hourly, 'mailVersions' => true]);
+		self::assertSame('hour', $lea->call('PUT', '/api/reviewer', ['email' => $hourly, 'mailEvery' => 'hour'])['data']['mail']['every']);
+		$this->deliver('master.mov', self::PRORES);
+		$this->digests();
+		self::assertSame(['Your Personal Link to the review'], $this->subjectsTo($hourly), 'nothing to put in a Digest while it is processed');
+
+		$this->worker();
+		self::assertSame(['Version 1 of master.mov is ready for review'], $this->mailed(), 'at once for whoever asked for that');
+		self::assertSame(['Your Personal Link to the review'], $this->subjectsTo($hourly), 'not at once for Lea');
+		$this->digests();
+		$this->digests();
+		self::assertSame(['One update from the review', 'Your Personal Link to the review'], $this->subjectsTo($hourly));
+		$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:$hourly")), true);
+		self::assertStringContainsString('Version 1 is ready for review', json_decode((string)file_get_contents('http://mail:8025/api/v1/message/' . $found['messages'][0]['ID']), true)['Text']);
+	}
+
+	/** The hour has passed: cron runs the Digests (story 200) */
+	private function digests(): void {
+		exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\SendDigests' --output=json", $listed);
+		exec('php /var/www/html/occ background-job:execute ' . json_decode(implode('', $listed), true)[0]['id'] . ' --force-execute 2>&1');
+	}
+
+	/** @return list<string> the subjects of the mails to one address, newest first */
+	private function subjectsTo(string $email): array {
+		$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:$email")), true);
+		return array_column($found['messages'] ?? [], 'Subject');
 	}
 
 	public function testAStillIsToldAtOnce(): void {

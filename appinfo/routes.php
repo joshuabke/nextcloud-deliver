@@ -7,6 +7,7 @@ return [
 		['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
 		['name' => 'page#index', 'url' => '/projects/{id}', 'verb' => 'GET', 'postfix' => 'project'],
 		['name' => 'page#index', 'url' => '/versions/{id}', 'verb' => 'GET', 'postfix' => 'version'],
+		['name' => 'page#index', 'url' => '/versions/{id}/record', 'verb' => 'GET', 'postfix' => 'record'],
 		['name' => 'page#index', 'url' => '/compare/{a}/{b}', 'verb' => 'GET', 'postfix' => 'compare'],
 		['name' => 'media#attachment', 'url' => '/attachments/{id}', 'verb' => 'GET'],
 		['name' => 'media#show', 'url' => '/versions/{id}/media/{kind}', 'verb' => 'GET'],
@@ -39,6 +40,7 @@ return [
 	],
 	'ocs' => [
 		['name' => 'project_api#index', 'url' => '/api/v1/projects', 'verb' => 'GET'],
+		['name' => 'search_api#index', 'url' => '/api/v1/search', 'verb' => 'GET'],
 		['name' => 'project_api#create', 'url' => '/api/v1/projects', 'verb' => 'POST'],
 		['name' => 'project_api#byFolder', 'url' => '/api/v1/folders/{folderId}/project', 'verb' => 'GET'],
 		['name' => 'project_api#intake', 'url' => '/api/v1/folders/{folderId}/intake', 'verb' => 'GET'],

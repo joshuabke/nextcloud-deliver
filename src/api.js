@@ -38,6 +38,7 @@ export function chunkSizeFor(size) {
 }
 
 export const listProjects = () => axios.get(url('/projects')).then(data)
+export const searchAll = (q) => axios.get(url('/search'), { params: { q } }).then(data)
 export const getProject = (id) => axios.get(url(`/projects/${id}`)).then(data)
 export const getProjectForFolder = (folderId) => axios.get(url(`/folders/${folderId}/project`)).then(data)
 // Whether the browser makes the Proxies of what the Files app uploads into a folder, and to which settings (ADR 0019)
@@ -281,10 +282,10 @@ export const retryFailedJobs = () => axios.post(url('/admin/jobs/retry')).then(d
 // Public review page only
 export const getPublicContext = (params) => axios.get(url('/context'), { params }).then(data)
 /**
- * @param {{replies: boolean, comments: boolean, versions: boolean}} mail - what the Reviewer wants mailed
+ * @param {{replies: boolean, comments: boolean, versions: boolean, every?: string}} mail - what the Reviewer wants mailed, and how often: now, hour or day
  * @return {object} those wishes as the server takes them
  */
-const mailFields = (mail) => ({ mailReplies: mail.replies, mailComments: mail.comments, mailVersions: mail.versions })
+const mailFields = (mail) => ({ mailReplies: mail.replies, mailComments: mail.comments, mailVersions: mail.versions, mailEvery: mail.every })
 /**
  * @param {string} name - how the Reviewer calls themselves
  * @param {string|null} email - where to mail them, if anywhere
