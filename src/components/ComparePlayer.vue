@@ -1075,8 +1075,9 @@ onBeforeUnmount(() => {
 }
 
 /* A narrow window beside the Comment list has no room for the Guides button beside a Range: it steps aside while one is
- * set, and G still works. Measured with sound on both sides, which adds Alternate A/B and Waveforms: the row runs out at 611 px */
-@container deliver-compare (max-width: 640px) {
+ * set, and G still works. Measured with sound on both sides, which adds Alternate A/B and Waveforms: the row runs out at
+ * 611 px, and once the offset's label is back above 720 px, at 751 px in German */
+@container deliver-compare (max-width: 780px) {
 	.deliver-compare__controls--range .deliver-compare__guides {
 		display: none;
 	}
