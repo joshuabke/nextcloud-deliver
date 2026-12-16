@@ -111,7 +111,6 @@ OC.L10N.register(
 		"FCPXML for Final Cut Pro": "FCPXML für Final Cut Pro",
 		"Files in this Project are enabled one by one, in the Deliver tab of each file.": "Dateien in diesem Projekt werden einzeln freigegeben, im Deliver-Tab der jeweiligen Datei.",
 		"Filter": "Filter",
-		"Find a Project": "Projekt finden",
 		"Find an Asset": "Asset finden",
 		"Frame counter": "Frame-Zähler",
 		"Default frame rate": "Standard-Framerate",
@@ -810,7 +809,17 @@ OC.L10N.register(
 			"%n erledigt",
 			"%n erledigt"
 		],
-		"No browser plays the file of this Version: the pictures are the nearest of its Thumbnail Strip.": "Kein Browser spielt die Datei dieser Version ab: Die Bilder sind die nächstgelegenen ihrer Vorschauleiste."
+		"No browser plays the file of this Version: the pictures are the nearest of its Thumbnail Strip.": "Kein Browser spielt die Datei dieser Version ab: Die Bilder sind die nächstgelegenen ihrer Vorschauleiste.",
+		"Assets": "Assets",
+		"Searching…": "Wird gesucht …",
+		"Nothing found": "Nichts gefunden",
+		"Projects, Assets and Comments in all your Projects are searched.": "Gesucht wird in Projekten, Assets und Kommentaren all Ihrer Projekte.",
+		"Archived Project": "Archiviertes Projekt",
+		"{project} · V{number}": "{project} · V{number}",
+		"{asset} · V{number} · {project}": "{asset} · V{number} · {project}",
+		"Search all Projects": "In allen Projekten suchen",
+		"%1$s · V%2$s": "%1$s · V%2$s",
+		"%1$s on %2$s · V%3$s · %4$s": "%1$s zu %2$s · V%3$s · %4$s"
 	},
 	undefined
 );
