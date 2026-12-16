@@ -1,7 +1,7 @@
 import { n, t } from './l10n.js'
 
 /**
- * The filter and the order of the Comment list (stories 35, 38, 186): which
+ * The filter and the order of the Comment list (stories 35, 38, 193): which
  * Comments it shows by state, by who took part, by attachments, by Drawing
  * and by the search's words, all together, and how it orders them.
  */
@@ -58,6 +58,15 @@ export function commenters(threads) {
 function pickedHere(filter, threads) {
 	const here = new Set(commenters(threads).map((each) => each.key))
 	return filter.people.filter((key) => here.has(key))
+}
+
+/**
+ * @param {object} filter - the list's filter, as NO_FILTER
+ * @param {object[]} threads - every Comment of the Version, with its Replies
+ * @return {boolean} whether the menu offers the people: where more than one commented, or one is picked, so a pick can always be taken back
+ */
+export function offersPeople(filter, threads) {
+	return commenters(threads).length > 1 || pickedHere(filter, threads).length > 0
 }
 
 /**

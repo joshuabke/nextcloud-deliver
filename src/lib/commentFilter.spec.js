@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commenters, filterComments, filtering, filterName, loosen, NO_FILTER, personKey, sortComments } from './commentFilter.js'
+import { commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, personKey, sortComments } from './commentFilter.js'
 
 const anna = { type: 'user', id: 'anna', name: 'Anna' }
 const bea = { type: 'reviewer', id: 7, name: 'Bea' }
@@ -52,6 +52,14 @@ describe('the Comment list filter', () => {
 		expect(ids(filterComments(threads, filter))).toEqual([1, 2, 3, 5])
 		expect(filtering(filter, threads)).toBe(false)
 		expect(filterName(filter, threads)).toBe('All Comments')
+	})
+
+	it('offers the people where more than one commented, or one alone who is picked, so the pick can be taken back', () => {
+		const alone = threads.filter((each) => each.id === 2).map((each) => ({ ...each, replies: [] }))
+		expect(offersPeople(NO_FILTER, threads)).toBe(true)
+		expect(offersPeople(NO_FILTER, alone)).toBe(false)
+		expect(offersPeople({ ...NO_FILTER, people: ['user:carl'] }, alone)).toBe(false)
+		expect(offersPeople({ ...NO_FILTER, people: ['user:anna'] }, alone)).toBe(true)
 	})
 
 	it('names the filter after its parts', () => {

@@ -17,7 +17,7 @@ import CommentItem from './CommentItem.vue'
 import ContextMenu from './ContextMenu.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import SortMenu from './SortMenu.vue'
-import { COMMENT_SORTS, commenters, filterComments, filtering, filterName, loosen, NO_FILTER, SHOW_LABELS, sortComments } from '../lib/commentFilter.js'
+import { COMMENT_SORTS, commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, SHOW_LABELS, sortComments } from '../lib/commentFilter.js'
 import { t } from '../lib/l10n.js'
 import { useCommentsStore } from '../store/comments.js'
 
@@ -42,12 +42,14 @@ const emit = defineEmits(['jump', 'claim', 'posted', 'left', 'draw', 'range', 'c
 const store = useCommentsStore()
 /** A phone has no keyboard shortcuts to hint at */
 const isMobile = useIsMobile()
-/** The list's order: by Frame, newest first or by author (story 186) */
+/** The list's order: by Frame, newest first or by author (story 193) */
 const sort = ref('frame')
 /** Which Comments the list shows: by state, by who took part, with attachments or a Drawing, and the search's words, together */
 const filter = ref({ ...NO_FILTER })
 /** Who wrote a Comment or a Reply here; picking some shows only what they took part in */
 const people = computed(() => commenters(store.threads))
+/** Where more than one commented, or someone is picked, so the pick can be taken back on a Version only they commented on */
+const offered = computed(() => offersPeople(filter.value, store.threads))
 const filterLabel = computed(() => filterName(filter.value, store.threads))
 /** Whether to say how many of the Comments the list shows */
 const narrowed = computed(() => filtering(filter.value, store.threads) || filter.value.query.trim() !== '')
@@ -66,7 +68,7 @@ const filterItems = computed(() => [
 	...Object.entries(SHOW_LABELS).map(([id, label]) => ({ label, checked: filter.value.show === id, action: () => { filter.value.show = id } })),
 	{ label: t('deliver', 'With attachments'), icon: attachmentIcon, group: 'kinds', checked: filter.value.attachments, keepOpen: true, action: () => { filter.value.attachments = !filter.value.attachments } },
 	{ label: t('deliver', 'With a drawing'), icon: drawingIcon, checked: filter.value.drawing, keepOpen: true, action: () => { filter.value.drawing = !filter.value.drawing } },
-	...(people.value.length > 1 ? people.value : []).map(({ key, author }, index) => ({
+	...(offered.value ? people.value : []).map(({ key, author }, index) => ({
 		key,
 		label: author.name,
 		author,
@@ -240,7 +242,7 @@ function claim() {
 					{{ t('deliver', 'With a drawing') }}
 				</NcActionButton>
 				<!-- Picking nobody shows everyone's; one person alone has nothing to pick from -->
-				<template v-if="people.length > 1">
+				<template v-if="offered">
 					<NcActionCaption :name="t('deliver', 'Written by')" />
 					<NcActionButton
 						v-for="{ key, author } in people"
