@@ -65,6 +65,7 @@ Deliver becomes a proper Nextcloud app, rebuilt from scratch, in which media fil
 39. As a Member or Reviewer, I want Comments of other people to appear within a few seconds without reloading, so that live sessions work.
 40. As a Member or Reviewer, I want to see older Versions of an Asset and their Comments read-only, so that history is visible.
 41. As a Member, I want commenting on older Versions to be disabled unless the Review Link or the Project allows it, so that feedback lands on the current cut.
+191. As a Member or Reviewer, I want "Copy link" in a Comment's menu, whose link opens the Review view paused at the Comment's Frame or the start of its Range, the Comment list out and the Comment selected in it (a Reply's link its thread), and the notification of a Comment, Reply or mention and a Reviewer's mail about one to open it the same way, so that I can point someone straight at a piece of feedback (#394). A Member's link is the Review view's address with `?comment=` and the Comment's id; a Reviewer's is the Review Link's own, never with the key of their Personal Link, so they can hand it to others on the same link. It opens the Comment once: the address then names the Version alone, and a Comment the Version does not have (deleted, or another Version's) opens the Version as usual.
 
 ### Links and Reviewers
 

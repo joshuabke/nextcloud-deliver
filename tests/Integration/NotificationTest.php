@@ -72,6 +72,13 @@ class NotificationTest extends TestCase {
 		));
 	}
 
+	/** @return array<string, string> the links of Deliver's notifications for this person, by subject */
+	private function links(NextcloudClient $client): array {
+		$listed = $client->ocsForm('GET', '/ocs/v2.php/apps/notifications/api/v2/notifications');
+		$deliver = array_filter($listed['data'] ?? [], static fn (array $n) => $n['app'] === 'deliver');
+		return array_column($deliver, 'link', 'subject');
+	}
+
 	public function testMembersHearOfCommentsVersionsAndMissingFiles(): void {
 		// The lock would stop the file going to the trash, which this tests
 		$this->nc->ocs('PUT', "/projects/{$this->projectId}", ['lockFiles' => false]);
@@ -80,8 +87,11 @@ class NotificationTest extends TestCase {
 		self::assertSame(["{$this->user} commented on cut, Version 1"], $this->subjects($this->nc));
 		self::assertSame([], $this->subjects($this->member), 'nobody is told about their own Comment');
 
-		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 5, 'body' => 'will do', 'parentId' => $comment['data']['id']]);
+		$reply = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 5, 'body' => 'will do', 'parentId' => $comment['data']['id']])['data'];
 		self::assertContains("{$this->owner} replied on cut, Version 1", $this->subjects($this->member));
+		// Each opens the Review view at its Comment, a Reply at the Reply (#394)
+		self::assertStringEndsWith("/apps/deliver/versions/{$this->versionId}?comment={$comment['data']['id']}", $this->links($this->nc)["{$this->user} commented on cut, Version 1"]);
+		self::assertStringEndsWith("/apps/deliver/versions/{$this->versionId}?comment={$reply['id']}", $this->links($this->member)["{$this->owner} replied on cut, Version 1"]);
 
 		$this->nc->put("{$this->root}/cut_v2.mp4", 'not really a video');
 		$this->nc->ocs('GET', "/projects/{$this->projectId}");
@@ -223,7 +233,7 @@ class NotificationTest extends TestCase {
 		$question = $reviewer->call('POST', "/api/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'final grade?']);
 		self::assertSame(201, $question['status'], json_encode($question['data']));
 
-		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'yes, final', 'parentId' => $question['data']['id']]);
+		$reply = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'yes, final', 'parentId' => $question['data']['id']])['data'];
 		$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:$email")), true);
 		self::assertSame(2, $found['messages_count'] ?? 0, 'the Personal Link, then the Reply');
 		$mail = json_decode((string)file_get_contents('http://mail:8025/api/v1/message/' . $found['messages'][0]['ID']), true);
@@ -233,6 +243,7 @@ class NotificationTest extends TestCase {
 		// On the instance's own address, whichever address the reply came through
 		$base = rtrim((string)shell_exec('php /var/www/html/occ config:system:get overwrite.cli.url'));
 		self::assertStringContainsString("$base/apps/deliver/s/{$link['data']['token']}/versions/{$this->versionId}?r=", $mail['Text'], 'straight into the Review view, as that Reviewer');
+		self::assertMatchesRegularExpression('/\/versions\/' . $this->versionId . '\?r=[^&\s]+&comment=' . $reply['id'] . '\b/', $mail['Text'], 'at the Reply (#394)');
 	}
 
 	public function testNoMailLeadsAReviewerIntoAnotherProject(): void {
