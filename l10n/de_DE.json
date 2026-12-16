@@ -798,6 +798,7 @@
 		"_%n resolved_::_%n resolved_": [
 			"%n erledigt",
 			"%n erledigt"
-		]
+		],
+		"No browser plays the file of this Version: the pictures are the nearest of its Thumbnail Strip.": "Kein Browser spielt die Datei dieser Version ab: Die Bilder sind die nächstgelegenen ihrer Vorschauleiste."
 	}
 }

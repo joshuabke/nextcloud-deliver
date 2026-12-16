@@ -271,6 +271,20 @@ test.describe('Review view', () => {
 			expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
 			await page.emulateMedia({ media: 'screen' })
 
+			// Another page still prints its own content: the record's print rules hold only while it is open
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await page.emulateMedia({ media: 'print' })
+			await expect(card(page, 'clip')).toBeVisible()
+			await page.emulateMedia({ media: 'screen' })
+
+			// Comments made before the file was overwritten say so, as their pictures come from the new file (ADR 0018)
+			expect((await api.put(`${ocs}/projects/${id}?format=json`, { data: { lockFiles: false } })).ok()).toBe(true)
+			await expect.poll(async () => (await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(204)
+			await page.goto(`/apps/deliver/versions/${version}/record`)
+			await expect(print).toBeEnabled()
+			await expect(record.locator('.deliver-record__overwritten')).toHaveCount(2)
+			await expect(record.locator('.deliver-record__overwritten').first()).toContainText('The file was overwritten after this Comment was made')
+
 			// Archived with its files sent to the trash, the pictures come from the Thumbnail Strip (ADR 0024)
 			execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
 			expect((await api.post(`${ocs}/projects/${id}/archive?format=json`, { data: { trashFiles: true } })).ok()).toBe(true)

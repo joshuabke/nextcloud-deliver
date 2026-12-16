@@ -14,7 +14,7 @@ import { dayAndTime } from '../lib/day.js'
 import { shapePath } from '../lib/drawing.js'
 import { n, t } from '../lib/l10n.js'
 import { splitMentions } from '../lib/mentions.js'
-import { pictureSource, placeOf, recordClock, recordThreads, stillFrames } from '../lib/reviewRecord.js'
+import { pictureSource, placeOf, recordClock, recordThreads, stillFrames, stripReason } from '../lib/reviewRecord.js'
 
 const props = defineProps({
 	id: { type: Number, required: true },
@@ -23,6 +23,8 @@ const props = defineProps({
 const router = useRouter()
 const context = ref(null)
 const comments = ref([])
+/** When the Version's file was overwritten under its Comments (ADR 0018), or null */
+const overwrittenAt = ref(null)
 const approvals = ref([])
 const error = ref(null)
 const { stills, taken, total, done, failed, take, stop } = useRecordStills()
@@ -36,9 +38,10 @@ onBeforeUnmount(() => {
 const version = computed(() => context.value?.versions.find((each) => each.id === props.id) ?? null)
 const projectName = computed(() => context.value?.project.none ? t('deliver', 'No Project') : context.value?.project.name)
 const clock = computed(() => version.value && recordClock(version.value, context.value.project.fps ?? { num: 25, den: 1 }))
-const threads = computed(() => recordThreads(comments.value))
+const threads = computed(() => recordThreads(comments.value, overwrittenAt.value))
 const resolved = computed(() => threads.value.filter((thread) => thread.resolved).length)
 const source = computed(() => version.value && pictureSource(version.value))
+const fromStrip = computed(() => version.value && stripReason(version.value, source.value))
 const printed = dayAndTime(Date.now() / 1000)
 
 const DECISIONS = {
@@ -52,6 +55,7 @@ watch(() => props.id, async (id) => {
 		const [loaded, answer] = await Promise.all([getVersion(id), listComments(id)])
 		context.value = loaded
 		comments.value = answer.comments
+		overwrittenAt.value = answer.overwrittenAt ?? null
 		approvals.value = [...answer.approvals].sort((a, b) => a.updatedAt - b.updatedAt)
 		const shown = loaded.versions.find((each) => each.id === id)
 		take(pictureSource(shown), stillFrames(recordThreads(answer.comments)), shown.fps)
@@ -174,8 +178,11 @@ function print() {
 						<dt>{{ t('deliver', 'Printed') }}</dt>
 						<dd>{{ printed }}</dd>
 					</dl>
-					<p v-if="source?.kind === 'strip'" class="deliver-record__note">
+					<p v-if="fromStrip === 'gone'" class="deliver-record__note">
 						{{ t('deliver', 'The file of this Version is gone: the pictures are the nearest of its Thumbnail Strip.') }}
+					</p>
+					<p v-else-if="fromStrip === 'unplayable'" class="deliver-record__note">
+						{{ t('deliver', 'No browser plays the file of this Version: the pictures are the nearest of its Thumbnail Strip.') }}
 					</p>
 					<p v-if="failed" class="deliver-record__note">
 						{{ t('deliver', 'Some pictures could not be taken.') }}
@@ -219,6 +226,9 @@ function print() {
 							</p>
 							<p class="deliver-record__by">
 								{{ authorOf(thread) }} · {{ dayAndTime(thread.createdAt) }}
+							</p>
+							<p v-if="thread.beforeOverwrite" class="deliver-record__overwritten">
+								{{ t('deliver', 'The file was overwritten after this Comment was made') }} ({{ dayAndTime(overwrittenAt) }})
 							</p>
 							<!-- eslint-disable-next-line vue/singleline-html-element-content-newline -- kept whole: its line breaks show -->
 							<p class="deliver-record__body">{{ textOf(thread) }}</p>
@@ -409,6 +419,12 @@ function print() {
 	color: #555;
 }
 
+.deliver-record__overwritten {
+	color: #8a5300;
+	font-size: 12px;
+	font-weight: bold;
+}
+
 .deliver-record__by {
 	color: #555;
 	font-size: 12px;
@@ -442,35 +458,31 @@ body.deliver-record-open #header {
 	display: none !important;
 }
 
-/* Printing takes the record alone: Nextcloud's page stays out, and nothing scrolls or is fixed */
+/* Printing takes the record alone, only while it is open: Nextcloud's page stays out, and nothing scrolls or is fixed */
 @media print {
-	@page {
-		margin: 12mm;
-	}
-
-	html,
-	body {
+	html:has(body.deliver-record-open),
+	body.deliver-record-open {
 		position: static !important;
 		height: auto !important;
 		overflow: visible !important;
 		background: #fff !important;
 	}
 
-	body > :not(.deliver-record) {
+	body.deliver-record-open > :not(.deliver-record) {
 		display: none !important;
 	}
 
-	.deliver-record {
+	body.deliver-record-open .deliver-record {
 		position: static !important;
 		overflow: visible !important;
 		background: #fff !important;
 	}
 
-	.deliver-record__toolbar {
+	body.deliver-record-open .deliver-record__toolbar {
 		display: none !important;
 	}
 
-	.deliver-record__sheet {
+	body.deliver-record-open .deliver-record__sheet {
 		max-width: none !important;
 		margin: 0 !important;
 		padding: 0 !important;

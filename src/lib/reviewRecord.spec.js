@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { numbersOf, pictureSource, placeOf, recordClock, recordThreads, stillFrames, stillSize, stripTile } from './reviewRecord.js'
+import { numbersOf, pictureSource, placeOf, recordClock, recordThreads, stillFrames, stillSize, stripReason, stripTile } from './reviewRecord.js'
 
 const comment = (id, inFrame, createdAt, extra = {}) => ({ id, parentId: null, inFrame, outFrame: null, createdAt, ...extra })
 
@@ -16,6 +16,12 @@ describe('recordThreads', () => {
 		expect(threads.map((thread) => [thread.id, thread.number])).toEqual([[5, 2], [2, 3], [1, 1]])
 		expect(threads[2].replies.map((reply) => reply.id)).toEqual([4, 3])
 		expect(threads[1].resolved).toBe(true)
+	})
+
+	it('marks the Comments made before the file was overwritten, those of the same second too (ADR 0018)', () => {
+		const comments = [comment(1, 0, 100), comment(2, 5, 200), comment(3, 9, 201), { ...comment(4, 0, 300), parentId: 1 }]
+		expect(recordThreads(comments, 200).map((thread) => [thread.id, thread.beforeOverwrite])).toEqual([[1, true], [2, true], [3, false]])
+		expect(recordThreads(comments).every((thread) => !thread.beforeOverwrite)).toBe(true)
 	})
 
 	it('numbers as the Comment list does, by when they were written', () => {
@@ -63,6 +69,14 @@ describe('pictureSource', () => {
 	it('takes the Thumbnail Strip where the file is gone', () => {
 		expect(pictureSource({ url: null, state: 'missing', derived: { thumbs: ready } })).toEqual({ kind: 'strip', thumbs: ready })
 		expect(pictureSource({ url: null, state: 'missing', derived: { thumbs: { state: 'queued' } } })).toBeNull()
+	})
+
+	it('says the file is gone only where it is, else that no browser plays it', () => {
+		const missing = { url: null, state: 'missing', derived: { thumbs: ready } }
+		const mxf = { url: '/dav/cut.mxf', playable: false, derived: { proxy: { state: 'failed' }, thumbs: ready } }
+		expect(stripReason(missing, pictureSource(missing))).toBe('gone')
+		expect(stripReason(mxf, pictureSource(mxf))).toBe('unplayable')
+		expect(stripReason({ url: '/dav/cut.mp4' }, pictureSource({ url: '/dav/cut.mp4' }))).toBeNull()
 	})
 
 	it('takes a Still as it is, and nothing for audio', () => {

@@ -27,15 +27,17 @@ export function numbersOf(threads) {
  * out here, the one place that picks them.
  *
  * @param {Array<object>} comments - the Comments and Replies of a Version, as the API lists them
- * @return {Array<object>} its top-level Comments in timeline order, each with its number and its Replies as written
+ * @param {?number} overwrittenAt - when the Version's file was overwritten under its Comments, or null
+ * @return {Array<object>} its top-level Comments in timeline order, each with its number, its Replies as written and whether it was made before the overwrite, so perhaps about another picture than the one beside it (ADR 0018; the same second counts, as the Review view has it)
  */
-export function recordThreads(comments) {
+export function recordThreads(comments, overwrittenAt = null) {
 	const threads = comments.filter((comment) => comment.parentId === null)
 	const numbers = numbersOf(threads)
 	return threads
 		.map((thread) => ({
 			...thread,
 			number: numbers.get(thread.id),
+			beforeOverwrite: overwrittenAt !== null && thread.createdAt <= overwrittenAt,
 			replies: comments.filter((reply) => reply.parentId === thread.id).sort(byWriting),
 		}))
 		.sort((a, b) => a.inFrame - b.inFrame || byWriting(a, b))
@@ -93,6 +95,18 @@ export function pictureSource(version) {
 		return { kind: 'video', url: played }
 	}
 	return version.derived?.thumbs?.state === 'ready' ? { kind: 'strip', thumbs: version.derived.thumbs } : null
+}
+
+/**
+ * @param {object} version - the Version
+ * @param {object|null} source - as pictureSource gives it for the Version
+ * @return {'gone'|'unplayable'|null} why its pictures come from the Thumbnail Strip: its file is gone, or no browser plays the file and there is no Proxy; null where they do not
+ */
+export function stripReason(version, source) {
+	if (source?.kind !== 'strip') {
+		return null
+	}
+	return version.url ? 'unplayable' : 'gone'
 }
 
 /**
