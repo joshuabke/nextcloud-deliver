@@ -509,7 +509,7 @@ function onKeydown(event) {
 	padding: 1px 6px;
 	border-radius: var(--border-radius-small);
 	background: rgba(245, 197, 24, 0.16);
-	color: #f5c518;
+	color: var(--deliver-mark, #f5c518);
 	font-family: monospace;
 	font-size: 12px;
 	line-height: 18px;
@@ -607,7 +607,7 @@ function onKeydown(event) {
 }
 
 .deliver-comments__drawn {
-	color: #f5c518;
+	color: var(--deliver-mark, #f5c518);
 	font-size: 12px;
 	white-space: nowrap;
 }

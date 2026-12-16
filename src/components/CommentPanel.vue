@@ -348,7 +348,7 @@ function claim() {
 	justify-content: center;
 	overflow-y: auto;
 	padding: calc(3 * var(--default-grid-baseline));
-	background: rgba(20, 20, 22, 0.78);
+	background: var(--deliver-gate, rgba(20, 20, 22, 0.78));
 	backdrop-filter: blur(2px);
 }
 

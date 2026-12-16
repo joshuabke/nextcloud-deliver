@@ -260,6 +260,10 @@ body.deliver-review footer {
 	--deliver-comment: var(--color-background-hover);
 	--deliver-comment-selected: var(--color-background-dark);
 	--deliver-timecode: var(--color-primary-element-light-text);
+	/* What dims the Comments under the name form */
+	--deliver-gate: rgba(255, 255, 255, 0.78);
+	/* The Frame a Comment is being written on, and its Drawing: the yellow, dark enough to read on white */
+	--deliver-mark: #7a5c00;
 	color-scheme: light;
 }
 

@@ -46,9 +46,7 @@ function picked(event) {
 
 <template>
 	<div class="deliver-branding">
-		<h3 class="deliver-branding__title">
-			{{ t('deliver', 'Review Links') }}
-		</h3>
+		<h4>{{ t('deliver', 'Review Links') }}</h4>
 		<p class="deliver-branding__hint">
 			{{ t('deliver', 'How the Review Links of this Project look to Reviewers.') }}
 		</p>
@@ -116,11 +114,6 @@ function picked(event) {
 	display: flex;
 	flex-direction: column;
 	gap: calc(2 * var(--default-grid-baseline));
-}
-
-.deliver-branding__title {
-	margin: calc(2 * var(--default-grid-baseline)) 0 0;
-	font-size: 16px;
 }
 
 .deliver-branding__hint {
