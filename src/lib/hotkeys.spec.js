@@ -17,6 +17,11 @@ describe('hotkeys', () => {
 		expect(actionFor(key({ key: 'c' }))).toBe('comment')
 	})
 
+	it('shows and hides the guides with G (#397)', () => {
+		expect(actionFor(key({ key: 'g' }))).toBe('guides')
+		expect(actionFor(key({ key: 'G' }))).toBe('guides')
+	})
+
 	it('skips with Shift and the arrows', () => {
 		expect(actionFor(key({ key: 'ArrowRight', shiftKey: true }))).toBe('skipForward')
 		expect(actionFor(key({ key: 'ArrowLeft', shiftKey: true }))).toBe('skipBack')

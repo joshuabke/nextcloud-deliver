@@ -1,5 +1,6 @@
 <script setup>
 import alternateIcon from '@mdi/svg/svg/ab-testing.svg?raw'
+import guidesIcon from '@mdi/svg/svg/aspect-ratio.svg?raw'
 import closeIcon from '@mdi/svg/svg/close.svg?raw'
 import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import pauseIcon from '@mdi/svg/svg/pause.svg?raw'
@@ -16,13 +17,17 @@ import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import GuidesLayer from './GuidesLayer.vue'
 import NameText from './NameText.vue'
 import WaveformStage from './WaveformStage.vue'
+import { useGuides } from '../composables/guides.js'
 import { useRange } from '../composables/range.js'
 import { useSoundMix } from '../composables/soundMix.js'
 import { averageError, compareSource, FALLBACK_TOLERANCE, follower, frameOnA, frameOnB, laneShift, loudnessGap, loudnessParts, nextPass, outOfStep, switchKey, toleranceFor } from '../lib/compare.js'
+import { GUIDES, guidesShown } from '../lib/guides.js'
 import { actionFor, isTyping } from '../lib/hotkeys.js'
 import { t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
@@ -70,6 +75,10 @@ const { outPoint, loop, range, loopsWhole, markIn, markOut, clearRange, wrapFrom
 const { mixing, start: startMix, hear, together, late } = useSoundMix()
 /** Each pass of the loop plays the other side (A2c); off until asked for, every time */
 const alternate = ref(false)
+/** The guides over both pictures (story 191), as in the player */
+const { guides, pickRatio, toggleSafe, toggle: toggleGuides } = useGuides()
+/** Each side's picture size once its video knows it, so the guides sit on the picture */
+const pictures = ref({ a: null, b: null })
 /** Each side's Waveform, once loaded, with its loudness where it was measured */
 const waveforms = ref({ a: null, b: null })
 /** The seconds across the lanes: the Review view's zoom, remembered alike */
@@ -277,8 +286,19 @@ function keepInStep() {
 	}
 }
 
+/**
+ * @param {'a'|'b'} side - the side whose video loaded
+ * @param {HTMLVideoElement} element - its video
+ */
+function pictureOf(side, element) {
+	if (element?.videoWidth) {
+		pictures.value = { ...pictures.value, [side]: { width: element.videoWidth, height: element.videoHeight } }
+	}
+}
+
 /** A's length decides the timeline */
 function onLoaded() {
+	pictureOf('a', videoA.value)
 	durationFrames.value = timeToFrame(videoA.value.duration, props.a.fps)
 	seekTo(frame.value)
 }
@@ -493,6 +513,7 @@ function onKey(event) {
 		markIn,
 		markOut,
 		clearRange,
+		...(audioView.value ? {} : { guides: toggleGuides }),
 	}
 	if (actions[action] && !stillA.value) {
 		event.preventDefault()
@@ -562,6 +583,12 @@ onBeforeUnmount(() => {
 					@timeupdate="onTimeUpdate"
 					@seeked="live.settled()"
 					@ended="onEnded" />
+				<GuidesLayer
+					v-if="!stillA && sourceA"
+					:pictureWidth="pictures.a?.width || a.width || 0"
+					:pictureHeight="pictures.a?.height || a.height || 0"
+					:ratio="guides.ratio"
+					:safe="guides.safe" />
 				<span class="deliver-compare__label">{{ t('deliver', 'V{number}', { number: a.number }) }}</span>
 			</div>
 			<div class="deliver-compare__side deliver-compare__side--b" :style="mode === 'wipe' ? { clipPath: `inset(0 0 0 ${wipe}%)` } : null">
@@ -573,7 +600,13 @@ onBeforeUnmount(() => {
 					:muted="!mixing && audio !== 'b'"
 					playsinline
 					preload="auto"
-					@loadedmetadata="seekTo(frame)" />
+					@loadedmetadata="pictureOf('b', videoB); seekTo(frame)" />
+				<GuidesLayer
+					v-if="!stillB && sourceB"
+					:pictureWidth="pictures.b?.width || b.width || 0"
+					:pictureHeight="pictures.b?.height || b.height || 0"
+					:ratio="guides.ratio"
+					:safe="guides.safe" />
 				<span class="deliver-compare__label deliver-compare__label--b">{{ t('deliver', 'V{number}', { number: b.number }) }}</span>
 			</div>
 			<div v-if="mode === 'wipe'" class="deliver-compare__handle" :style="{ left: wipe + '%' }" />
@@ -705,6 +738,28 @@ onBeforeUnmount(() => {
 							@click="showLanes = !showLanes">
 							{{ t('deliver', 'Waveforms') }}
 						</NcActionButton>
+						<template v-if="!audioView">
+							<NcActionSeparator />
+							<NcActionButton
+								:modelValue="guides.ratio === null"
+								type="radio"
+								closeAfterClick
+								@click="pickRatio(null)">
+								{{ t('deliver', 'No guide') }}
+							</NcActionButton>
+							<NcActionButton
+								v-for="each in GUIDES"
+								:key="each.id"
+								:modelValue="guides.ratio === each.id"
+								type="radio"
+								closeAfterClick
+								@click="pickRatio(each.id)">
+								{{ t('deliver', 'Guide: {ratio}', { ratio: each.label }) }}
+							</NcActionButton>
+							<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">
+								{{ t('deliver', 'Safe margins') }}
+							</NcActionButton>
+						</template>
 					</NcActions>
 				</template>
 				<template v-else>
@@ -774,6 +829,36 @@ onBeforeUnmount(() => {
 				{{ formatAt(frame, clock) }}
 			</div>
 			<div class="deliver-compare__group deliver-compare__group--end">
+				<NcActions
+					v-if="!audioView && !isMobile"
+					variant="tertiary"
+					:pressed="guidesShown(guides)"
+					:aria-label="t('deliver', 'Guides')"
+					:title="t('deliver', 'Guides (G)')">
+					<template #icon>
+						<NcIconSvgWrapper :svg="guidesIcon" />
+					</template>
+					<NcActionButton
+						:modelValue="guides.ratio === null"
+						type="radio"
+						closeAfterClick
+						@click="pickRatio(null)">
+						{{ t('deliver', 'No guide') }}
+					</NcActionButton>
+					<NcActionButton
+						v-for="each in GUIDES"
+						:key="each.id"
+						:modelValue="guides.ratio === each.id"
+						type="radio"
+						closeAfterClick
+						@click="pickRatio(each.id)">
+						{{ each.label }}
+					</NcActionButton>
+					<NcActionSeparator />
+					<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">
+						{{ t('deliver', 'Safe margins') }}
+					</NcActionButton>
+				</NcActions>
 				<NcButton
 					v-if="sounding && !audioView && !isMobile"
 					variant="tertiary"

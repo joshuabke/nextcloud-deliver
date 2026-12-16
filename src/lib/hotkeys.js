@@ -15,6 +15,7 @@ const KEYS = {
 	o: 'markOut',
 	c: 'comment',
 	escape: 'clearRange',
+	g: 'guides',
 }
 
 /**

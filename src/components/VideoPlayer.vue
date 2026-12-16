@@ -1,4 +1,5 @@
 <script setup>
+import guidesIcon from '@mdi/svg/svg/aspect-ratio.svg?raw'
 import menuIcon from '@mdi/svg/svg/chevron-down.svg?raw'
 import caretIcon from '@mdi/svg/svg/chevron-up.svg?raw'
 import closeIcon from '@mdi/svg/svg/close.svg?raw'
@@ -28,14 +29,17 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import CommentCard from './CommentCard.vue'
 import DrawingLayer from './DrawingLayer.vue'
 import DrawToolbar from './DrawToolbar.vue'
+import GuidesLayer from './GuidesLayer.vue'
 import WaveformStage from './WaveformStage.vue'
 import { useFullscreen } from '../composables/fullscreen.js'
 import { useGestures } from '../composables/gestures.js'
+import { useGuides } from '../composables/guides.js'
 import { useLongPress } from '../composables/longpress.js'
 import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
 import { COLORS, drawingsAt } from '../lib/drawing.js'
 import { TAP_SLOP } from '../lib/gestures.js'
+import { GUIDES, guidesShown } from '../lib/guides.js'
 import { actionFor } from '../lib/hotkeys.js'
 import { n, t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
@@ -197,6 +201,8 @@ function showOnBar(comment) {
 	barCard.value = { ...barCard.value, id: comment.id }
 	store.selected = comment.id
 }
+/** The guides over the picture (story 191): this browser's choice, the same in every player */
+const { guides, pickRatio, toggleSafe, toggle: toggleGuides } = useGuides()
 const tool = ref('pen')
 const color = ref(COLORS[0])
 /** The picture's own size, for placing drawings on it */
@@ -835,7 +841,7 @@ function setSpeed(rate) {
  */
 function onKey(event) {
 	const action = actionFor(event)
-	if (action === null || (action === 'comment' && !props.canComment)) {
+	if (action === null || (action === 'comment' && !props.canComment) || (action === 'guides' && props.version.audioOnly)) {
 		return
 	}
 	event.preventDefault()
@@ -851,6 +857,7 @@ function onKey(event) {
 		markOut,
 		comment,
 		clearRange,
+		guides: toggleGuides,
 	}
 	actions[action]()
 }
@@ -1003,6 +1010,12 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 							:height="strip.sheetHeight" />
 					</svg>
 				</svg>
+				<GuidesLayer
+					v-if="(source || still) && !version.audioOnly"
+					:pictureWidth="picture.width || version.width || 0"
+					:pictureHeight="picture.height || version.height || 0"
+					:ratio="guides.ratio"
+					:safe="guides.safe" />
 				<DrawingLayer
 					v-if="(source || still) && !version.audioOnly"
 					v-model:draft="draft"
@@ -1322,6 +1335,28 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 							{{ t('deliver', 'Captions: {language}', { language: languageName(each.language, locale) }) }}
 						</NcActionButton>
 					</template>
+					<template v-if="!version.audioOnly">
+						<NcActionSeparator />
+						<NcActionButton
+							:modelValue="guides.ratio === null"
+							type="radio"
+							closeAfterClick
+							@click="pickRatio(null)">
+							{{ t('deliver', 'No guide') }}
+						</NcActionButton>
+						<NcActionButton
+							v-for="each in GUIDES"
+							:key="each.id"
+							:modelValue="guides.ratio === each.id"
+							type="radio"
+							closeAfterClick
+							@click="pickRatio(each.id)">
+							{{ t('deliver', 'Guide: {ratio}', { ratio: each.label }) }}
+						</NcActionButton>
+						<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">
+							{{ t('deliver', 'Safe margins') }}
+						</NcActionButton>
+					</template>
 					<NcActionSeparator />
 					<NcActionButton
 						v-for="each in modesFor(clock)"
@@ -1446,6 +1481,36 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 						<NcIconSvgWrapper :svg="commentIcon" />
 					</template>
 				</NcButton>
+				<NcActions
+					v-if="!version.audioOnly"
+					variant="tertiary"
+					:pressed="guidesShown(guides)"
+					:aria-label="t('deliver', 'Guides')"
+					:title="t('deliver', 'Guides (G)')">
+					<template #icon>
+						<NcIconSvgWrapper :svg="guidesIcon" />
+					</template>
+					<NcActionButton
+						:modelValue="guides.ratio === null"
+						type="radio"
+						closeAfterClick
+						@click="pickRatio(null)">
+						{{ t('deliver', 'No guide') }}
+					</NcActionButton>
+					<NcActionButton
+						v-for="each in GUIDES"
+						:key="each.id"
+						:modelValue="guides.ratio === each.id"
+						type="radio"
+						closeAfterClick
+						@click="pickRatio(each.id)">
+						{{ each.label }}
+					</NcActionButton>
+					<NcActionSeparator />
+					<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">
+						{{ t('deliver', 'Safe margins') }}
+					</NcActionButton>
+				</NcActions>
 				<NcActions
 					v-if="captions.length"
 					variant="tertiary"
