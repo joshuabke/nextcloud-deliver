@@ -20,7 +20,9 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import ContextMenu from './ContextMenu.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import { attachmentUrl } from '../api.js'
+import { copyLink } from '../clipboard.js'
 import { useBusy } from '../composables/busy.js'
+import { commentLink } from '../lib/commentLink.js'
 import { day } from '../lib/day.js'
 import { n, t } from '../lib/l10n.js'
 import { linkify } from '../lib/links.js'
@@ -77,7 +79,11 @@ const canReact = computed(() => store.canComment === true && store.me?.type !== 
 /** On a phone the ⋯ opens a sheet from below (#343) */
 const isMobile = useIsMobile()
 const menuOpen = ref(false)
+/** Anyone who reads a Comment may copy its link, to the Review view for a Member, through the Review Link for a Reviewer (#394) */
+const canCopy = computed(() => !props.isReply)
+const hasMenu = computed(() => canCopy.value || canEdit.value || canDelete.value)
 const menuItems = computed(() => [
+	canCopy.value && { label: t('deliver', 'Copy link'), action: copy },
 	canEdit.value && { label: t('deliver', 'Edit'), action: startEdit },
 	canDelete.value && { label: t('deliver', 'Delete'), action: () => run(() => store.remove(props.comment.id)) },
 ].filter(Boolean))
@@ -122,6 +128,11 @@ function toggle(emoji) {
 const pieces = computed(() => linkify(props.comment.body)
 	.flatMap((piece) => piece.href ? [piece] : splitMentions(piece.text, props.comment.mentions)))
 const anchor = computed(() => formatRange(props.comment, props.clock))
+
+/** Copies the address that opens this Comment, from the page it is read on */
+function copy() {
+	return copyLink(commentLink(window.location.href, store.versionId, props.comment.id), t('deliver', 'Link copied'))
+}
 
 /** Opens the Comment for editing */
 function startEdit() {
@@ -193,7 +204,7 @@ function saveReply() {
 					:svg="resolvedIcon"
 					:size="18"
 					:name="t('deliver', 'Resolved')" />
-				<template v-if="(canEdit || canDelete) && isMobile">
+				<template v-if="hasMenu && isMobile">
 					<NcButton
 						variant="tertiary"
 						:aria-label="t('deliver', 'More')"
@@ -211,7 +222,10 @@ function saveReply() {
 						:items="menuItems"
 						@close="menuOpen = false" />
 				</template>
-				<NcActions v-else-if="canEdit || canDelete" :forceMenu="true" variant="tertiary">
+				<NcActions v-else-if="hasMenu" :forceMenu="true" variant="tertiary">
+					<NcActionButton v-if="canCopy" closeAfterClick @click="copy">
+						{{ t('deliver', 'Copy link') }}
+					</NcActionButton>
 					<NcActionButton v-if="canEdit" @click="startEdit">
 						{{ t('deliver', 'Edit') }}
 					</NcActionButton>

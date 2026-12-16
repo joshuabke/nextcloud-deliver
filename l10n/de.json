@@ -776,6 +776,16 @@
 		"Filter: {name}": "Filter: {name}",
 		"Today": "Heute",
 		"Tomorrow": "Morgen",
-		"Comment (C)": "Kommentieren (C)"
+		"Comment (C)": "Kommentieren (C)",
+		"Author": "Autor",
+		"With attachments": "Mit Anhängen",
+		"Written by": "Geschrieben von",
+		"{shown} of {total}": "{shown} von {total}",
+		"{shown} of {total} Comments shown": "{shown} von {total} Kommentaren angezeigt",
+		"Sort by: {order}": "Sortieren nach: {order}",
+		"_%n person_::_%n people_": [
+			"%n Person",
+			"%n Personen"
+		]
 	}
 }
