@@ -48,7 +48,7 @@ OCS, under `/ocs/v2.php/apps/deliver/api/v1`:
 | POST | `/apps/deliver/versions/{id}/export/ableton` (multipart `set`) | An Ableton Live Set back with the Comments as locators |
 | GET | `/apps/deliver/versions/{id}/media/{kind}` | Proxy, Thumbnail Strip, its index, the Waveform or the Scrub Proxy (`proxy`, `thumbs`, `thumbsIndex`, `waveform`, `scrub`), with byte ranges. A card's Version carries `scrubUrl` once its Scrub Proxy is ready; `captions-{language}` the Captions in a language, SRT or WebVTT as added |
 | GET | `/versions/{id}/comments` | Comments of a Version, Frame order |
-| POST | `/versions/{id}/comments` `{inFrame, outFrame, body, parentId}` | Comment on a Frame or a Range, or a Reply |
+| POST | `/versions/{id}/comments` `{inFrame, outFrame, body, parentId, internal}` | Comment on a Frame or a Range, or a Reply; `internal: true` makes an Internal Comment, which only Members see (story 196), and a Reply is internal when its Comment is, whatever it asks. Each Comment carries `internal`. A Review Link's API takes no `internal`, and leaves Internal Comments out of everything it answers (lists, changes, counts, attachments) and every Comment id of one answers 404 there |
 | GET | `/versions/{id}/changes?since=` | What changed, plus the ids that still exist |
 | POST | `/versions/{id}/seen` `{at}` | Move the Unseen mark forward |
 | PUT | `/comments/{id}` `{body}` | Edit one's own Comment |

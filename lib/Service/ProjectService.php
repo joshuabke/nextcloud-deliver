@@ -414,7 +414,7 @@ class ProjectService {
 			'number' => $version->getNumber(),
 			'state' => $version->getState(),
 			'deliveredBy' => $this->deliveredBy($version),
-			'comments' => $this->comments->countByVersions([$version->getId()])[$version->getId()] ?? 0,
+			'comments' => $this->comments->countByVersions([$version->getId()], true)[$version->getId()] ?? 0,
 			// Files says only who locked it (ADR 0018)
 			'locked' => $this->fileLock->heldByDeliver($file),
 			'archived' => $project?->isArchived() ?? false,
@@ -829,6 +829,8 @@ class ProjectService {
 				// A local copy of the original is taken for it by size and date (the browser cannot read its checksum)
 				'fileSize' => $file === null ? null : $bytes,
 				'fileModified' => $file?->getMTime(),
+				// Whether the picture may leave as a file, a Frame of it too (#396): Files' download right on the share
+				'canDownload' => $file !== null && self::downloadable($file),
 				'manages' => $grant->manages(),
 				'deliveredBy' => $this->deliveredBy($version),
 				'createdAt' => $version->getCreatedAt(),
@@ -1570,7 +1572,7 @@ class ProjectService {
 	 */
 	private function assetTree(array $stacks, ?Project $project, ?Folder $folder, Folder $home, string $uid): array {
 		[$versionsByAsset, $versionIds, $files, $newestByAsset] = $stacks;
-		$commentCounts = $this->comments->countByVersions($versionIds);
+		$commentCounts = $this->comments->countByVersions($versionIds, true);
 		$approvalCounts = $this->approvals->countByVersions($versionIds);
 		$unseen = $this->comments->countUnseenByVersions($versionIds, $uid);
 		$latestComments = $this->comments->latestByVersions($versionIds);
