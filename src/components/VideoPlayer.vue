@@ -105,8 +105,6 @@ const proxy = computed(() => props.version.derived?.proxy?.url ?? null)
 /** The original by default; the Proxy is the lighter choice next to it, or the only one (ADR 0003) */
 const useProxy = ref(false)
 const source = computed(() => (useProxy.value ? proxy.value : original.value) ?? proxy.value ?? original.value)
-/** The Frame under the playhead downloads as a picture: video only, where the person may download (#396) */
-const framePicture = computed(() => props.canDownload && !props.version.audioOnly)
 /** Where to go once the other source has loaded, so switching keeps the Frame */
 let resumeAt = null
 const proxyPending = computed(() => ['queued', 'running'].includes(props.version.derived?.proxy?.state))
@@ -207,6 +205,8 @@ const tool = ref('pen')
 const color = ref(COLORS[0])
 /** The picture's own size, for placing drawings on it */
 const picture = ref({ width: 0, height: 0 })
+/** The Frame under the playhead downloads as a picture (#396): where the person may download, once the element shows it has one, so not for audio, read or not */
+const framePicture = computed(() => props.canDownload && !props.version.audioOnly && picture.value.width > 0)
 /** Drawings of the Comments on this Frame, while the picture stands still */
 const shownDrawings = computed(() => playing.value || props.drawing
 	? []
@@ -865,20 +865,19 @@ function onKey(event) {
 /**
  * Downloads the Frame under the playhead as a PNG at the size of what plays,
  * the Proxy or the original (#396). Playback stops, and the picture is taken
- * once the element shows that Frame: after a seek to its middle, as a step does.
+ * once the element shows that Frame: always after a seek to its middle, as a
+ * step does, since a pause leaves the element anywhere within a Frame, where
+ * it may already show the next one.
  */
 async function downloadFrame() {
 	const element = video.value
 	if (!element) {
 		return
 	}
-	if (playing.value || element.readyState < 2) {
-		pause()
-		seekTo(frame.value)
-	}
-	if (element.seeking) {
-		await new Promise((resolve) => element.addEventListener('seeked', resolve, { once: true }))
-	}
+	pause()
+	const shown = new Promise((resolve) => element.addEventListener('seeked', resolve, { once: true }))
+	seekTo(frame.value)
+	await shown
 	if (!element.videoWidth) {
 		return
 	}

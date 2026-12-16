@@ -1233,6 +1233,21 @@ test.describe('Review view', () => {
 			expect(named).toBe(`clip_${shown.replaceAll(':', '-')}.png`)
 			expect(named).not.toBe('clip_00-00-00-12.png')
 
+			// Stopped with Space, the playhead stands anywhere within a Frame: the picture is still the Frame in the name
+			for (const ms of [130, 210, 290, 370, 450]) {
+				await page.keyboard.press('Space')
+				await expect.poll(() => video.evaluate((element) => element.paused)).toBe(false)
+				await page.waitForTimeout(ms)
+				await page.keyboard.press('Space')
+				await expect.poll(() => video.evaluate((element) => element.paused)).toBe(true)
+				download = page.waitForEvent('download')
+				await page.keyboard.press('Shift+S')
+				const [, seconds, frames] = (await download).suggestedFilename().match(/^clip_00-00-(\d\d)-(\d\d)\.png$/)
+				const at = Number(seconds) * 25 + Number(frames)
+				const stopped = await compare(page, [at - 1, at, at + 1].map(decoded))
+				expect(stopped.apart[1], `Frame ${at} after ${ms} ms`).toBeLessThan(Math.min(stopped.apart[0], stopped.apart[2]))
+			}
+
 			// On a phone it is an entry of the player's menu
 			const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
 			const touch = await phone.newPage()

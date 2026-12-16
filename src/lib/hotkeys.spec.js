@@ -20,6 +20,8 @@ describe('hotkeys', () => {
 	it('downloads the Frame with Shift+S, and plain S does nothing', () => {
 		expect(actionFor(key({ key: 'S', shiftKey: true }))).toBe('downloadFrame')
 		expect(actionFor(key({ key: 's' }))).toBeNull()
+		// Held down, the key repeats: one download, not a burst
+		expect(actionFor(key({ key: 'S', shiftKey: true, repeat: true }))).toBeNull()
 	})
 
 	it('skips with Shift and the arrows', () => {
