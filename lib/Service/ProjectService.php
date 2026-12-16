@@ -559,6 +559,49 @@ class ProjectService {
 		throw new NotFoundException('Version not found');
 	}
 
+	/**
+	 * Which of many Versions this Member reaches, as reachVersion() decides
+	 * for one, without opening every file: one whose file they open, looked
+	 * up folder by folder (#64), or a Missing one as reachVersion() finds it.
+	 * None of a Deleted Project or of one where they have None.
+	 *
+	 * @param Version[] $versions
+	 * @return array<int, true> by Version id
+	 */
+	public function reachable(string $uid, array $versions): array {
+		$sees = [];
+		$ready = [];
+		$missing = [];
+		foreach ($versions as $version) {
+			$projectId = $version->getProjectId();
+			$sees[$projectId ?? self::NONE] ??= !$this->projects->isDeleted($projectId) && $this->access->sees($uid, $this->projectById($projectId));
+			if (!$sees[$projectId ?? self::NONE]) {
+				continue;
+			}
+			if ($version->getState() === Version::STATE_READY) {
+				$ready[] = $version;
+			} else {
+				$missing[] = $version;
+			}
+		}
+		$open = $this->openFiles->among($this->root->getUserFolder($uid), array_map(static fn (Version $version) => $version->getFileId(), $ready));
+		$reached = [];
+		foreach ($ready as $version) {
+			if (isset($open[$version->getFileId()])) {
+				$reached[$version->getId()] = true;
+			}
+		}
+		foreach ($missing as $version) {
+			try {
+				$this->reachVersion($uid, $version->getId());
+				$reached[$version->getId()] = true;
+			} catch (NotFoundException) {
+				// Seen by nothing of theirs
+			}
+		}
+		return $reached;
+	}
+
 	private function projectById(?int $id): ?Project {
 		try {
 			return $id === null ? null : $this->projects->find($id);
