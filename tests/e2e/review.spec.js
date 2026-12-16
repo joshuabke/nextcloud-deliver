@@ -180,7 +180,8 @@ test.describe('Review view', () => {
 			await expect(page.locator('.deliver-player__still image')).toHaveCount(1)
 			await expect(page.locator('.deliver-player__notice')).toHaveCount(0)
 			const comment = page.locator('.deliver-comment', { hasText: 'look here' })
-			await comment.getByRole('button').first().click()
+			// Its timecode, not the ⋯ before it, which every Comment has for Copy link (#394)
+			await comment.locator('.deliver-comment__anchor').click()
 			await expect(page.locator('.deliver-player__timecode')).not.toContainText('00:00:00:00')
 			await expect(page.getByRole('textbox', { name: /omment/ })).toHaveCount(0)
 
@@ -1366,6 +1367,77 @@ test.describe('Review view', () => {
 		await api.dispose()
 	})
 
+	test('a Comment\'s link opens the Review view paused at its Frame or Range with the Comment selected, for a Member and through a Review Link without the Personal Link\'s key (#394)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
+		const newest = Math.max(...project.ocs.data.assets[0].versions.map((each) => each.id))
+		const post = async (data) => (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${newest}/comments?format=json`, { data })).json()).ocs.data
+		const early = await post({ inFrame: 5, body: 'linked early' })
+		const range = await post({ inFrame: 50, outFrame: 75, body: 'linked range' })
+		const reply = await post({ inFrame: 50, body: 'linked reply', parentId: range.id })
+		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
+		const invited = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}/reviewers?format=json`, { data: { name: 'Linda ' + randomBytes(3).toString('hex') } })).json()).ocs.data
+		const key = new globalThis.URL(invited.link).searchParams.get('r')
+		expect(key).toBeTruthy()
+
+		/** Copies a Comment's link from its menu and hands back what went to the clipboard */
+		const copied = async (target, body) => {
+			await target.evaluate(() => {
+				const select = HTMLTextAreaElement.prototype.select
+				HTMLTextAreaElement.prototype.select = function() {
+					window.deliverCopied = this.value
+					return select.call(this)
+				}
+			})
+			await target.locator('.deliver-comment', { hasText: body }).locator('.deliver-comment__head').first().getByRole('button', { name: 'Actions' }).click()
+			await target.getByRole('menuitem', { name: 'Copy link' }).click()
+			await expect(target.getByText('Link copied', { exact: true })).toBeVisible()
+			return target.evaluate(() => window.deliverCopied)
+		}
+		/** The player stands paused at that many seconds and the list has the Comment selected */
+		const standsAt = async (target, seconds, body) => {
+			const video = target.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeCloseTo(seconds, 1)
+			expect(await video.evaluate((element) => element.paused)).toBe(true)
+			await expect(target.locator('.deliver-comment--selected')).toHaveCount(1)
+			await expect(target.locator('.deliver-comment--selected > .deliver-comment__content > .deliver-comment__body')).toHaveText(body)
+			// Opened once: a reload or the next Version shows the Version alone
+			expect(new globalThis.URL(target.url()).searchParams.has('comment')).toBe(false)
+		}
+
+		// A Member copies the Review view's address of the Comment
+		await page.goto(`/apps/deliver/versions/${newest}`)
+		const origin = new globalThis.URL(page.url()).origin
+		expect(await copied(page, 'linked range')).toBe(`${origin}/apps/deliver/versions/${newest}?comment=${range.id}`)
+		await page.goto(`/apps/deliver/versions/${newest}?comment=${range.id}`)
+		await standsAt(page, 2, 'linked range')
+		// A Reply's link opens its thread
+		await page.goto(`/apps/deliver/versions/${newest}?comment=${reply.id}`)
+		await standsAt(page, 2, 'linked range')
+
+		// A Reviewer on their Personal Link copies the Review Link's address, without their key
+		const guest = await browser.newContext({ baseURL: BROWSER_URL })
+		const reviewer = await guest.newPage()
+		await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${newest}?r=${encodeURIComponent(key)}`)
+		const shared = await copied(reviewer, 'linked early')
+		expect(shared).toBe(`${origin}/apps/deliver/s/${link.token}/versions/${newest}?comment=${early.id}`)
+		await guest.close()
+
+		// Someone else on the same link opens it there
+		const other = await browser.newContext({ baseURL: BROWSER_URL })
+		const opener = await other.newPage()
+		await opener.goto(shared.replace(origin, ''))
+		await standsAt(opener, 0.2, 'linked early')
+		await other.close()
+
+		for (const each of [early, range]) {
+			expect((await api.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${each.id}?format=json`)).ok()).toBe(true)
+		}
+		await api.delete(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}?format=json`)
+		await api.dispose()
+	})
+
 	test('close Comments share a circle with their count, reached by Tab, and the bar grows under a mouse and takes a finger up to its edges', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
@@ -2247,7 +2319,7 @@ test.describe('The bar on a phone', () => {
 		await desktop.close()
 		expect(onDesktop.undecided.map(([role, , checked]) => [role, checked])).toEqual([['menuitemradio', 'false'], ['menuitemradio', 'false']])
 		expect(onDesktop.picker).toHaveLength(2)
-		expect(onDesktop.comment.map(([, text]) => text)).toEqual(['Edit', 'Delete'])
+		expect(onDesktop.comment.map(([, text]) => text)).toEqual(['Copy link', 'Edit', 'Delete'])
 		expect(onDesktop.stack.map(([text]) => text)).toContain('Unstack into its own Asset')
 
 		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: { width: 393, height: 852 } })

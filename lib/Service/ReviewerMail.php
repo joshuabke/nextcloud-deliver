@@ -68,6 +68,7 @@ class ReviewerMail {
 			$l->t('%s replied to your Comment', [$author]),
 			[$l->t('Your Comment:') . ' ' . $parent->getBody(), $author . ': ' . $reply->getBody()],
 			$l->t('%s replied to your Comment on %s', [$author, $version->getName()]),
+			$reply,
 		);
 	}
 
@@ -85,6 +86,8 @@ class ReviewerMail {
 			$this->send($reviewer, $version, 'deliver.ReviewerComment',
 				$l->t('%s commented on %s', [$author, $version->getName()]),
 				[$author . ': ' . $comment->getBody()],
+				null,
+				$comment,
 			);
 		}
 	}
@@ -159,14 +162,18 @@ class ReviewerMail {
 	 *
 	 * @param list<string> $paragraphs
 	 * @param ?string $heading over the text, when it says more than the subject
+	 * @param ?Comment $comment the Comment the mail is about, which the button opens at (#394)
 	 */
-	private function send(Reviewer $reviewer, Version $version, string $kind, string $subject, array $paragraphs, ?string $heading = null): void {
+	private function send(Reviewer $reviewer, Version $version, string $kind, string $subject, array $paragraphs, ?string $heading = null, ?Comment $comment = null): void {
 		if (!$this->canMail($reviewer)) {
 			return;
 		}
 		$link = $this->links->reviewLinkFor($version, $reviewer);
 		if ($link === null) {
 			return;
+		}
+		if ($comment !== null) {
+			$link .= (str_contains($link, '?') ? '&' : '?') . 'comment=' . $comment->getId();
 		}
 		$l = $this->in($reviewer);
 		$this->mail($l, $reviewer, $link, $kind, ['version' => $version->getId()], $subject, $paragraphs,
