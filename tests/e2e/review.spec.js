@@ -1211,6 +1211,17 @@ test.describe('Review view', () => {
 			const background = (selector) => reviewer.locator(selector).evaluate((element) => getComputedStyle(element).backgroundColor)
 			expect(await background('.deliver-layout__main')).toBe('rgb(20, 20, 22)')
 			expect(await background('.deliver-layout')).toBe('rgb(255, 255, 255)')
+
+			// A guest whose system asks for more contrast gets the page's light in high contrast, now and when they change it
+			const strict = await visitor.newPage()
+			await strict.emulateMedia({ contrast: 'more' })
+			await strict.goto(`/apps/deliver/s/${link.token}/versions/${versionId}`)
+			await expect(strict.locator('.deliver-layout--light')).toBeVisible()
+			const schemes = () => strict.evaluate(() => ['light', 'light-highcontrast', 'dark', 'dark-highcontrast'].filter((scheme) => document.body.hasAttribute('data-theme-' + scheme)))
+			expect(await schemes()).toEqual(['light-highcontrast'])
+			expect(await strict.evaluate(() => getComputedStyle(document.body).getPropertyValue('--color-main-text').trim())).toBe('#000000')
+			await strict.emulateMedia({ contrast: 'no-preference' })
+			await expect.poll(schemes).toEqual(['light'])
 		} finally {
 			await owner.put(`${api}?format=json`, { data: { theme: 'dark', accent: '' } })
 			await owner.delete(`${api}/logo?format=json`)
