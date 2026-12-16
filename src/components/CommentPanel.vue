@@ -190,7 +190,7 @@ function claim() {
 			<template v-if="isMobile">
 				<NcButton
 					variant="tertiary"
-					class="deliver-comments__show deliver-caret-after"
+					class="deliver-comments__show deliver-comments__show--phone deliver-caret-after"
 					aria-haspopup="dialog"
 					:title="filterLabel"
 					@click="filterOpen = true">
@@ -249,7 +249,9 @@ function claim() {
 						type="checkbox"
 						@click="togglePerson(key)">
 						<template #icon>
-							<PersonAvatar :author="author" :size="20" />
+							<span class="deliver-comments__avatar">
+								<PersonAvatar :author="author" :size="20" />
+							</span>
 						</template>
 						{{ author.name }}
 					</NcActionButton>
@@ -261,16 +263,16 @@ function claim() {
 					</NcActionButton>
 				</template>
 			</NcActions>
+			<span v-if="store.unseenCount" class="deliver-comments__unseen" :title="t('deliver', '{count} unseen', { count: store.unseenCount })">
+				{{ store.unseenCount }}
+			</span>
+			<span class="deliver-comments__spacer" />
 			<span
 				v-if="narrowed"
 				class="deliver-comments__count"
 				:title="t('deliver', '{shown} of {total} Comments shown', { shown: threads.length, total: store.threads.length })">
 				{{ t('deliver', '{shown} of {total}', { shown: threads.length, total: store.threads.length }) }}
 			</span>
-			<span v-if="store.unseenCount" class="deliver-comments__unseen" :title="t('deliver', '{count} unseen', { count: store.unseenCount })">
-				{{ store.unseenCount }}
-			</span>
-			<span class="deliver-comments__spacer" />
 			<SortMenu v-model="sort" :sorts="COMMENT_SORTS" iconOnly />
 			<NcButton
 				variant="tertiary"
@@ -400,14 +402,29 @@ function claim() {
 	font-weight: normal;
 }
 
-/* A long filter's name is cut; its title has it whole */
+/* A long filter's name is cut; its title has it whole. On a phone it stays clear of the grabber in the middle of the row */
 .deliver-comments__show {
 	min-width: 0;
 	max-width: 60%;
 }
 
+.button-vue.deliver-comments__show--phone {
+	max-width: calc(50% - 44px);
+}
+
+/* A person's avatar where the menu's other entries have their icon */
+.deliver-comments__avatar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--default-clickable-area);
+	height: var(--default-clickable-area);
+}
+
 .deliver-comments__count {
 	flex: none;
+	padding: 0 var(--default-grid-baseline);
 	color: var(--color-text-maxcontrast);
 	font-size: 13px;
 	white-space: nowrap;
