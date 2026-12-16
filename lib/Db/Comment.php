@@ -30,6 +30,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setResolved(bool $resolved)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $createdAt)
+ * @method ?bool getInternal()
+ * @method void setInternal(bool $internal)
  * @method ?string getAnnotation()
  * @method void setAnnotation(?string $annotation)
  * @method int getUpdatedAt()
@@ -47,6 +49,8 @@ class Comment extends Entity {
 	protected ?bool $resolved = null;
 	protected ?int $createdAt = null;
 	protected ?int $updatedAt = null;
+	/** Only Members see it (story 196); a Reply takes it from its Comment. Null and false mean the same thing */
+	protected ?bool $internal = null;
 	/** A drawing on the Frame, as JSON (Annotation) */
 	protected ?string $annotation = null;
 
@@ -57,6 +61,7 @@ class Comment extends Entity {
 		$this->addType('inFrame', 'integer');
 		$this->addType('outFrame', 'integer');
 		$this->addType('resolved', 'boolean');
+		$this->addType('internal', 'boolean');
 		$this->addType('createdAt', 'integer');
 		$this->addType('updatedAt', 'integer');
 	}

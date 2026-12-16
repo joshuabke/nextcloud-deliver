@@ -41,15 +41,15 @@ class CommentApiController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	public function create(int $versionId, ?int $inFrame, ?int $outFrame = null, string $body = '', ?int $parentId = null, mixed $annotation = null): Response {
+	public function create(int $versionId, ?int $inFrame, ?int $outFrame = null, string $body = '', ?int $parentId = null, mixed $annotation = null, bool $internal = false): Response {
 		return $this->onVersion(
 			$versionId,
-			function ($viewer, $version) use ($inFrame, $outFrame, $body, $parentId, $annotation) {
+			function ($viewer, $version) use ($inFrame, $outFrame, $body, $parentId, $annotation, $internal) {
 				// Null is a Comment about the whole Asset (#398), so it has to be said, not left out
 				if (!array_key_exists('inFrame', $this->request->getParams())) {
 					throw new InvalidRequestException('A Comment needs inFrame: its Frame, or null for the whole Asset');
 				}
-				return $this->service->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation);
+				return $this->service->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation, $internal);
 			},
 			Http::STATUS_CREATED,
 		);

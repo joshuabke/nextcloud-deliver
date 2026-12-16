@@ -71,7 +71,7 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		loose = false
 		written = false
 		// A Comment half written belongs to its Version, as the field under the list did when it went with the view
-		store.draft = { body: '', files: [], whole: false }
+		store.draft = { body: '', files: [], internal: false, whole: false }
 		drawing.value = false
 		draft.value = []
 		player.value?.clearRange?.()
@@ -338,7 +338,7 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		document.removeEventListener('focusin', onEnter)
 		document.removeEventListener('pointerdown', onEnter, true)
 		clearTimeout(recheck)
-		store.draft = { body: '', files: [], whole: false }
+		store.draft = { body: '', files: [], internal: false, whole: false }
 	})
 
 	return { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, pin, hold, release, letGo, jump, reply, openComment, posted, drawing, draft, draw, range, markRange, clearRange }

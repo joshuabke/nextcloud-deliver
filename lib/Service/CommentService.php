@@ -55,7 +55,7 @@ class CommentService {
 	}
 
 	public function list(Viewer $viewer, Version $version): array {
-		return $this->payload($viewer, $version, $this->comments->findByVersion($version->getId()));
+		return $this->payload($viewer, $version, $this->visible($viewer, $this->comments->findByVersion($version->getId())));
 	}
 
 	/**
@@ -63,10 +63,10 @@ class CommentService {
 	 * that still exist, so the client can drop what someone else deleted.
 	 */
 	public function changes(Viewer $viewer, Version $version, int $since): array {
-		$payload = $this->payload($viewer, $version, $this->comments->findChangedSince($version->getId(), $since));
+		$payload = $this->payload($viewer, $version, $this->visible($viewer, $this->comments->findChangedSince($version->getId(), $since)));
 		$payload['ids'] = array_map(
 			static fn (Comment $comment) => $comment->getId(),
-			$this->comments->findByVersion($version->getId()),
+			$this->visible($viewer, $this->comments->findByVersion($version->getId())),
 		);
 		return $payload;
 	}
@@ -74,11 +74,12 @@ class CommentService {
 	/**
 	 * @param ?int $inFrame the Frame, or where a Range starts; null for a Comment about the whole Asset (#398)
 	 * @param ?int $outFrame the out Frame of a Range, inclusive; null for a single Frame
-	 * @throws AccessDeniedException commenting is not allowed here
+	 * @param bool $internal only Members see it (story 196); a Reply takes it from its Comment whatever is asked
+	 * @throws AccessDeniedException commenting is not allowed here, or a Reviewer asked for an Internal Comment
 	 * @throws InvalidRequestException the body is empty, the anchor is backwards, a Reply would nest, or a Comment without a Frame carries a Range or a drawing
 	 * @throws ProjectConflictException the Version is an older one and Comments on older Versions are off
 	 */
-	public function create(Viewer $viewer, Version $version, ?int $inFrame, ?int $outFrame, string $body, ?int $parentId, mixed $annotation = null): array {
+	public function create(Viewer $viewer, Version $version, ?int $inFrame, ?int $outFrame, string $body, ?int $parentId, mixed $annotation = null, bool $internal = false): array {
 		if (!$viewer->canComment) {
 			throw new AccessDeniedException('Commenting is switched off here');
 		}
@@ -90,9 +91,9 @@ class CommentService {
 			throw new InvalidRequestException('A Comment needs a body');
 		}
 		$drawing = Annotation::encode($annotation);
-		$parent = $parentId === null ? null : $this->comments->find($parentId);
-		if ($parentId !== null && ($parent === null || $parent->getVersionId() !== $version->getId())) {
-			throw new NotFoundException('Comment not found');
+		$parent = $parentId === null ? null : $this->reach($viewer, $version, $parentId);
+		if ($internal && $parent === null && !$viewer->seesInternal()) {
+			throw new AccessDeniedException('Only Members write Internal Comments');
 		}
 		if ($parent !== null && $parent->getParentId() !== null) {
 			throw new InvalidRequestException('A Reply cannot carry Replies');
@@ -124,6 +125,9 @@ class CommentService {
 		$comment->setOutFrame($outFrame);
 		$comment->setBody($body);
 		$comment->setAnnotation($drawing);
+		if ($parent !== null ? (bool)$parent->getInternal() : $internal) {
+			$comment->setInternal(true);
+		}
 		$comment->setCreatedAt($now);
 		$comment->setUpdatedAt($now);
 		$comment = $this->comments->insert($comment);
@@ -140,7 +144,7 @@ class CommentService {
 
 	/** @throws AccessDeniedException the Comment belongs to someone else, or they may no longer comment */
 	public function update(Viewer $viewer, Version $version, int $id, string $body): array {
-		$comment = $this->reach($version, $id);
+		$comment = $this->reach($viewer, $version, $id);
 		if (!$viewer->owns($comment) || !$viewer->mayEditOwn()) {
 			throw new AccessDeniedException('Only the author can change a Comment, and only with Comment');
 		}
@@ -159,7 +163,7 @@ class CommentService {
 	 * @throws AccessDeniedException not the author, or they may no longer comment, or others have replied
 	 */
 	public function remove(Viewer $viewer, Version $version, int $id): void {
-		$comment = $this->reach($version, $id);
+		$comment = $this->reach($viewer, $version, $id);
 		$replies = $this->comments->findByParent($comment->getId());
 		if (!$viewer->manages) {
 			if (!$viewer->owns($comment) || !$viewer->mayDeleteOwn()) {
@@ -189,7 +193,7 @@ class CommentService {
 	 * @throws InvalidRequestException an emoji that is not on offer
 	 */
 	public function react(Viewer $viewer, Version $version, int $id, string $emoji, bool $on): array {
-		$comment = $this->reach($version, $id);
+		$comment = $this->reach($viewer, $version, $id);
 		if (!$viewer->canComment || ($viewer->uid === null && $viewer->reviewerId === null)) {
 			throw new AccessDeniedException('Only who may comment reacts');
 		}
@@ -234,7 +238,7 @@ class CommentService {
 	 * @throws InvalidRequestException no file, too large, or too many
 	 */
 	public function attach(Viewer $viewer, Version $version, int $id, ?array $upload): array {
-		$comment = $this->reach($version, $id);
+		$comment = $this->reach($viewer, $version, $id);
 		if (!$viewer->canComment || !$viewer->owns($comment)) {
 			throw new AccessDeniedException('Only the author attaches files to a Comment');
 		}
@@ -273,11 +277,11 @@ class CommentService {
 
 	/**
 	 * @return array{0: \OCP\Files\SimpleFS\ISimpleFile, 1: Attachment} the file of an attachment on a Comment of this Version
-	 * @throws NotFoundException no such attachment here, or its file is gone
+	 * @throws NotFoundException no such attachment here, for this person, or its file is gone
 	 */
-	public function attachment(Version $version, int $attachmentId): array {
+	public function attachment(Viewer $viewer, Version $version, int $attachmentId): array {
 		$attachment = $this->attachments->find($attachmentId) ?? throw new NotFoundException('Attachment not found');
-		$this->reach($version, $attachment->getCommentId());
+		$this->reach($viewer, $version, $attachment->getCommentId());
 		return [$this->store->file($attachment->getCommentId(), $attachment->getId(), $attachment->getName()), $attachment];
 	}
 
@@ -304,7 +308,7 @@ class CommentService {
 
 	/** @throws AccessDeniedException only Manage resolves */
 	public function setResolved(Viewer $viewer, Version $version, int $id, bool $resolved): array {
-		$comment = $this->reach($version, $id);
+		$comment = $this->reach($viewer, $version, $id);
 		if (!$viewer->manages) {
 			throw new AccessDeniedException('Manage is required to resolve a Comment');
 		}
@@ -360,13 +364,25 @@ class CommentService {
 		return $serialized;
 	}
 
-	/** @throws NotFoundException the Comment is not on this Version */
-	private function reach(Version $version, int $id): Comment {
+	/** @throws NotFoundException the Comment is not on this Version, or is internal and they are no Member (story 196) */
+	private function reach(Viewer $viewer, Version $version, int $id): Comment {
 		$comment = $this->comments->find($id);
-		if ($comment === null || $comment->getVersionId() !== $version->getId()) {
+		if ($comment === null || $comment->getVersionId() !== $version->getId() || $this->visible($viewer, [$comment]) === []) {
 			throw new NotFoundException('Comment not found');
 		}
 		return $comment;
+	}
+
+	/**
+	 * The Comments this person may see: all of them for a Member, none of the
+	 * Internal ones for anyone else (story 196). Every Comment that leaves
+	 * this service passes here.
+	 *
+	 * @param Comment[] $comments
+	 * @return list<Comment>
+	 */
+	private function visible(Viewer $viewer, array $comments): array {
+		return array_values(array_filter($comments, static fn (Comment $comment) => $viewer->seesInternal() || !$comment->getInternal()));
 	}
 
 	private function seenFor(Viewer $viewer, int $versionId): ?Seen {
@@ -448,6 +464,8 @@ class CommentService {
 			'outFrame' => $comment->getOutFrame(),
 			'body' => $comment->getBody(),
 			'resolved' => (bool)$comment->getResolved(),
+			// Only ever sent to Members (story 196)
+			'internal' => (bool)$comment->getInternal(),
 			'annotation' => Annotation::decode($comment->getAnnotation()),
 			// Display names of the users it @mentions (story 90); JSON object even when empty
 			'mentions' => (object)$this->authors->names(array_values(array_intersect(

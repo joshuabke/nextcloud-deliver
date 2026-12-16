@@ -134,7 +134,8 @@ class PublicApiController extends PublicShareController {
 			$result = [];
 			$stacks = $link->assets();
 			$newestIds = array_map(fn (array $stack) => $stack['versions'][0]->getId(), $stacks);
-			$commentCounts = $this->commentRows->countByVersions($newestIds);
+			// A Reviewer counts no Internal Comments (story 196)
+			$commentCounts = $this->commentRows->countByVersions($newestIds, false);
 			$approvalCounts = $this->approvalRows->countByVersions($newestIds);
 			foreach ($stacks as ['asset' => $asset, 'versions' => $versions]) {
 				$newest = $versions[0];
@@ -427,8 +428,10 @@ class PublicApiController extends PublicShareController {
 	#[NoCSRFRequired]
 	public function attachment(int $id): Response {
 		try {
-			$version = $this->links->version($this->link(), $this->comments->versionIdOfAttachment($id));
-			[$file, $attachment] = $this->comments->attachment($version, $id);
+			$link = $this->link();
+			$version = $this->links->version($link, $this->comments->versionIdOfAttachment($id));
+			// Not one of an Internal Comment (story 196)
+			[$file, $attachment] = $this->comments->attachment($this->viewer($link, $version), $version, $id);
 			return AttachmentResponse::of($file, $attachment);
 		} catch (NotFoundException) {
 			return new Response(Http::STATUS_NOT_FOUND);
