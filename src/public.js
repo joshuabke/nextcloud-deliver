@@ -19,11 +19,12 @@ const link = loadState('deliver', 'link', { title: '', description: null, review
 const branding = loadState('deliver', 'branding', { accent: null, theme: 'dark', logo: null })
 
 // The page in its Project's light or dark, for Nextcloud's menus and dialogs over it too, in its accent colour.
-// Themes beside the colour scheme a visitor chose, such as a font that reads better, stay
-for (const scheme of ['default', 'light', 'dark']) {
+// Themes beside the colour scheme a visitor chose, such as a font that reads better, stay; one who chose high contrast keeps it, in the page's light or dark
+const highContrast = ['light-highcontrast', 'dark-highcontrast'].some((each) => document.body.hasAttribute('data-theme-' + each))
+for (const scheme of ['default', 'light', 'dark', 'light-highcontrast', 'dark-highcontrast']) {
 	document.body.removeAttribute('data-theme-' + scheme)
 }
-document.body.setAttribute('data-theme-' + branding.theme, '')
+document.body.setAttribute('data-theme-' + branding.theme + (highContrast ? '-highcontrast' : ''), '')
 for (const [name, value] of Object.entries(brandVariables(branding.accent, branding.theme))) {
 	document.body.style.setProperty(name, value)
 }

@@ -57,7 +57,7 @@ class Branding {
 	 * @throws InvalidRequestException no colour or no theme
 	 */
 	public static function setLook(Project $project, ?string $accent, ?string $theme): void {
-		if ($accent !== null && $accent !== '' && preg_match('/^#[0-9a-fA-F]{6}$/', $accent) !== 1) {
+		if ($accent !== null && $accent !== '' && preg_match('/^#[0-9a-fA-F]{6}\z/', $accent) !== 1) {
 			throw new InvalidRequestException('An accent colour is written as #rrggbb');
 		}
 		if ($theme !== null && !in_array($theme, self::THEMES, true)) {

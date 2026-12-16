@@ -112,7 +112,7 @@ class BrandingTest extends TestCase {
 			self::assertSame(400, $this->nc->upload("/projects/{$this->projectId}/logo", $name, $content)['status'], $name);
 		}
 		self::assertNull($this->branding()['logo'], 'nothing refused is kept');
-		foreach ([['accent' => 'red'], ['accent' => '#ff660'], ['theme' => 'blue']] as $wrong) {
+		foreach ([['accent' => 'red'], ['accent' => '#ff660'], ['accent' => "#ff0000\n"], ['theme' => 'blue']] as $wrong) {
 			self::assertSame(400, $this->nc->ocs('PUT', "/projects/{$this->projectId}", $wrong)['status'], json_encode($wrong));
 		}
 		self::assertSame(['accent' => null, 'theme' => 'dark', 'logo' => null], $this->branding());
