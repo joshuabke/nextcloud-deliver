@@ -1,8 +1,10 @@
 # Nextcloud with what Deliver's derived media needs: ffmpeg for Proxies,
 # Thumbnail Strips and Waveforms, and the VAAPI drivers for an Intel or AMD
 # GPU. Without ffmpeg Deliver still works; it just makes no derived media.
+# BASE_IMAGE names the same image under another registry (CI pulls from a mirror).
+ARG BASE_IMAGE=nextcloud
 ARG NEXTCLOUD_VERSION=33
-FROM nextcloud:${NEXTCLOUD_VERSION}-apache
+FROM ${BASE_IMAGE}:${NEXTCLOUD_VERSION}-apache
 
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends ffmpeg va-driver-all vainfo \
