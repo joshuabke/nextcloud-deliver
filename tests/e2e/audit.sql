@@ -46,7 +46,7 @@ DROP TRIGGER IF EXISTS deliver_e2e_audit ON oc_filecache;
 CREATE TRIGGER deliver_e2e_audit AFTER UPDATE OR DELETE ON oc_filecache
 	FOR EACH ROW EXECUTE FUNCTION deliver_e2e_audit_files();
 
--- Web cron runs one job per page load: which one ran when
+-- Web cron runs one job per page load: which one started when (and how long it took, where that changed)
 CREATE OR REPLACE FUNCTION deliver_e2e_audit_jobs() RETURNS trigger AS $$
 BEGIN
 	IF OLD.last_run IS DISTINCT FROM NEW.last_run OR OLD.execution_duration IS DISTINCT FROM NEW.execution_duration THEN
