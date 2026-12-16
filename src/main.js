@@ -7,6 +7,7 @@ import CompareView from './views/CompareView.vue'
 import ProjectListView from './views/ProjectListView.vue'
 import ProjectNavigation from './views/ProjectNavigation.vue'
 import ProjectView from './views/ProjectView.vue'
+import ReviewRecordView from './views/ReviewRecordView.vue'
 import ReviewView from './views/ReviewView.vue'
 
 import '@nextcloud/dialogs/style.css'
@@ -23,6 +24,7 @@ const router = createRouter({
 		},
 		{ path: '/compare/:a/:b', component: CompareView, props: (route) => ({ a: Number(route.params.a), b: Number(route.params.b) }) },
 		{ path: '/versions/:id', component: ReviewView, props: (route) => ({ id: Number(route.params.id) }) },
+		{ path: '/versions/:id/record', component: ReviewRecordView, props: (route) => ({ id: Number(route.params.id) }) },
 	],
 })
 

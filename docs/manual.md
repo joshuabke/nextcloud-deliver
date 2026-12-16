@@ -103,6 +103,12 @@ A Review Link shows only the files whoever made it may share in Files. A file sh
 - Set a Range with **I** and **O** (or the Range button) and turn on **Loop** to hear it over and over (a Range shorter than a tenth of a second plays through instead). **Alternate A/B** plays the other Version on every pass: A, B, A, B …
 - Where Deliver measured them, each Version shows its integrated loudness (LUFS) and peak, and the difference between the two. Deliver never changes the level of what you hear: a louder mix plays louder.
 
+## Guides
+
+**Guides** show how a cut looks in another aspect ratio: the frame button at the right end of the player's controls (on a phone in the **⋯** menu) lays a frame of 2.39:1, 1.85:1, 16:9, 4:5, 1:1 or 9:16 over the picture and dims what lies outside it. **Safe margins** adds the action safe (93 %) and title safe (90 %) margins inside the frame, or inside the whole picture without one. **G** hides them and brings them back.
+
+They show in Compare on both sides and on a Review Link too. Your browser remembers them for every video, and nobody else sees them: they are not saved on the server.
+
 ## Internal Comments
 
 A Member can keep a Comment among the Members: switch on **Internal** beside the Comment field (on a phone in the field's **…** menu) before sending. It is off for every new Comment.
