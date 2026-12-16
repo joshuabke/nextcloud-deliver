@@ -693,7 +693,7 @@ onBeforeUnmount(() => {
 			</template>
 		</div>
 
-		<div v-if="!stillA" class="deliver-compare__controls">
+		<div v-if="!stillA" class="deliver-compare__controls" :class="{ 'deliver-compare__controls--range': range }">
 			<div class="deliver-compare__group">
 				<NcButton
 					variant="tertiary"
@@ -832,6 +832,7 @@ onBeforeUnmount(() => {
 				<NcActions
 					v-if="!audioView && !isMobile"
 					variant="tertiary"
+					class="deliver-compare__guides"
 					:pressed="guidesShown(guides)"
 					:aria-label="t('deliver', 'Guides')"
 					:title="t('deliver', 'Guides (G)')">
@@ -1070,6 +1071,14 @@ onBeforeUnmount(() => {
 
 	.deliver-compare__offset {
 		width: 4em;
+	}
+}
+
+/* A narrow window beside the Comment list has no room for the Guides button beside a Range: it steps aside while one is
+ * set, and G still works. Measured with sound on both sides, which adds Alternate A/B and Waveforms: the row runs out at 611 px */
+@container deliver-compare (max-width: 640px) {
+	.deliver-compare__controls--range .deliver-compare__guides {
+		display: none;
 	}
 }
 

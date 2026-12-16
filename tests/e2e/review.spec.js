@@ -1171,6 +1171,24 @@ test.describe('Review view', () => {
 		await page.getByRole('button', { name: 'Guides' }).click()
 		await page.getByRole('menuitemradio', { name: '1:1' }).click()
 		await expectFramed(sides.nth(1).locator('video'), sides.nth(1).locator('.deliver-guides__frame'), 1)
+		// Beside a Range in a narrow window it steps aside there too, so nothing in the row reaches into the next, and comes back
+		await page.keyboard.press('i')
+		await expect(page.getByRole('button', { name: 'Clear the Range (Esc)' })).toBeVisible()
+		const clear = () => page.locator('.deliver-compare__controls').evaluate((row) => {
+			const player = row.closest('.deliver-compare').getBoundingClientRect()
+			const parts = [...row.querySelectorAll('button, input, .deliver-compare__timecode')].map((each) => each.getBoundingClientRect()).filter((box) => box.width > 0)
+			return parts.every((box, i) => box.left >= (parts[i - 1]?.right ?? player.left) - 0.5 && box.right <= player.right + 0.5)
+		})
+		for (let width = 1024; width <= 1144; width += 20) {
+			await page.setViewportSize({ width, height: 720 })
+			await expect.poll(clear, `Compare at ${width} px`).toBe(true)
+		}
+		await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+		await page.setViewportSize({ width: 1024, height: 720 })
+		await expect(page.getByRole('button', { name: 'Guides' })).toBeHidden()
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+		await page.setViewportSize({ width: 1280, height: 720 })
 		await page.evaluate(() => localStorage.removeItem('deliver.guides'))
 
 		// A Reviewer on a phone, through a Review Link, picks one from the player's menu
@@ -1183,6 +1201,13 @@ test.describe('Review view', () => {
 		await reviewer.getByRole('menuitemradio', { name: 'Guide: 4:5' }).tap()
 		await expectFramed(phoneVideo, reviewer.locator('.deliver-player .deliver-guides__frame'), 4 / 5)
 		await phone.close()
+
+		// Asset and files go, so the stack does not stand in the Project's grid for the tests after it
+		const cleanup = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const asset = (await (await cleanup.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json())
+			.ocs.data.assets.find((each) => each.name.startsWith('guides'))
+		expect((await cleanup.delete(`/ocs/v2.php/apps/deliver/api/v1/assets/${asset.id}/files?format=json`)).ok()).toBe(true)
+		await cleanup.dispose()
 	})
 
 	test('the timeline hover scrubs through what plays where this browser cannot play the Scrub Proxy', async () => {
