@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import { commenters, filterComments, filterName, filtering, loosen, NO_FILTER, personKey, sortComments } from './commentFilter.js'
+
+const anna = { type: 'user', id: 'anna', name: 'Anna' }
+const bea = { type: 'reviewer', id: 7, name: 'Bea' }
+const otherBea = { type: 'reviewer', id: 9, name: 'Bea' }
+const carl = { type: 'user', id: 'carl', name: 'Carl' }
+
+/**
+ * @param {object} fields - what sets the Comment apart
+ * @return {object} a top-level Comment with its Replies
+ */
+const comment = (fields) => ({ body: '', resolved: false, attachments: [], annotation: null, replies: [], createdAt: fields.id, ...fields })
+
+const threads = [
+	comment({ id: 1, author: carl, body: 'too dark', replies: [comment({ id: 4, author: bea, body: 'agreed' })] }),
+	comment({ id: 2, author: anna, body: 'cut here', resolved: true, annotation: [{ kind: 'arrow' }] }),
+	comment({ id: 3, author: bea, body: 'see the still', attachments: [{ id: 1 }] }),
+	comment({ id: 5, author: otherBea, body: 'logo', replies: [comment({ id: 6, author: anna, attachments: [{ id: 2 }] })] }),
+]
+const ids = (list) => list.map((each) => each.id)
+
+describe('the Comment list filter', () => {
+	it('shows everything as it opens', () => {
+		expect(ids(filterComments(threads, NO_FILTER))).toEqual([1, 2, 3, 5])
+		expect(filtering(NO_FILTER, threads)).toBe(false)
+	})
+
+	it('lists who wrote a Comment or a Reply once each, by name, two Reviewers of one name apart', () => {
+		expect(commenters(threads).map((each) => each.key)).toEqual(['user:anna', 'reviewer:7', 'reviewer:9', 'user:carl'])
+	})
+
+	it('shows the Comments someone picked wrote or replied to', () => {
+		expect(ids(filterComments(threads, { ...NO_FILTER, people: [personKey(bea)] }))).toEqual([1, 3])
+		expect(ids(filterComments(threads, { ...NO_FILTER, people: [personKey(otherBea), personKey(anna)] }))).toEqual([2, 5])
+	})
+
+	it('shows those with attachments, or a Drawing, on the Comment or a Reply', () => {
+		expect(ids(filterComments(threads, { ...NO_FILTER, attachments: true }))).toEqual([3, 5])
+		expect(ids(filterComments(threads, { ...NO_FILTER, drawing: true }))).toEqual([2])
+	})
+
+	it('combines every part with the state and the search', () => {
+		const filter = { ...NO_FILTER, show: 'open', people: [personKey(bea)], attachments: true }
+		expect(ids(filterComments(threads, filter))).toEqual([3])
+		expect(ids(filterComments(threads, { ...filter, attachments: false, query: 'AGREED' }))).toEqual([1])
+		expect(ids(filterComments(threads, { ...filter, show: 'resolved' }))).toEqual([])
+	})
+
+	it('ignores someone picked who wrote nothing here, so another Version or a deleted Comment hides nothing', () => {
+		const filter = { ...NO_FILTER, people: ['user:gone'] }
+		expect(ids(filterComments(threads, filter))).toEqual([1, 2, 3, 5])
+		expect(filtering(filter, threads)).toBe(false)
+		expect(filterName(filter, threads)).toBe('All Comments')
+	})
+
+	it('names the filter after its parts', () => {
+		expect(filterName(NO_FILTER, threads)).toBe('All Comments')
+		expect(filterName({ ...NO_FILTER, show: 'open' }, threads)).toBe('Unresolved')
+		expect(filterName({ ...NO_FILTER, people: ['user:carl'], drawing: true }, threads)).toBe('Carl, With a Drawing')
+		expect(filterName({ ...NO_FILTER, show: 'resolved', people: ['user:carl', 'reviewer:7'], attachments: true }, threads))
+			.toBe('Resolved, 2 people, With attachments')
+	})
+
+	it('takes off only the parts that hide a Comment jumped to', () => {
+		const filter = { ...NO_FILTER, show: 'resolved', people: [personKey(anna)], attachments: true, query: 'cut' }
+		expect(loosen(filter, threads[1], threads)).toEqual({ ...filter, attachments: false })
+		expect(loosen(filter, threads[0], threads)).toEqual(NO_FILTER)
+		const shows = { ...NO_FILTER, drawing: true }
+		expect(loosen(shows, threads[1], threads)).toBe(shows)
+	})
+})
+
+describe('the Comment list order', () => {
+	it('keeps the Frame order by default', () => {
+		expect(ids(sortComments(threads, 'frame'))).toEqual([1, 2, 3, 5])
+	})
+
+	it('puts the newest first', () => {
+		expect(ids(sortComments(threads, 'newest'))).toEqual([5, 3, 2, 1])
+	})
+
+	it('goes by author, each one\'s in Frame order, two of one name apart', () => {
+		const more = [...threads, comment({ id: 8, author: bea, body: 'later' })]
+		expect(ids(sortComments(more, 'author'))).toEqual([2, 3, 8, 5, 1])
+		expect(ids(more)).toEqual([1, 2, 3, 5, 8])
+	})
+})
