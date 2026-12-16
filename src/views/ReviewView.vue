@@ -4,6 +4,7 @@ import dueIcon from '@mdi/svg/svg/calendar-clock.svg?raw'
 import previousIcon from '@mdi/svg/svg/chevron-left.svg?raw'
 import nextIcon from '@mdi/svg/svg/chevron-right.svg?raw'
 import compareIcon from '@mdi/svg/svg/compare.svg?raw'
+import printIcon from '@mdi/svg/svg/printer-outline.svg?raw'
 import shareIcon from '@mdi/svg/svg/share-variant-outline.svg?raw'
 import uploadIcon from '@mdi/svg/svg/tray-arrow-up.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
@@ -189,6 +190,8 @@ const menu = computed(() => {
 		items: [
 			upright.value && context.value.versions.length > 1 && { label: t('deliver', 'Compare with another Version'), icon: compareIcon, group: 'review', action: () => router.push(`/compare/${compareWith.value}/${props.id}`) },
 			upright.value && mayShare.value && { label: t('deliver', 'Share'), icon: shareIcon, group: 'review', action: () => { sharing.value = true } },
+			// Sideways the bar keeps its icons; the Asset's menu has it there
+			upright.value && { label: t('deliver', 'Print Review Record'), icon: printIcon, group: 'review', action: () => router.push(`/versions/${props.id}/record`) },
 			{ label: t('deliver', 'Previous Asset'), icon: previousIcon, group: 'step', disabled: assetIndex.value <= 0, action: () => step(-1) },
 			{ label: t('deliver', 'Next Asset'), icon: nextIcon, disabled: assetIndex.value < 0 || assetIndex.value >= assets.value.length - 1, action: () => step(1) },
 			mayUpload.value && { label: t('deliver', 'New Version'), icon: uploadIcon, action: () => fileInput.value.click() },
@@ -402,6 +405,16 @@ function upload(event) {
 				@posted="posted"
 				@left="letGo">
 				<template #tools>
+					<NcButton
+						v-if="!isMobile"
+						variant="tertiary"
+						:to="`/versions/${id}/record`"
+						:aria-label="t('deliver', 'Print Review Record')"
+						:title="t('deliver', 'Print Review Record')">
+						<template #icon>
+							<NcIconSvgWrapper :svg="printIcon" />
+						</template>
+					</NcButton>
 					<ExportMenu
 						v-if="context.manages && !isMobile"
 						:versionId="id"
