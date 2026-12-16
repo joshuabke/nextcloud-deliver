@@ -17,6 +17,11 @@ describe('hotkeys', () => {
 		expect(actionFor(key({ key: 'c' }))).toBe('comment')
 	})
 
+	it('downloads the Frame with Shift+S, and plain S does nothing', () => {
+		expect(actionFor(key({ key: 'S', shiftKey: true }))).toBe('downloadFrame')
+		expect(actionFor(key({ key: 's' }))).toBeNull()
+	})
+
 	it('skips with Shift and the arrows', () => {
 		expect(actionFor(key({ key: 'ArrowRight', shiftKey: true }))).toBe('skipForward')
 		expect(actionFor(key({ key: 'ArrowLeft', shiftKey: true }))).toBe('skipBack')

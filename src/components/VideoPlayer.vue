@@ -1,4 +1,5 @@
 <script setup>
+import frameIcon from '@mdi/svg/svg/camera-outline.svg?raw'
 import menuIcon from '@mdi/svg/svg/chevron-down.svg?raw'
 import caretIcon from '@mdi/svg/svg/chevron-up.svg?raw'
 import closeIcon from '@mdi/svg/svg/close.svg?raw'
@@ -35,6 +36,7 @@ import { useLongPress } from '../composables/longpress.js'
 import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
 import { COLORS, drawingsAt } from '../lib/drawing.js'
+import { frameFileName } from '../lib/frameImage.js'
 import { TAP_SLOP } from '../lib/gestures.js'
 import { actionFor } from '../lib/hotkeys.js'
 import { n, t } from '../lib/l10n.js'
@@ -69,6 +71,8 @@ const props = defineProps({
 	composing: { type: Boolean, default: false },
 	/** Whether the Comment list is out of sight, so the controls offer a button to comment, as C does; in fullscreen they always do */
 	commentButton: { type: Boolean, default: false },
+	/** Whether the person may take the file home: the Frame under the playhead then downloads as a picture too (#396) */
+	canDownload: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['comment', 'jump', 'reply', 'swipe', 'seeked', 'closeComposer', 'update:mode', 'update:drawing'])
@@ -101,6 +105,8 @@ const proxy = computed(() => props.version.derived?.proxy?.url ?? null)
 /** The original by default; the Proxy is the lighter choice next to it, or the only one (ADR 0003) */
 const useProxy = ref(false)
 const source = computed(() => (useProxy.value ? proxy.value : original.value) ?? proxy.value ?? original.value)
+/** The Frame under the playhead downloads as a picture: video only, where the person may download (#396) */
+const framePicture = computed(() => props.canDownload && !props.version.audioOnly)
 /** Where to go once the other source has loaded, so switching keeps the Frame */
 let resumeAt = null
 const proxyPending = computed(() => ['queued', 'running'].includes(props.version.derived?.proxy?.state))
@@ -835,7 +841,7 @@ function setSpeed(rate) {
  */
 function onKey(event) {
 	const action = actionFor(event)
-	if (action === null || (action === 'comment' && !props.canComment)) {
+	if (action === null || (action === 'comment' && !props.canComment) || (action === 'downloadFrame' && !framePicture.value)) {
 		return
 	}
 	event.preventDefault()
@@ -851,8 +857,42 @@ function onKey(event) {
 		markOut,
 		comment,
 		clearRange,
+		downloadFrame,
 	}
 	actions[action]()
+}
+
+/**
+ * Downloads the Frame under the playhead as a PNG at the size of what plays,
+ * the Proxy or the original (#396). Playback stops, and the picture is taken
+ * once the element shows that Frame: after a seek to its middle, as a step does.
+ */
+async function downloadFrame() {
+	const element = video.value
+	if (!element) {
+		return
+	}
+	if (playing.value || element.readyState < 2) {
+		pause()
+		seekTo(frame.value)
+	}
+	if (element.seeking) {
+		await new Promise((resolve) => element.addEventListener('seeked', resolve, { once: true }))
+	}
+	if (!element.videoWidth) {
+		return
+	}
+	const at = frame.value
+	const canvas = document.createElement('canvas')
+	canvas.width = element.videoWidth
+	canvas.height = element.videoHeight
+	canvas.getContext('2d').drawImage(element, 0, 0, canvas.width, canvas.height)
+	const picture = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+	const link = document.createElement('a')
+	link.href = URL.createObjectURL(picture)
+	link.download = frameFileName(props.version.name, at, props.clock)
+	link.click()
+	URL.revokeObjectURL(link.href)
 }
 
 /** C, or the Comment button: the Range if one is set, else the current Frame; the picture or the sound stops, audio too, and fullscreen ends, so the field shows */
@@ -1277,6 +1317,16 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 						</template>
 						{{ t('deliver', 'One Frame forward') }}
 					</NcActionButton>
+					<NcActionButton
+						v-if="framePicture"
+						:disabled="!source"
+						closeAfterClick
+						@click="downloadFrame">
+						<template #icon>
+							<NcIconSvgWrapper :svg="frameIcon" />
+						</template>
+						{{ t('deliver', 'Download the Frame as PNG') }}
+					</NcActionButton>
 					<NcActionSeparator />
 					<NcActionButton :modelValue="loop" type="checkbox" @click="loop = !loop">
 						{{ loopLabel }}
@@ -1491,6 +1541,17 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 						{{ sourceLabel(each) }}
 					</NcActionButton>
 				</NcActions>
+				<NcButton
+					v-if="framePicture"
+					variant="tertiary"
+					:disabled="!source"
+					:aria-label="t('deliver', 'Download the Frame as PNG (Shift+S)')"
+					:title="t('deliver', 'Download the Frame as PNG (Shift+S)')"
+					@click="downloadFrame">
+					<template #icon>
+						<NcIconSvgWrapper :svg="frameIcon" />
+					</template>
+				</NcButton>
 				<NcButton
 					variant="tertiary"
 					:aria-label="fullscreen ? t('deliver', 'Leave fullscreen') : t('deliver', 'Fullscreen')"

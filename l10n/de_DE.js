@@ -78,6 +78,8 @@ OC.L10N.register(
 		"Done": "Fertig",
 		"Download": "Herunterladen",
 		"Download the original": "Original herunterladen",
+		"Download the Frame as PNG": "Frame als PNG herunterladen",
+		"Download the Frame as PNG (Shift+S)": "Frame als PNG herunterladen (Umschalt+S)",
 		"Draw on the picture": "Aufs Bild zeichnen",
 		"Drop a file here to upload it next to the newest Version and stack it on top.": "Ziehen Sie eine Datei hierher, um sie neben die neueste Version hochzuladen und oben auf den Versionsstapel zu legen.",
 		"Drop files to upload them into the Project": "Dateien hier ablegen, um sie ins Projekt hochzuladen",
