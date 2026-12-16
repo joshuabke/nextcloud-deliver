@@ -801,6 +801,9 @@ OC.L10N.register(
 		"{shown} of {total}": "{shown} von {total}",
 		"{shown} of {total} Comments shown": "{shown} von {total} Kommentaren angezeigt",
 		"Sort by: {order}": "Sortieren nach: {order}",
+		"About the whole Asset": "Zum ganzen Asset",
+		"On the timeline": "Auf der Timeline",
+		"Whole Asset": "Ganzes Asset",
 		"_%n person_::_%n people_": [
 			"%n Person",
 			"%n Personen"

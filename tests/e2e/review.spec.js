@@ -807,6 +807,81 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('a Comment about the whole Asset stands at the top of the list without a circle, from a desktop and from a Reviewer on a phone (#398)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-whole-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const { id } = (await (await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const contexts = []
+		try {
+			const version = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets[0].versions[0].id
+			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`, { data: { inFrame: 0, body: 'on the first frame' } })
+			const listed = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`)).json()).ocs.data.comments
+				.map((comment) => [comment.inFrame, comment.body, comment.author.name])
+			const shown = (on) => on.locator('.deliver-comments__list > .deliver-comment').evaluateAll((all) => all.map((each) => each.querySelector('.deliver-comment__body')?.innerText.trim()))
+			const headings = (on) => on.locator('.deliver-comments__group').allInnerTexts()
+
+			// The switch beside the Range button: the chip says so, and no Drawing or Range is offered meanwhile
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect.poll(() => shown(page)).toEqual(['on the first frame'])
+			await expect(headings(page)).resolves.toEqual([])
+			const whole = page.getByRole('button', { name: 'About the whole Asset' })
+			await whole.click()
+			await expect(page.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
+			await expect(page.getByRole('button', { name: 'Start a Range here' })).toHaveCount(0)
+			await expect(page.getByRole('button', { name: 'Draw on the picture' })).toHaveCount(0)
+			await page.locator('#deliver-comment-body').fill('fine overall, sound too low')
+			await page.locator('.deliver-comments__form button[title="Send (Enter)"]').click()
+			await expect.poll(() => shown(page)).toEqual(['fine overall, sound too low', 'on the first frame'])
+			expect(await headings(page)).toEqual(['About the whole Asset', 'On the timeline'])
+			await expect(page.locator('.deliver-comment').filter({ hasText: 'sound too low' }).locator('.deliver-comment__anchor')).toHaveText('Whole Asset')
+			// One circle, the Frame's; the switch is off again for the next Comment
+			await expect(page.locator('.deliver-player__circle')).toHaveCount(1)
+			await expect(page.locator('.deliver-comments__anchor')).not.toHaveText('Whole Asset')
+			expect(await listed()).toEqual([[null, 'fine overall, sound too low', USER], [0, 'on the first frame', USER]])
+			// A Range marked with I and O is about its passage: the switch goes off
+			await whole.click()
+			await expect(page.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
+			await page.locator('.deliver-review__title').click()
+			await page.keyboard.press('i')
+			await expect(whole).toHaveAttribute('aria-pressed', 'false')
+			await expect(page.locator('.deliver-comments__anchor')).not.toHaveText('Whole Asset')
+			await page.keyboard.press('o')
+			await page.locator('.deliver-comments__actions').getByRole('button', { name: 'Clear the Range', exact: true }).click()
+			await expect(whole).toHaveAttribute('aria-pressed', 'false')
+			// It stays at the top in another order
+			await page.getByRole('button', { name: 'Sort by: In timeline order' }).click()
+			await page.getByRole('menuitemradio', { name: 'Newest first' }).click()
+			await expect.poll(() => shown(page)).toEqual(['fine overall, sound too low', 'on the first frame'])
+
+			// A Reviewer on a phone switches it on in the composer's menu
+			const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}/links?format=json`)).json()).ocs.data
+			const guest = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+			contexts.push(guest)
+			const reviewer = await guest.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
+			await reviewer.locator('#deliver-reviewer-name').fill('Pia')
+			await reviewer.getByRole('button', { name: 'Start reviewing' }).tap()
+			await expect(reviewer.locator('.deliver-comments__gate')).toHaveCount(0)
+			await reviewer.getByRole('button', { name: 'Comment options' }).tap()
+			await reviewer.getByRole('menuitemcheckbox', { name: 'About the whole Asset' }).tap()
+			await expect(reviewer.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
+			await reviewer.locator('#deliver-comment-body').fill('love it')
+			await reviewer.getByRole('button', { name: 'Send (Enter)' }).tap()
+			await expect(reviewer.locator('.deliver-comment').filter({ hasText: 'love it' })).toContainText('Pia')
+			await expect.poll(listed).toEqual([[null, 'fine overall, sound too low', USER], [null, 'love it', 'Pia'], [0, 'on the first frame', USER]])
+			await expect(reviewer.locator('.deliver-player__circle')).toHaveCount(1)
+		} finally {
+			await Promise.all(contexts.map((each) => each.close()))
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('compares two Versions in step', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		expect((await api.fetch(`/remote.php/dav/files/${USER}/${folder}/clip_v2.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)

@@ -30,6 +30,13 @@ describe('recordThreads', () => {
 		expect(threads.map((thread) => [thread.id, thread.internal, thread.replies.map((reply) => reply.id)])).toEqual([[1, true, [2]], [3, false, []]])
 	})
 
+	it('lists the Comments about the whole Asset first, with no Frame to take a picture of (story 195)', () => {
+		const comments = [comment(1, 0, 100), comment(2, null, 300), comment(3, 40, 150), comment(4, null, 200)]
+		const threads = recordThreads(comments)
+		expect(threads.map((thread) => thread.id)).toEqual([4, 2, 1, 3])
+		expect(stillFrames(threads)).toEqual([0, 40])
+	})
+
 	it('numbers as the Comment list does, by when they were written', () => {
 		expect([...numbersOf([comment(7, 0, 5), comment(3, 0, 5), comment(1, 0, 9)])]).toEqual([[3, 1], [7, 2], [1, 3]])
 	})
@@ -52,6 +59,10 @@ describe('places', () => {
 	it('writes audio in milliseconds from its start', () => {
 		const audio = { fps: { num: 1000, den: 1 }, startFrame: 0, audioOnly: true, mimeType: 'audio/wav' }
 		expect(placeOf({ inFrame: 61500, outFrame: null }, audio, recordClock(audio, { num: 25, den: 1 }))).toBe('1:01.500')
+	})
+
+	it('writes a Comment about the whole Asset as such, without a timecode', () => {
+		expect(placeOf({ inFrame: null, outFrame: null }, video, recordClock(video, { num: 25, den: 1 }))).toBe('Whole Asset')
 	})
 
 	it('gives a Still no place', () => {

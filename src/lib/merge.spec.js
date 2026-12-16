@@ -9,6 +9,11 @@ describe('polling merge', () => {
 		expect(merged.map((c) => c.id)).toEqual([2, 1])
 	})
 
+	it('puts the Comments about the whole Asset first, before Frame 0 (#398)', () => {
+		const merged = mergeComments([comment(1, 0), comment(2, 30)], [comment(4, null), comment(3, null)], null)
+		expect(merged.map((c) => c.id)).toEqual([3, 4, 1, 2])
+	})
+
 	it('replaces a Comment that changed', () => {
 		const merged = mergeComments([comment(1, 100, 'old')], [comment(1, 100, 'new')], null)
 		expect(merged).toHaveLength(1)

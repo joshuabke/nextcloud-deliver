@@ -359,7 +359,7 @@ function upload(event) {
 			v-model:draft="draft"
 			v-model:drawing="drawing"
 			:version="version"
-			:comments="store.threads"
+			:comments="store.timed"
 			:clock="clock"
 			:canComment="store.canComment === true"
 			:commentButton="collapsed"

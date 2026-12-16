@@ -1,4 +1,5 @@
 <script setup>
+import wholeIcon from '@mdi/svg/svg/arrow-expand-horizontal.svg?raw'
 import closeIcon from '@mdi/svg/svg/close.svg?raw'
 import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import penIcon from '@mdi/svg/svg/draw.svg?raw'
@@ -86,7 +87,25 @@ const limitMb = computed(() => Math.floor(store.attachmentLimit / 1024 / 1024))
 /** On a Review Link that takes Comments, a Reviewer gives a name first (story 54) */
 const needsName = computed(() => store.me?.type === 'unnamed' && store.canComment !== false)
 const readOnly = computed(() => store.canComment === false)
-const anchorLabel = computed(() => formatRange(props.anchor, props.clock))
+/** About the whole Asset rather than the Frame or Range (#398); kept with the draft, so both fields show it */
+const whole = computed({
+	get: () => store.draft.whole === true,
+	set: (on) => {
+		store.draft.whole = on
+	},
+})
+/** A Drawing needs its Frame, so the switch goes while one is being drawn; a still is one Frame anyway */
+const offerWhole = computed(() => !props.clock.still && !props.drawing && !props.draft.length)
+const anchorLabel = computed(() => whole.value ? t('deliver', 'Whole Asset') : formatRange(props.anchor, props.clock))
+
+/** Switches between the whole Asset and the Frame or Range; a Range being marked goes */
+function toggleWhole() {
+	whole.value = !whole.value
+	if (whole.value && props.range !== null) {
+		emit('clearRange')
+	}
+	input.value?.focus()
+}
 
 /**
  * @param {Event} event - the file input's change
@@ -230,7 +249,8 @@ function submit() {
 	}
 	return run(async () => {
 		try {
-			await store.add({ ...props.anchor, body: body.value, annotation: props.draft.length ? props.draft : null, files: files.value, internal: canInternal.value && internal.value })
+			const place = whole.value ? { inFrame: null, outFrame: null } : props.anchor
+			await store.add({ ...place, body: body.value, annotation: !whole.value && props.draft.length ? props.draft : null, files: files.value, internal: canInternal.value && internal.value })
 		} catch (e) {
 			// Posted without an attachment is still posted
 			if (!e.commentPosted) {
@@ -247,6 +267,7 @@ function submit() {
 		}
 		body.value = ''
 		files.value = []
+		whole.value = false
 		internal.value = false
 		emit('posted')
 	})
@@ -341,13 +362,24 @@ function onKeydown(event) {
 						<template #icon>
 							<NcIconSvgWrapper :svg="moreIcon" />
 						</template>
-						<NcActionButton v-if="canDraw" closeAfterClick @click="emit('draw')">
+						<NcActionButton
+							v-if="offerWhole"
+							:modelValue="whole"
+							type="checkbox"
+							closeAfterClick
+							@click="toggleWhole">
+							<template #icon>
+								<NcIconSvgWrapper :svg="wholeIcon" />
+							</template>
+							{{ t('deliver', 'About the whole Asset') }}
+						</NcActionButton>
+						<NcActionButton v-if="canDraw && !whole" closeAfterClick @click="emit('draw')">
 							<template #icon>
 								<NcIconSvgWrapper :svg="penIcon" />
 							</template>
 							{{ t('deliver', 'Draw on the picture') }}
 						</NcActionButton>
-						<template v-if="!clock.still">
+						<template v-if="!clock.still && !whole">
 							<NcActionButton closeAfterClick @click="emit('range')">
 								<template #icon>
 									<NcIconSvgWrapper :svg="rangeIcon" />
@@ -419,7 +451,7 @@ function onKeydown(event) {
 				@change="pickFiles">
 			<div v-if="!isMobile || draft.length || clock.still" class="deliver-comments__actions">
 				<NcButton
-					v-if="canDraw && !isMobile"
+					v-if="canDraw && !isMobile && !whole"
 					variant="tertiary"
 					:pressed="drawing"
 					:aria-label="t('deliver', 'Draw on the picture')"
@@ -429,7 +461,7 @@ function onKeydown(event) {
 						<NcIconSvgWrapper :svg="penIcon" />
 					</template>
 				</NcButton>
-				<template v-if="!clock.still && !isMobile">
+				<template v-if="!clock.still && !isMobile && !whole">
 					<NcButton
 						variant="tertiary"
 						:pressed="range !== null"
@@ -454,6 +486,17 @@ function onKeydown(event) {
 						</template>
 					</NcButton>
 				</template>
+				<NcButton
+					v-if="offerWhole && !isMobile"
+					variant="tertiary"
+					:pressed="whole"
+					:aria-label="t('deliver', 'About the whole Asset')"
+					:title="t('deliver', 'About the whole Asset')"
+					@click="toggleWhole">
+					<template #icon>
+						<NcIconSvgWrapper :svg="wholeIcon" />
+					</template>
+				</NcButton>
 				<NcButton
 					v-if="!isMobile"
 					variant="tertiary"

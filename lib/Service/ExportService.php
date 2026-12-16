@@ -73,6 +73,10 @@ class ExportService {
 			'height' => $version->getHeight(),
 		];
 		$markers = self::markers($this->comments->list($viewer, $version)['comments'], $unresolvedOnly);
+		if ($format !== 'csv') {
+			// A Comment about the whole Asset has no place on a timeline; only the CSV lists it (#398)
+			$markers = array_values(array_filter($markers, static fn (array $marker) => $marker['in'] !== null));
+		}
 		[$mime, $ending] = self::FORMATS[$format];
 		$file = ['name' => $title . $ending, 'mime' => $mime];
 		if ($format === 'wav') {
@@ -107,10 +111,10 @@ class ExportService {
 	}
 
 	/**
-	 * Top-level Comments in Frame order, each with its Replies (story 71).
+	 * Top-level Comments in Frame order, those about the whole Asset first, each with its Replies (story 71).
 	 *
 	 * @param list<array<string, mixed>> $comments as CommentService serializes them
-	 * @return list<array{in: int, out: ?int, author: string, body: string, resolved: bool, replies: list<array{author: string, body: string}>}>
+	 * @return list<array{in: ?int, out: ?int, author: string, body: string, resolved: bool, replies: list<array{author: string, body: string}>}>
 	 */
 	public static function markers(array $comments, bool $unresolvedOnly): array {
 		$replies = [];
@@ -133,7 +137,7 @@ class ExportService {
 				'replies' => $replies[$comment['id']] ?? [],
 			];
 		}
-		usort($markers, static fn (array $a, array $b) => $a['in'] <=> $b['in']);
+		usort($markers, static fn (array $a, array $b) => [$a['in'] !== null, $a['in']] <=> [$b['in'] !== null, $b['in']]);
 		return $markers;
 	}
 
@@ -358,15 +362,15 @@ class ExportService {
 		return $b === 0 ? max(1, abs($a)) : self::gcd($b, $a % $b);
 	}
 
-	/** One row per Comment, Replies in one column (story 69) */
+	/** One row per Comment, Replies in one column (story 69); one about the whole Asset has no Frames or timecodes */
 	public static function csv(array $clip, array $markers): string {
 		$handle = fopen('php://temp', 'r+');
 		fputcsv($handle, ['frame_in', 'frame_out', 'timecode_in', 'timecode_out', 'author', 'comment', 'replies', 'resolved'], ',', '"', '');
 		foreach ($markers as $marker) {
 			fputcsv($handle, [
-				$marker['in'],
+				$marker['in'] ?? '',
 				$marker['out'] ?? '',
-				self::tc($clip, $marker['in']),
+				$marker['in'] === null ? '' : self::tc($clip, $marker['in']),
 				$marker['out'] === null ? '' : self::tc($clip, $marker['out']),
 				self::cell($marker['author']),
 				self::cell($marker['body']),

@@ -209,6 +209,26 @@ class NotificationTest extends TestCase {
 		self::assertStringNotContainsString('the client must not read this', $mail['Text'], 'never an Internal Comment (story 196)');
 	}
 
+	public function testAReviewerIsMailedACommentAboutTheWholeAssetWithoutATimecode(): void {
+		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
+		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
+		$kim = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
+		$kim->call('POST', '/api/reviewer', ['name' => 'Kim', 'email' => $email, 'mailComments' => true]);
+		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => null, 'body' => 'fine overall, at once']);
+		self::assertSame("{$this->owner} commented on cut.mp4", $this->subjectsTo($email)[0]);
+		$atOnce = $this->newestMailTo($email);
+		self::assertStringContainsString('fine overall, at once', $atOnce['Text']);
+		self::assertStringNotContainsString('00:00:00', $atOnce['Text'], 'no place for a Comment without a Frame (story 195)');
+
+		$kim->call('PUT', '/api/reviewer', ['email' => $email, 'mailEvery' => 'hour']);
+		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => null, 'body' => 'sound too low overall']);
+		$this->runDigests();
+		$digest = $this->newestMailTo($email);
+		self::assertSame('One update from the review', $digest['Subject']);
+		self::assertStringContainsString('sound too low overall', $digest['Text']);
+		self::assertStringNotContainsString('00:00:00', $digest['Text']);
+	}
+
 	public function testADailyDigestWaitsForTheMorningAndTheMenuStillTurnsMailsOff(): void {
 		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
 		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';

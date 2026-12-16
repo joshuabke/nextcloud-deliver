@@ -1,4 +1,5 @@
 import { n, t } from './l10n.js'
+import { aboutWholeAsset } from './merge.js'
 
 /**
  * The filter and the order of the Comment list (stories 35, 38, 193): which
@@ -144,16 +145,15 @@ export function filterName(filter, threads) {
 }
 
 /**
- * @param {object[]} threads - Comments in Frame order
+ * @param {object[]} threads - Comments in Frame order, those about the whole Asset first
  * @param {string} sort - one of COMMENT_SORTS
- * @return {object[]} a sorted copy: newest first, or by their authors' names and each one's in Frame order
+ * @return {object[]} a sorted copy: newest first, or by their authors' names and each one's in Frame order; in every order those about the whole Asset stay at the top (#398)
  */
 export function sortComments(threads, sort) {
-	if (sort === 'newest') {
-		return [...threads].sort((a, b) => b.createdAt - a.createdAt || b.id - a.id)
-	}
-	if (sort === 'author') {
-		return [...threads].sort((a, b) => a.author.name.localeCompare(b.author.name) || personKey(a.author).localeCompare(personKey(b.author)))
-	}
-	return threads
+	const sorted = sort === 'newest'
+		? [...threads].sort((a, b) => b.createdAt - a.createdAt || b.id - a.id)
+		: sort === 'author'
+			? [...threads].sort((a, b) => a.author.name.localeCompare(b.author.name) || personKey(a.author).localeCompare(personKey(b.author)))
+			: threads
+	return [...sorted.filter(aboutWholeAsset), ...sorted.filter((thread) => !aboutWholeAsset(thread))]
 }

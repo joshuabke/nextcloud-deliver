@@ -39,7 +39,7 @@ An Asset that is a picture (PNG, JPEG, WebP, GIF, AVIF). It has one Frame, so ev
 _Avoid_: Image asset, photo
 
 **Version**:
-One concrete file that represents one iteration of an Asset, carrying a Version Number chosen by a Member. Comments belong to a Version, never to the Asset as a whole.
+One concrete file that represents one iteration of an Asset, carrying a Version Number chosen by a Member. Comments belong to a Version, never to the Asset as a whole; even one about the whole Asset is written on, and stays with, one Version.
 _Avoid_: Revision, cut, upload
 
 **Version Number**:
@@ -53,7 +53,7 @@ _Avoid_: History
 ### Review
 
 **Comment**:
-A note anchored to a Frame or a Range on one Version. Has an author, may have Replies, and can be Resolved.
+A note anchored to a Frame or a Range on one Version, or about the whole Asset without either: such a Comment stores no Frame, stands at the top of the list, has no circle on the timeline and goes into no marker export. Has an author, may have Replies, and can be Resolved.
 _Avoid_: Note, annotation, marker (marker is an export term)
 
 **Frame**:
@@ -240,6 +240,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Asset | Asset |
 | Version, Version Number, Version Stack | Version, Versionsnummer, Versionsstapel |
 | Comment, Reply | Kommentar, Antwort |
+| About the whole Asset | Zum ganzen Asset |
 | Internal Comment | Interner Kommentar (the switch: „Intern“) |
 | Frame, Range | Frame, Bereich |
 | Resolved (and its opposite) | Erledigt (Offen) |

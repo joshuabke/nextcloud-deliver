@@ -1,4 +1,6 @@
+import { t } from './l10n.js'
 import { isStill } from './media.js'
+import { aboutWholeAsset } from './merge.js'
 import { formatRange } from './timecode.js'
 
 /**
@@ -28,7 +30,7 @@ export function numbersOf(threads) {
  *
  * @param {Array<object>} comments - the Comments and Replies of a Version, as the API lists them
  * @param {?number} overwrittenAt - when the Version's file was overwritten under its Comments, or null
- * @return {Array<object>} its top-level Comments in timeline order, each with its number, its Replies as written and whether it was made before the overwrite, so perhaps about another picture than the one beside it (ADR 0018; the same second counts, as the Review view has it)
+ * @return {Array<object>} its top-level Comments in timeline order, those about the whole Asset first (story 195), each with its number, its Replies as written and whether it was made before the overwrite, so perhaps about another picture than the one beside it (ADR 0018; the same second counts, as the Review view has it)
  */
 export function recordThreads(comments, overwrittenAt = null) {
 	const threads = comments.filter((comment) => comment.parentId === null)
@@ -41,7 +43,7 @@ export function recordThreads(comments, overwrittenAt = null) {
 			internal: thread.internal === true,
 			replies: comments.filter((reply) => reply.parentId === thread.id).sort(byWriting),
 		}))
-		.sort((a, b) => a.inFrame - b.inFrame || byWriting(a, b))
+		.sort((a, b) => Number(!aboutWholeAsset(a)) - Number(!aboutWholeAsset(b)) || (a.inFrame ?? 0) - (b.inFrame ?? 0) || byWriting(a, b))
 }
 
 /**
@@ -66,13 +68,16 @@ export function recordClock(version, projectFps) {
 }
 
 /**
- * @param {{inFrame: number, outFrame: ?number}} thread - a Comment
+ * @param {{inFrame: ?number, outFrame: ?number}} thread - a Comment
  * @param {object} version - its Version
  * @param {object} clock - as recordClock makes it
- * @return {string|null} its Frame or Range as text; none on a Still, which has no time
+ * @return {string|null} its Frame or Range as text, "Whole Asset" for one without a Frame (story 195); none on a Still, which has no time
  */
 export function placeOf(thread, version, clock) {
-	return isStill(version) ? null : formatRange(thread, clock)
+	if (isStill(version)) {
+		return null
+	}
+	return aboutWholeAsset(thread) ? t('deliver', 'Whole Asset') : formatRange(thread, clock)
 }
 
 /**
@@ -111,11 +116,11 @@ export function stripReason(version, source) {
 }
 
 /**
- * @param {Array<{inFrame: number}>} threads - the Comments
- * @return {number[]} the Frames to take a picture of, each once, in order, so a video is sought forwards only
+ * @param {Array<{inFrame: ?number}>} threads - the Comments
+ * @return {number[]} the Frames to take a picture of, each once, in order, so a video is sought forwards only; one about the whole Asset has none
  */
 export function stillFrames(threads) {
-	return [...new Set(threads.map((thread) => thread.inFrame))].sort((a, b) => a - b)
+	return [...new Set(threads.filter((thread) => !aboutWholeAsset(thread)).map((thread) => thread.inFrame))].sort((a, b) => a - b)
 }
 
 /**

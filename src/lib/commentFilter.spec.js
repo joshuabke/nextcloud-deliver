@@ -93,4 +93,12 @@ describe('the Comment list order', () => {
 		expect(ids(sortComments(more, 'author'))).toEqual([2, 3, 8, 5, 1])
 		expect(ids(more)).toEqual([1, 2, 3, 5, 8])
 	})
+
+	it('keeps the Comments about the whole Asset at the top in every order (#398)', () => {
+		const whole = [comment({ id: 9, author: anna, inFrame: null, createdAt: 1 }), comment({ id: 10, author: carl, inFrame: null, createdAt: 2 })]
+		const all = [...whole, ...threads]
+		expect(ids(sortComments(all, 'frame'))).toEqual([9, 10, 1, 2, 3, 5])
+		expect(ids(sortComments(all, 'newest'))).toEqual([10, 9, 5, 3, 2, 1])
+		expect(ids(sortComments(all, 'author'))).toEqual([9, 10, 2, 3, 5, 1])
+	})
 })
