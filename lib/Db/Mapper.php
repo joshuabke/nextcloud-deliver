@@ -23,6 +23,22 @@ abstract class Mapper extends QBMapper {
 		return $this->findEntities($qb)[0] ?? null;
 	}
 
+	/**
+	 * @param list<int> $ids
+	 * @return list<T>
+	 */
+	public function findByIds(array $ids): array {
+		$found = [];
+		// Databases cap the length of an IN list
+		foreach (array_chunk(array_values(array_unique($ids)), 1000) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('*')->from($this->getTableName())
+				->where($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			array_push($found, ...$this->findEntities($qb));
+		}
+		return $found;
+	}
+
 	/** Deletes every row whose column holds this id, e.g. `version_id` */
 	public function deleteBy(string $column, int $id): void {
 		$qb = $this->db->getQueryBuilder();

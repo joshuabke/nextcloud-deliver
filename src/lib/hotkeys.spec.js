@@ -17,6 +17,11 @@ describe('hotkeys', () => {
 		expect(actionFor(key({ key: 'c' }))).toBe('comment')
 	})
 
+	it('shows and hides the guides with G (#397)', () => {
+		expect(actionFor(key({ key: 'g' }))).toBe('guides')
+		expect(actionFor(key({ key: 'G' }))).toBe('guides')
+	})
+
 	it('downloads the Frame with Shift+S, and plain S does nothing', () => {
 		expect(actionFor(key({ key: 'S', shiftKey: true }))).toBe('downloadFrame')
 		expect(actionFor(key({ key: 's' }))).toBeNull()

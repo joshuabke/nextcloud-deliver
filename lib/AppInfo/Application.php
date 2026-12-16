@@ -11,6 +11,7 @@ use OCA\Deliver\Listener\LoadSidebarListener;
 use OCA\Deliver\Listener\ReviewDataListener;
 use OCA\Deliver\Listener\UserDeletedListener;
 use OCA\Deliver\Notification\Notifier;
+use OCA\Deliver\Search\Provider;
 use OCA\Deliver\SetupCheck\BackgroundJobsCheck;
 use OCA\Deliver\SetupCheck\MediaJobsCheck;
 use OCA\Files\Event\LoadSidebar;
@@ -52,6 +53,7 @@ class Application extends App implements IBootstrap {
 
 	public function register(IRegistrationContext $context): void {
 		$context->registerNotifierService(Notifier::class);
+		$context->registerSearchProvider(Provider::class);
 		// Shown on the admin overview, where a hosted Nextcloud's admin looks without a shell
 		$context->registerSetupCheck(BackgroundJobsCheck::class);
 		$context->registerSetupCheck(MediaJobsCheck::class);

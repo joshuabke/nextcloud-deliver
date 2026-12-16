@@ -38,6 +38,7 @@ export function chunkSizeFor(size) {
 }
 
 export const listProjects = () => axios.get(url('/projects')).then(data)
+export const searchAll = (q) => axios.get(url('/search'), { params: { q } }).then(data)
 export const getProject = (id) => axios.get(url(`/projects/${id}`)).then(data)
 export const getProjectForFolder = (folderId) => axios.get(url(`/folders/${folderId}/project`)).then(data)
 // Whether the browser makes the Proxies of what the Files app uploads into a folder, and to which settings (ADR 0019)
