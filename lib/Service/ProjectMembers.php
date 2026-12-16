@@ -145,12 +145,14 @@ class ProjectMembers {
 		?string $timecodeMode = null,
 		?string $name = null,
 		?bool $lockFiles = null,
+		?string $accent = null,
+		?string $theme = null,
 	): array {
 		if ($newcomers !== null && !in_array($newcomers, self::NEWCOMERS, true)) {
 			throw new InvalidRequestException('Newcomers start with ' . implode(', ', self::NEWCOMERS));
 		}
 		// The rest is checked before anything is saved, so the newcomers go last: a refused setting leaves them as they were
-		$settings = $this->projects->updateSettings($uid, $id, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles);
+		$settings = $this->projects->updateSettings($uid, $id, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $accent, $theme);
 		if ($newcomers === null) {
 			return $settings;
 		}

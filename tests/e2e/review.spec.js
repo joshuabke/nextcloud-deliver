@@ -1222,6 +1222,60 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('a Manager gives the Project\'s Review Links a light look, an accent colour and a logo (story 199)', async ({ playwright }) => {
+		const owner = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const api = `/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}`
+		const branding = async () => (await (await owner.get(`${api}?format=json`)).json()).ocs.data.branding
+		/** A PNG of one red pixel */
+		const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64')
+		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+		try {
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: 'Project settings' }).click()
+			const dialog = page.getByRole('dialog')
+			await dialog.getByRole('radio', { name: 'Light' }).click()
+			await expect.poll(async () => (await branding()).theme).toBe('light')
+			await dialog.getByLabel('Accent colour').fill('#c2185b')
+			await expect.poll(async () => (await branding()).accent).toBe('#c2185b')
+			await dialog.locator('.deliver-branding input[type=file]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png })
+			await expect(dialog.locator('.deliver-branding__preview img')).toBeVisible()
+			await expect(dialog.getByRole('button', { name: 'Remove logo' })).toBeVisible()
+			await page.keyboard.press('Escape')
+
+			// The Review Link wears it, for Reviewers who come by it
+			const link = (await (await owner.post(`${api}/links?format=json`)).json()).ocs.data
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${versionId}`)
+			await expect(reviewer.locator('.deliver-layout--light')).toBeVisible()
+			await expect.poll(() => reviewer.locator('.deliver-public__logo').evaluate((logo) => logo.complete && logo.naturalWidth)).toBe(1)
+			expect(await reviewer.evaluate(() => [
+				document.body.hasAttribute('data-theme-light'),
+				document.body.hasAttribute('data-theme-dark'),
+				getComputedStyle(document.body).getPropertyValue('--color-primary-element').trim(),
+			])).toEqual([true, false, '#c2185b'])
+			// The player stays dark, the Comments beside it are light
+			const background = (selector) => reviewer.locator(selector).evaluate((element) => getComputedStyle(element).backgroundColor)
+			expect(await background('.deliver-layout__main')).toBe('rgb(20, 20, 22)')
+			expect(await background('.deliver-layout')).toBe('rgb(255, 255, 255)')
+
+			// A guest whose system asks for more contrast gets the page's light in high contrast, now and when they change it
+			const strict = await visitor.newPage()
+			await strict.emulateMedia({ contrast: 'more' })
+			await strict.goto(`/apps/deliver/s/${link.token}/versions/${versionId}`)
+			await expect(strict.locator('.deliver-layout--light')).toBeVisible()
+			const schemes = () => strict.evaluate(() => ['light', 'light-highcontrast', 'dark', 'dark-highcontrast'].filter((scheme) => document.body.hasAttribute('data-theme-' + scheme)))
+			expect(await schemes()).toEqual(['light-highcontrast'])
+			expect(await strict.evaluate(() => getComputedStyle(document.body).getPropertyValue('--color-main-text').trim())).toBe('#000000')
+			await strict.emulateMedia({ contrast: 'no-preference' })
+			await expect.poll(schemes).toEqual(['light'])
+		} finally {
+			await owner.put(`${api}?format=json`, { data: { theme: 'dark', accent: '' } })
+			await owner.delete(`${api}/logo?format=json`)
+			await owner.dispose()
+			await visitor.close()
+		}
+	})
+
 	test('a Member invites someone from their contacts on a link of their own', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		// The test user keeps their address book between runs: a name of this run's own

@@ -6,7 +6,9 @@ namespace OCA\Deliver\Controller;
 
 use OCA\Deliver\AppInfo\Application;
 use OCA\Deliver\Db\LinkActivityMapper;
+use OCA\Deliver\Db\Project;
 use OCA\Deliver\Db\Version;
+use OCA\Deliver\Service\Branding;
 use OCA\Deliver\Service\ReviewerService;
 use OCA\Deliver\Service\ReviewLink;
 use OCA\Deliver\Service\ReviewLinks;
@@ -112,6 +114,11 @@ class PublicController extends AuthPublicShareController {
 			// The landing of a Member's preview leads into the app; in the player, the context of each Version does (story 59)
 			'memberUrl' => $member && $version === null ? $this->urls->linkToRoute('deliver.page.index') : null,
 		]);
+		// The look the link's Project gave its Review Links; one on No Project keeps Deliver's own (story 199)
+		$this->initialState->provideInitialState('branding', Branding::serialize(
+			$link->project() ?? new Project(),
+			$this->urls->linkToRoute('deliver.PublicApi.logo', ['token' => $this->getToken()]),
+		));
 		Util::addScript(Application::APP_ID, 'deliver-public');
 		return $response;
 	}

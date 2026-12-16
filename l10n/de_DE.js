@@ -832,7 +832,22 @@ OC.L10N.register(
 		"{asset} · V{number} · {project}": "{asset} · V{number} · {project}",
 		"Search all Projects": "In allen Projekten suchen",
 		"%1$s · V%2$s": "%1$s · V%2$s",
-		"%1$s on %2$s · V%3$s · %4$s": "%1$s zu %2$s · V%3$s · %4$s"
+		"%1$s on %2$s · V%3$s · %4$s": "%1$s zu %2$s · V%3$s · %4$s",
+		"Dark": "Dunkel",
+		"Light": "Hell",
+		"How the Review Links of this Project look to Reviewers.": "So sehen Reviewer die Review-Links dieses Projekts.",
+		"Appearance": "Darstellung",
+		"Accent colour": "Akzentfarbe",
+		"Use Nextcloud's colour": "Farbe von Nextcloud nehmen",
+		"Logo": "Logo",
+		"Replace logo…": "Logo ersetzen …",
+		"Upload logo…": "Logo hochladen …",
+		"Remove logo": "Logo entfernen",
+		"PNG, JPEG or WebP, up to 1 MB. It stands at the top of the Review Link, so pick one that shows on the appearance above.": "PNG, JPEG oder WebP, bis 1 MB. Es steht oben auf dem Review-Link, nehmen Sie also eines, das auf der Darstellung oben gut zu sehen ist.",
+		"No file arrived": "Es ist keine Datei angekommen",
+		"A logo has at most 1 MB": "Ein Logo hat höchstens 1 MB",
+		"A logo is a PNG, JPEG or WebP picture. SVG is not taken, as it can carry scripts.": "Ein Logo ist ein PNG-, JPEG- oder WebP-Bild. SVG wird nicht angenommen, da es Skripte enthalten kann.",
+		"A logo is at most 4096 pixels wide and high": "Ein Logo ist höchstens 4096 Pixel breit und hoch"
 	},
 	undefined
 );
