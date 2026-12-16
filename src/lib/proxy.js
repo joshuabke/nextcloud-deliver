@@ -11,7 +11,7 @@ import { t } from './l10n.js'
 import { AUDIO_BITRATE, fits, lowerTarget, needsProxy, plays, proxyBytes, proxySize, SCRUB_BITRATE, scrubFits, scrubSize, THUMB_WIDTH, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
 import { unsupported } from './unsupported.js'
 import { browserEnv, uploadFile } from './upload.js'
-import { advance } from './uploadStatus.js'
+import { advance, passReport } from './uploadStatus.js'
 import { channelsOf, collectPeaks, rateFor } from './waveform.js'
 
 /** Deliver's folder in the browser's private file system */
@@ -633,12 +633,12 @@ export async function handInPass(versionId, making, status, controller) {
 		return false
 	}
 	// Also while the Proxy uploads, which takes minutes for a long one: silent for two minutes, the server takes this tab as gone.
-	// A pass without a Proxy reports too, also while it waits its turn, so that nobody is told of the Version before its Thumbnail Strip and Waveform (story 201)
+	// The pass reports until all of it is in, also while it waits its turn and after its Proxy, so that nobody is told of the Version before its Thumbnail Strip and Waveform (story 201)
 	let reported = Promise.resolve()
 	const report = () => {
-		if (!status.proxy && ['running', 'handing'].includes(status.state)) {
+		if (passReport(status) === 'pass') {
 			reportPass(versionId).catch(() => {})
-		} else if (status.proxy && ['running', 'uploading'].includes(status.state)) {
+		} else {
 			reported = reportProxy(versionId, status.state === 'running' ? status.progress : 99).catch((error) => {
 				// A Proxy came by hand meanwhile, or ffmpeg makes one: this one is not wanted any more (ADR 0020)
 				if (error.response?.status === 409 && status.state === 'running') {

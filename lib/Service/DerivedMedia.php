@@ -1388,9 +1388,14 @@ class DerivedMedia {
 	 * Looks again at the newest Versions nobody was told of (story 201): with
 	 * ffmpeg installed after they were read, or a Proxy bitrate threshold
 	 * lowered since, nothing else would make what they lack, ask for it or tell.
+	 * Not at those nothing but a regeneration or a browser's hand-in moves on,
+	 * so they never keep it from older ones, nor at Deleted or Archived
+	 * Projects, whose derived media are made on unarchive (ADR 0024).
 	 */
 	public function lookAtUntold(int $limit): void {
-		foreach ($this->versions->findUntold($limit) as $version) {
+		// What the web server last found: looking now would put cron's PATH in its place (Ffmpeg::probe)
+		$this->withoutFfmpegNow ??= !$this->ffmpeg->available();
+		foreach ($this->versions->findUntold($limit, $this->withoutFfmpegNow) as $version) {
 			try {
 				$this->lookAgain($version->getId());
 			} catch (\Throwable $e) {

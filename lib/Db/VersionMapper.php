@@ -183,14 +183,25 @@ class VersionMapper extends Mapper {
 			->executeStatement();
 	}
 
-	/** @return Version[] Versions nobody was told of yet, whose file is there, the newest first */
-	public function findUntold(int $limit): array {
+	/**
+	 * @param bool $skipAsked also leave out those for which a browser's pass was asked, which only its hand-in moves on
+	 * @return Version[] Versions nobody was told of yet, whose file is there, the newest first; without those whose
+	 *   failure their Managers heard of, which only a regeneration moves on, and those of Deleted and Archived Projects
+	 */
+	public function findUntold(int $limit, bool $skipAsked): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')->from($this->getTableName())
-			->where($qb->expr()->isNull('told_at'))
-			->andWhere($qb->expr()->eq('state', $qb->createNamedParameter(Version::STATE_READY)))
-			->orderBy('id', 'DESC')
+		$qb->select('v.*')->from($this->getTableName(), 'v')
+			->leftJoin('v', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'v.project_id'))
+			->where($qb->expr()->isNull('v.told_at'))
+			->andWhere($qb->expr()->isNull('v.failure_told'))
+			->andWhere($qb->expr()->eq('v.state', $qb->createNamedParameter(Version::STATE_READY)))
+			->andWhere($qb->expr()->isNull('p.deleted_at'))
+			->andWhere($qb->expr()->isNull('p.archived_at'))
+			->orderBy('v.id', 'DESC')
 			->setMaxResults($limit);
+		if ($skipAsked) {
+			$qb->andWhere($qb->expr()->isNull('v.browser_pass_told'));
+		}
 		return $this->findEntities($qb);
 	}
 

@@ -307,15 +307,63 @@ class ToldWhenReadyTest extends TestCase {
 		self::assertSame([['New Version 1 of cut'], ['Version 1 of cut.mp4 is ready for review']], $this->told());
 	}
 
+	/** The hour passes: the hourly scan runs */
+	private function scan(): void {
+		exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\ScanProjects' --output=json", $listed);
+		exec('php /var/www/html/occ background-job:execute ' . json_decode(implode('', $listed), true)[0]['id'] . ' --force-execute 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+	}
+
+	/** Runs PHP inside Nextcloud with its database at hand as $db */
+	private function sql(string $php): void {
+		exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; $db = \\OCP\\Server::get(\\OCP\\IDBConnection::class); ' . $php) . ' 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+	}
+
 	public function testAVersionReadWithoutFfmpegGetsItsDerivedMediaOnceFfmpegCame(): void {
 		$this->withoutFfmpeg();
 		$id = $this->versionOf($this->deliver('cut.mp4', self::H264));
 		$this->worker();
 		self::assertSame(200, $this->admin->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
-		exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\ScanProjects' --output=json", $listed);
-		exec('php /var/www/html/occ background-job:execute ' . json_decode(implode('', $listed), true)[0]['id'] . ' --force-execute 2>&1');
+		$this->scan();
 		$this->worker();
 		self::assertSame('ready', $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0]['derived']['thumbs']['state'], 'the hourly scan queued what nothing else would');
 		self::assertSame([['New Version 1 of cut'], ['Version 1 of cut.mp4 is ready for review']], $this->told());
+	}
+
+	public function testTheHourlyScanLeavesAnArchivedProjectAlone(): void {
+		$this->withoutFfmpeg();
+		$id = $this->versionOf($this->deliver('cut.mp4', self::H264));
+		$this->worker();
+		self::assertSame(200, $this->nc->ocs('POST', "/projects/{$this->projectId}/archive", ['trashFiles' => false])['status']);
+		self::assertSame(200, $this->admin->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
+		$this->scan();
+		$this->worker();
+		self::assertSame('none', $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0]['derived']['thumbs']['state'], 'its derived media are made only on unarchive (ADR 0024)');
+		self::assertSame([[], []], $this->told());
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
+	}
+
+	public function testVersionsNobodyWillBeToldOfDoNotKeepTheHourlyScanFromOlderOnes(): void {
+		$this->withoutFfmpeg();
+		$id = $this->versionOf($this->deliver('cut.mp4', self::H264));
+		$this->worker();
+		// Newer Versions, more than the scan looks at a time, whose failure their Managers heard of:
+		// on an Asset of their own, of files that are there, so the scan keeps them, and without a Scrub Proxy, so it queues theirs first
+		$files = [];
+		for ($i = 1; $i <= 60; $i++) {
+			$this->nc->put("filler-$i.txt", 'x');
+			$files[] = $this->nc->fileId("filler-$i.txt");
+		}
+		$this->sql('$version = $db->executeQuery("SELECT * FROM *PREFIX*deliver_versions WHERE id = ' . $id . '")->fetch();'
+			. ' $insert = function (string $table, array $row) use ($db): int { unset($row["id"]); $qb = $db->getQueryBuilder();'
+			. ' $qb->insert($table)->values(array_map(fn ($v) => $qb->createNamedParameter($v, is_bool($v) ? \\OCP\\DB\\QueryBuilder\\IQueryBuilder::PARAM_BOOL : \\OCP\\DB\\QueryBuilder\\IQueryBuilder::PARAM_STR), $row))->executeStatement();'
+			. ' return $db->lastInsertId("*PREFIX*" . $table); };'
+			. ' $asset = $insert("deliver_assets", $db->executeQuery("SELECT * FROM *PREFIX*deliver_assets WHERE id = " . $version["asset_id"])->fetch());'
+			. ' foreach (' . json_encode($files) . ' as $i => $file) { $insert("deliver_versions", array_merge($version, ["asset_id" => $asset, "number" => $i + 1, "file_id" => $file, "thumbs_state" => "failed", "failure_told" => "0:0"])); }');
+		self::assertSame(200, $this->admin->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'ffprobePath' => ''])['status']);
+		$this->scan();
+		$this->worker();
+		self::assertSame('ready', $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0]['derived']['thumbs']['state'], 'the scan reached it past the newer ones');
 	}
 }
