@@ -87,6 +87,8 @@ jobs:
     timeout-minutes: 20
     env:
       COMPOSE: docker compose -f docker-compose.yml -f .github/compose.ci.yml
+      # make test-integration installs PHPUnit with it
+      COMPOSER_IMAGE: mirror.gcr.io/library/composer:2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -95,6 +97,11 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run build
+      - name: Pull and build the images, once more after a failed pull
+        run: |
+          $COMPOSE pull --ignore-buildable || { sleep 30; $COMPOSE pull --ignore-buildable; }
+          $COMPOSE build || { sleep 30; $COMPOSE build; }
+          docker pull "$COMPOSER_IMAGE" || { sleep 30; docker pull "$COMPOSER_IMAGE"; }
       - run: make up COMPOSE="$COMPOSE"
       - run: make test-integration COMPOSE="$COMPOSE" SHARD=${{ matrix.shard }}/3
       - name: Nextcloud log on failure
@@ -117,10 +124,17 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run build
+      - name: Pull and build the images, once more after a failed pull
+        run: |
+          $COMPOSE pull --ignore-buildable || { sleep 30; $COMPOSE pull --ignore-buildable; }
+          $COMPOSE build || { sleep 30; $COMPOSE build; }
       - run: make up COMPOSE="$COMPOSE"
       - name: Browser tests
+        env:
+          CHROME: mirror.gcr.io/chromedp/headless-shell
         run: |
-          docker run -d --name chrome --network host --shm-size=1g chromedp/headless-shell
+          docker pull "$CHROME" || { sleep 30; docker pull "$CHROME"; }
+          docker run -d --name chrome --network host --shm-size=1g "$CHROME"
           timeout 60 sh -c 'until curl -sf http://127.0.0.1:9222/json/version >/dev/null; do sleep 1; done'
           npm run test:e2e
       - name: Nextcloud log on failure
