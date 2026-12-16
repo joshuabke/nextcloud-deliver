@@ -288,6 +288,7 @@ async function claim({ name, email, mail }) {
 				:clock="clock"
 				:canComment="store.canComment === true && store.me?.type !== 'unnamed'"
 				:commentButton="collapsed"
+				:canDownload="Boolean(version.downloadUrl)"
 				:pending="pinned"
 				:watermark="context.flags.watermark ? watermarkText : null"
 				:composing="composing"
