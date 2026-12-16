@@ -34,6 +34,10 @@ _Avoid_: Watch mode, auto scan, sync
 A video, audio or picture file that has been enabled for review, by a Member or by Auto Intake, in a Project or in No Project. A single Asset may have several Versions. A Take is not an Asset.
 _Avoid_: Video, clip, item, media
 
+**Deleted Asset**:
+An Asset a Member deleted with its files, kept under Deleted Assets of its Project as long as Deleted Projects are, from where whoever manages the Project restores it with its review and its files from the trash of Files, or deletes it for good. Meanwhile it still holds its files, but nothing shows it or tells of it.
+_Avoid_: Trashed Asset, Recently Deleted
+
 **Still**:
 An Asset that is a picture (PNG, JPEG, WebP, GIF, AVIF). It has one Frame, so every Comment anchors to Frame 0 and Drawings do the pointing; no timecode, no derived media.
 _Avoid_: Image asset, photo
@@ -220,6 +224,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | --- | --- |
 | Project, Folder Project, No Project | Projekt, Ordnerprojekt, Ohne Projekt |
 | Archived Project, unarchive | Archiviertes Projekt, aus dem Archiv holen |
+| Deleted Project, Deleted Asset | Gelöschtes Projekt, Gelöschtes Asset |
 | Auto Intake | Automatische Aufnahme |
 | Asset | Asset |
 | Version, Version Number, Version Stack | Version, Versionsnummer, Versionsstapel |
