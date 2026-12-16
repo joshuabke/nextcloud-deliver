@@ -87,6 +87,8 @@ jobs:
     timeout-minutes: 20
     env:
       COMPOSE: docker compose -f docker-compose.yml -f .github/compose.ci.yml
+      # make test-integration installs PHPUnit with it
+      COMPOSER_IMAGE: mirror.gcr.io/library/composer:2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -99,6 +101,7 @@ jobs:
         run: |
           $COMPOSE pull --ignore-buildable || { sleep 30; $COMPOSE pull --ignore-buildable; }
           $COMPOSE build || { sleep 30; $COMPOSE build; }
+          docker pull "$COMPOSER_IMAGE" || { sleep 30; docker pull "$COMPOSER_IMAGE"; }
       - run: make up COMPOSE="$COMPOSE"
       - run: make test-integration COMPOSE="$COMPOSE" SHARD=${{ matrix.shard }}/3
       - name: Nextcloud log on failure
