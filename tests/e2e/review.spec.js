@@ -1517,6 +1517,139 @@ test.describe('Review view', () => {
 		await api.dispose()
 	})
 
+	test('the Frame under the playhead downloads as PNG named after the file and its timecode, where the person may download (#396)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-frame-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const { id } = (await created.json()).ocs.data
+		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()
+		const version = project.ocs.data.assets[0].versions[0].id
+		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}/links?format=json`)).json()).ocs.data
+		// The Frames ffmpeg decodes from the same file, to tell which one the browser took
+		const decoded = (frame) => execFileSync('docker', ['compose', 'exec', '-T', '-w', '/var/www/html/custom_apps/deliver', 'nextcloud', 'ffmpeg', '-loglevel', 'error', '-i', 'tests/e2e/media/clip-25fps.webm', '-vf', `select=eq(n\\,${frame})`, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-']).toString('base64')
+		/** Keeps every picture the page hands to a download, to read it back */
+		const keep = (on) => on.evaluate(() => {
+			const make = URL.createObjectURL
+			window.deliverPictures = []
+			URL.createObjectURL = (blob) => {
+				window.deliverPictures.push(blob)
+				return make.call(URL, blob)
+			}
+		})
+		/** The kept picture: its type, its size and how far it is from each of the given PNGs, by pixel */
+		const compare = (on, references) => on.evaluate(async (pngs) => {
+			const pixels = async (blob) => {
+				const bitmap = await createImageBitmap(blob)
+				const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+				const context = canvas.getContext('2d')
+				context.drawImage(bitmap, 0, 0)
+				return { size: [bitmap.width, bitmap.height], data: context.getImageData(0, 0, bitmap.width, bitmap.height).data }
+			}
+			const picture = window.deliverPictures.at(-1)
+			const mine = await pixels(picture)
+			const apart = []
+			for (const png of pngs) {
+				const other = await pixels(new Blob([Uint8Array.from(atob(png), (char) => char.charCodeAt(0))], { type: 'image/png' }))
+				let sum = 0
+				for (let i = 0; i < mine.data.length; i++) {
+					sum += Math.abs(mine.data[i] - other.data[i])
+				}
+				apart.push(sum / mine.data.length)
+			}
+			return { type: picture.type, size: mine.size, apart }
+		}, references)
+		try {
+			// A Member who may download: the button and Shift+S, stopped on Frame 12
+			await page.goto(`/apps/deliver/versions/${version}`)
+			const video = page.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await keep(page)
+			const button = page.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' })
+			await expect(button).toBeVisible()
+			await page.locator('.deliver-review__title').click()
+			for (let i = 0; i < 12; i++) {
+				await page.keyboard.press('ArrowRight')
+			}
+			await expect(page.locator('.deliver-player__timecode')).toContainText('00:00:00:12')
+			let download = page.waitForEvent('download')
+			await page.keyboard.press('Shift+S')
+			expect((await download).suggestedFilename()).toBe('clip_00-00-00-12.png')
+			const taken = await compare(page, [11, 12, 13].map(decoded))
+			expect([taken.type, taken.size]).toEqual(['image/png', [320, 180]])
+			expect(taken.apart[1], 'the Frame on screen, not one beside it').toBeLessThan(Math.min(taken.apart[0], taken.apart[2]))
+
+			// While it plays, the button stops it and takes the Frame where it stopped, named by the time shown then
+			await page.keyboard.press('Space')
+			await expect.poll(() => video.evaluate((element) => element.paused)).toBe(false)
+			await page.waitForTimeout(600)
+			download = page.waitForEvent('download')
+			await button.click()
+			const named = (await download).suggestedFilename()
+			await expect.poll(() => video.evaluate((element) => element.paused)).toBe(true)
+			const shown = (await page.locator('.deliver-player__timecode').textContent()).match(/\d\d:\d\d:\d\d:\d\d/)[0]
+			expect(named).toBe(`clip_${shown.replaceAll(':', '-')}.png`)
+			expect(named).not.toBe('clip_00-00-00-12.png')
+
+			// Stopped with Space, the playhead stands anywhere within a Frame: the picture is still the Frame in the name
+			for (const ms of [130, 210, 290, 370, 450]) {
+				await page.keyboard.press('Space')
+				await expect.poll(() => video.evaluate((element) => element.paused)).toBe(false)
+				await page.waitForTimeout(ms)
+				await page.keyboard.press('Space')
+				await expect.poll(() => video.evaluate((element) => element.paused)).toBe(true)
+				download = page.waitForEvent('download')
+				await page.keyboard.press('Shift+S')
+				const [, seconds, frames] = (await download).suggestedFilename().match(/^clip_00-00-(\d\d)-(\d\d)\.png$/)
+				const at = Number(seconds) * 25 + Number(frames)
+				const stopped = await compare(page, [at - 1, at, at + 1].map(decoded))
+				expect(stopped.apart[1], `Frame ${at} after ${ms} ms`).toBeLessThan(Math.min(stopped.apart[0], stopped.apart[2]))
+			}
+
+			// On a phone it is an entry of the player's menu
+			const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+			const touch = await phone.newPage()
+			await login(touch)
+			await touch.goto(`/apps/deliver/versions/${version}`)
+			await expect(touch.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await touch.getByRole('button', { name: 'Playback settings' }).tap()
+			download = touch.waitForEvent('download')
+			await touch.getByRole('menuitem', { name: 'Download the Frame as PNG' }).tap()
+			expect((await download).suggestedFilename()).toBe('clip_00-00-00-00.png')
+			await phone.close()
+
+			// A Review Link without downloads offers neither, and Shift+S takes nothing
+			expect((await api.put(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}?format=json`, { data: { canDownload: false } })).ok()).toBe(true)
+			const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
+			await expect(reviewer.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await keep(reviewer)
+			await expect(reviewer.getByRole('button', { name: 'Fullscreen' })).toBeVisible()
+			await expect(reviewer.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' })).toHaveCount(0)
+			await reviewer.locator('.deliver-layout__title').click()
+			await reviewer.keyboard.press('Shift+S')
+			await reviewer.waitForTimeout(500)
+			expect(await reviewer.evaluate(() => window.deliverPictures.length)).toBe(0)
+
+			// With downloads, the Reviewer gets it too
+			expect((await api.put(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}?format=json`, { data: { canDownload: true } })).ok()).toBe(true)
+			await reviewer.reload()
+			await expect(reviewer.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			download = reviewer.waitForEvent('download')
+			await reviewer.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' }).click()
+			expect((await download).suggestedFilename()).toBe('clip_00-00-00-00.png')
+			await visitor.close()
+		} finally {
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/deleted-projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('close Comments share a circle with their count, reached by Tab, and the bar grows under a mouse and takes a finger up to its edges', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()

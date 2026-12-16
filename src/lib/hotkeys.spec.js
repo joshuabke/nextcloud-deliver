@@ -22,6 +22,13 @@ describe('hotkeys', () => {
 		expect(actionFor(key({ key: 'G' }))).toBe('guides')
 	})
 
+	it('downloads the Frame with Shift+S, and plain S does nothing', () => {
+		expect(actionFor(key({ key: 'S', shiftKey: true }))).toBe('downloadFrame')
+		expect(actionFor(key({ key: 's' }))).toBeNull()
+		// Held down, the key repeats: one download, not a burst
+		expect(actionFor(key({ key: 'S', shiftKey: true, repeat: true }))).toBeNull()
+	})
+
 	it('skips with Shift and the arrows', () => {
 		expect(actionFor(key({ key: 'ArrowRight', shiftKey: true }))).toBe('skipForward')
 		expect(actionFor(key({ key: 'ArrowLeft', shiftKey: true }))).toBe('skipBack')

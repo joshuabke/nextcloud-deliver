@@ -786,6 +786,8 @@ class ProjectService {
 				// A local copy of the original is taken for it by size and date (the browser cannot read its checksum)
 				'fileSize' => $file === null ? null : $bytes,
 				'fileModified' => $file?->getMTime(),
+				// Whether the picture may leave as a file, a Frame of it too (#396): Files' download right on the share
+				'canDownload' => $file !== null && self::downloadable($file),
 				'manages' => $grant->manages(),
 				'deliveredBy' => $this->deliveredBy($version),
 				'createdAt' => $version->getCreatedAt(),
