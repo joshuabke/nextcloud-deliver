@@ -46,6 +46,11 @@ final class Viewer {
 		return new self(null, null, false, false, false, $canCommentOnOlder, $shareTakesComments);
 	}
 
+	/** Internal Comments are for Members alone: a Reviewer, or a Member previewing a link as Reviewers see it, never gets one (story 196) */
+	public function seesInternal(): bool {
+		return $this->uid !== null;
+	}
+
 	public function owns(Comment $comment): bool {
 		return $this->reviewerId === null
 			? $this->uid !== null && $comment->getUserId() === $this->uid

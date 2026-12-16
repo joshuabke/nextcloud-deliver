@@ -40,10 +40,10 @@ class CommentApiController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	public function create(int $versionId, int $inFrame, ?int $outFrame = null, string $body = '', ?int $parentId = null, mixed $annotation = null): Response {
+	public function create(int $versionId, int $inFrame, ?int $outFrame = null, string $body = '', ?int $parentId = null, mixed $annotation = null, bool $internal = false): Response {
 		return $this->onVersion(
 			$versionId,
-			fn ($viewer, $version) => $this->service->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation),
+			fn ($viewer, $version) => $this->service->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation, $internal),
 			Http::STATUS_CREATED,
 		);
 	}

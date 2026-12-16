@@ -48,9 +48,10 @@ class CommentMapper extends ReviewDataMapper {
 
 	/**
 	 * @param list<int> $versionIds
+	 * @param bool $withInternal whether Internal Comments count: for Members, never for Reviewers (story 196)
 	 * @return array<int, int> Version id → how many Comments and Replies it has
 	 */
-	public function countByVersions(array $versionIds): array {
+	public function countByVersions(array $versionIds, bool $withInternal): array {
 		if ($versionIds === []) {
 			return [];
 		}
@@ -59,6 +60,12 @@ class CommentMapper extends ReviewDataMapper {
 			->from($this->getTableName())
 			->where($qb->expr()->in('version_id', $qb->createNamedParameter($versionIds, IQueryBuilder::PARAM_INT_ARRAY)))
 			->groupBy('version_id');
+		if (!$withInternal) {
+			$qb->andWhere($qb->expr()->orX(
+				$qb->expr()->isNull('internal'),
+				$qb->expr()->eq('internal', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
+			));
+		}
 		return $this->amounts($qb);
 	}
 
