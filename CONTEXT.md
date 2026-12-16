@@ -68,6 +68,10 @@ _Avoid_: Region, selection, span
 A Comment nested under another Comment. Replies share the parent's anchor and cannot be nested further.
 _Avoid_: Thread, child comment
 
+**Internal Comment**:
+A Comment only Members see: a Member switches it on when writing; its Replies are internal too. Reviewers on a Review Link never see, count, reach or hear of it.
+_Avoid_: Private comment, hidden comment, note
+
 **Resolved**:
 A state on a top-level Comment meaning the editor considers it handled. Replies are not resolved individually.
 _Avoid_: Done, closed, completed
@@ -220,6 +224,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Asset | Asset |
 | Version, Version Number, Version Stack | Version, Versionsnummer, Versionsstapel |
 | Comment, Reply | Kommentar, Antwort |
+| Internal Comment | Interner Kommentar (the switch: „Intern“) |
 | Frame, Range | Frame, Bereich |
 | Resolved (and its opposite) | Erledigt (Offen) |
 | Member, Reviewer | Mitglied, Reviewer |

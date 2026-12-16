@@ -42,8 +42,8 @@ export const useCommentsStore = defineStore('comments', {
 		seenUntil: 0,
 		/** The thread last clicked, revealed or opened on the Waveform, lifted out in the list and ringed on the Waveform, as Frame.io does */
 		selected: null,
-		/** The Comment being written: the field under the list and the one at the Waveform (N12) show the same text and files */
-		draft: { body: '', files: [] },
+		/** The Comment being written: the field under the list and the one at the Waveform (N12) show the same text, files and Internal switch (story 196) */
+		draft: { body: '', files: [], internal: false },
 		/** Replies being written, by the Comment they answer, kept while the list's field for them is closed */
 		replies: {},
 		/** The Comment whose Reply field the list opens and focuses next: Reply on a circle's card (#273) */
@@ -172,10 +172,11 @@ export const useCommentsStore = defineStore('comments', {
 		 * @param {number|null} fields.parentId - the Comment it replies to
 		 * @param {Array|null} fields.annotation - its Drawing
 		 * @param {File[]} fields.files - what to attach
+		 * @param {boolean} fields.internal - only Members see it (story 196); a Reply takes it from its Comment
 		 * @return {Promise<object>} the Comment as it ended up
 		 */
-		async add({ inFrame, outFrame = null, body, parentId = null, annotation = null, files = [] }) {
-			let comment = await createComment(this.versionId, { inFrame, outFrame, body, parentId, annotation })
+		async add({ inFrame, outFrame = null, body, parentId = null, annotation = null, files = [], internal = false }) {
+			let comment = await createComment(this.versionId, { inFrame, outFrame, body, parentId, annotation, internal })
 			this.comments = mergeComments(this.comments, [comment], null)
 			for (const file of files) {
 				try {
