@@ -180,7 +180,8 @@ test.describe('Review view', () => {
 			await expect(page.locator('.deliver-player__still image')).toHaveCount(1)
 			await expect(page.locator('.deliver-player__notice')).toHaveCount(0)
 			const comment = page.locator('.deliver-comment', { hasText: 'look here' })
-			await comment.getByRole('button').first().click()
+			// Its timecode, not the ⋯ before it, which every Comment has for Copy link (#394)
+			await comment.locator('.deliver-comment__anchor').click()
 			await expect(page.locator('.deliver-player__timecode')).not.toContainText('00:00:00:00')
 			await expect(page.getByRole('textbox', { name: /omment/ })).toHaveCount(0)
 
@@ -533,6 +534,129 @@ test.describe('Review view', () => {
 		await page.getByRole('menuitemradio', { name: 'Approve this Version' }).click()
 		await expect(page.locator('.deliver-approval__people li')).toHaveCount(1)
 		await expect(page.locator('.deliver-approval__menu button')).toContainText('Approved')
+	})
+
+	test('filters the Comment list by who wrote, attachments and Drawing, sorts it by author, and so on a phone and a Review Link (#395)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const mate = await playwright.request.newContext({ baseURL: URL, httpCredentials: { username: MATE, password: MATE_PASSWORD, send: 'always' }, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-filter-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		expect((await api.post('/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json', { form: { path: `/${name}`, shareType: 0, shareWith: MATE, permissions: 17 } })).ok()).toBe(true)
+		const { id } = (await (await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const contexts = []
+		try {
+			const version = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets[0].versions[0].id
+			const post = async (as, data) => (await (await as.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`, { data })).json()).ocs.data
+			// The mate's Comment comes first on the timeline, with a file; the Member's two after it, one with a Drawing and one the mate replied to
+			const withFile = await post(mate, { inFrame: 0, body: 'mate with file' })
+			expect((await mate.post(`/ocs/v2.php/apps/deliver/api/v1/comments/${withFile.id}/attachments?format=json`, { multipart: { file: { name: 'still.png', mimeType: 'image/png', buffer: Buffer.from('not really a picture') } } })).ok()).toBe(true)
+			const plain = await post(api, { inFrame: 1, body: 'mine plain' })
+			await post(api, { inFrame: 2, body: 'mine drawn', annotation: [{ tool: 'box', color: '#ff0000', points: [[0.1, 0.1], [0.5, 0.5]] }] })
+			await post(mate, { inFrame: 1, body: 'mate replies', parentId: plain.id })
+
+			const shown = (on) => on.locator('.deliver-comments__list > .deliver-comment').evaluateAll((all) => all.map((each) => each.querySelector('.deliver-comment__body')?.innerText.trim()))
+			const filter = (on) => on.locator('button.deliver-comments__show, .deliver-comments__show button')
+			const count = (on) => on.locator('.deliver-comments__count')
+
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect.poll(() => shown(page)).toEqual(['mate with file', 'mine plain', 'mine drawn'])
+			await expect(count(page)).toHaveCount(0)
+			await filter(page).click()
+			await expect(page.getByText('Written by', { exact: true })).toBeVisible()
+			const desktop = await page.locator('[role^=menuitem]').evaluateAll((all) => all.filter((each) => each.checkVisibility())
+				.map((each) => [each.getAttribute('role'), each.innerText.replace(/\s+/g, ' ').trim(), each.getAttribute('aria-checked')]))
+			// Mark all as seen follows while the mate's Comments are Unseen
+			expect(desktop.slice(0, 7).map(([role, text]) => [role, text])).toEqual([
+				['menuitemradio', 'All Comments'],
+				['menuitemradio', 'Unresolved'],
+				['menuitemradio', 'Resolved'],
+				['menuitemcheckbox', 'With attachments'],
+				['menuitemcheckbox', 'With a drawing'],
+				['menuitemcheckbox', expect.stringMatching(/deliver-e2e$/)],
+				['menuitemcheckbox', expect.stringMatching(/Mara Mate$/)],
+			])
+			// The on/offs leave the menu open and combine; the count says how many of all show
+			await page.getByRole('menuitemcheckbox', { name: 'With attachments' }).click()
+			await expect.poll(() => shown(page)).toEqual(['mate with file'])
+			await expect(count(page)).toHaveText('1 of 3')
+			await page.getByRole('menuitemcheckbox', { name: 'With a drawing' }).click()
+			await expect(page.locator('.deliver-comments__empty')).toHaveText('No Comment matches.')
+			await expect(count(page)).toHaveText('0 of 3')
+			await page.getByRole('menuitemcheckbox', { name: 'With attachments' }).click()
+			await expect.poll(() => shown(page)).toEqual(['mine drawn'])
+			await expect(filter(page)).toHaveText('With a drawing')
+			await page.getByRole('menuitemcheckbox', { name: 'With a drawing' }).click()
+			// A person shows what they wrote and what they replied to
+			await page.getByRole('menuitemcheckbox', { name: /Mara Mate$/ }).click()
+			await expect.poll(() => shown(page)).toEqual(['mate with file', 'mine plain'])
+			await expect(filter(page)).toHaveText('Mara Mate')
+			await expect(count(page)).toHaveText('2 of 3')
+			await page.keyboard.press('Escape')
+			// By author, each one's in timeline order
+			await page.getByRole('button', { name: 'Sort by: In timeline order' }).click()
+			await page.getByRole('menuitemradio', { name: 'Author' }).click()
+			await expect.poll(() => shown(page)).toEqual(['mine plain', 'mate with file'])
+			await filter(page).click()
+			await page.getByRole('menuitemcheckbox', { name: /Mara Mate$/ }).click()
+			await page.keyboard.press('Escape')
+			await expect.poll(() => shown(page)).toEqual(['mine plain', 'mine drawn', 'mate with file'])
+			await expect(count(page)).toHaveCount(0)
+
+			// On a phone the same entries in a sheet, whose on/offs leave it open
+			const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+			contexts.push(phone)
+			const small = await phone.newPage()
+			await login(small)
+			await small.goto(`/apps/deliver/versions/${version}`)
+			const grabber = small.locator('.deliver-layout__grabber')
+			await grabber.tap()
+			await grabber.tap()
+			await expect(small.locator('.deliver-layout--up')).toHaveCount(1)
+			await filter(small).tap()
+			const sheet = small.locator('.deliver-sheet').getByRole('dialog', { name: 'Filter' })
+			await expect(sheet).toBeVisible()
+			await expect(sheet.getByText('Written by', { exact: true })).toBeVisible()
+			const onPhone = await small.locator('[role^=menuitem]').evaluateAll((all) => all.filter((each) => each.checkVisibility())
+				.map((each) => [each.getAttribute('role'), each.innerText.replace(/\s+/g, ' ').trim(), each.getAttribute('aria-checked')]))
+			expect(onPhone.slice(0, 7)).toEqual(desktop.slice(0, 7))
+			await small.getByRole('menuitemcheckbox', { name: 'With attachments' }).tap()
+			await expect(small.getByRole('menuitemcheckbox', { name: 'With attachments' })).toHaveAttribute('aria-checked', 'true')
+			await expect(sheet).toBeVisible()
+			await small.keyboard.press('Escape')
+			await expect(sheet).toHaveCount(0)
+			await expect.poll(() => shown(small)).toEqual(['mate with file'])
+			await expect(filter(small)).toHaveText('With attachments')
+
+			// A Reviewer on a Review Link filters by the Members, and they by the Reviewer
+			const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}/links?format=json`)).json()).ocs.data
+			const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+			contexts.push(visitor)
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
+			await reviewer.locator('#deliver-reviewer-name').fill('Rita')
+			await reviewer.getByRole('button', { name: 'Start reviewing' }).click()
+			await reviewer.locator('#deliver-comment-body').fill('from the client')
+			await reviewer.locator('.deliver-comments__form button[title="Send (Enter)"]').click()
+			await expect.poll(() => shown(reviewer)).toEqual(['mate with file', 'from the client', 'mine plain', 'mine drawn'])
+			await filter(reviewer).click()
+			await reviewer.getByRole('menuitemcheckbox', { name: /Rita$/ }).click()
+			await reviewer.getByRole('menuitemcheckbox', { name: /deliver-e2e$/ }).click()
+			await expect.poll(() => shown(reviewer)).toEqual(['from the client', 'mine plain', 'mine drawn'])
+			await expect(filter(reviewer)).toHaveText('2 people')
+			await page.reload()
+			await filter(page).click()
+			await page.getByRole('menuitemcheckbox', { name: /Rita$/ }).click()
+			await expect.poll(() => shown(page)).toEqual(['from the client'])
+		} finally {
+			await Promise.all(contexts.map((each) => each.close()))
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+			await mate.dispose()
+		}
 	})
 
 	test('compares two Versions in step', async ({ playwright }) => {
@@ -1157,6 +1281,75 @@ test.describe('Review view', () => {
 		await api.dispose()
 	})
 
+	test('a Comment\'s link opens the Review view paused at its Frame or Range with the Comment selected, for a Member and through a Review Link without the Personal Link\'s key (#394)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
+		const newest = Math.max(...project.ocs.data.assets[0].versions.map((each) => each.id))
+		const post = async (data) => (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${newest}/comments?format=json`, { data })).json()).ocs.data
+		const early = await post({ inFrame: 5, body: 'linked early' })
+		const range = await post({ inFrame: 50, outFrame: 75, body: 'linked range' })
+		const reply = await post({ inFrame: 50, body: 'linked reply', parentId: range.id })
+		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
+		const invited = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}/reviewers?format=json`, { data: { name: 'Linda ' + randomBytes(3).toString('hex') } })).json()).ocs.data
+		const key = new globalThis.URL(invited.link).searchParams.get('r')
+		expect(key).toBeTruthy()
+
+		/** Copies a Comment's link from its menu and hands back what went to the clipboard */
+		const copied = async (target, body) => {
+			await target.evaluate(() => {
+				const select = HTMLTextAreaElement.prototype.select
+				HTMLTextAreaElement.prototype.select = function() {
+					window.deliverCopied = this.value
+					return select.call(this)
+				}
+			})
+			await target.locator('.deliver-comment', { hasText: body }).locator('.deliver-comment__head').first().getByRole('button', { name: 'Actions' }).click()
+			await target.getByRole('menuitem', { name: 'Copy link' }).click()
+			await expect(target.getByText('Link copied', { exact: true })).toBeVisible()
+			return target.evaluate(() => window.deliverCopied)
+		}
+		/** The player stands paused at that many seconds and the list has the Comment selected */
+		const standsAt = async (target, seconds, body) => {
+			const video = target.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeCloseTo(seconds, 1)
+			expect(await video.evaluate((element) => element.paused)).toBe(true)
+			await expect(target.locator('.deliver-comment--selected')).toHaveCount(1)
+			await expect(target.locator('.deliver-comment--selected > .deliver-comment__content > .deliver-comment__body')).toHaveText(body)
+			// Opened once: a reload or the next Version shows the Version alone
+			expect(new globalThis.URL(target.url()).searchParams.has('comment')).toBe(false)
+		}
+
+		// A Member copies the Review view's address of the Comment
+		await page.goto(`/apps/deliver/versions/${newest}`)
+		const origin = new globalThis.URL(page.url()).origin
+		expect(await copied(page, 'linked range')).toBe(`${origin}/apps/deliver/versions/${newest}?comment=${range.id}`)
+		await page.goto(`/apps/deliver/versions/${newest}?comment=${range.id}`)
+		await standsAt(page, 2, 'linked range')
+		// A Reply's link opens its thread
+		await page.goto(`/apps/deliver/versions/${newest}?comment=${reply.id}`)
+		await standsAt(page, 2, 'linked range')
+
+		// A Reviewer on their Personal Link copies the Review Link's address, without their key
+		const guest = await browser.newContext({ baseURL: BROWSER_URL })
+		const reviewer = await guest.newPage()
+		await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${newest}?r=${encodeURIComponent(key)}`)
+		const shared = await copied(reviewer, 'linked early')
+		expect(shared).toBe(`${origin}/apps/deliver/s/${link.token}/versions/${newest}?comment=${early.id}`)
+		await guest.close()
+
+		// Someone else on the same link opens it there
+		const other = await browser.newContext({ baseURL: BROWSER_URL })
+		const opener = await other.newPage()
+		await opener.goto(shared.replace(origin, ''))
+		await standsAt(opener, 0.2, 'linked early')
+		await other.close()
+
+		for (const each of [early, range]) {
+			expect((await api.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${each.id}?format=json`)).ok()).toBe(true)
+		}
+		await api.delete(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}?format=json`)
+		await api.dispose()
 	test('the Frame under the playhead downloads as PNG named after the file and its timecode, where the person may download (#396)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const name = 'deliver-e2e-frame-' + randomBytes(4).toString('hex')
@@ -2171,7 +2364,7 @@ test.describe('The bar on a phone', () => {
 		await desktop.close()
 		expect(onDesktop.undecided.map(([role, , checked]) => [role, checked])).toEqual([['menuitemradio', 'false'], ['menuitemradio', 'false']])
 		expect(onDesktop.picker).toHaveLength(2)
-		expect(onDesktop.comment.map(([, text]) => text)).toEqual(['Edit', 'Delete'])
+		expect(onDesktop.comment.map(([, text]) => text)).toEqual(['Copy link', 'Edit', 'Delete'])
 		expect(onDesktop.stack.map(([text]) => text)).toContain('Unstack into its own Asset')
 
 		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: { width: 393, height: 852 } })

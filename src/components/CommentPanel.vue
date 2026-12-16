@@ -1,10 +1,12 @@
 <script setup>
 import filterIcon from '@mdi/svg/svg/chevron-down.svg?raw'
+import drawingIcon from '@mdi/svg/svg/draw.svg?raw'
 import searchIcon from '@mdi/svg/svg/magnify.svg?raw'
-import sortIcon from '@mdi/svg/svg/sort.svg?raw'
+import attachmentIcon from '@mdi/svg/svg/paperclip.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, nextTick, ref, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -13,6 +15,9 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import CommentComposer from './CommentComposer.vue'
 import CommentItem from './CommentItem.vue'
 import ContextMenu from './ContextMenu.vue'
+import PersonAvatar from './PersonAvatar.vue'
+import SortMenu from './SortMenu.vue'
+import { COMMENT_SORTS, commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, SHOW_LABELS, sortComments } from '../lib/commentFilter.js'
 import { t } from '../lib/l10n.js'
 import { useCommentsStore } from '../store/comments.js'
 
@@ -37,22 +42,45 @@ const emit = defineEmits(['jump', 'claim', 'posted', 'left', 'draw', 'range', 'c
 const store = useCommentsStore()
 /** A phone has no keyboard shortcuts to hint at */
 const isMobile = useIsMobile()
-const newest = ref(false)
-/** Which Comments the list shows: all, open or resolved */
-const show = ref('all')
-const SHOW = {
-	all: t('deliver', 'All Comments'),
-	open: t('deliver', 'Unresolved'),
-	resolved: t('deliver', 'Resolved'),
+/** The list's order: by Frame, newest first or by author (story 193) */
+const sort = ref('frame')
+/** Which Comments the list shows: by state, by who took part, with attachments or a Drawing, and the search's words, together */
+const filter = ref({ ...NO_FILTER })
+/** Who wrote a Comment or a Reply here; picking some shows only what they took part in */
+const people = computed(() => commenters(store.threads))
+/** Where more than one commented, or someone is picked, so the pick can be taken back on a Version only they commented on */
+const offered = computed(() => offersPeople(filter.value, store.threads))
+const filterLabel = computed(() => filterName(filter.value, store.threads))
+/** Whether to say how many of the Comments the list shows */
+const narrowed = computed(() => filtering(filter.value, store.threads) || filter.value.query.trim() !== '')
+
+/**
+ * @param {string} key - one person, as personKey has them
+ */
+function togglePerson(key) {
+	const picked = filter.value.people
+	filter.value.people = picked.includes(key) ? picked.filter((each) => each !== key) : [...picked, key]
 }
-/** On a phone the filter opens as a sheet from below (#343) */
-const filtering = ref(false)
+
+/** On a phone the filter opens as a sheet from below (#343); the state's choices close it, the rest are on/off and leave it open */
+const filterOpen = ref(false)
 const filterItems = computed(() => [
-	...Object.entries(SHOW).map(([id, label]) => ({ label, checked: show.value === id, action: () => { show.value = id } })),
+	...Object.entries(SHOW_LABELS).map(([id, label]) => ({ label, checked: filter.value.show === id, action: () => { filter.value.show = id } })),
+	{ label: t('deliver', 'With attachments'), icon: attachmentIcon, group: 'kinds', checked: filter.value.attachments, keepOpen: true, action: () => { filter.value.attachments = !filter.value.attachments } },
+	{ label: t('deliver', 'With a drawing'), icon: drawingIcon, checked: filter.value.drawing, keepOpen: true, action: () => { filter.value.drawing = !filter.value.drawing } },
+	...(offered.value ? people.value : []).map(({ key, author }, index) => ({
+		key,
+		label: author.name,
+		author,
+		group: 'people',
+		caption: index === 0 ? t('deliver', 'Written by') : undefined,
+		checked: filter.value.people.includes(key),
+		keepOpen: true,
+		action: () => togglePerson(key),
+	})),
 	store.unseenCount && { label: t('deliver', 'Mark all as seen'), group: 'seen', action: () => store.clearUnseen() },
 ].filter(Boolean))
 const searching = ref(false)
-const query = ref('')
 const composer = ref(null)
 const reviewerName = ref('')
 const reviewerEmail = ref('')
@@ -70,37 +98,35 @@ watch(() => store.me, (me) => {
 	}
 }, { immediate: true })
 
-/**
- * @param {object} thread - a Comment with its Replies
- * @return {boolean} whether it, or a Reply, holds the search words
- */
-function matches(thread) {
-	const words = query.value.trim().toLowerCase()
-	return words === '' || [thread, ...thread.replies]
-		.some((each) => (each.body + ' ' + each.author.name).toLowerCase().includes(words))
-}
+const threads = computed(() => sortComments(filterComments(store.threads, filter.value), sort.value))
 
-const threads = computed(() => {
-	const list = store.threads.filter((thread) => (show.value === 'all' || thread.resolved === (show.value === 'resolved')) && matches(thread))
-	return newest.value ? [...list].sort((a, b) => b.createdAt - a.createdAt) : list
+/** Why the list is empty: no Comments yet, or none that pass the search or the filter */
+const emptyText = computed(() => {
+	if (!store.threads.length) {
+		return readOnly.value || isMobile.value ? t('deliver', 'No Comments yet.') : t('deliver', 'No Comments yet. Press C while playing to comment on the current Frame.')
+	}
+	if (filter.value.query.trim() || filtering({ ...filter.value, show: 'all' }, store.threads)) {
+		return t('deliver', 'No Comment matches.')
+	}
+	return filter.value.show === 'open' ? t('deliver', 'Everything is resolved.') : t('deliver', 'Nothing resolved yet.')
 })
 
 const list = ref(null)
 
 /**
  * Brings a Comment into view and marks it for a moment, for a jump to it;
- * where the search or the filter hides it, that goes, so it is there (#273)
+ * where the search or a part of the filter hides it, that goes, so it is there (#273)
  *
  * @param {number} id - the Comment
  */
 async function reveal(id) {
 	const thread = store.threads.find((each) => each.id === id)
-	if (thread && !matches(thread)) {
-		searching.value = false
-		query.value = ''
-	}
-	if (thread && show.value !== 'all' && thread.resolved !== (show.value === 'resolved')) {
-		show.value = 'all'
+	if (thread) {
+		const words = filter.value.query
+		filter.value = loosen(filter.value, thread, store.threads)
+		if (filter.value.query !== words) {
+			searching.value = false
+		}
 	}
 	await nextTick()
 	const item = list.value?.querySelector(`[data-comment="${id}"]`)
@@ -166,40 +192,72 @@ function claim() {
 			<template v-if="isMobile">
 				<NcButton
 					variant="tertiary"
-					class="deliver-comments__show deliver-caret-after"
+					class="deliver-comments__show deliver-comments__show--phone deliver-caret-after"
 					aria-haspopup="dialog"
-					@click="filtering = true">
+					:title="filterLabel"
+					@click="filterOpen = true">
 					<template #icon>
 						<NcIconSvgWrapper :svg="filterIcon" />
 					</template>
-					{{ SHOW[show] }}
+					{{ filterLabel }}
 				</NcButton>
 				<ContextMenu
-					v-if="filtering"
+					v-if="filterOpen"
 					:x="0"
 					:y="0"
 					:title="t('deliver', 'Filter')"
 					:items="filterItems"
-					@close="filtering = false" />
+					@close="filterOpen = false" />
 			</template>
 			<NcActions
 				v-else
 				variant="tertiary"
 				class="deliver-comments__show deliver-caret-after"
-				:menuName="SHOW[show]"
+				:menuName="filterLabel"
+				:title="filterLabel"
 				:aria-label="t('deliver', 'Filter')">
 				<template #icon>
 					<NcIconSvgWrapper :svg="filterIcon" />
 				</template>
 				<NcActionButton
-					v-for="(label, id) in SHOW"
+					v-for="(label, id) in SHOW_LABELS"
 					:key="id"
-					:modelValue="show === id"
+					:modelValue="filter.show === id"
 					type="radio"
 					closeAfterClick
-					@click="show = id">
+					@click="filter.show = id">
 					{{ label }}
 				</NcActionButton>
+				<NcActionSeparator />
+				<NcActionButton v-model="filter.attachments" type="checkbox">
+					<template #icon>
+						<NcIconSvgWrapper :svg="attachmentIcon" />
+					</template>
+					{{ t('deliver', 'With attachments') }}
+				</NcActionButton>
+				<NcActionButton v-model="filter.drawing" type="checkbox">
+					<template #icon>
+						<NcIconSvgWrapper :svg="drawingIcon" />
+					</template>
+					{{ t('deliver', 'With a drawing') }}
+				</NcActionButton>
+				<!-- Picking nobody shows everyone's; one person alone has nothing to pick from -->
+				<template v-if="offered">
+					<NcActionCaption :name="t('deliver', 'Written by')" />
+					<NcActionButton
+						v-for="{ key, author } in people"
+						:key="key"
+						:modelValue="filter.people.includes(key)"
+						type="checkbox"
+						@click="togglePerson(key)">
+						<template #icon>
+							<span class="deliver-comments__avatar">
+								<PersonAvatar :author="author" :size="20" />
+							</span>
+						</template>
+						{{ author.name }}
+					</NcActionButton>
+				</template>
 				<template v-if="store.unseenCount">
 					<NcActionSeparator />
 					<NcActionButton @click="store.clearUnseen()">
@@ -211,22 +269,19 @@ function claim() {
 				{{ store.unseenCount }}
 			</span>
 			<span class="deliver-comments__spacer" />
-			<NcButton
-				variant="tertiary"
-				:pressed="newest"
-				:aria-label="newest ? t('deliver', 'Newest first') : t('deliver', 'In timeline order')"
-				:title="newest ? t('deliver', 'Newest first') : t('deliver', 'In timeline order')"
-				@click="newest = !newest">
-				<template #icon>
-					<NcIconSvgWrapper :svg="sortIcon" />
-				</template>
-			</NcButton>
+			<span
+				v-if="narrowed"
+				class="deliver-comments__count"
+				:title="t('deliver', '{shown} of {total} Comments shown', { shown: threads.length, total: store.threads.length })">
+				{{ t('deliver', '{shown} of {total}', { shown: threads.length, total: store.threads.length }) }}
+			</span>
+			<SortMenu v-model="sort" :sorts="COMMENT_SORTS" iconOnly />
 			<NcButton
 				variant="tertiary"
 				:pressed="searching"
 				:aria-label="t('deliver', 'Search Comments')"
 				:title="t('deliver', 'Search Comments')"
-				@click="searching = !searching; query = ''">
+				@click="searching = !searching; filter.query = ''">
 				<template #icon>
 					<NcIconSvgWrapper :svg="searchIcon" />
 				</template>
@@ -235,12 +290,12 @@ function claim() {
 		</div>
 		<input
 			v-if="searching"
-			v-model="query"
+			v-model="filter.query"
 			v-focus
 			class="deliver-comments__search"
 			type="search"
 			:placeholder="t('deliver', 'Search Comments')"
-			@keydown.esc="searching = false; query = ''">
+			@keydown.esc="searching = false; filter.query = ''">
 
 		<ul v-if="threads.length" ref="list" class="deliver-comments__list">
 			<CommentItem
@@ -254,9 +309,7 @@ function claim() {
 				@jump="emit('jump', $event)" />
 		</ul>
 		<p v-else class="deliver-comments__empty">
-			{{ store.threads.length
-				? (query ? t('deliver', 'No Comment matches.') : (show === 'open' ? t('deliver', 'Everything is resolved.') : t('deliver', 'Nothing resolved yet.')))
-				: (readOnly || isMobile ? t('deliver', 'No Comments yet.') : t('deliver', 'No Comments yet. Press C while playing to comment on the current Frame.')) }}
+			{{ emptyText }}
 		</p>
 
 		<CommentComposer
@@ -349,6 +402,34 @@ function claim() {
 .deliver-comments__show :deep(.button-vue),
 .button-vue.deliver-comments__show {
 	font-weight: normal;
+}
+
+/* A long filter's name is cut; its title has it whole. On a phone it stays clear of the grabber in the middle of the row */
+.deliver-comments__show {
+	min-width: 0;
+	max-width: 60%;
+}
+
+.button-vue.deliver-comments__show--phone {
+	max-width: calc(50% - 44px);
+}
+
+/* A person's avatar where the menu's other entries have their icon */
+.deliver-comments__avatar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--default-clickable-area);
+	height: var(--default-clickable-area);
+}
+
+.deliver-comments__count {
+	flex: none;
+	padding: 0 var(--default-grid-baseline);
+	color: var(--color-text-maxcontrast);
+	font-size: 13px;
+	white-space: nowrap;
 }
 
 .deliver-comments__unseen {
