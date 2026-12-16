@@ -62,8 +62,8 @@ class SearchService {
 		$limit = max(1, min(self::MAX_LIMIT, $limit));
 		$home = $this->root->getUserFolder($uid);
 		return [
-			'projects' => $this->collect(fn (int $count, int $offset) => $this->projects->search($text, $count, $offset), fn (array $page) => $this->projectHits($uid, $page), $limit),
-			'assets' => $this->collect(fn (int $count, int $offset) => $this->assets->search($text, $count, $offset), fn (array $page) => $this->assetHits($uid, $home, $page), $limit),
+			'projects' => $this->collect(fn (int $count, int $offset) => $this->projects->search($text, $count, $offset), fn (array $page) => $this->projectHits($uid, $text, $page), $limit),
+			'assets' => $this->collect(fn (int $count, int $offset) => $this->assets->search($text, $count, $offset), fn (array $page) => $this->assetHits($uid, $text, $home, $page), $limit),
 			'comments' => $this->collect(fn (int $count, int $offset) => $this->comments->search($text, $count, $offset), fn (array $page) => $this->commentHits($uid, $home, $page), $limit),
 		];
 	}
@@ -90,10 +90,14 @@ class SearchService {
 	}
 
 	/**
+	 * Each Project the Member sees whose name, as they see it, holds the
+	 * text: the database also matched the folder's name as its owner has it,
+	 * which a share may show under another.
+	 *
 	 * @param list<Project> $page
 	 * @return list<array<string, mixed>>
 	 */
-	private function projectHits(string $uid, array $page): array {
+	private function projectHits(string $uid, string $text, array $page): array {
 		$hits = [];
 		foreach ($page as $candidate) {
 			try {
@@ -101,30 +105,39 @@ class SearchService {
 			} catch (NotFoundException) {
 				continue;
 			}
-			$hits[] = $this->ref($project, $folder) + ['folder' => $project->getFolderId() !== null];
+			$ref = $this->ref($project, $folder);
+			if (self::holds($ref['name'], $text)) {
+				$hits[] = $ref + ['folder' => $project->getFolderId() !== null];
+			}
 		}
 		return $hits;
 	}
 
 	/**
-	 * Each Asset with a Version the Member reaches; a hit opens the newest of those.
+	 * Each Asset with a Version the Member reaches, whose name as the
+	 * Project page shows it, or the file name of a Version they reach, holds
+	 * the text: the database matched every Version's file name, and one they
+	 * cannot open must not be told by a hit. A hit opens the newest Version
+	 * they reach.
 	 *
 	 * @param list<Asset> $page
 	 * @return list<array<string, mixed>>
 	 */
-	private function assetHits(string $uid, Folder $home, array $page): array {
+	private function assetHits(string $uid, string $text, Folder $home, array $page): array {
 		$stacks = $this->stacks(array_map(static fn (Asset $asset) => $asset->getId(), $page));
 		$reached = $this->service->reachable($uid, array_merge(...array_values($stacks)));
 		$hits = [];
 		foreach ($page as $asset) {
 			$stack = $stacks[$asset->getId()] ?? [];
-			$opens = array_values(array_filter($stack, static fn (Version $version) => isset($reached[$version->getId()])))[0] ?? null;
-			if ($opens === null) {
+			$theirs = array_values(array_filter($stack, static fn (Version $version) => isset($reached[$version->getId()])));
+			$name = $this->nameOf($asset, $stack);
+			if ($theirs === [] || (!self::holds($name, $text) && array_filter($theirs, static fn (Version $version) => self::holds($version->getName(), $text)) === [])) {
 				continue;
 			}
+			$opens = $theirs[0];
 			$hits[] = [
 				'id' => $asset->getId(),
-				'name' => $this->nameOf($asset, $stack),
+				'name' => $name,
 				'versionId' => $opens->getId(),
 				'number' => $opens->getNumber(),
 				'fileId' => $opens->getFileId(),
@@ -220,6 +233,11 @@ class SearchService {
 	 */
 	private function nameOf(Asset $asset, array $stack): string {
 		return $asset->getNameOverride() ?? (isset($stack[0]) ? VersionNaming::assetName($stack[0]->getName()) : '');
+	}
+
+	/** Whether the text is in it, case aside, as the database's case-insensitive LIKE */
+	private static function holds(string $haystack, string $text): bool {
+		return mb_stripos($haystack, $text) !== false;
 	}
 
 	/** @return array{id: int, name: string, none: bool, archived: bool} */

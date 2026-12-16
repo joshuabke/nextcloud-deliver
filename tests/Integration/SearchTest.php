@@ -92,11 +92,7 @@ class SearchTest extends TestCase {
 		self::assertSame(['projects' => [], 'assets' => [], 'comments' => []], $this->search($this->guest, $this->word), 'another user\'s Project never shows, nor anything in it');
 
 		// Shared on its own, one file brings its Comments along, and its Project, not the rest
-		$shared = $this->owner->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
-			'path' => "/spot/{$this->word}_cut.mp4", 'shareType' => 0, 'shareWith' => $this->guestId, 'permissions' => 1,
-		]);
-		self::assertSame(200, $shared['status'], json_encode($shared['data']));
-		$this->shareIds[] = (int)$shared['data']['id'];
+		$this->share("spot/{$this->word}_cut.mp4");
 		$theirs = $this->search($this->guest, $this->word);
 		self::assertSame([$project], array_column($theirs['projects'], 'id'));
 		self::assertSame([$cut['assetId']], array_column($theirs['assets'], 'id'));
@@ -110,6 +106,37 @@ class SearchTest extends TestCase {
 		// A Deleted Project is found by nobody (ADR 0015)
 		self::assertSame(200, $this->owner->ocs('DELETE', "/projects/$project")['status']);
 		self::assertSame(['projects' => [], 'assets' => [], 'comments' => []], $this->search($this->owner, $this->word));
+	}
+
+	public function testAVersionOrNameTheMemberDoesNotSeeIsNeverTold(): void {
+		$project = $this->owner->ocs('POST', '/projects', ['name' => 'Spot'])['data']['id'];
+		// The first Version's file name holds the word, the newest one's, which names the Asset, does not
+		$old = $this->enable("spot/{$this->word}_cut.mp4", $project);
+		$this->owner->put('spot/cut_v2.mp4', 'not really a video');
+		$newest = $this->owner->ocs('POST', '/assets', ['fileId' => $this->owner->fileId('spot/cut_v2.mp4'), 'assetId' => $old['assetId']]);
+		self::assertSame([201, $old['assetId']], [$newest['status'], $newest['data']['assetId']], json_encode($newest['data']));
+		self::assertSame([['cut', $newest['data']['versionId']]], array_map(static fn (array $hit) => [$hit['name'], $hit['versionId']], $this->search($this->owner, $this->word)['assets']), 'found by an older Version\'s file name');
+
+		// Shared only the newest file: the guest sees the Asset, not the older file's name
+		$this->share('spot/cut_v2.mp4');
+		self::assertSame([['cut', $newest['data']['versionId']]], array_map(static fn (array $hit) => [$hit['name'], $hit['versionId']], $this->search($this->guest, 'cut')['assets']));
+		self::assertSame([], $this->search($this->guest, $this->word)['assets'], 'the name of a file they cannot open tells nothing');
+
+		// A Folder Project is found by its name as the Member has the folder
+		$this->owner->mkdir("{$this->word}_folder");
+		$folder = $this->owner->ocs('POST', '/projects', ['folderId' => $this->owner->fileId("{$this->word}_folder")]);
+		self::assertSame(201, $folder['status'], json_encode($folder['data']));
+		$this->share("{$this->word}_folder");
+		self::assertSame([$folder['data']['id']], array_column($this->search($this->guest, $this->word)['projects'], 'id'));
+		$this->guest->move("{$this->word}_folder", 'renamed');
+		self::assertSame([], $this->search($this->guest, $this->word)['projects'], 'under another name in their Files, not by the owner\'s');	}
+
+	private function share(string $path): void {
+		$shared = $this->owner->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
+			'path' => "/$path", 'shareType' => 0, 'shareWith' => $this->guestId, 'permissions' => 1,
+		]);
+		self::assertSame(200, $shared['status'], json_encode($shared['data']));
+		$this->shareIds[] = (int)$shared['data']['id'];
 	}
 
 	public function testPercentAndUnderscoreAreTakenLiterallyAndOneLetterFindsNothing(): void {
