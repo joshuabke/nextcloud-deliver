@@ -184,9 +184,12 @@ class VersionMapper extends Mapper {
 	}
 
 	/**
+	 * Versions nobody was told of yet, whose file is there, the newest first;
+	 * without those whose failure their Managers heard of, which only a
+	 * regeneration moves on, and those of Deleted and Archived Projects
+	 *
 	 * @param bool $skipAsked also leave out those for which a browser's pass was asked, which only its hand-in moves on
-	 * @return Version[] Versions nobody was told of yet, whose file is there, the newest first; without those whose
-	 *   failure their Managers heard of, which only a regeneration moves on, and those of Deleted and Archived Projects
+	 * @return Version[]
 	 */
 	public function findUntold(int $limit, bool $skipAsked): array {
 		$qb = $this->db->getQueryBuilder();

@@ -1405,10 +1405,11 @@ class DerivedMedia {
 	}
 
 	/**
-	 * A browser's pass at a Version without a Proxy reports that it is still
-	 * at it, also while it waits for its turn behind another, so that the
-	 * Version is not told of before its Thumbnail Strip and Waveform come
-	 * (story 201). A pass with a Proxy reports through proxyProgress.
+	 * A browser's pass at a Version reports that it is still at it, from
+	 * waiting for its turn behind another until the last of it is handed in,
+	 * so that the Version is not told of before its Thumbnail Strip and
+	 * Waveform come (story 201). While it makes and uploads a Proxy, it
+	 * reports through proxyProgress.
 	 */
 	public function passProgress(Version $version): void {
 		$this->versions->setPassAt($version->getId(), $this->time->getTime());
