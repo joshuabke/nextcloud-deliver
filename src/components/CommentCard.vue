@@ -3,6 +3,7 @@ import resolvedIcon from '@mdi/svg/svg/check-circle.svg?raw'
 import previousIcon from '@mdi/svg/svg/chevron-left.svg?raw'
 import nextIcon from '@mdi/svg/svg/chevron-right.svg?raw'
 import clockIcon from '@mdi/svg/svg/clock-outline.svg?raw'
+import internalIcon from '@mdi/svg/svg/lock-outline.svg?raw'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -111,6 +112,12 @@ onBeforeUnmount(() => {
 			<PersonAvatar :author="comment.author" :size="20" />
 			<span class="deliver-comment-card__author">{{ comment.author.name }}</span>
 			<NcIconSvgWrapper
+				v-if="comment.internal"
+				class="deliver-comment-card__internal"
+				:svg="internalIcon"
+				:size="16"
+				:name="t('deliver', 'Internal')" />
+			<NcIconSvgWrapper
 				v-if="comment.resolved"
 				class="deliver-comment-card__resolved"
 				:svg="resolvedIcon"
@@ -205,6 +212,11 @@ onBeforeUnmount(() => {
 	font-weight: bold;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.deliver-comment-card__internal {
+	flex: none;
+	color: var(--color-warning-text);
 }
 
 .deliver-comment-card__resolved {

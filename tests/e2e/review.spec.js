@@ -944,6 +944,59 @@ test.describe('Review view', () => {
 		await visitor.close()
 	})
 
+	test('a Member writes an Internal Comment that a Reviewer on the link never sees (#402)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-internal-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const { id } = (await (await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav) } })).json()).ocs.data
+		let visitor
+		try {
+			const version = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets[0].versions[0].id
+			const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}/links?format=json`)).json()).ocs.data
+
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			// Off at first; switched on, the field says so
+			const field = page.locator('#deliver-comment-body')
+			await field.fill('our cut is better')
+			const internal = page.locator('.deliver-comments__internal-switch input')
+			await expect(internal).not.toBeChecked()
+			await page.locator('.deliver-comments__internal-switch').click()
+			await expect(internal).toBeChecked()
+			await expect(page.locator('.deliver-comments__box .deliver-comments__internal')).toHaveText('Internal')
+			await page.locator('.deliver-comments__form button[title="Send (Enter)"]').click()
+			const posted = page.locator('.deliver-comment').filter({ hasText: 'our cut is better' })
+			await expect(posted.locator('.deliver-comment__internal')).toHaveText('Internal')
+			// Each Comment decides for itself: the next one starts open
+			await expect(internal).not.toBeChecked()
+			await expect(page.locator('.deliver-comments__box .deliver-comments__internal')).toHaveCount(0)
+			// Its Replies are internal too
+			await posted.getByRole('button', { name: 'Reply' }).click()
+			await expect(posted.getByPlaceholder('Write an internal Reply')).toBeVisible()
+			await posted.getByRole('button', { name: 'Cancel' }).click()
+			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`, { data: { inFrame: 40, body: 'for the client' } })
+
+			visitor = await browser.newContext({ baseURL: BROWSER_URL })
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
+			await reviewer.locator('#deliver-reviewer-name').fill('Mara')
+			await reviewer.getByRole('button', { name: 'Start reviewing' }).click()
+			await expect(reviewer.locator('.deliver-comment').filter({ hasText: 'for the client' })).toBeVisible()
+			await expect(reviewer.locator('.deliver-comment')).toHaveCount(1)
+			await expect(reviewer.getByText('our cut is better')).toHaveCount(0)
+			// One circle on the bar, and no switch to write one
+			await expect(reviewer.locator('.deliver-player__circle')).toHaveCount(1)
+			await expect(reviewer.locator('.deliver-comments__internal-switch')).toHaveCount(0)
+		} finally {
+			await visitor?.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('the navigation lists a colleague\'s link and says who made it', async ({ playwright }) => {
 		const mate = await playwright.request.newContext({ baseURL: URL, httpCredentials: { username: MATE, password: MATE_PASSWORD, send: 'always' }, extraHTTPHeaders: ocsHeaders })
 		// Reading and resharing in Files is not Share in Deliver: the owner switches it on
