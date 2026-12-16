@@ -1,4 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { threadOf } from '../lib/commentLink.js'
 import { derivedPending, isStill } from '../lib/media.js'
 import { useCommentsStore } from '../store/comments.js'
 import { landscape, sheet } from './panel.js'
@@ -192,6 +193,30 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 	}
 
 	/**
+	 * Opens the Comment a link names, once its Version's Comments are in
+	 * (#394): the list comes out, as for Reply on a card, and the player
+	 * stands paused at its Frame or Range with the Comment selected in the
+	 * list; a Reply's link opens its thread.
+	 *
+	 * @param {number} id - the Comment or Reply
+	 * @return {Promise<boolean>} whether this Version has it
+	 */
+	async function openComment(id) {
+		const thread = threadOf(store.comments, id)
+		if (!thread) {
+			return false
+		}
+		openPanel?.()
+		sheet.aside.value = true
+		if (!landscape.value) {
+			sheet.level.value = Math.max(1, sheet.level.value)
+		}
+		await nextTick()
+		jump(thread)
+		return true
+	}
+
+	/**
 	 * Entering the Comment field stops playback, audio and video, as C does,
 	 * and pins the Frame of that moment (story 28). Where C, a long press, a
 	 * Range or typing already holds a place, as when the app itself focuses
@@ -305,5 +330,5 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		store.draft = { body: '', files: [] }
 	})
 
-	return { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, pin, hold, release, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange }
+	return { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, pin, hold, release, letGo, jump, reply, openComment, posted, drawing, draft, draw, range, markRange, clearRange }
 }

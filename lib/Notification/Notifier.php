@@ -57,10 +57,13 @@ class Notifier implements INotifier {
 		if (($p['body'] ?? '') !== '') {
 			$notification->setParsedMessage($p['body']);
 		}
-		// An automatic stack is kept or undone where Version Stacks are managed: in the Project view
-		$notification->setLink($notification->getSubject() === NotificationService::AUTO_STACK
-			? $this->urls->linkToRouteAbsolute('deliver.page.indexproject', ['id' => $p['projectId']])
-			: $this->urls->linkToRouteAbsolute('deliver.page.indexversion', ['id' => $p['versionId']]));
+		// An automatic stack is kept or undone where Version Stacks are managed: in the Project view;
+		// a Comment, Reply or mention opens at that Comment (#394)
+		$notification->setLink(match (true) {
+			$notification->getSubject() === NotificationService::AUTO_STACK => $this->urls->linkToRouteAbsolute('deliver.page.indexproject', ['id' => $p['projectId']]),
+			$notification->getObjectType() === 'comment' => $this->urls->linkToRouteAbsolute('deliver.page.indexversion', ['id' => $p['versionId'], 'comment' => $notification->getObjectId()]),
+			default => $this->urls->linkToRouteAbsolute('deliver.page.indexversion', ['id' => $p['versionId']]),
+		});
 		$notification->setIcon($this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg')));
 		return $notification;
 	}
