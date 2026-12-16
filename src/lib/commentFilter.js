@@ -129,7 +129,7 @@ export function filterName(filter, threads) {
 		filter.show === 'all' ? null : SHOW_LABELS[filter.show],
 		names.length === 1 ? names[0] : names.length > 1 ? n('deliver', '%n person', '%n people', names.length) : null,
 		filter.attachments ? t('deliver', 'With attachments') : null,
-		filter.drawing ? t('deliver', 'With a Drawing') : null,
+		filter.drawing ? t('deliver', 'With a drawing') : null,
 	].filter(Boolean)
 	return parts.length ? parts.join(', ') : SHOW_LABELS.all
 }

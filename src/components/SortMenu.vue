@@ -16,6 +16,8 @@ const sort = defineModel({ type: String, required: true })
 defineProps({
 	/** [{ id, label }] */
 	sorts: { type: Array, required: true },
+	/** A desktop's button as the icon alone, without the order's name, where room is short */
+	iconOnly: { type: Boolean, default: false },
 })
 
 const isMobile = useIsMobile()
@@ -56,8 +58,8 @@ const open = ref(false)
 	</template>
 	<NcActions
 		v-else
-		:menuName="sorts.find((each) => each.id === sort)?.label"
-		:title="t('deliver', 'Sort by')"
+		:menuName="iconOnly ? undefined : sorts.find((each) => each.id === sort)?.label"
+		:title="iconOnly ? t('deliver', 'Sort by: {order}', { order: sorts.find((each) => each.id === sort)?.label }) : t('deliver', 'Sort by')"
 		:aria-label="t('deliver', 'Sort by')"
 		variant="tertiary">
 		<template #icon>

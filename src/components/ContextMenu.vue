@@ -12,6 +12,7 @@ import BottomSheet from './BottomSheet.vue'
 import DueDate from './DueDate.vue'
 import MediaStill from './MediaStill.vue'
 import NameText from './NameText.vue'
+import PersonAvatar from './PersonAvatar.vue'
 import { errorMessage } from '../api.js'
 import { t } from '../lib/l10n.js'
 import { extensionOf } from '../lib/media.js'
@@ -23,7 +24,8 @@ const props = defineProps({
 	y: { type: Number, required: true },
 	/**
 	 * [{ label, icon, action or href (download: a filename to save it under), danger, disabled, group: where a phone begins a new group,
-	 * description: a line under the label, checked: a choice's mark (true or false; with keepOpen an on/off that leaves the menu open) }]
+	 * description: a line under the label, checked: a choice's mark (true or false; with keepOpen an on/off that leaves the menu open),
+	 * key: where two labels may be alike, author: whose avatar a sheet shows in place of an icon, caption: a heading a sheet shows over a group it begins }]
 	 */
 	items: { type: Array, required: true },
 	/** A heading above the entries, saying what they act on */
@@ -434,30 +436,35 @@ function close() {
 			role="menu"
 			:aria-label="title ?? head?.name"
 			@keydown="onKey">
-			<div
-				v-for="(group, index) in groups"
-				:key="index"
-				role="group"
-				class="deliver-sheet__group">
-				<a
-					v-for="item in group"
-					:key="item.label"
-					:href="item.href ?? '#'"
-					:download="item.download"
-					:role="roleOf(item)"
-					class="deliver-sheet__item"
-					:class="{ 'deliver-sheet__item--danger': item.danger, 'deliver-sheet__item--disabled': item.disabled }"
-					:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
-					:aria-disabled="item.disabled || undefined"
-					@click="onEntry($event, item)">
-					<NcIconSvgWrapper v-if="item.icon" :svg="item.icon" :size="24" />
-					<span class="deliver-sheet__label">
-						{{ item.label }}
-						<span v-if="item.description" class="deliver-menu-sheet__description">{{ item.description }}</span>
-					</span>
-					<NcIconSvgWrapper v-if="item.checked" :svg="checkIcon" :size="24" />
-				</a>
-			</div>
+			<template v-for="(group, index) in groups" :key="index">
+				<h4 v-if="group[0].caption" class="deliver-menu-sheet__caption" aria-hidden="true">
+					{{ group[0].caption }}
+				</h4>
+				<div
+					role="group"
+					class="deliver-sheet__group"
+					:aria-label="group[0].caption">
+					<a
+						v-for="item in group"
+						:key="item.key ?? item.label"
+						:href="item.href ?? '#'"
+						:download="item.download"
+						:role="roleOf(item)"
+						class="deliver-sheet__item"
+						:class="{ 'deliver-sheet__item--danger': item.danger, 'deliver-sheet__item--disabled': item.disabled }"
+						:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
+						:aria-disabled="item.disabled || undefined"
+						@click="onEntry($event, item)">
+						<PersonAvatar v-if="item.author" :author="item.author" :size="24" />
+						<NcIconSvgWrapper v-else-if="item.icon" :svg="item.icon" :size="24" />
+						<span class="deliver-sheet__label">
+							{{ item.label }}
+							<span v-if="item.description" class="deliver-menu-sheet__description">{{ item.description }}</span>
+						</span>
+						<NcIconSvgWrapper v-if="item.checked" :svg="checkIcon" :size="24" />
+					</a>
+				</div>
+			</template>
 		</div>
 	</BottomSheet>
 	<Teleport v-else to="body">
@@ -472,7 +479,7 @@ function close() {
 			<li v-if="title" role="presentation" class="deliver-context-menu__title">
 				{{ title }}
 			</li>
-			<li v-for="item in items" :key="item.label" role="none">
+			<li v-for="item in items" :key="item.key ?? item.label" role="none">
 				<!-- Links for every entry: Nextcloud styles every button of its own, which shifts the icons -->
 				<a
 					:href="item.href ?? '#'"
@@ -694,6 +701,11 @@ function close() {
 
 .deliver-menu-sheet__fields {
 	margin-bottom: calc(3 * var(--default-grid-baseline));
+}
+
+/* A group's heading, close over it */
+.deliver-sheet__groups .deliver-menu-sheet__caption {
+	margin-bottom: calc(-2 * var(--default-grid-baseline));
 }
 
 /* The sheet's name, as a dialog's sheet has it on top */

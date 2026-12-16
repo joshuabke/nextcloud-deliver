@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commenters, filterComments, filterName, filtering, loosen, NO_FILTER, personKey, sortComments } from './commentFilter.js'
+import { commenters, filterComments, filtering, filterName, loosen, NO_FILTER, personKey, sortComments } from './commentFilter.js'
 
 const anna = { type: 'user', id: 'anna', name: 'Anna' }
 const bea = { type: 'reviewer', id: 7, name: 'Bea' }
@@ -57,7 +57,7 @@ describe('the Comment list filter', () => {
 	it('names the filter after its parts', () => {
 		expect(filterName(NO_FILTER, threads)).toBe('All Comments')
 		expect(filterName({ ...NO_FILTER, show: 'open' }, threads)).toBe('Unresolved')
-		expect(filterName({ ...NO_FILTER, people: ['user:carl'], drawing: true }, threads)).toBe('Carl, With a Drawing')
+		expect(filterName({ ...NO_FILTER, people: ['user:carl'], drawing: true }, threads)).toBe('Carl, With a drawing')
 		expect(filterName({ ...NO_FILTER, show: 'resolved', people: ['user:carl', 'reviewer:7'], attachments: true }, threads))
 			.toBe('Resolved, 2 people, With attachments')
 	})
