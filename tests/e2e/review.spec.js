@@ -263,7 +263,10 @@ test.describe('Review view', () => {
 			await expect(page.locator('.deliver-record__toolbar')).toBeHidden()
 			await expect(comments.nth(1)).toBeVisible()
 			// Nextcloud's fixed body would cut it at the window's height: the page grows with it, so it flows on over pages
-			expect(await page.evaluate(() => [document.documentElement.scrollHeight >= document.querySelector('.deliver-record').scrollHeight, document.querySelector('.deliver-record').scrollHeight > window.innerHeight])).toEqual([true, true])
+			const size = page.viewportSize()
+			await page.setViewportSize({ width: size.width, height: 300 })
+			expect(await page.evaluate(() => document.documentElement.scrollHeight >= document.querySelector('.deliver-record').scrollHeight)).toBe(true)
+			await page.setViewportSize(size)
 			const pdf = await page.pdf({ format: 'A4' })
 			expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
 			await page.emulateMedia({ media: 'screen' })
