@@ -1350,6 +1350,8 @@ test.describe('Review view', () => {
 		}
 		await api.delete(`/ocs/v2.php/apps/deliver/api/v1/links/${link.id}?format=json`)
 		await api.dispose()
+	})
+
 	test('the Frame under the playhead downloads as PNG named after the file and its timecode, where the person may download (#396)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const name = 'deliver-e2e-frame-' + randomBytes(4).toString('hex')
