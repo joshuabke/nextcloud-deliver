@@ -27,6 +27,7 @@ import VideoPlayer from '../components/VideoPlayer.vue'
 import { claimReviewer, errorMessage, getPublicContext, listPublicAssets } from '../api.js'
 import { listOutOfSight, usePanelOpen } from '../composables/panel.js'
 import { useReview } from '../composables/review.js'
+import { commentOf, withoutComment } from '../lib/commentLink.js'
 import { conflictMessage } from '../lib/conflict.js'
 import { folderOrder } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
@@ -76,7 +77,7 @@ const menu = computed(() => ({
 
 /** The Comment list out of sight: the player then offers a button to comment */
 const collapsed = listOutOfSight(panelOpen, isMobile)
-const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
+const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, openComment, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
 	version,
 	projectMode: computed(() => context.value?.project.timecodeMode ?? 'smpte'),
 	projectFps: computed(() => context.value?.project.fps ?? { num: 25, den: 1 }),
@@ -99,6 +100,12 @@ watch(current, async (versionId) => {
 	try {
 		await reload()
 		await store.open(versionId)
+		// A Comment's link opens at it once (#394); the address then names the Version alone
+		const linked = commentOf(window.location.href)
+		if (linked !== null && current.value === versionId) {
+			await openComment(linked)
+			window.history.replaceState(window.history.state, '', withoutComment(window.location.href))
+		}
 	} catch (e) {
 		error.value = errorMessage(e)
 	}
