@@ -124,7 +124,13 @@ test.describe('Review view', () => {
 			await expect(hit).toContainText(`· V1 · ${folder}`)
 			await expect(page.locator('.deliver-project-card')).toHaveCount(0)
 			await hit.click()
-			await expect(page).toHaveURL(new RegExp(`/versions/${versionId}(\\?comment=${commentId})?$`))
+			// The Review view at the Comment (#394): paused at its Frame, the Comment selected, the parameter dropped
+			await expect(page).toHaveURL(new RegExp(`/versions/${versionId}$`))
+			const video = page.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeCloseTo(1, 1)
+			expect(await video.evaluate((element) => element.paused)).toBe(true)
+			await expect(page.locator('.deliver-comment--selected > .deliver-comment__content > .deliver-comment__body')).toHaveText(`The ${word} flies in too early, cut a second`)
 			// Back on the list, the search is as it was left
 			await page.goBack()
 			await expect(page.locator('.deliver-search__group[data-kind=comments]').getByRole('link')).toHaveCount(1)

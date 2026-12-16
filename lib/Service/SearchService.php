@@ -36,6 +36,8 @@ class SearchService {
 
 	/** @var array<int, array{id: int, name: string, none: bool, archived: bool}> by Project id, 0 for No Project */
 	private array $refs = [];
+	/** @var array<int, Project> the Project whose settings a Version follows, by Project id, 0 for No Project */
+	private array $settings = [];
 
 	public function __construct(
 		private ProjectMapper $projects,
@@ -201,7 +203,8 @@ class SearchService {
 	 * @return array<string, mixed>
 	 */
 	private function clockOf(Version $version): array {
-		$settings = $this->service->settingsOf($version);
+		// Read once per Project in a request, as many hits share one
+		$settings = $this->settings[$version->getProjectId() ?? ProjectService::NONE] ??= $this->service->settingsOf($version);
 		$audio = $version->getPlayable() !== null && !$version->getHasVideo() && (bool)$version->getHasAudio();
 		$projectFps = ['num' => $settings->getFpsNum(), 'den' => $settings->getFpsDen()];
 		return [
