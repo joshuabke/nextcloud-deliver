@@ -100,6 +100,7 @@ Deliver becomes a proper Nextcloud app, rebuilt from scratch, in which media fil
 64. As a Member, I want to mute a Project, so that noisy reviews stay quiet.
 65. As a Reviewer who gave an email, I want an email when someone replies to my Comment, so that I know the conversation continues.
 66. As a Member, I want to see in a link's settings whether Reviewer emails can be sent at all, so that I know when the instance has no mail configured.
+200. As a Reviewer who gave an email, I want to choose in the menu under my name whether what I asked for is mailed at once, hourly or daily, hourly and daily as one Digest with everything since the last one, by Project and Asset and each linked as its own mail would be, so that a busy review does not flood my inbox (#401). Members keep Nextcloud's own notification mails, which Nextcloud bundles itself.
 
 ### Export
 
@@ -440,7 +441,7 @@ One versioned REST surface under the app, used by the app page, the Files sideba
 
 ### Notifications
 
-Nextcloud notification app for Members: new Comment, new Reply, new Version, auto-stack, Missing, a file overwritten under its Comments, and to the Managers a Version whose Proxy no browser is making (see Proxies from the browser), with a mail they can turn off. Respect per-Project mute; a Member with None hears nothing of the Project. Email to Reviewers with an email: their Personal Link once they name themselves, then what they asked for (Replies to their Comments by default, every Comment, new Versions), never an Internal Comment; when the instance has no mail configured a link's settings say so and nothing is sent.
+Nextcloud notification app for Members: new Comment, new Reply, new Version, auto-stack, Missing, a file overwritten under its Comments, and to the Managers a Version whose Proxy no browser is making (see Proxies from the browser), with a mail they can turn off. Respect per-Project mute; a Member with None hears nothing of the Project. Email to Reviewers with an email: their Personal Link once they name themselves, then what they asked for (Replies to their Comments by default, every Comment, new Versions), never an Internal Comment; when the instance has no mail configured a link's settings say so and nothing is sent. A Reviewer has them at once by default, or hourly or daily in a Digest (story 200): what they asked for waits in a table of its own until an hourly background job mails it, the hourly ones' with every run, the daily ones' with the first run from 8:00 in the instance's default time zone once something waits from before that hour. It is read anew when the Digest goes out, so a deleted Comment, an Internal one, a wish turned off since, or a Version no link shows them any more drops out; what went out is deleted, and only that, and a failed mail is tried again with the next run.
 
 ## Testing Decisions
 
@@ -457,7 +458,7 @@ CI runs php-cs-fixer, psalm, PHPUnit (unit and integration), Vitest and Playwrig
 
 ## Out of Scope
 
-- Digest emails.
+- Digest emails for Members: Nextcloud bundles its own notification mails (Reviewers choose theirs, story 200).
 - Frame.io's project furniture: workspaces of Deliver's own, roles beyond the Access levels (ADR 0016), metadata fields (status, assignee, rating, keywords), cover images, and folder management inside Deliver. Nextcloud sharing and Files do those; Approvals and Due Dates carry the status.
 - PDFs as Assets.
 - Watermarks burned into the picture (the Watermark is an overlay in the player, and the link's settings say so).
