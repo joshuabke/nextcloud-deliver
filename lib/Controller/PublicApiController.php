@@ -13,6 +13,7 @@ use OCA\Deliver\Http\RangeFileResponse;
 use OCA\Deliver\Http\ZipRequest;
 use OCA\Deliver\Service\AccessDeniedException;
 use OCA\Deliver\Service\ApprovalService;
+use OCA\Deliver\Service\Branding;
 use OCA\Deliver\Service\Captions;
 use OCA\Deliver\Service\CommentService;
 use OCA\Deliver\Service\DerivedMedia;
@@ -69,6 +70,7 @@ class PublicApiController extends PublicShareController {
 		private ILimiter $limiter,
 		private CommentMapper $commentRows,
 		private ApprovalMapper $approvalRows,
+		private Branding $branding,
 	) {
 		parent::__construct($appName, $request, $session);
 	}
@@ -263,6 +265,18 @@ class PublicApiController extends PublicShareController {
 			}
 			return new FileDisplayResponse($this->previews->getPreview($file, min($x, 1024), min($y, 1024), true));
 		} catch (NotFoundException|\InvalidArgumentException) {
+			return new Response(Http::STATUS_NOT_FOUND);
+		}
+	}
+
+	/** The logo of the link's Project (story 199): through its own token only, so no other Project's */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function logo(): Response {
+		try {
+			$project = $this->link()->project() ?? throw new NotFoundException('No Project');
+			return LogoResponse::of($this->branding->logo($project));
+		} catch (NotFoundException) {
 			return new Response(Http::STATUS_NOT_FOUND);
 		}
 	}

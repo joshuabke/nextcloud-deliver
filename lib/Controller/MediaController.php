@@ -44,6 +44,17 @@ class MediaController extends Controller {
 		}
 	}
 
+	/** The logo of a Project's Review Links, for its Members (story 199) */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function logo(int $id): Response {
+		try {
+			return LogoResponse::of($this->projects->logo((string)$this->userId, $id));
+		} catch (NotFoundException) {
+			return new Response(Http::STATUS_NOT_FOUND);
+		}
+	}
+
 	/** An attached file, shown in the browser where it can be (story 92) */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
