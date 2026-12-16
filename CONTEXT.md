@@ -212,6 +212,10 @@ _Avoid_: Orphaned, broken, deleted
 A file generated from a Version's Comments for import into an editing application, such as an EDL.
 _Avoid_: Download, report
 
+**Review Record**:
+The Comments, Replies and Approvals of one Version as a page to print or save as PDF, each Comment with a picture of its Frame and its Drawing; for Members only. Made in the browser whenever it is opened, never stored.
+_Avoid_: Report, Export (that goes into an editing application)
+
 **Delivery**:
 One run of an editing application's Deliver action that puts new Versions or Takes into a Project. Several works can go out in one Delivery.
 _Avoid_: Publish, release, upload (and never Export, which is Comments going the other way)
@@ -244,6 +248,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Missing | Fehlt |
 | Locked | Gesperrt |
 | Export | Export |
+| Review Record | Review-Protokoll |
 | Delivery | Delivery |
 | Take, Take Folder, Session Time | Take, Take-Ordner, Session-Zeit (never „Aufnahme“, which is Auto Intake) |
 | Drawing | Zeichnung |
