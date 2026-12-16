@@ -1,7 +1,7 @@
 <script setup>
 import backIcon from '@mdi/svg/svg/arrow-left.svg?raw'
 import printIcon from '@mdi/svg/svg/printer-outline.svg?raw'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
@@ -26,7 +26,12 @@ const comments = ref([])
 const approvals = ref([])
 const error = ref(null)
 const { stills, taken, total, done, failed, take, stop } = useRecordStills()
-onBeforeUnmount(stop)
+// Nextcloud's header steps aside, as for the Review view
+onMounted(() => document.body.classList.add('deliver-record-open'))
+onBeforeUnmount(() => {
+	document.body.classList.remove('deliver-record-open')
+	stop()
+})
 
 const version = computed(() => context.value?.versions.find((each) => each.id === props.id) ?? null)
 const projectName = computed(() => context.value?.project.none ? t('deliver', 'No Project') : context.value?.project.name)
@@ -297,6 +302,12 @@ function print() {
 	font-size: 13px;
 }
 
+.deliver-record__facts dt,
+.deliver-record__facts dd {
+	margin: 0;
+	padding: 0;
+}
+
 .deliver-record__facts dt {
 	color: #555;
 }
@@ -323,6 +334,13 @@ function print() {
 .deliver-record__none {
 	margin-top: 24px;
 	color: #555;
+}
+
+.deliver-record__list,
+.deliver-record__replies,
+.deliver-record__decisions {
+	padding: 0;
+	list-style: none;
 }
 
 .deliver-record__list {
@@ -410,7 +428,7 @@ function print() {
 
 .deliver-record__replies {
 	margin-top: 8px;
-	padding-inline-start: 12px;
+	padding-inline-start: 12px !important;
 	border-inline-start: 2px solid #ccc;
 }
 
@@ -420,6 +438,10 @@ function print() {
 </style>
 
 <style>
+body.deliver-record-open #header {
+	display: none !important;
+}
+
 /* Printing takes the record alone: Nextcloud's page stays out, and nothing scrolls or is fixed */
 @media print {
 	@page {
@@ -428,6 +450,7 @@ function print() {
 
 	html,
 	body {
+		position: static !important;
 		height: auto !important;
 		overflow: visible !important;
 		background: #fff !important;
