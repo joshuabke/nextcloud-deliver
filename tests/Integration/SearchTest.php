@@ -59,7 +59,7 @@ class SearchTest extends TestCase {
 		return $enabled['data'];
 	}
 
-	private function comment(int $versionId, string $body, int $inFrame = 3): int {
+	private function comment(int $versionId, string $body, ?int $inFrame = 3): int {
 		$made = $this->owner->ocs('POST', "/versions/$versionId/comments", ['inFrame' => $inFrame, 'body' => $body]);
 		self::assertSame(201, $made['status'], json_encode($made['data']));
 		return $made['data']['id'];
@@ -106,6 +106,14 @@ class SearchTest extends TestCase {
 		// A Deleted Project is found by nobody (ADR 0015)
 		self::assertSame(200, $this->owner->ocs('DELETE', "/projects/$project")['status']);
 		self::assertSame(['projects' => [], 'assets' => [], 'comments' => []], $this->search($this->owner, $this->word));
+	}
+
+	public function testACommentAboutTheWholeAssetIsFoundWithoutAFrame(): void {
+		$project = $this->owner->ocs('POST', '/projects', ['name' => 'Spot'])['data']['id'];
+		$cut = $this->enable("spot/{$this->word}_cut.mp4", $project);
+		$whole = $this->comment($cut['versionId'], "{$this->word} fine overall", null);
+		$hit = array_column($this->search($this->owner, "{$this->word} fine")['comments'], null, 'id')[$whole];
+		self::assertSame([null, null, $cut['versionId']], [$hit['inFrame'], $hit['outFrame'], $hit['versionId']], 'no Frame, so the client shows none (story 195)');
 	}
 
 	public function testAVersionOrNameTheMemberDoesNotSeeIsNeverTold(): void {

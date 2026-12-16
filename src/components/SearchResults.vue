@@ -14,8 +14,7 @@ import MediaStill from './MediaStill.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import { t } from '../lib/l10n.js'
 import { mediaKind } from '../lib/media.js'
-import { hitRoute, snippet } from '../lib/search.js'
-import { formatRange } from '../lib/timecode.js'
+import { hitPlace, hitRoute, snippet } from '../lib/search.js'
 
 // The hits of the search across all Projects, by kind (story 198)
 const props = defineProps({
@@ -102,7 +101,7 @@ const marked = (name) => snippet(name, props.text, Infinity)
 							<span class="deliver-search__text">
 								<span class="deliver-search__who">
 									<strong>{{ hit.author.name }}</strong>
-									<span v-if="!hit.clock.still" class="deliver-search__time">{{ formatRange(hit, hit.clock) }}</span>
+									<span v-if="hitPlace(hit)" class="deliver-search__time">{{ hitPlace(hit) }}</span>
 									<span v-if="hit.resolved" class="deliver-search__resolved">{{ t('deliver', 'Resolved') }}</span>
 								</span>
 								<span class="deliver-search__body">{{ snippet(hit.body, text).before }}<mark>{{ snippet(hit.body, text).match }}</mark>{{ snippet(hit.body, text).after }}</span>
