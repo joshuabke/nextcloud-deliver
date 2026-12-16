@@ -41,6 +41,7 @@ import { n, t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
 import { loupeFrame, loupePart, openLoupe } from '../lib/loupe.js'
 import { hoverSource } from '../lib/media.js'
+import { stripTile } from '../lib/reviewRecord.js'
 import { SKIP_SECONDS, skipFrames } from '../lib/skip.js'
 import { formatAt, formatLength, fpsValue, frameToTime, modesFor, stepOf, timeToFrame } from '../lib/timecode.js'
 import { watermarkTile } from '../lib/watermark.js'
@@ -660,8 +661,7 @@ function leaveScrubber() {
  * @return {{column: number, row: number}} where the Thumbnail Strip, once loaded, has the nearest picture
  */
 function tileAt(at) {
-	const index = Math.min(strip.value.count - 1, Math.floor(at * fps.value.den / fps.value.num / strip.value.every))
-	return { column: index % strip.value.columns, row: Math.floor(index / strip.value.columns) }
+	return stripTile(at, fps.value, strip.value)
 }
 
 /** The picture on the stage where nothing plays any more */

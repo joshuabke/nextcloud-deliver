@@ -1,0 +1,126 @@
+import { isStill } from './media.js'
+import { formatRange } from './timecode.js'
+
+/**
+ * The Review Record of one Version (story 197): its Comments as a page to
+ * print, each with a picture of its Frame. Pure, so the view only draws it.
+ */
+
+/**
+ * @param {{createdAt: number, id: number}} a - a Comment
+ * @param {{createdAt: number, id: number}} b - another
+ * @return {number} which was written first
+ */
+const byWriting = (a, b) => a.createdAt - b.createdAt || a.id - b.id
+
+/**
+ * @param {Array<{id: number, createdAt: number}>} threads - top-level Comments
+ * @return {Map<number, number>} Comment id → its place in the order Comments were written, as the list and the cards number them
+ */
+export function numbersOf(threads) {
+	return new Map([...threads].sort(byWriting).map((thread, index) => [thread.id, index + 1]))
+}
+
+/**
+ * Every Comment the Member sees goes in, resolved ones too (marked where
+ * shown); a kind of Comment that is not to leave the house would be taken
+ * out here, the one place that picks them.
+ *
+ * @param {Array<object>} comments - the Comments and Replies of a Version, as the API lists them
+ * @return {Array<object>} its top-level Comments in timeline order, each with its number and its Replies as written
+ */
+export function recordThreads(comments) {
+	const threads = comments.filter((comment) => comment.parentId === null)
+	const numbers = numbersOf(threads)
+	return threads
+		.map((thread) => ({
+			...thread,
+			number: numbers.get(thread.id),
+			replies: comments.filter((reply) => reply.parentId === thread.id).sort(byWriting),
+		}))
+		.sort((a, b) => a.inFrame - b.inFrame || byWriting(a, b))
+}
+
+/**
+ * How the record writes a place: SMPTE timecode from the Version's start
+ * timecode, whatever the Project shows, as an editor finds it in the
+ * timeline; audio as the Review view first shows it, in milliseconds from
+ * its start (ADR 0007).
+ *
+ * @param {object} version - the Version, as the API describes it
+ * @param {{num: number, den: number}} projectFps - the Project's frame rate, at which audio is read as timecode
+ * @return {object} a clock for formatAt
+ */
+export function recordClock(version, projectFps) {
+	const audio = version.audioOnly === true
+	return {
+		fps: version.fps ?? { num: 25, den: 1 },
+		displayFps: audio ? projectFps : undefined,
+		mode: audio ? 'ms' : 'smpte',
+		startFrame: version.startFrame ?? 0,
+		dropFrame: version.dropFrame ?? false,
+	}
+}
+
+/**
+ * @param {{inFrame: number, outFrame: ?number}} thread - a Comment
+ * @param {object} version - its Version
+ * @param {object} clock - as recordClock makes it
+ * @return {string|null} its Frame or Range as text; none on a Still, which has no time
+ */
+export function placeOf(thread, version, clock) {
+	return isStill(version) ? null : formatRange(thread, clock)
+}
+
+/**
+ * Where the pictures of the Comments come from: the picture itself for a
+ * Still, for a video what plays, the Proxy before the original as it is
+ * lighter to seek in, and where nothing plays any more the Thumbnail Strip
+ * (ADR 0024). Audio has none.
+ *
+ * @param {object} version - the Version, as the API describes it
+ * @return {{kind: 'image'|'video', url: string}|{kind: 'strip', thumbs: object}|null} the source, or null
+ */
+export function pictureSource(version) {
+	if (isStill(version)) {
+		return version.url ? { kind: 'image', url: version.url } : null
+	}
+	if (version.audioOnly) {
+		return null
+	}
+	const played = version.derived?.proxy?.url ?? (version.playable === false ? null : version.url) ?? null
+	if (played) {
+		return { kind: 'video', url: played }
+	}
+	return version.derived?.thumbs?.state === 'ready' ? { kind: 'strip', thumbs: version.derived.thumbs } : null
+}
+
+/**
+ * @param {Array<{inFrame: number}>} threads - the Comments
+ * @return {number[]} the Frames to take a picture of, each once, in order, so a video is sought forwards only
+ */
+export function stillFrames(threads) {
+	return [...new Set(threads.map((thread) => thread.inFrame))].sort((a, b) => a - b)
+}
+
+/**
+ * @param {number} frame - a Frame
+ * @param {{num: number, den: number}} fps - the Version's frame rate
+ * @param {{count: number, every: number, columns: number}} strip - the Thumbnail Strip's index
+ * @return {{column: number, row: number}} where the strip has the picture nearest to it
+ */
+export function stripTile(frame, fps, strip) {
+	const index = Math.max(0, Math.min(strip.count - 1, Math.floor(frame * fps.den / fps.num / strip.every)))
+	return { column: index % strip.columns, row: Math.floor(index / strip.columns) }
+}
+
+/**
+ * @param {number} width - a picture's own width
+ * @param {number} height - its height
+ * @param {number} most - the widest a picture is kept, in pixels: enough for print, small enough for many
+ * @return {{width: number, height: number}} its size, scaled down to that width
+ */
+export function stillSize(width, height, most = 1280) {
+	const scale = Math.min(1, most / width)
+	return { width: Math.round(width * scale), height: Math.round(height * scale) }
+}
