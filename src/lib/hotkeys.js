@@ -60,5 +60,9 @@ export function actionFor(event) {
 	if (event.shiftKey && (key === 'arrowright' || key === 'arrowleft')) {
 		return key === 'arrowright' ? 'skipForward' : 'skipBack'
 	}
+	// Shift, so a stray S starts no download, and once while held
+	if (key === 's') {
+		return event.shiftKey && !event.repeat ? 'downloadFrame' : null
+	}
 	return KEYS[key] ?? null
 }

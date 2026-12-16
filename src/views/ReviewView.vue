@@ -34,6 +34,7 @@ import { useLiveUpdates } from '../composables/live.js'
 import { useMissingWaveforms } from '../composables/missingWaveform.js'
 import { landscape, listOutOfSight, usePanelOpen } from '../composables/panel.js'
 import { useReview } from '../composables/review.js'
+import { commentOf } from '../lib/commentLink.js'
 import { folderOrder, uploadFolder } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
 import { acceptFor } from '../lib/media.js'
@@ -91,7 +92,7 @@ const mayUpload = computed(() => Boolean(context.value?.manages && context.value
 
 /** The Comment list out of sight: the player then offers a button to comment */
 const collapsed = listOutOfSight(panelOpen, isMobile)
-const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
+const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, openComment, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
 	version,
 	projectMode: computed(() => context.value?.project.timecodeMode ?? 'smpte'),
 	projectFps: computed(() => context.value?.project.fps ?? { num: 25, den: 1 }),
@@ -107,6 +108,12 @@ watch(() => props.id, async (id) => {
 	try {
 		context.value = await getVersion(id)
 		await store.open(id)
+		// A Comment's link opens at it once (#394); the address then names the Version alone
+		const linked = commentOf(window.location.href)
+		if (linked !== null && props.id === id) {
+			await openComment(linked)
+			router.replace({ query: { ...router.currentRoute.value.query, comment: undefined } })
+		}
 		listMembers(id).then((list) => {
 			members.value = list
 		}).catch(() => {})
@@ -353,6 +360,7 @@ function upload(event) {
 			:clock="clock"
 			:canComment="store.canComment === true"
 			:commentButton="collapsed"
+			:canDownload="version.canDownload === true"
 			:pending="pinned"
 			:composing="composing"
 			@comment="startComment"
