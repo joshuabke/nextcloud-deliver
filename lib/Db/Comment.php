@@ -7,8 +7,9 @@ namespace OCA\Deliver\Db;
 use OCP\AppFramework\Db\Entity;
 
 /**
- * A Comment anchors to a Frame, or to a Range when it has an out Frame.
- * Frames are counted at the Version's frame rate; seconds are never stored.
+ * A Comment anchors to a Frame, or to a Range when it has an out Frame; one
+ * about the whole Asset has neither (#398). Frames are counted at the
+ * Version's frame rate; seconds are never stored.
  * The author is a Nextcloud user or a Reviewer, never both.
  *
  * @method int getVersionId()
@@ -19,8 +20,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setUserId(?string $userId)
  * @method ?int getReviewerId()
  * @method void setReviewerId(?int $reviewerId)
- * @method int getInFrame()
- * @method void setInFrame(int $inFrame)
+ * @method ?int getInFrame()
+ * @method void setInFrame(?int $inFrame)
  * @method ?int getOutFrame()
  * @method void setOutFrame(?int $outFrame)
  * @method string getBody()

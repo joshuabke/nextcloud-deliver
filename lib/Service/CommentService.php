@@ -72,12 +72,13 @@ class CommentService {
 	}
 
 	/**
+	 * @param ?int $inFrame the Frame, or where a Range starts; null for a Comment about the whole Asset (#398)
 	 * @param ?int $outFrame the out Frame of a Range, inclusive; null for a single Frame
 	 * @throws AccessDeniedException commenting is not allowed here
-	 * @throws InvalidRequestException the body is empty, the anchor is backwards, or a Reply would nest
+	 * @throws InvalidRequestException the body is empty, the anchor is backwards, a Reply would nest, or a Comment without a Frame carries a Range or a drawing
 	 * @throws ProjectConflictException the Version is an older one and Comments on older Versions are off
 	 */
-	public function create(Viewer $viewer, Version $version, int $inFrame, ?int $outFrame, string $body, ?int $parentId, mixed $annotation = null): array {
+	public function create(Viewer $viewer, Version $version, ?int $inFrame, ?int $outFrame, string $body, ?int $parentId, mixed $annotation = null): array {
 		if (!$viewer->canComment) {
 			throw new AccessDeniedException('Commenting is switched off here');
 		}
@@ -104,7 +105,13 @@ class CommentService {
 			$inFrame = $parent->getInFrame();
 			$outFrame = $parent->getOutFrame();
 		}
-		if ($inFrame < 0 || ($outFrame !== null && $outFrame < $inFrame)) {
+		if ($inFrame === null && $outFrame !== null) {
+			throw new InvalidRequestException('A Range starts at a Frame');
+		}
+		if ($inFrame === null && $drawing !== null) {
+			throw new InvalidRequestException('A drawing needs a Frame; a Comment about the whole Asset has none');
+		}
+		if ($inFrame !== null && ($inFrame < 0 || ($outFrame !== null && $outFrame < $inFrame))) {
 			throw new InvalidRequestException('A Range runs from its in Frame to its out Frame');
 		}
 
