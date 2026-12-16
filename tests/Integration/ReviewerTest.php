@@ -66,6 +66,7 @@ class ReviewerTest extends TestCase {
 	public function testAReviewerCommentsOnTheWholeAsset(): void {
 		$asReviewer = $this->reviewer();
 		$asReviewer->call('POST', '/api/reviewer', ['name' => 'Mara']);
+		self::assertSame(400, $asReviewer->call('POST', "/api/versions/{$this->versionId}/comments", ['body' => 'no anchor said'])['status'], 'only an explicit null means the whole Asset');
 		$whole = $this->comment($asReviewer, ['inFrame' => null, 'body' => 'love it overall']);
 		self::assertNull($whole['inFrame']);
 		$listed = $this->nc->ocs('GET', "/versions/{$this->versionId}/comments")['data']['comments'];

@@ -694,6 +694,16 @@ test.describe('Review view', () => {
 			await expect(page.locator('.deliver-player__circle')).toHaveCount(1)
 			await expect(page.locator('.deliver-comments__anchor')).not.toHaveText('Whole Asset')
 			expect(await listed()).toEqual([[null, 'fine overall, sound too low', USER], [0, 'on the first frame', USER]])
+			// A Range marked with I and O is about its passage: the switch goes off
+			await whole.click()
+			await expect(page.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
+			await page.locator('.deliver-review__title').click()
+			await page.keyboard.press('i')
+			await expect(whole).toHaveAttribute('aria-pressed', 'false')
+			await expect(page.locator('.deliver-comments__anchor')).not.toHaveText('Whole Asset')
+			await page.keyboard.press('o')
+			await page.locator('.deliver-comments__actions').getByRole('button', { name: 'Clear the Range', exact: true }).click()
+			await expect(whole).toHaveAttribute('aria-pressed', 'false')
 			// It stays at the top in another order
 			await page.getByRole('button', { name: 'Sort by: In timeline order' }).click()
 			await page.getByRole('menuitemradio', { name: 'Newest first' }).click()

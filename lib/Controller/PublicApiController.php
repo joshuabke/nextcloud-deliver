@@ -16,6 +16,7 @@ use OCA\Deliver\Service\ApprovalService;
 use OCA\Deliver\Service\Captions;
 use OCA\Deliver\Service\CommentService;
 use OCA\Deliver\Service\DerivedMedia;
+use OCA\Deliver\Service\InvalidRequestException;
 use OCA\Deliver\Service\ProjectService;
 use OCA\Deliver\Service\ReviewerMail;
 use OCA\Deliver\Service\ReviewerService;
@@ -380,7 +381,13 @@ class PublicApiController extends PublicShareController {
 	public function create(int $versionId, ?int $inFrame, ?int $outFrame = null, string $body = '', ?int $parentId = null, mixed $annotation = null): Response {
 		return $this->onVersion(
 			$versionId,
-			fn ($viewer, $version) => $this->comments->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation),
+			function ($viewer, $version) use ($inFrame, $outFrame, $body, $parentId, $annotation) {
+				// Null is a Comment about the whole Asset (#398), so it has to be said, not left out
+				if (!array_key_exists('inFrame', $this->request->getParams())) {
+					throw new InvalidRequestException('A Comment needs inFrame: its Frame, or null for the whole Asset');
+				}
+				return $this->comments->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation);
+			},
 			Http::STATUS_CREATED,
 		);
 	}

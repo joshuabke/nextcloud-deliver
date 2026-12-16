@@ -286,6 +286,12 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 
 	/** The Range being marked in the player, while it has one (story 107) */
 	const range = computed(() => player.value?.range ?? null)
+	// A Range, by I and O or its button, is about that passage, not the whole Asset (#398)
+	watch(range, (marked) => {
+		if (marked !== null) {
+			store.draft.whole = false
+		}
+	})
 
 	/** The Range button: first its start at the Frame on screen, then its end, which pins it */
 	function markRange() {

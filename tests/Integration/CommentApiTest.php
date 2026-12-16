@@ -190,6 +190,7 @@ class CommentApiTest extends TestCase {
 		$listed = $this->nc->ocs('GET', "/versions/{$this->versionId}/comments")['data']['comments'];
 		self::assertSame([$whole['id'], $reply['id'], $first['id'], $late['id']], array_column($listed, 'id'), 'those about the whole Asset first, then Frame order');
 
+		self::assertSame(400, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['body' => 'no anchor said'])['status'], 'only an explicit null means the whole Asset');
 		self::assertSame(400, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => null, 'outFrame' => 30, 'body' => 'a Range from nowhere'])['status']);
 		$shapes = [['tool' => 'arrow', 'color' => '#ff0000', 'points' => [[0.1, 0.1], [0.5, 0.4]]]];
 		self::assertSame(400, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => null, 'body' => 'here', 'annotation' => $shapes])['status'], 'a drawing needs a Frame');
