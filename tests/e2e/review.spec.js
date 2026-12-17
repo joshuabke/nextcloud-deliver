@@ -283,7 +283,7 @@ test.describe('Review view', () => {
 			const comments = record.locator('.deliver-record__comment')
 			await expect(comments).toHaveCount(3)
 			const texts = await comments.evaluateAll((all) => all.map((each) => [
-				each.querySelector('.deliver-record__number').textContent,
+				each.querySelector('.deliver-record__number')?.textContent ?? null,
 				each.querySelector('.deliver-record__place').textContent,
 				each.querySelector('.deliver-record__by').textContent.trim(),
 				each.querySelector('.deliver-record__body').textContent,
@@ -294,7 +294,8 @@ test.describe('Review view', () => {
 			expect(texts).toEqual([
 				['#2', '00:00:00:10 – 00:00:00:20', expect.stringMatching(/^Mara Mate · /), 'first place\nsecond line', ['on it'], false, null],
 				['#1', '00:00:02:00', expect.stringMatching(/^deliver-e2e · /), 'later place', [], true, null],
-				['#3', '00:00:02:20', expect.stringMatching(/^deliver-e2e · /), 'between us', [], false, 'Internal'],
+				// Numbered as everyone's are, without it (#409)
+				[null, '00:00:02:20', expect.stringMatching(/^deliver-e2e · /), 'between us', [], false, 'Internal'],
 			])
 			// Each picture is the Frame as it plays, the Drawing over the first
 			const pictures = await comments.locator('.deliver-record__picture img').evaluateAll((all) => all.map((image) => [image.complete, image.naturalWidth, image.naturalHeight]))
