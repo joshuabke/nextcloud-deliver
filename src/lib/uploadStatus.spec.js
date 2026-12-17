@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advance, encodingEta, handOver, holdsTab, processingFailed, processingOf, proxyLine, settled, statusOf, timeLeft, waitFor, waitingOf } from './uploadStatus.js'
+import { advance, encodingEta, handOver, holdsTab, passReport, processingFailed, processingOf, proxyLine, settled, statusOf, timeLeft, waitFor, waitingOf } from './uploadStatus.js'
 
 const done = (version) => ({ status: 'done', loaded: 10, size: 10, version })
 const derived = (states, fields = {}) => ({ playable: true, derived: { error: null, progress: null, ...Object.fromEntries(Object.entries(states).map(([kind, state]) => [kind, { state }])) }, ...fields })
@@ -75,6 +75,23 @@ describe('upload status', () => {
 		expect(processingOf(making).map(({ kind, text }) => [kind, text])).toEqual([['browserProxy', 'Encoding 40 %'], ['proxy', 'Waiting, starts with the next background job']])
 		const handedIn = { ...making, version: derived({ proxy: 'queued', thumbs: 'ready', waveform: 'ready' }), proxy: { progress: 100, state: 'ready', proxy: false, thumbs: true, waveform: true } }
 		expect(processingOf(handedIn).map(({ kind, done }) => [kind, done])).toEqual([['browserProxy', true], ['waveform', true], ['proxy', false], ['thumbs', true]])
+	})
+})
+
+describe('passReport', () => {
+	it('reports the Proxy while it is made or uploaded', () => {
+		expect(passReport({ state: 'running', proxy: true })).toBe('proxy')
+		expect(passReport({ state: 'uploading', proxy: true })).toBe('proxy')
+	})
+
+	it('reports the pass until all of it is handed in, also after its Proxy', () => {
+		expect(passReport({ state: 'running', proxy: false })).toBe('pass')
+		expect(passReport({ state: 'handing', proxy: false })).toBe('pass')
+		// The Proxy is in, the Scrub Proxy goes up and the Thumbnail Strip and Waveform come next
+		expect(passReport({ state: 'handing', proxy: true })).toBe('pass')
+		// The Proxy failed or was taken over: the rest still goes in
+		expect(passReport({ state: 'failed', proxy: true })).toBe('pass')
+		expect(passReport({ state: 'stopped', proxy: true })).toBe('pass')
 	})
 })
 

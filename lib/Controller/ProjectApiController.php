@@ -172,6 +172,11 @@ class ProjectApiController extends OCSController {
 		return $this->guard(fn () => $this->service->proxyProgress((string)$this->userId, $id, $percent));
 	}
 
+	#[NoAdminRequired]
+	public function passProgress(int $id): Response {
+		return $this->guard(fn () => $this->service->passProgress((string)$this->userId, $id));
+	}
+
 	/** @param int $fileId the file id of the Captions, uploaded next to the Version's file */
 	#[NoAdminRequired]
 	public function captions(int $id, int $fileId, string $language): Response {
