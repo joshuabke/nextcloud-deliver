@@ -183,6 +183,24 @@ class DeletedAssetTest extends TestCase {
 		}
 	}
 
+	public function testTheTimeOfADeletedAssetRunsOnInTheArchive(): void {
+		$projectId = $this->project('cut.mp4', 'other.mp4');
+		$cut = $this->assets($projectId)['cut'];
+		self::assertSame(200, $this->nc->ocs('DELETE', "/assets/{$cut['id']}/files")['status']);
+		self::assertSame(200, $this->nc->ocs('POST', "/projects/$projectId/archive")['status']);
+		try {
+			$days = $this->nc->ocs('GET', '/admin/settings')['data']['settings']['deletedDays'];
+			$this->inNextcloud("\\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeStatement('UPDATE *PREFIX*deliver_assets SET deleted_at = deleted_at - 86400 * ($days + 1) WHERE id = {$cut['id']}');");
+			$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectService::class)->scanAll();');
+			// Gone for good though nobody could restore it from the archive (decided 2026-12-17, Joshua)
+			$this->inNextcloud("echo \\OCP\\Server::get(\\OCA\\Deliver\\Db\\AssetMapper::class)->find({$cut['id']}) === null ? '' : exit(1);");
+		} finally {
+			$this->nc->ocs('DELETE', "/projects/$projectId/archive");
+		}
+		self::assertSame([], $this->deleted($projectId));
+		self::assertSame(['other'], array_keys($this->assets($projectId)));
+	}
+
 	public function testDeletedAssetsStayDeletedWithTheirProject(): void {
 		$projectId = $this->project('cut.mp4', 'other.mp4');
 		$cut = $this->assets($projectId)['cut'];

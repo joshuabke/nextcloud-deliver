@@ -370,6 +370,22 @@ class ToldWhenReadyTest extends TestCase {
 		self::assertSame([], array_values(array_filter($notified, static fn (array $n) => $n['app'] === 'deliver')));
 	}
 
+	public function testDeletingTheAssetDismissesTheAskForItsProxy(): void {
+		$this->withoutFfmpeg();
+		$id = $this->versionOf($this->deliver('master.mov', self::PRORES));
+		$this->worker();
+		$this->cron($id);
+		$asks = fn (): array => array_values(array_filter(
+			$this->nc->ocsForm('GET', '/ocs/v2.php/apps/notifications/api/v2/notifications')['data'] ?? [],
+			static fn (array $n) => $n['app'] === 'deliver' && $n['object_type'] === 'browserpass',
+		));
+		self::assertCount(1, $asks(), 'its Manager is asked to make its Proxy in a browser');
+
+		$assetId = $this->nc->ocs('GET', "/versions/$id")['data']['asset']['id'];
+		self::assertSame(200, $this->nc->ocs('DELETE', "/assets/$assetId/files")['status']);
+		self::assertSame([], $asks(), 'the ask goes with the Asset, as it would lead nowhere (story 202)');
+	}
+
 	public function testVersionsNobodyWillBeToldOfDoNotKeepTheHourlyScanFromOlderOnes(): void {
 		$this->withoutFfmpeg();
 		$id = $this->versionOf($this->deliver('cut.mp4', self::H264));
