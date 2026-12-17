@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { n, t } from './l10n.js'
 
 describe('translations', () => {
-	// German ships (story 83): every t() and n() in src/ and lib/ is translated, nothing stale
-	it('cover every source string', () => {
+	// German ships (story 83): every t() and n() in src/ and lib/ is translated, nothing stale;
+	// sorted by key, so parallel branches rarely add to the same lines, and the .js written from the JSON
+	it('cover every source string, sorted', () => {
 		expect(() => execFileSync('node', ['dev/l10n.mjs'], { stdio: 'pipe' })).not.toThrow()
 	})
 
