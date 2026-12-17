@@ -95,15 +95,30 @@ class VersionLogTest extends TestCase {
 		return $matching[0];
 	}
 
-	/** @return list<string> the messages Deliver logged at info level since setUp, about Versions and Projects going */
+	/**
+	 * The scan looks at every Version on the instance, so only lines about
+	 * this test's Project count.
+	 *
+	 * @return list<string> the messages Deliver logged at info level since setUp about this test's Project and its Versions
+	 */
 	private function deliverLines(): array {
 		clearstatcache();
-		$tail = (string)file_get_contents($this->logFile, false, null, $this->logFrom);
+		$size = (int)filesize($this->logFile);
+		if ($size >= $this->logFrom) {
+			$tail = (string)file_get_contents($this->logFile, false, null, $this->logFrom);
+		} else {
+			// Rotated in between: the rest of the old log lies in the rotated file
+			$rotated = $this->logFile . '.1';
+			self::assertFileExists($rotated, "the log shrank below where this test began, and there is no $rotated");
+			$tail = file_get_contents($rotated, false, null, $this->logFrom) . file_get_contents($this->logFile);
+		}
 		$lines = [];
 		foreach (array_filter(explode("\n", $tail)) as $line) {
 			$entry = json_decode($line, true);
-			if (($entry['app'] ?? null) === 'deliver' && ($entry['level'] ?? null) === 1) {
-				$lines[] = $entry['message'];
+			$message = (string)($entry['message'] ?? '');
+			if (($entry['app'] ?? null) === 'deliver' && ($entry['level'] ?? null) === 1
+				&& preg_match('/\bProject ' . $this->projectId . '\b/', $message) === 1) {
+				$lines[] = $message;
 			}
 		}
 		return $lines;
