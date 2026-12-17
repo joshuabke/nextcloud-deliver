@@ -837,6 +837,7 @@ OC.L10N.register(
 		"Search all Projects": "In allen Projekten suchen",
 		"%1$s · V%2$s": "%1$s · V%2$s",
 		"%1$s on %2$s · V%3$s · %4$s": "%1$s zu %2$s · V%3$s · %4$s",
+		"Internal · %1$s on %2$s · V%3$s · %4$s": "Intern · %1$s zu %2$s · V%3$s · %4$s",
 		"Dark": "Dunkel",
 		"Light": "Hell",
 		"How the Review Links of this Project look to Reviewers.": "So sehen Reviewer die Review-Links dieses Projekts.",

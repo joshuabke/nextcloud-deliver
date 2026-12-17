@@ -177,6 +177,26 @@ class SearchTest extends TestCase {
 		self::assertSame([], $unified($this->guest)['data']['entries'], 'nothing of a Project they do not see');
 	}
 
+	public function testNextcloudsUnifiedSearchMarksAnInternalCommentAndItsReplies(): void {
+		$project = $this->owner->ocs('POST', '/projects', ['name' => 'Spot'])['data']['id'];
+		$cut = $this->enable("spot/{$this->word}_cut.mp4", $project);
+		$made = $this->owner->ocs('POST', "/versions/{$cut['versionId']}/comments", ['inFrame' => 3, 'body' => "{$this->word} between us", 'internal' => true]);
+		self::assertSame(201, $made['status'], json_encode($made['data']));
+		$reply = $this->owner->ocs('POST', "/versions/{$cut['versionId']}/comments", ['inFrame' => 3, 'body' => "{$this->word} agreed", 'parentId' => $made['data']['id']]);
+		self::assertSame(201, $reply['status'], json_encode($reply['data']));
+		$this->comment($cut['versionId'], "{$this->word} for the client");
+
+		$found = $this->owner->ocsForm('GET', '/ocs/v2.php/search/providers/deliver/search?' . http_build_query(['term' => $this->word]));
+		self::assertSame(200, $found['status'], json_encode($found['data']));
+		$sublines = array_column($found['data']['entries'], 'subline', 'title');
+		$where = "{$this->word}_cut · V1 · Spot";
+		self::assertSame(
+			["Internal · {$this->ownerId} on $where", "Internal · {$this->ownerId} on $where", "{$this->ownerId} on $where"],
+			[$sublines["{$this->word} between us"] ?? null, $sublines["{$this->word} agreed"] ?? null, $sublines["{$this->word} for the client"] ?? null],
+			'marked as the Comment list marks it (story 196)',
+		);
+	}
+
 	public function testPercentAndUnderscoreAreTakenLiterallyAndOneLetterFindsNothing(): void {
 		$project = $this->owner->ocs('POST', '/projects', ['name' => "Spot {$this->word}"])['data']['id'];
 		$cut = $this->enable("spot/{$this->word}_cut.mp4", $project);
