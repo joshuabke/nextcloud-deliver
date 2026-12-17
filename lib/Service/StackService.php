@@ -27,6 +27,7 @@ use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\IDBConnection;
+use Psr\Log\LoggerInterface;
 
 /**
  * Version Stacks, and the one place where review data is deleted. A filename
@@ -59,6 +60,7 @@ class StackService {
 		private FileLock $fileLock,
 		private Captions $captions,
 		private Branding $branding,
+		private LoggerInterface $logger,
 	) {
 	}
 
@@ -302,9 +304,9 @@ class StackService {
 		$nodes = $this->root->getById($version->getFileId());
 		if ($nodes === []) {
 			if ($this->fileCache->getByFileId($version->getFileId()) === null) {
-				$this->fileGone($version);
+				$this->fileGone($version, 'its file is gone from the file cache');
 			} else {
-				$this->markMissing($version);
+				$this->markMissing($version, 'its file is in the file cache but out of reach, as in its owner\'s trash');
 			}
 			return;
 		}
@@ -314,7 +316,7 @@ class StackService {
 				return;
 			}
 		}
-		$this->markMissing($version);
+		$this->markMissing($version, 'its file lies outside the users\' files, in a trash');
 	}
 
 	/**
@@ -345,17 +347,19 @@ class StackService {
 	 * (story 19), but while its Asset or Project is deleted, or its Project
 	 * archived, it stays, Missing, and stays so once they are restored or
 	 * taken out of the archive (ADRs 0015, 0024, 0025).
+	 *
+	 * @param string $why how the file was found gone, for the log
 	 */
-	public function fileGone(Version $version): void {
+	public function fileGone(Version $version, string $why): void {
 		if ($version->getFileGoneAt() === null) {
 			if (!$this->projects->isClosed($version->getProjectId()) && !$this->assets->isDeleted($version->getAssetId())) {
-				$this->purge($version);
+				$this->purge($version, $why);
 				return;
 			}
 			$version->setFileGoneAt($this->time->getTime());
 			$this->versions->update($version);
 		}
-		$this->markMissing($version);
+		$this->markMissing($version, $why . ' while its Asset or Project is deleted, or its Project archived');
 	}
 
 	/**
@@ -374,21 +378,29 @@ class StackService {
 		}
 	}
 
-	/** The file went to the trash: the Version is Missing, its Comments stay (story 18) */
-	public function markMissing(Version $version): void {
+	/**
+	 * The file went to the trash: the Version is Missing, its Comments stay (story 18).
+	 *
+	 * @param string $why what happened to the file, for the log
+	 */
+	public function markMissing(Version $version, string $why): void {
 		if ($version->getState() === Version::STATE_MISSING) {
 			return;
 		}
 		$version->setState(Version::STATE_MISSING);
 		$this->versions->update($version);
+		$this->logger->info('Deliver marked Version {version} of Asset {asset} (file {file}, Project {project}) Missing: {why}', $this->logContext($version, $why));
 		$this->notifications->versionMissing($version);
 	}
 
 	/**
 	 * Deletes a Version with its Comments, Unseen marks, Approvals, derived media and Captions, and
 	 * its Asset if that was the last Version (stories 4 and 19). The file stays.
+	 *
+	 * @param string $why what made it go, for the log
 	 */
-	public function purge(Version $version): void {
+	public function purge(Version $version, string $why): void {
+		$this->logger->info('Deliver deleted Version {version} of Asset {asset} (file {file}, Project {project}) with its review data: {why}', $this->logContext($version, $why));
 		$this->fileLock->release($version);
 		$this->media->forget($version->getId());
 		$this->captions->forget($version->getId());
@@ -411,10 +423,13 @@ class StackService {
 	 * Deletes a Project for good with all its data: its Assets, its Deleted
 	 * Assets too, and their review data, its Review Links and its Reviewers.
 	 * The files stay where they are, out of Deliver (story 150, ADR 0015).
+	 *
+	 * @param string $why who or what deletes it, for the log
 	 */
-	public function deleteProject(Project $project): void {
+	public function deleteProject(Project $project, string $why): void {
+		$this->logger->info('Deliver deletes Project {project} for good: {why}', ['project' => $project->getId(), 'why' => $why]);
 		foreach ($this->assets->findByProject($project->getId(), true) as $asset) {
-			$this->deleteAsset($asset);
+			$this->deleteAsset($asset, 'its Project was deleted for good');
 		}
 		$this->reviewers->deleteByProject($project->getId(), $this->time->getTime());
 		$this->mutes->deleteByProject($project->getId());
@@ -427,13 +442,28 @@ class StackService {
 		$this->projects->delete($project);
 	}
 
-	/** Deletes an Asset for good with its Versions and their review data; the files stay where they are, in the trash too (ADR 0025) */
-	public function deleteAsset(Asset $asset): void {
+	/**
+	 * Deletes an Asset for good with its Versions and their review data; the files stay where they are, in the trash too (ADR 0025)
+	 *
+	 * @param string $why who or what deletes it, for the log
+	 */
+	public function deleteAsset(Asset $asset, string $why): void {
 		foreach ($this->versions->findByAsset($asset->getId()) as $version) {
-			$this->purge($version);
+			$this->purge($version, $why);
 		}
 		// One without a Version left, should there be any, goes as well
 		$this->dropIfEmpty($asset->getId());
+	}
+
+	/** @return array<string, int|string> what a log line about a Version names: where it was, and why it changed */
+	private function logContext(Version $version, string $why): array {
+		return [
+			'version' => $version->getId(),
+			'asset' => $version->getAssetId(),
+			'file' => $version->getFileId(),
+			'project' => $version->getProjectId() ?? 'none',
+			'why' => $why,
+		];
 	}
 
 	private function nextNumber(int $assetId): int {

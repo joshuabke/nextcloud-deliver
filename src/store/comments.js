@@ -79,7 +79,7 @@ export const useCommentsStore = defineStore('comments', {
 			return this.threads.filter((thread) => !aboutWholeAsset(thread))
 		},
 		/**
-		 * @return {Map<number, number>} Comment id → its place in the order Comments were written, as the list and the cards number them
+		 * @return {Map<number, number>} Comment id → its number, as the list and the cards show it: counted among the Comments everyone sees, none for an Internal one (numbersOf, #409)
 		 */
 		numbers() {
 			return numbersOf(this.threads)

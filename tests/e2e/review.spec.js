@@ -32,7 +32,13 @@ const PHONE = {
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36'
 const ocsHeaders = { 'OCS-APIREQUEST': 'true', Accept: 'application/json' }
 
+// Each describe block below runs in order in one worker, with the instance state its beforeAll sets up, but the blocks
+// do not depend on each other: in parallel mode, CI's shards (npx playwright test --shard) can take them one by one,
+// where the whole file would otherwise fall into one shard. Playwright runs one worker at a time (playwright.config.js)
+test.describe.configure({ mode: 'parallel' })
+
 test.describe('Review view', () => {
+	test.describe.configure({ mode: 'default' })
 	let browser
 	let context
 	let page
@@ -327,7 +333,7 @@ test.describe('Review view', () => {
 			const comments = record.locator('.deliver-record__comment')
 			await expect(comments).toHaveCount(3)
 			const texts = await comments.evaluateAll((all) => all.map((each) => [
-				each.querySelector('.deliver-record__number').textContent,
+				each.querySelector('.deliver-record__number')?.textContent ?? null,
 				each.querySelector('.deliver-record__place').textContent,
 				each.querySelector('.deliver-record__by').textContent.trim(),
 				each.querySelector('.deliver-record__body').textContent,
@@ -338,7 +344,8 @@ test.describe('Review view', () => {
 			expect(texts).toEqual([
 				['#2', '00:00:00:10 – 00:00:00:20', expect.stringMatching(/^Mara Mate · /), 'first place\nsecond line', ['on it'], false, null],
 				['#1', '00:00:02:00', expect.stringMatching(/^deliver-e2e · /), 'later place', [], true, null],
-				['#3', '00:00:02:20', expect.stringMatching(/^deliver-e2e · /), 'between us', [], false, 'Internal'],
+				// Numbered as everyone's are, without it (#409)
+				[null, '00:00:02:20', expect.stringMatching(/^deliver-e2e · /), 'between us', [], false, 'Internal'],
 			])
 			// Each picture is the Frame as it plays, the Drawing over the first
 			const pictures = await comments.locator('.deliver-record__picture img').evaluateAll((all) => all.map((image) => [image.complete, image.naturalWidth, image.naturalHeight]))
@@ -2765,6 +2772,7 @@ test.describe('Review view', () => {
 })
 
 test.describe('The bar on a phone', () => {
+	test.describe.configure({ mode: 'default' })
 	let browser
 	let folder
 	let projectId
@@ -3135,6 +3143,7 @@ test.describe('The bar on a phone', () => {
 })
 
 test.describe('Menus on a phone', () => {
+	test.describe.configure({ mode: 'default' })
 	let browser
 	let folder
 	let projectId
@@ -4379,6 +4388,7 @@ test.describe('Menus on a phone', () => {
 })
 
 test.describe('Audio review', () => {
+	test.describe.configure({ mode: 'default' })
 	let browser
 	let context
 	let page
@@ -4875,6 +4885,8 @@ test.describe('Audio review', () => {
 		const second = page.locator('.deliver-comments__list > .deliver-comment').filter({ hasText: 'while it played' })
 		const openFirst = async () => {
 			await first.locator('.deliver-comment__anchor').click()
+			// Once the wave has glided there, from the start of the piece after a click on the bar: a click lands on what is drawn
+			await expect.poll(() => canvas.evaluate((element) => Math.abs(element.drawnAt - document.querySelector('video.deliver-player__video').currentTime))).toBeLessThan(0.01)
 			const at = await audio.evaluate((element) => element.currentTime)
 			await canvas.click({ position: { x: box.width / 2, y: box.height - 20 } })
 			expect(await audio.evaluate((element) => element.currentTime)).toBe(at)
@@ -6155,6 +6167,7 @@ test('a page\'s first Play counts an offset only when two readings in a row show
 })
 
 test.describe('Comparing sound', () => {
+	test.describe.configure({ mode: 'default' })
 	let browser
 	let context
 	let page
@@ -6884,6 +6897,7 @@ test.describe('Comparing sound', () => {
 })
 
 test.describe('Skipping ten seconds', () => {
+	test.describe.configure({ mode: 'default' })
 	let browser
 	let context
 	let page
@@ -7023,6 +7037,7 @@ test.describe('Skipping ten seconds', () => {
 })
 
 test.describe('Uploads whose name is taken', () => {
+	test.describe.configure({ mode: 'default' })
 	let api
 	let dav
 	let projectId
@@ -7478,6 +7493,7 @@ test.describe('Uploads whose name is taken', () => {
 })
 
 test.describe('Uploads without ffmpeg', () => {
+	test.describe.configure({ mode: 'default' })
 	let admin
 	let projectId
 

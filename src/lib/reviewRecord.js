@@ -16,11 +16,16 @@ import { formatRange } from './timecode.js'
 const byWriting = (a, b) => a.createdAt - b.createdAt || a.id - b.id
 
 /**
- * @param {Array<{id: number, createdAt: number}>} threads - top-level Comments
- * @return {Map<number, number>} Comment id → its place in the order Comments were written, as the list and the cards number them
+ * The numbers count only the Comments everyone on the Version sees, so the
+ * #4 a Member names in a Reply is the Reviewer's #4 too (#409). An Internal
+ * Comment (story 196) has none: its lock and "Internal" mark it, and a
+ * number of its own would be a second count to tell apart.
+ *
+ * @param {Array<{id: number, createdAt: number, internal?: boolean}>} threads - top-level Comments
+ * @return {Map<number, number>} Comment id → its place among those not internal, in the order they were written, as the list, the cards and the record number them
  */
 export function numbersOf(threads) {
-	return new Map([...threads].sort(byWriting).map((thread, index) => [thread.id, index + 1]))
+	return new Map(threads.filter((thread) => thread.internal !== true).sort(byWriting).map((thread, index) => [thread.id, index + 1]))
 }
 
 /**
@@ -30,7 +35,7 @@ export function numbersOf(threads) {
  *
  * @param {Array<object>} comments - the Comments and Replies of a Version, as the API lists them
  * @param {?number} overwrittenAt - when the Version's file was overwritten under its Comments, or null
- * @return {Array<object>} its top-level Comments in timeline order, those about the whole Asset first (story 195), each with its number, its Replies as written and whether it was made before the overwrite, so perhaps about another picture than the one beside it (ADR 0018; the same second counts, as the Review view has it)
+ * @return {Array<object>} its top-level Comments in timeline order, those about the whole Asset first (story 195), each with its number (none for an Internal one), its Replies as written and whether it was made before the overwrite, so perhaps about another picture than the one beside it (ADR 0018; the same second counts, as the Review view has it)
  */
 export function recordThreads(comments, overwrittenAt = null) {
 	const threads = comments.filter((comment) => comment.parentId === null)

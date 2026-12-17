@@ -40,6 +40,14 @@ describe('recordThreads', () => {
 	it('numbers as the Comment list does, by when they were written', () => {
 		expect([...numbersOf([comment(7, 0, 5), comment(3, 0, 5), comment(1, 0, 9)])]).toEqual([[3, 1], [7, 2], [1, 3]])
 	})
+
+	it('numbers a Comment for a Member as for a Reviewer, who never sees the Internal ones before it (#409)', () => {
+		const member = [comment(1, 0, 10), comment(2, 0, 20, { internal: true }), comment(3, 0, 30), comment(4, 0, 40, { internal: true }), comment(5, 0, 50)]
+		const reviewer = member.filter((each) => !each.internal)
+		expect([...numbersOf(member)]).toEqual([[1, 1], [3, 2], [5, 3]])
+		expect(numbersOf(member)).toEqual(numbersOf(reviewer))
+		expect(recordThreads(member).map((thread) => [thread.id, thread.number ?? null])).toEqual([[1, 1], [2, null], [3, 2], [4, null], [5, 3]])
+	})
 })
 
 describe('places', () => {

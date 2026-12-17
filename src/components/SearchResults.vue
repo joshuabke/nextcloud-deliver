@@ -2,6 +2,7 @@
 import archiveIcon from '@mdi/svg/svg/archive-outline.svg?raw'
 import folderIcon from '@mdi/svg/svg/folder-play-outline.svg?raw'
 import imageIcon from '@mdi/svg/svg/image-outline.svg?raw'
+import internalIcon from '@mdi/svg/svg/lock-outline.svg?raw'
 import searchIcon from '@mdi/svg/svg/magnify.svg?raw'
 import videoIcon from '@mdi/svg/svg/movie-outline.svg?raw'
 import audioIcon from '@mdi/svg/svg/music-note-outline.svg?raw'
@@ -102,6 +103,13 @@ const marked = (name) => snippet(name, props.text, Infinity)
 								<span class="deliver-search__who">
 									<strong>{{ hit.author.name }}</strong>
 									<span v-if="hitPlace(hit)" class="deliver-search__time">{{ hitPlace(hit) }}</span>
+									<span
+										v-if="hit.internal"
+										class="deliver-search__internal"
+										:title="t('deliver', 'Only Members see it, never Reviewers on a Review Link')">
+										<NcIconSvgWrapper :svg="internalIcon" :size="14" inline />
+										{{ t('deliver', 'Internal') }}
+									</span>
 									<span v-if="hit.resolved" class="deliver-search__resolved">{{ t('deliver', 'Resolved') }}</span>
 								</span>
 								<span class="deliver-search__body">{{ snippet(hit.body, text).before }}<mark>{{ snippet(hit.body, text).match }}</mark>{{ snippet(hit.body, text).after }}</span>
@@ -195,6 +203,19 @@ const marked = (name) => snippet(name, props.text, Infinity)
 .deliver-search__where {
 	font-size: var(--font-size-small, 13px);
 	overflow-wrap: anywhere;
+}
+
+/* Only Members see it, marked as in the Comment list (story 196) */
+.deliver-search__internal {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 0 6px;
+	border-radius: var(--border-radius-pill);
+	background: color-mix(in srgb, var(--color-warning) 22%, transparent);
+	color: var(--color-warning-text);
+	font-size: 11px;
+	font-weight: bold;
 }
 
 .deliver-search mark {

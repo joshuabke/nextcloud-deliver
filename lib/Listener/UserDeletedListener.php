@@ -53,7 +53,7 @@ class UserDeletedListener implements IEventListener {
 			}
 			$owner = $this->folderOwner($project->getFolderId(), $uid);
 			if ($owner === null) {
-				$this->stacks->deleteProject($project);
+				$this->stacks->deleteProject($project, 'its owner\'s account was deleted');
 			} else {
 				$project->setOwnerUid($owner);
 				$this->projects->update($project);

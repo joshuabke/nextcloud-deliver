@@ -989,7 +989,7 @@ class ProjectService {
 			if ($above !== null) {
 				$this->removed->mark($above->getId(), $version->getFileId());
 			}
-			$this->stacks->purge($version);
+			$this->stacks->purge($version, 'its Asset was taken out of Deliver');
 		}
 	}
 
@@ -1099,7 +1099,7 @@ class ProjectService {
 
 	/** Deletes a Deleted Asset for good with all its review data; its files stay where they are, in the trash too (story 202) */
 	public function deleteAssetForGood(string $uid, int $assetId): void {
-		$this->stacks->deleteAsset($this->deletedAsset($uid, $assetId));
+		$this->stacks->deleteAsset($this->deletedAsset($uid, $assetId), 'a Member deleted it for good');
 	}
 
 	/** Deletes for good the Deleted Assets kept for as long as the admin set (story 202) */
@@ -1111,7 +1111,7 @@ class ProjectService {
 			}
 			// One that fails stays for the next run, and holds up neither the others nor the scan
 			try {
-				$this->stacks->deleteAsset($asset);
+				$this->stacks->deleteAsset($asset, 'it was deleted more than ' . $this->keptDays() . ' days ago');
 			} catch (\Throwable $e) {
 				$this->logger->error('Could not delete the Deleted Asset ' . $asset->getId() . ' for good', ['exception' => $e]);
 			}
@@ -1373,7 +1373,7 @@ class ProjectService {
 
 	/** Deletes a Deleted Project for good, with all its data (story 150) */
 	public function deleteForGood(string $uid, int $id): void {
-		$this->stacks->deleteProject($this->deletedEditable($uid, $id));
+		$this->stacks->deleteProject($this->deletedEditable($uid, $id), 'a Member deleted it for good');
 	}
 
 	/** Deletes for good the Deleted Projects kept for as long as the admin set (story 151) */
@@ -1385,7 +1385,7 @@ class ProjectService {
 			}
 			// One that fails stays for the next run, and holds up neither the others nor the scan
 			try {
-				$this->stacks->deleteProject($project);
+				$this->stacks->deleteProject($project, 'it was deleted more than ' . $this->keptDays() . ' days ago');
 			} catch (\Throwable $e) {
 				$this->logger->error('Could not delete the Deleted Project ' . $project->getId() . ' for good', ['exception' => $e]);
 			}
