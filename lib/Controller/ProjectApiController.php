@@ -221,6 +221,7 @@ class ProjectApiController extends OCSController {
 		});
 	}
 
+	/** The Asset becomes a Deleted Asset (ADR 0025), its files go to the trash of Files */
 	#[NoAdminRequired]
 	public function deleteAsset(int $id): Response {
 		return $this->guard(function () use ($id) {
@@ -268,6 +269,28 @@ class ProjectApiController extends OCSController {
 	public function deleteForGood(int $id): Response {
 		return $this->guard(function () use ($id) {
 			$this->service->deleteForGood((string)$this->userId, $id);
+			return [];
+		});
+	}
+
+	/** The Deleted Assets of a Project, 0 for No Project (story 202) */
+	#[NoAdminRequired]
+	public function deletedAssets(int $id): Response {
+		return $this->guard(fn () => $this->service->listDeletedAssets((string)$this->userId, $id));
+	}
+
+	#[NoAdminRequired]
+	public function restoreAsset(int $id): Response {
+		return $this->guard(function () use ($id) {
+			$this->service->restoreAsset((string)$this->userId, $id);
+			return [];
+		});
+	}
+
+	#[NoAdminRequired]
+	public function deleteAssetForGood(int $id): Response {
+		return $this->guard(function () use ($id) {
+			$this->service->deleteAssetForGood((string)$this->userId, $id);
 			return [];
 		});
 	}

@@ -189,6 +189,50 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('a deleted Asset waits under Deleted Assets in the menu of its Project and comes back with its files and Comments (#382)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-undo-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		await api.fetch(dav, { method: 'MKCOL' })
+		for (const file of ['cut.webm', 'other.webm']) {
+			expect((await api.fetch(`${dav}/${file}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		const created = await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const { id } = (await created.json()).ocs.data
+		const assets = async () => (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets
+		const cut = (await assets()).find((asset) => asset.name === 'cut')
+		await api.post(`${ocs}/versions/${cut.versions[0].id}/comments?format=json`, { data: { inFrame: 1, body: 'keep this' } })
+		try {
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await page.locator('.deliver-card', { hasText: 'cut' }).click({ button: 'right' })
+			await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+			const ask = page.getByRole('dialog', { name: 'Delete this Asset?' })
+			await expect(ask).toContainText('It goes to Deleted Assets in the menu of the Project')
+			await ask.getByRole('button', { name: 'Delete' }).click()
+			await expect(page.locator('.deliver-card')).toHaveCount(1)
+			expect((await api.fetch(`${dav}/cut.webm`, { method: 'PROPFIND' })).status()).toBe(404)
+
+			await page.goto('/apps/deliver/')
+			await page.locator('.deliver-project-card', { hasText: name }).click({ button: 'right' })
+			await page.getByRole('menuitem', { name: 'Deleted Assets (1)' }).click()
+			const deleted = page.getByRole('dialog', { name: 'Deleted Assets' })
+			const row = deleted.locator('li', { hasText: 'cut' })
+			await expect(row).toContainText('1 Version · 1 Comment')
+			await expect(row).toContainText(/Deleted on .+ by /)
+			await row.getByRole('button', { name: 'Restore' }).click()
+			await expect(deleted).toContainText('No deleted Assets')
+			expect((await api.fetch(`${dav}/cut.webm`, { method: 'PROPFIND' })).status()).toBe(207)
+			const back = (await assets()).find((asset) => asset.name === 'cut')
+			expect([back?.id, back?.versions[0].state, back?.versions[0].comments]).toEqual([cut.id, 'ready', 1])
+		} finally {
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.delete(`${ocs}/deleted-projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('an Archived Project is read without its files: the strip\'s picture at each Comment, and nothing to change (#87)', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })

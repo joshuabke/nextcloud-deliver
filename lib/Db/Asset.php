@@ -18,6 +18,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setDueDate(?string $dueDate)
  * @method ?string getDueReminded()
  * @method void setDueReminded(?string $dueReminded)
+ * @method ?int getDeletedAt()
+ * @method void setDeletedAt(?int $deletedAt)
+ * @method ?string getDeletedBy()
+ * @method void setDeletedBy(?string $deletedBy)
  */
 class Asset extends Entity {
 	/** Null: No Project, where it waits for whoever enabled it (ADR 0009) */
@@ -29,9 +33,18 @@ class Asset extends Entity {
 	protected ?string $dueDate = null;
 	/** The reminder sent last, as day:stage, so each goes out once */
 	protected ?string $dueReminded = null;
+	/** When and by whom it was deleted: a Deleted Asset, until it goes for good (ADR 0025) */
+	protected ?int $deletedAt = null;
+	protected ?string $deletedBy = null;
 
 	public function __construct() {
 		$this->addType('projectId', 'integer');
 		$this->addType('parentId', 'integer');
+		$this->addType('deletedAt', 'integer');
+	}
+
+	/** A Deleted Asset (ADR 0025): nobody opens it, nothing runs or is told of it, and it still holds its files */
+	public function isDeleted(): bool {
+		return $this->deletedAt !== null;
 	}
 }

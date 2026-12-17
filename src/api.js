@@ -79,6 +79,14 @@ export const unarchiveProject = (id) => axios.delete(url(`/projects/${id}/archiv
 export const listDeletedProjects = () => axios.get(url('/deleted-projects')).then(data)
 export const restoreProject = (id) => axios.post(url(`/deleted-projects/${id}/restore`))
 export const deleteProjectForGood = (id) => axios.delete(url(`/deleted-projects/${id}`))
+/**
+ * The Deleted Assets of a Project (story 202)
+ *
+ * @param {number} projectId - the Project's id, 0 for No Project
+ */
+export const listDeletedAssets = (projectId) => axios.get(url(`/projects/${projectId}/deleted-assets`)).then(data)
+export const restoreAsset = (id) => axios.post(url(`/deleted-assets/${id}/restore`))
+export const deleteAssetForGood = (id) => axios.delete(url(`/deleted-assets/${id}`))
 // Who can be @mentioned on a Version: whoever can open its file
 export const listMembers = (versionId) => axios.get(url(`/versions/${versionId}/members`)).then(data)
 export const updateReviewerAsMember = (id, fields) => axios.put(url(`/reviewers/${id}`), fields).then(data)

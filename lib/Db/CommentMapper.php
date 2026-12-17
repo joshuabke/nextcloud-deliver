@@ -45,8 +45,8 @@ class CommentMapper extends ReviewDataMapper {
 
 	/**
 	 * Comments and Replies whose text holds the text, the newest first; not
-	 * those of Deleted Projects (ADR 0015). Who may read them is the caller's
-	 * to decide.
+	 * those of Deleted Assets or Deleted Projects (ADR 0015, 0025). Who may
+	 * read them is the caller's to decide.
 	 *
 	 * @return list<Comment>
 	 */
@@ -54,8 +54,10 @@ class CommentMapper extends ReviewDataMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('c.*')->from($this->getTableName(), 'c')
 			->innerJoin('c', 'deliver_versions', 'v', $qb->expr()->eq('v.id', 'c.version_id'))
+			->innerJoin('v', 'deliver_assets', 'a', $qb->expr()->eq('a.id', 'v.asset_id'))
 			->leftJoin('v', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'v.project_id'))
 			->where($qb->expr()->isNull('p.deleted_at'))
+			->andWhere($qb->expr()->isNull('a.deleted_at'))
 			->andWhere($qb->expr()->iLike('c.body', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($text) . '%')))
 			->orderBy('c.created_at', 'DESC')
 			->addOrderBy('c.id', 'DESC')

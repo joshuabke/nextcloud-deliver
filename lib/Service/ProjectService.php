@@ -83,6 +83,7 @@ class ProjectService {
 	 */
 	public function listForUser(string $uid): array {
 		$home = $this->root->getUserFolder($uid);
+		$deleted = $this->deletedAssetCounts($uid);
 		$result = [];
 		foreach ($this->projects->findAll() as $project) {
 			// Listed under Deleted Projects instead (ADR 0015)
@@ -94,19 +95,35 @@ class ProjectService {
 			if ($folder === null && $stacks[0] === [] && $project->getOwnerUid() !== $uid && !$this->access->keepsArchive($uid, $project)) {
 				continue;
 			}
-			$result[] = $this->serialize($project, $folder, $uid) + [
+			$listed = $this->serialize($project, $folder, $uid);
+			$result[] = $listed + [
 				'muted' => $this->mutes->isMuted($project->getId(), $uid),
 				'activity' => $this->activity($project, $stacks, $uid),
+				// For whoever may restore them, under the Project's menu (story 202)
+				'deletedAssets' => $listed['manages'] ? $deleted[$project->getId()] ?? 0 : 0,
 			];
 		}
 		$none = $this->visibleStacks(null, $uid, $home, false);
-		if ($none[0] !== []) {
+		if ($none[0] !== [] || isset($deleted[self::NONE])) {
 			$result[] = $this->serializeNone() + [
 				'muted' => $this->mutes->isMuted(self::NONE, $uid),
 				'activity' => $this->activity(null, $none, $uid),
+				'deletedAssets' => $deleted[self::NONE] ?? 0,
 			];
 		}
 		return $result;
+	}
+
+	/** @return array<int, int> how many Deleted Assets each Project has, by its id; No Project's those of this Member */
+	private function deletedAssetCounts(string $uid): array {
+		$counts = [];
+		foreach ($this->assets->findDeleted() as $asset) {
+			$projectId = $asset->getProjectId();
+			if ($projectId !== null || $asset->getEnabledBy() === $uid) {
+				$counts[$projectId ?? self::NONE] = ($counts[$projectId ?? self::NONE] ?? 0) + 1;
+			}
+		}
+		return $counts;
 	}
 
 	/** @throws NotFoundException when the user cannot reach the folder or it is no Folder Project */
@@ -245,7 +262,8 @@ class ProjectService {
 		$assetIds = array_unique(array_map(static fn (Version $version) => $version->getAssetId(), $this->versions->findByFiles($fileIds)));
 		foreach ($assetIds as $assetId) {
 			$asset = $this->assets->find($assetId);
-			if ($asset !== null && $asset->getProjectId() === null) {
+			// A Deleted Asset stays where it can be restored
+			if ($asset !== null && $asset->getProjectId() === null && !$asset->isDeleted()) {
 				$this->stacks->assign($asset, $project, $uid);
 			}
 		}
@@ -402,7 +420,7 @@ class ProjectService {
 		$file = $this->root->getUserFolder($uid)->getFirstNodeById($fileId);
 		$version = $file instanceof File ? $this->versions->findByFile($fileId) : null;
 		$asset = $version === null || $this->projects->isDeleted($version->getProjectId()) ? null : $this->assets->find($version->getAssetId());
-		if (!$file instanceof File || $version === null || $asset === null) {
+		if (!$file instanceof File || $version === null || $asset === null || $asset->isDeleted()) {
 			throw new NotFoundException('File is not enabled for review');
 		}
 		$project = $this->projectOf($asset);
@@ -527,8 +545,8 @@ class ProjectService {
 	 */
 	private function reachVersion(string $uid, int $versionId): array {
 		$version = $this->versions->find($versionId) ?? throw new NotFoundException('Version not found');
-		// Nobody opens what a Deleted Project holds (ADR 0015)
-		if ($this->projects->isDeleted($version->getProjectId())) {
+		// Nobody opens what a Deleted Project or a Deleted Asset holds (ADR 0015, 0025)
+		if ($this->projects->isDeleted($version->getProjectId()) || $this->assets->isDeleted($version->getAssetId())) {
 			throw new NotFoundException('Version not found');
 		}
 		$project = $this->projectById($version->getProjectId());
@@ -977,8 +995,9 @@ class ProjectService {
 
 	/**
 	 * Deletes an Asset together with its files: every Version's file goes to
-	 * the trash of Files, and the Asset goes with its review data at once
-	 * rather than staying behind as Missing (story 141).
+	 * the trash of Files, and the Asset becomes a Deleted Asset with its
+	 * review data, out of sight but under Deleted Assets of its Project,
+	 * rather than staying behind as Missing (stories 141 and 202, ADR 0025).
 	 *
 	 * @throws AccessDeniedException a file of it this user may not delete
 	 */
@@ -995,22 +1014,135 @@ class ProjectService {
 			}
 			$doomed[] = [$version, $file];
 		}
-		foreach ($doomed as [$version, $file]) {
-			// The file goes first, so one that cannot be deleted after all keeps its Version and review data;
-			// told so, the trash marks nothing Missing and mails nobody about it
-			if ($file !== null) {
-				$this->stacks->deleting($file->getId());
-				// Released first, so that no lock stays behind on the file in the trash
-				$this->fileLock->release($version);
-				try {
-					$file->delete();
-				} catch (\Throwable $e) {
-					$this->fileLock->sync($version);
-					throw $e;
-				}
-			}
-			$this->stacks->purge($version, 'its Asset was deleted with its files');
+		// Deleted first, so that the trash tells nobody of each file and finds nothing to lock or make
+		$asset->setDeletedAt($this->time->getTime());
+		$asset->setDeletedBy($uid);
+		$this->assets->update($asset);
+		foreach ($doomed as [$version]) {
+			$this->notifications->versionGone($version, array_map(static fn ($comment) => $comment->getId(), $this->comments->findByVersion($version->getId())));
 		}
+		$this->notifications->assetGone($assetId);
+		foreach ($doomed as [$version, $file]) {
+			if ($file === null) {
+				continue;
+			}
+			// Released first, so that no lock stays behind on the file in the trash
+			$this->fileLock->release($version);
+			try {
+				$file->delete();
+			} catch (\Throwable $e) {
+				// One that cannot go after all takes back what went before it
+				$this->bringBack($uid, $asset);
+				throw $e;
+			}
+		}
+	}
+
+	/**
+	 * The Deleted Assets of a Project, or of this Member's No Project, for
+	 * whoever may restore them: whoever manages the Project (story 202)
+	 *
+	 * @return array{assets: list<array<string, mixed>>, days: int}
+	 * @throws NotFoundException the Project is out of reach
+	 * @throws AccessDeniedException the user may not change it
+	 */
+	public function listDeletedAssets(string $uid, int $projectId): array {
+		if ($projectId !== self::NONE) {
+			$this->editable($uid, $projectId);
+		}
+		$days = $this->keptDays();
+		$listed = [];
+		foreach (array_reverse($this->assets->findDeleted()) as $asset) {
+			if (($asset->getProjectId() ?? self::NONE) !== $projectId || ($projectId === self::NONE && $asset->getEnabledBy() !== $uid)) {
+				continue;
+			}
+			$versions = $this->versions->findByAsset($asset->getId());
+			$listed[] = [
+				'id' => $asset->getId(),
+				'name' => $this->stacks->nameOf($asset),
+				'versions' => count($versions),
+				'comments' => array_sum($this->comments->countByVersions(array_map(static fn (Version $version) => $version->getId(), $versions), true)),
+				'deletedAt' => $asset->getDeletedAt(),
+				'deletedBy' => $this->authors->of($asset->getDeletedBy(), null)['name'],
+				'goesAt' => (int)$asset->getDeletedAt() + $days * 86400,
+			];
+		}
+		return ['assets' => $listed, 'days' => $days];
+	}
+
+	/**
+	 * Brings a Deleted Asset back to its Project with all its review data,
+	 * and its files from this Member's trash of Files; a Version whose file
+	 * is gone for good stays Missing, one in somebody else's trash comes back
+	 * when they restore it (story 202, ADR 0025)
+	 *
+	 * @throws NotFoundException no such Deleted Asset, or not one the user may change
+	 */
+	public function restoreAsset(string $uid, int $assetId): void {
+		$this->bringBack($uid, $this->deletedAsset($uid, $assetId));
+	}
+
+	private function bringBack(string $uid, Asset $asset): void {
+		$versions = $this->versions->findByAsset($asset->getId());
+		$this->files->untrash($uid, array_map(static fn (Version $version) => $version->getFileId(), $versions));
+		// Those whose file is deleted for good by now are found while the Asset still keeps them
+		foreach ($versions as $version) {
+			$this->stacks->check($version);
+		}
+		$asset->setDeletedAt(null);
+		$asset->setDeletedBy(null);
+		$this->assets->update($asset);
+		foreach ($this->versions->findByAsset($asset->getId()) as $version) {
+			$this->fileLock->sync($version);
+		}
+	}
+
+	/** Deletes a Deleted Asset for good with all its review data; its files stay where they are, in the trash too (story 202) */
+	public function deleteAssetForGood(string $uid, int $assetId): void {
+		$this->stacks->deleteAsset($this->deletedAsset($uid, $assetId), 'a Member deleted it for good');
+	}
+
+	/** Deletes for good the Deleted Assets kept for as long as the admin set (story 202) */
+	public function purgeDeletedAssets(): void {
+		$until = $this->time->getTime() - $this->keptDays() * 86400;
+		foreach ($this->assets->findDeleted() as $asset) {
+			if ((int)$asset->getDeletedAt() > $until) {
+				continue;
+			}
+			// One that fails stays for the next run, and holds up neither the others nor the scan
+			try {
+				$this->stacks->deleteAsset($asset, 'it was deleted more than ' . $this->keptDays() . ' days ago');
+			} catch (\Throwable $e) {
+				$this->logger->error('Could not delete the Deleted Asset ' . $asset->getId() . ' for good', ['exception' => $e]);
+			}
+		}
+	}
+
+	/**
+	 * A Deleted Asset this Member may restore: one of a Project they manage,
+	 * or of their own No Project. Those of a Deleted Project wait for its restore.
+	 *
+	 * @throws NotFoundException no such Deleted Asset, or not one the user may change
+	 */
+	private function deletedAsset(string $uid, int $assetId): Asset {
+		$asset = $this->assets->find($assetId);
+		if ($asset === null || !$asset->isDeleted()) {
+			throw new NotFoundException('Asset not found');
+		}
+		$projectId = $asset->getProjectId();
+		if ($projectId === null) {
+			if ($asset->getEnabledBy() !== $uid) {
+				throw new NotFoundException('Asset not found');
+			}
+			return $asset;
+		}
+		try {
+			$this->editable($uid, $projectId);
+		} catch (AccessDeniedException) {
+			// Only whoever may change it knows of it
+			throw new NotFoundException('Asset not found');
+		}
+		return $asset;
 	}
 
 	/**
@@ -1298,9 +1430,14 @@ class ProjectService {
 		);
 	}
 
-	/** @throws ProjectConflictException a Deleted or Archived Project holds the file */
+	/** @throws ProjectConflictException a Deleted Asset, or a Deleted or Archived Project, holds the file */
 	private function assertNotHeld(File $file, string $uid): void {
-		$projectId = $this->versions->findByFile($file->getId())?->getProjectId();
+		$version = $this->versions->findByFile($file->getId());
+		$projectId = $version?->getProjectId();
+		// Restored by hand from the trash of Files, it waits for its Asset's restore (story 202)
+		if ($version !== null && !$this->projects->isDeleted($projectId) && $this->assets->isDeleted($version->getAssetId())) {
+			throw new ProjectConflictException($this->l->t('This file belongs to a deleted Asset. Restore it under Deleted Assets in the menu of its Project, or delete it for good there.'));
+		}
 		if ($this->projects->isArchived($projectId) && !$this->projects->isDeleted($projectId)) {
 			throw new ProjectConflictException($this->l->t('This file belongs to an archived Project. Unarchive the Project first.'));
 		}
@@ -1310,7 +1447,7 @@ class ProjectService {
 	}
 
 	/**
-	 * For the periodic scan: Deleted Projects whose time is up go for good,
+	 * For the periodic scan: Deleted Projects and Deleted Assets whose time is up go for good,
 	 * Archived Projects lose their Proxies when theirs is,
 	 * Auto Intake looks at every Folder Project's
 	 * folder, a Folder Project whose folder was deleted for good keeps its
@@ -1319,6 +1456,7 @@ class ProjectService {
 	 */
 	public function scanAll(): void {
 		$this->purgeDeleted();
+		$this->purgeDeletedAssets();
 		$this->dropArchivedProxies();
 		foreach ($this->projects->findAll() as $project) {
 			$folderId = $project->getFolderId();

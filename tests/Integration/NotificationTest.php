@@ -267,6 +267,22 @@ class NotificationTest extends TestCase {
 		self::assertSame("{$this->owner} hat cut.mp4 kommentiert", $this->subjectsTo($email)[0]);
 	}
 
+	public function testWhatWaitsInADigestForADeletedAssetIsDropped(): void {
+		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
+		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
+		$kim = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
+		$kim->call('POST', '/api/reviewer', ['name' => 'Kim', 'email' => $email, 'mailComments' => true, 'mailEvery' => 'hour']);
+		self::assertSame('hour', $kim->call('PUT', '/api/reviewer', ['email' => $email, 'mailEvery' => 'hour'])['data']['mail']['every']);
+		self::assertSame(201, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 2, 'body' => 'logo bigger'])['status']);
+
+		$assetId = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['id'];
+		self::assertSame(200, $this->nc->ocs('DELETE', "/assets/$assetId/files")['status']);
+		// Its file restored by hand in Files, it still waits for its Asset (story 202)
+		$this->nc->restoreFromTrash('cut.mp4');
+		$this->runDigests();
+		self::assertSame(['Your Personal Link to the review'], $this->subjectsTo($email), 'nothing of a Deleted Asset is mailed (ADR 0025)');
+	}
+
 	/** The hour has passed: cron runs the Digests */
 	private function runDigests(): void {
 		exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\SendDigests' --output=json", $listed);

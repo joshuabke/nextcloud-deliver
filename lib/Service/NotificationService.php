@@ -71,15 +71,17 @@ class NotificationService {
 	}
 
 	/**
-	 * The notifications about a Version and its Comments go: the Version went
-	 * for good, or its Project was deleted or archived, and they do not come back
-	 * with it (ADR 0015, 0024).
+	 * The notifications about a Version and its Comments go, the one asking for
+	 * its Proxy from a browser too: the Version went for good, its Asset was
+	 * deleted, or its Project deleted or archived, and they do not come back
+	 * with it (ADR 0015, 0024, 0025).
 	 *
 	 * @param list<int> $commentIds the Version's Comments
 	 */
 	public function versionGone(Version $version, array $commentIds): void {
 		$this->dismiss('version', (string)$version->getId());
 		$this->failureGone($version);
+		$this->browserPassDone($version);
 		foreach ($commentIds as $commentId) {
 			$this->dismiss('comment', (string)$commentId);
 		}
@@ -187,11 +189,14 @@ class NotificationService {
 	 * @param list<string> $recipients user ids
 	 */
 	private function send(Version $version, string $subject, string $objectType, string $objectId, array $parameters, array $recipients): void {
-		// Nothing about a Deleted or Archived Project is notified (ADR 0015, 0024)
+		// Nothing about a Deleted or Archived Project, nor a Deleted Asset, is notified (ADR 0015, 0024, 0025)
 		if ($recipients === [] || $this->projects->isClosed($version->getProjectId())) {
 			return;
 		}
 		$asset = $this->assets->find($version->getAssetId());
+		if ($asset !== null && $asset->isDeleted()) {
+			return;
+		}
 		$notification = $this->notifications->createNotification();
 		$notification->setApp(Application::APP_ID)
 			->setDateTime(new \DateTime('@' . $this->time->getTime()))
