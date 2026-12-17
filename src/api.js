@@ -255,6 +255,8 @@ export function handInWaveform(file, asset, etag = null) {
 
 // How far this browser has got with a Version's Proxy, and the Proxy itself, uploaded next to the Version's file, where the server has no ffmpeg (ADR 0019)
 export const reportProxy = (versionId, percent) => axios.post(url(`/versions/${versionId}/proxy/progress`), { percent }).then(data)
+// That a pass of this browser without a Proxy is still at the Version, so it is not told of before its Thumbnail Strip and Waveform come (story 201)
+export const reportPass = (versionId) => axios.post(url(`/versions/${versionId}/pass/progress`)).then(data)
 export const giveProxy = (versionId, fileId, converted = false) => axios.post(url(`/versions/${versionId}/proxy`), { fileId, converted }).then(data)
 // The Scrub Proxy this browser made in the same pass, uploaded next to the Version's file (#169)
 export const giveScrub = (versionId, fileId) => axios.post(url(`/versions/${versionId}/scrub`), { fileId }).then(data)

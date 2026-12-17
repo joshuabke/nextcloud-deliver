@@ -850,7 +850,11 @@ OC.L10N.register(
 		"No file arrived": "Es ist keine Datei angekommen",
 		"A logo has at most 1 MB": "Ein Logo hat höchstens 1 MB",
 		"A logo is a PNG, JPEG or WebP picture. SVG is not taken, as it can carry scripts.": "Ein Logo ist ein PNG-, JPEG- oder WebP-Bild. SVG wird nicht angenommen, da es Skripte enthalten kann.",
-		"A logo is at most 4096 pixels wide and high": "Ein Logo ist höchstens 4096 Pixel breit und hoch"
+		"A logo is at most 4096 pixels wide and high": "Ein Logo ist höchstens 4096 Pixel breit und hoch",
+		"{asset}, Version {number}, could not be read": "{asset}, Version {number}, konnte nicht gelesen werden",
+		"Deliver could not make the {what} of {asset}, Version {number}": "Deliver konnte für {asset}, Version {number}, nicht erzeugen: {what}",
+		"Its Members and Reviewers hear of this Version once its derived media are made.": "Ihre Mitglieder und Reviewer erfahren von dieser Version erst, wenn ihre abgeleiteten Medien erzeugt sind.",
+		"%1$s and %2$s": "%1$s und %2$s"
 	},
 	undefined
 );

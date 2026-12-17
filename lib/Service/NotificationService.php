@@ -33,6 +33,7 @@ class NotificationService {
 	public const DUE_TOMORROW = 'due_tomorrow';
 	public const DUE_TODAY = 'due_today';
 	public const BROWSER_PASS = 'browserpass';
+	public const MEDIA_FAILED = 'mediafailed';
 
 	public function __construct(
 		private INotificationManager $notifications,
@@ -78,6 +79,7 @@ class NotificationService {
 	 */
 	public function versionGone(Version $version, array $commentIds): void {
 		$this->dismiss('version', (string)$version->getId());
+		$this->failureGone($version);
 		foreach ($commentIds as $commentId) {
 			$this->dismiss('comment', (string)$commentId);
 		}
@@ -94,7 +96,11 @@ class NotificationService {
 		$this->notifications->markProcessed($notification);
 	}
 
-	/** A new Version, or one the filename convention stacked on its own (story 63) */
+	/**
+	 * A new Version, or one the filename convention stacked on its own (story
+	 * 63), once it can be reviewed (story 201): whoever delivered it does not
+	 * hear of it, also where a background job tells
+	 */
 	public function versionArrived(Version $version): void {
 		$this->notify(
 			$version,
@@ -102,8 +108,26 @@ class NotificationService {
 			'version',
 			(string)$version->getId(),
 			['file' => $version->getName()],
-			$this->userSession->getUser()?->getUID(),
+			$version->getDeliveredBy(),
 		);
+	}
+
+	/**
+	 * The derived media of a new Version failed before anyone heard of it
+	 * (story 201): its Managers hear what failed, as they can have it made
+	 * again. One for new content takes the place of the last.
+	 *
+	 * @param list<string> $kinds 'probe', 'proxy', 'thumbs', 'waveform'
+	 */
+	public function mediaFailed(Version $version, array $kinds): void {
+		$this->failureGone($version);
+		$this->send($version, self::MEDIA_FAILED, 'mediafailed', (string)$version->getId(), ['what' => implode(',', $kinds)],
+			array_values(array_diff($this->members->managersOf($version), $this->mutes->mutedBy($version->getProjectId() ?? 0))));
+	}
+
+	/** The Version was told of after all, or is gone: the notice that its derived media failed goes */
+	public function failureGone(Version $version): void {
+		$this->dismiss('mediafailed', (string)$version->getId());
 	}
 
 	/** An Asset is due tomorrow or today (story 93); nobody caused it, so every Member hears */
