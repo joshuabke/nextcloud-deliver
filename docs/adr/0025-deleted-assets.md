@@ -17,6 +17,6 @@ Like a Deleted Project, a Deleted Asset still holds its files: nobody opens it, 
 ## Consequences
 
 - Remove (story 4), which takes an Asset out of Deliver and leaves its files where they are, still deletes its review data at once.
-- A Deleted Project keeps its Deleted Assets with their own time; restored, they are still deleted, and deleted for good it takes them along. An Archived Project's Deleted Assets wait until it is unarchived, and go for good when their time is up.
+- A Deleted Project keeps its Deleted Assets with their own time; restored, they are still deleted, and deleted for good it takes them along. An Archived Project's Deleted Assets can be restored only once it is unarchived, but their time runs on in the archive: when it is up they go for good, though nobody could restore them meanwhile (decided 2026-12-17, Joshua).
 - The admin's setting of how long Deleted Projects are kept counts for Deleted Assets too.
 - Open notifications about a Deleted Asset are dismissed when it is deleted and do not come back with a restore.

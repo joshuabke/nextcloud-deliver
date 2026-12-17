@@ -63,7 +63,7 @@ A Review Link shows only the files whoever made it may share in Files. A file sh
 - **Delete** on an Asset moves its files to the trash of Files and the Asset with its Comments, Drawings and Approvals to **Deleted Assets** of its Project, reached from the Project's menu in the Project list. It stays there as long as Deleted Projects do. **Remove** takes an Asset out of Deliver without touching its files, and deletes its review at once.
 - Whoever manages the Project restores it there, in No Project whoever enabled it: it comes back to its Project with all of its review, and its files come back from your trash of Files while they are still there. A Version whose file is gone for good stays Missing with its Comments; a file that went to somebody else's trash comes back when they restore it.
 - Meanwhile nothing shows the Asset or tells of it, not even its Review Links. A file of it you restore by hand in Files waits for its Asset: restore the Asset under Deleted Assets.
-- Deleted for good, by hand or when its time is up, its review goes; its files stay where they are. A Deleted Project keeps its Deleted Assets, and takes them along when it goes for good.
+- Deleted for good, by hand or when its time is up, its review goes; its files stay where they are. A Deleted Project keeps its Deleted Assets, and takes them along when it goes for good. An Archived Project's Deleted Assets are restored only once it is unarchived, but their time runs on in the archive.
 
 ### Archived Projects
 
