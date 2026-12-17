@@ -21,7 +21,7 @@ import volumeIcon from '@mdi/svg/svg/volume-high.svg?raw'
 import mutedIcon from '@mdi/svg/svg/volume-off.svg?raw'
 import { getLanguage } from '@nextcloud/l10n'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
@@ -995,6 +995,58 @@ function pickSource(wanted) {
 }
 
 const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') : t('deliver', 'Loop the Range'))
+/** The Range's ends as the chip shows them */
+const rangeTimes = computed(() => range.value && {
+	from: formatAt(range.value.inFrame, props.clock),
+	to: range.value.outFrame === null ? '…' : formatAt(range.value.outFrame, props.clock),
+})
+
+/**
+ * What steps aside, in this order, while the desktop's row of controls has no room for all of it, so that nothing runs
+ * into the time display (#415): the Guides button, then the Range's times go on two lines, the Frame download button
+ * goes, the buttons that skip ten seconds, and last the Range's times, leaving its ✕ with them in the tooltip. Their keys
+ * still work. CSS cannot tell whether the row overflows, and what fits depends on the menus in it and the time display's
+ * format; the row is tried from nothing hidden on whenever its width or what it holds changes.
+ */
+const SQUEEZE = ['no-guides', 'stacked-range', 'no-frame-download', 'no-skip', 'short-range'].map((step) => 'deliver-player__controls--' + step)
+const controls = useTemplateRef('controls')
+/** Tries the row from nothing hidden on, one step more while it overflows */
+function fitControls() {
+	const row = controls.value
+	if (!row) {
+		return
+	}
+	row.classList.remove(...SQUEEZE)
+	for (const step of SQUEEZE) {
+		if (row.scrollWidth <= row.clientWidth) {
+			return
+		}
+		row.classList.add(step)
+	}
+}
+const controlsResized = new ResizeObserver(fitControls)
+watch(controls, (row, old) => {
+	if (old) {
+		controlsResized.unobserve(old)
+	}
+	if (row) {
+		controlsResized.observe(row)
+	}
+})
+// The width of the time and of the Range's times, the speed, the quality menu's name, and the buttons that come and go
+watch(() => [
+	position.value.length,
+	rangeTimes.value?.from.length,
+	rangeTimes.value?.to.length,
+	speed.value,
+	props.canComment && (props.commentButton || fullscreen.value),
+	props.version.audioOnly,
+	captions.value.length > 0,
+	original.value && proxy.value && currentSource.value.label,
+	currentSource.value.resolution,
+	framePicture.value,
+].join(), fitControls, { flush: 'post' })
+onBeforeUnmount(() => controlsResized.disconnect())
 </script>
 
 <template>
@@ -1428,10 +1480,11 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 			</div>
 		</div>
 
-		<div v-else class="deliver-player__controls">
+		<div v-else ref="controls" class="deliver-player__controls deliver-player__controls--desktop">
 			<div class="deliver-player__group">
 				<NcButton
 					variant="tertiary"
+					class="deliver-player__skip"
 					:disabled="!source"
 					:aria-label="t('deliver', 'Back 10 seconds (Shift+←)')"
 					:title="t('deliver', 'Back 10 seconds (Shift+←)')"
@@ -1452,6 +1505,7 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 				</NcButton>
 				<NcButton
 					variant="tertiary"
+					class="deliver-player__skip"
 					:disabled="!source"
 					:aria-label="t('deliver', 'Forward 10 seconds (Shift+→)')"
 					:title="t('deliver', 'Forward 10 seconds (Shift+→)')"
@@ -1511,11 +1565,11 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 
 			<div class="deliver-player__group deliver-player__group--end">
 				<div v-if="range" class="deliver-player__chip">
-					<span>{{ formatAt(range.inFrame, clock) }} – {{ range.outFrame === null ? '…' : formatAt(range.outFrame, clock) }}</span>
+					<span class="deliver-player__chip-times"><span>{{ rangeTimes.from }}</span><span class="deliver-player__chip-dash"> – </span><span>{{ rangeTimes.to }}</span></span>
 					<button
 						type="button"
 						:aria-label="t('deliver', 'Clear the Range (Esc)')"
-						:title="t('deliver', 'Clear the Range (Esc)')"
+						:title="t('deliver', 'Clear the Range {from} – {to} (Esc)', rangeTimes)"
 						@click="clearRange">
 						<NcIconSvgWrapper :svg="closeIcon" :size="16" inline />
 					</button>
@@ -2043,9 +2097,9 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	padding: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
 }
 
-/* Whatever one side needs it gets; the time sits in the middle where there is room */
+/* Whatever either side needs it gets, so nothing runs into the time; that sits in the middle where there is room */
 .deliver-player__controls {
-	grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+	grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
 }
 
 .deliver-player--mobile .deliver-player__controls {
@@ -2089,41 +2143,27 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	}
 }
 
-/*
- * A narrow player has no room for the Guides button beside a Range: it steps aside while one is set, and G still works.
- * How narrow depends on what follows it, measured with the Comment panel open: the CC button, the quality menu and the
- * Frame download button. With the last, the row runs out at 648 px alone, 704 px with CC, 848 px with the quality menu
- * and 920 px with both.
- */
-@container deliver-player (max-width: 680px) {
-	.deliver-player__chip ~ .deliver-player__guides {
-		display: none;
-	}
+/* Short of room on a desktop (fitControls), the Range's ends one over the other in smaller type, no higher than the buttons */
+.deliver-player__controls--stacked-range .deliver-player__chip-times {
+	display: grid;
+	font-size: 12px;
+	line-height: 14px;
 }
 
-@container deliver-player (max-width: 736px) {
-	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__frame-download) {
-		display: none;
-	}
+.deliver-player__controls--stacked-range .deliver-player__chip-dash {
+	display: none;
 }
 
-@container deliver-player (max-width: 800px) {
-	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__quality) {
-		display: none;
-	}
+/* What steps aside on a desktop while the row has no room for it (fitControls) */
+.deliver-player__controls--no-guides .deliver-player__guides,
+.deliver-player__controls--no-frame-download .deliver-player__frame-download,
+.deliver-player__controls--no-skip .deliver-player__skip,
+.deliver-player__controls--short-range .deliver-player__chip-times {
+	display: none;
 }
 
-@container deliver-player (max-width: 880px) {
-	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__quality),
-	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__quality):has(~ .deliver-player__frame-download) {
-		display: none;
-	}
-}
-
-@container deliver-player (max-width: 960px) {
-	.deliver-player__chip ~ .deliver-player__guides:has(~ .deliver-player__captions):has(~ .deliver-player__quality):has(~ .deliver-player__frame-download) {
-		display: none;
-	}
+.deliver-player__controls--short-range .deliver-player__chip {
+	padding-inline-start: 4px;
 }
 
 .deliver-player__group {
@@ -2135,6 +2175,16 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 
 .deliver-player__group--end {
 	justify-content: flex-end;
+}
+
+/* As wide as what they hold, never narrower, so the row overflows where they do not fit and can tell (fitControls) */
+.deliver-player__controls--desktop > .deliver-player__group {
+	justify-self: start;
+	min-width: max-content;
+}
+
+.deliver-player__controls--desktop > .deliver-player__group--end {
+	justify-self: end;
 }
 
 .deliver-player__timecode {
@@ -2157,6 +2207,10 @@ const loopLabel = computed(() => outPoint.value === null ? t('deliver', 'Loop') 
 	background: var(--color-primary-element-light);
 	font-family: monospace;
 	font-size: 13px;
+}
+
+.deliver-player__chip-times {
+	white-space: nowrap;
 }
 
 .deliver-player__chip button {
