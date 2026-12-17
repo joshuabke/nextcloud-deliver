@@ -1686,7 +1686,7 @@ test.describe('Review view', () => {
 		/** The first part of the row that reaches into the one before it or out of the row, or null */
 		const overlap = () => page.locator('.deliver-player__controls').evaluate((row) => {
 			const bounds = row.getBoundingClientRect()
-			const parts = [...row.querySelectorAll('button, .deliver-player__timecode > span, .deliver-player__chip-times')]
+			const parts = [...row.querySelectorAll('button, .deliver-player__timecode > span, .deliver-player__chip > span')]
 				.map((each) => ({ name: each.getAttribute('aria-label') ?? each.textContent.trim(), box: each.getBoundingClientRect() }))
 				.filter(({ box }) => box.width > 0)
 			const at = parts.findIndex(({ box }, i) => box.left < (parts[i - 1]?.box.right ?? bounds.left) - 0.5 || box.right > bounds.right + 0.5
@@ -1740,7 +1740,7 @@ test.describe('Review view', () => {
 					// All of it where there is room, the Range's times on one line
 					await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
 					if (ranged) {
-						expect((await page.locator('.deliver-player__chip-times').boundingBox()).height).toBeLessThan(20)
+						expect((await page.locator('.deliver-player__chip > span').boundingBox()).height).toBeLessThan(20)
 					}
 				}
 			}
@@ -1748,7 +1748,7 @@ test.describe('Review view', () => {
 			await page.setViewportSize({ width: 1024, height: 640 })
 			const clear = page.getByRole('button', { name: 'Clear the Range (Esc)' })
 			await expect(clear).toBeVisible()
-			await expect(page.locator('.deliver-player__chip-times')).toBeHidden()
+			await expect(page.locator('.deliver-player__chip > span')).toBeHidden()
 			await expect(clear).toHaveAttribute('title', 'Clear the Range 00:00:00:00 – 00:00:00:05 (Esc)')
 			await expect(page.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' })).toBeHidden()
 			await expect(page.getByRole('button', { name: 'Forward 10 seconds (Shift+→)' })).toBeHidden()
