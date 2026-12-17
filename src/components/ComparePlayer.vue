@@ -527,7 +527,8 @@ watch(offset, () => {
 		videoB.value.currentTime = expectedB()
 	}
 })
-watch(() => [props.a.id, props.b.id], async ([a, b]) => {
+// Each id on its own: a getter of both would give a new pair on every reload of the same Versions, and lose the Range (#410)
+watch([() => props.a.id, () => props.b.id], async ([a, b]) => {
 	playing.value = false
 	clearRange()
 	// The server knows A's length already; its media element confirms it once it loads
