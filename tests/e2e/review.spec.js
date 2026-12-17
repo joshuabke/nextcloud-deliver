@@ -1618,7 +1618,8 @@ test.describe('Review view', () => {
 				await page.setViewportSize({ width: 1024, height: 640 })
 				await expect(page.getByRole('button', { name: 'Guides' })).toBeHidden()
 				await page.keyboard.press('Escape')
-				await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+				// Beside the quality menu a 584 px player has no room for it without a Range either (#415)
+				await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible({ visible: !extra.quality })
 			}
 			await page.unroute(versionCall)
 			await page.setViewportSize({ width: 1280, height: 720 })
@@ -1676,6 +1677,94 @@ test.describe('Review view', () => {
 				await api.fetch(`${dav}/${name}`, { method: 'DELETE' })
 			}
 			await api.dispose()
+		}
+	})
+
+	test('With a Range set, nothing in the player\'s controls runs into the next at any width, with the quality menu and the CC button too (#415)', async () => {
+		test.setTimeout(240000)
+		const versionCall = /\/api\/v1\/(versions|projects)\/\d+(\?|$)/
+		const video = page.locator('video.deliver-player__video')
+		/** The first part of the row that reaches into the one before it or out of the row, or null */
+		const overlap = () => page.locator('.deliver-player__controls').evaluate((row) => {
+			const bounds = row.getBoundingClientRect()
+			const parts = [...row.querySelectorAll('button, .deliver-player__timecode > span, .deliver-player__chip > span')]
+				.map((each) => ({ name: each.getAttribute('aria-label') ?? each.textContent.trim(), box: each.getBoundingClientRect() }))
+				.filter(({ box }) => box.width > 0)
+			const at = parts.findIndex(({ box }, i) => box.left < (parts[i - 1]?.box.right ?? bounds.left) - 0.5 || box.right > bounds.right + 0.5
+				|| box.top < bounds.top - 0.5 || box.bottom > bounds.bottom + 0.5)
+			return at === -1 ? null : `${parts[at].name} at ${Math.round(parts[at].box.left)}–${Math.round(parts[at].box.right)}, ${Math.round(parts[at].box.top)}–${Math.round(parts[at].box.bottom)} after ${parts[at - 1]?.name ?? 'the edge'} at ${Math.round(parts[at - 1]?.box.right ?? bounds.left)}, in a row at ${Math.round(bounds.top)}–${Math.round(bounds.bottom)}`
+		})
+		try {
+			// The menus are forced, as the test clip takes neither a Proxy nor Captions
+			for (const extra of [{}, { captions: true }, { quality: true }, { captions: true, quality: true }]) {
+				await page.unroute(versionCall)
+				await page.route(versionCall, async (route) => {
+					const response = await route.fetch()
+					const body = await response.json()
+					const walk = (node) => {
+						if (node && typeof node === 'object') {
+							if (node.id === versionId && 'derived' in node) {
+								if (extra.quality) {
+									node.derived = { ...node.derived, proxy: { ...node.derived?.proxy, state: 'ready', url: node.url, resolution: 180 } }
+								}
+								if (extra.captions) {
+									node.captions = [{ language: 'de', url: node.url }]
+								}
+							}
+							Object.values(node).forEach(walk)
+						}
+					}
+					walk(body)
+					await route.fulfill({ response, json: body })
+				})
+				await page.setViewportSize({ width: 1024, height: 640 })
+				await page.goto(`/apps/deliver/versions/${versionId}`)
+				await expect(video).toHaveJSProperty('readyState', 4)
+				await expect(page.locator('.deliver-player__quality')).toHaveCount(extra.quality ? 1 : 0)
+				await expect(page.locator('.deliver-player__captions')).toHaveCount(extra.captions ? 1 : 0)
+				await expect(page.locator('.deliver-player__frame-download')).toHaveCount(1)
+				// Without a Range too, and with a whole one, in and out, as wide as the chip gets
+				for (const ranged of [false, true]) {
+					if (ranged) {
+						await page.keyboard.press('i')
+						for (let i = 0; i < 5; i++) {
+							await page.keyboard.press('ArrowRight')
+						}
+						await page.keyboard.press('o')
+						await expect(page.locator('.deliver-player__chip')).toContainText(/\d – \d/)
+					}
+					for (let width = 1024; width <= 1440; width += 16) {
+						await page.setViewportSize({ width, height: 640 })
+						await expect.poll(async () => (await page.locator('.deliver-player').boundingBox()).width).toBeLessThan(width)
+						await expect.poll(overlap, `${JSON.stringify(extra)} ${ranged ? 'with' : 'without'} a Range in a ${width} px window`).toBeNull()
+					}
+					// All of it where there is room, the Range's times on one line
+					await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+					if (ranged) {
+						expect((await page.locator('.deliver-player__chip > span').boundingBox()).height).toBeLessThan(20)
+					}
+				}
+			}
+			// The narrowest with both menus: what stepped aside still works by its keys, and the Range's times are in the ✕'s tooltip
+			await page.setViewportSize({ width: 1024, height: 640 })
+			const clear = page.getByRole('button', { name: 'Clear the Range (Esc)' })
+			await expect(clear).toBeVisible()
+			await expect(page.locator('.deliver-player__chip > span')).toBeHidden()
+			await expect(clear).toHaveAttribute('title', 'Clear the Range 00:00:00:00 – 00:00:00:05 (Esc)')
+			await expect(page.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' })).toBeHidden()
+			await expect(page.getByRole('button', { name: 'Forward 10 seconds (Shift+→)' })).toBeHidden()
+			const download = page.waitForEvent('download')
+			await page.keyboard.press('Shift+S')
+			expect((await download).suggestedFilename()).toMatch(/\.png$/)
+			const time = page.locator('.deliver-player__timecode > span')
+			await expect(time).toHaveText('00:00:00:05')
+			await page.keyboard.press('Shift+ArrowRight')
+			await expect(time).not.toHaveText('00:00:00:05')
+			await page.keyboard.press('Escape')
+			await expect(page.locator('.deliver-player__chip')).toHaveCount(0)
+		} finally {
+			await page.unroute(versionCall)
+			await page.setViewportSize({ width: 1280, height: 720 })
 		}
 	})
 
@@ -6384,6 +6473,44 @@ test.describe('Comparing sound', () => {
 		await slow.close()
 	})
 
+	test('a Range stays while a side\'s derived media are still being made and the pair is read again (#410)', async () => {
+		// B's Thumbnail Strip is still being made on every read, so Compare reads the pair again every 10 s
+		const versionCall = new RegExp(`/api/v1/versions/${cut[1].id}(\\?|$)`)
+		await page.route(versionCall, async (route) => {
+			const response = await route.fetch()
+			const body = await response.json()
+			for (const version of body.ocs.data.versions) {
+				if (version.id === cut[0].id) {
+					version.derived = { ...version.derived, thumbs: { ...version.derived?.thumbs, state: 'running' } }
+				}
+			}
+			await route.fulfill({ response, json: body })
+		})
+		try {
+			await page.goto(`/apps/deliver/compare/${cut[1].id}/${cut[0].id}`)
+			await expect(page.locator('.deliver-compare video').first()).toHaveJSProperty('readyState', 4)
+			const bar = await page.locator('.deliver-compare__timeline').boundingBox()
+			const at = (share) => page.mouse.click(bar.x + bar.width * share, bar.y + bar.height / 2)
+			await at(0.25)
+			await page.keyboard.press('i')
+			await at(0.5)
+			await page.keyboard.press('o')
+			await page.getByRole('button', { name: 'Loop the Range' }).click()
+			const clear = page.getByRole('button', { name: 'Clear the Range (Esc)' })
+			const times = await clear.getAttribute('title')
+
+			// The same two Versions come back, read again: once they are on screen, the Range and its loop are as they were
+			const reread = await page.waitForResponse(versionCall, { timeout: 20_000 })
+			await reread.finished()
+			await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+			await expect(clear).toHaveCount(1)
+			await expect(clear).toHaveAttribute('title', times)
+			await expect(page.getByRole('button', { name: 'Loop the Range' })).toHaveAttribute('aria-pressed', 'true')
+		} finally {
+			await page.unroute(versionCall)
+		}
+	})
+
 	test('a Range leaves the time display clear, in a narrow window beside the Comment list too', async () => {
 		try {
 			for (const pair of [mix, cut]) {
@@ -7588,6 +7715,9 @@ test.describe('Uploads without ffmpeg', () => {
 			const versionId = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets[0]?.versions[0].id
 			return versionId && (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${versionId}?format=json`)).json()).ocs.data.versions[0].derived
 		}
+		// A pass without a Proxy says that it is at the Version, so nobody is told of it before its strip (story 201)
+		const reports = []
+		page.on('request', (request) => request.url().includes('/pass/progress') && reports.push(request.method()))
 		try {
 			await login(page)
 			await page.goto(`/apps/files/files?dir=/${folder}`)
@@ -7595,6 +7725,7 @@ test.describe('Uploads without ffmpeg', () => {
 			// VP9 plays as it is, so no Proxy; the pass decodes it all the same, also without an H.264 encoder for the Scrub Proxy
 			await expect.poll(async () => (await derived())?.thumbs.state, { timeout: 60_000 }).toBe('ready')
 			expect((await derived()).proxy.state).toBe('none')
+			expect(reports).toContain('POST')
 		} finally {
 			await context.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
