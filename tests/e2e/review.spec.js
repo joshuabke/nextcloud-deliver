@@ -6383,6 +6383,44 @@ test.describe('Comparing sound', () => {
 		await slow.close()
 	})
 
+	test('a Range stays while a side\'s derived media are still being made and the pair is read again (#410)', async () => {
+		// B's Thumbnail Strip is still being made on every read, so Compare reads the pair again every 10 s
+		const versionCall = new RegExp(`/api/v1/versions/${cut[1].id}(\\?|$)`)
+		await page.route(versionCall, async (route) => {
+			const response = await route.fetch()
+			const body = await response.json()
+			for (const version of body.ocs.data.versions) {
+				if (version.id === cut[0].id) {
+					version.derived = { ...version.derived, thumbs: { ...version.derived?.thumbs, state: 'running' } }
+				}
+			}
+			await route.fulfill({ response, json: body })
+		})
+		try {
+			await page.goto(`/apps/deliver/compare/${cut[1].id}/${cut[0].id}`)
+			await expect(page.locator('.deliver-compare video').first()).toHaveJSProperty('readyState', 4)
+			const bar = await page.locator('.deliver-compare__timeline').boundingBox()
+			const at = (share) => page.mouse.click(bar.x + bar.width * share, bar.y + bar.height / 2)
+			await at(0.25)
+			await page.keyboard.press('i')
+			await at(0.5)
+			await page.keyboard.press('o')
+			await page.getByRole('button', { name: 'Loop the Range' }).click()
+			const clear = page.getByRole('button', { name: 'Clear the Range (Esc)' })
+			const times = await clear.getAttribute('title')
+
+			// The same two Versions come back, read again: once they are on screen, the Range and its loop are as they were
+			const reread = await page.waitForResponse(versionCall, { timeout: 20_000 })
+			await reread.finished()
+			await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+			await expect(clear).toHaveCount(1)
+			await expect(clear).toHaveAttribute('title', times)
+			await expect(page.getByRole('button', { name: 'Loop the Range' })).toHaveAttribute('aria-pressed', 'true')
+		} finally {
+			await page.unroute(versionCall)
+		}
+	})
+
 	test('a Range leaves the time display clear, in a narrow window beside the Comment list too', async () => {
 		try {
 			for (const pair of [mix, cut]) {
