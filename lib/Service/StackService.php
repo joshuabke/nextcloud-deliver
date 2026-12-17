@@ -54,7 +54,6 @@ class StackService {
 		private AttachmentMapper $attachments,
 		private DerivedMedia $media,
 		private NotificationService $notifications,
-		private ReviewerMail $reviewerMail,
 		private MuteMapper $mutes,
 		private MemberMapper $members,
 		private RemovedMapper $removed,
@@ -190,8 +189,8 @@ class StackService {
 			$version = $this->versions->insert($version);
 			$this->db->commit();
 			$this->media->queue($version->getId());
-			$this->notifications->versionArrived($version);
-			$this->reviewerMail->versionArrived($version);
+			// A Still at once, anything else once its derived media are made (story 201)
+			$this->media->tellWhenReady($version->getId());
 			return $version;
 		} catch (DbException $e) {
 			$this->db->rollBack();
