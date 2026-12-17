@@ -6,6 +6,7 @@ namespace OCA\Deliver\Service;
 
 use OCA\Deliver\AppInfo\Application;
 use OCA\Deliver\BackgroundJob\AskBrowserPass;
+use OCA\Deliver\Db\AssetMapper;
 use OCA\Deliver\Db\Job;
 use OCA\Deliver\Db\JobMapper;
 use OCA\Deliver\Db\ProjectMapper;
@@ -156,6 +157,7 @@ class DerivedMedia {
 		private NotificationService $notifications,
 		private BrowserPassMail $browserPassMail,
 		private ProjectMapper $projects,
+		private AssetMapper $assets,
 		private IJobList $jobList,
 		private Arrivals $arrivals,
 	) {
@@ -1280,8 +1282,8 @@ class DerivedMedia {
 			return self::BROWSER_LAPSE;
 		}
 		$file = $this->fileOf($version);
-		// Nothing to make a Proxy of for now, or a Deleted or Archived Project, about which nothing is notified (ADR 0015, 0024)
-		if ($file === null || $version->getState() !== Version::STATE_READY || $this->projects->isClosed($version->getProjectId())) {
+		// Nothing to make a Proxy of for now, or a Deleted Asset or a Deleted or Archived Project, about which nothing is notified (ADR 0015, 0024, 0025)
+		if ($file === null || $version->getState() !== Version::STATE_READY || $this->projects->isClosed($version->getProjectId()) || $this->assets->isDeleted($version->getAssetId())) {
 			return self::ASK_LATER;
 		}
 		// Once per content of the file: reading the same again, as a regeneration does, tells nobody anew (#205).

@@ -61,8 +61,9 @@ class AssetMapper extends Mapper {
 
 	/**
 	 * Assets whose name holds the text, the newest first: the name a Member
-	 * gave, else the file name of any of their Versions. Not those of Deleted
-	 * Projects (ADR 0015); who may see them is the caller's to decide.
+	 * gave, else the file name of any of their Versions. Not Deleted Assets nor
+	 * those of Deleted Projects (ADR 0015, 0025); who may see them is the
+	 * caller's to decide.
 	 *
 	 * @return list<Asset>
 	 */
@@ -73,6 +74,7 @@ class AssetMapper extends Mapper {
 			->innerJoin('a', 'deliver_versions', 'v', $qb->expr()->eq('v.asset_id', 'a.id'))
 			->leftJoin('a', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'a.project_id'))
 			->where($qb->expr()->isNull('p.deleted_at'))
+			->andWhere($qb->expr()->isNull('a.deleted_at'))
 			->andWhere($qb->expr()->orX(
 				$qb->expr()->iLike('a.name_override', $like),
 				$qb->expr()->andX($qb->expr()->isNull('a.name_override'), $qb->expr()->iLike('v.name', $like)),

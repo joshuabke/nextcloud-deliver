@@ -344,6 +344,32 @@ class ToldWhenReadyTest extends TestCase {
 		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
 	}
 
+	public function testADeletedAssetIsNeverToldOf(): void {
+		$managerEmail = 'owner-' . bin2hex(random_bytes(4)) . '@example.test';
+		$this->admin->ocsForm('PUT', "/ocs/v2.php/cloud/users/{$this->owner}", ['key' => 'email', 'value' => $managerEmail]);
+		$this->withoutFfmpeg();
+		// One a browser has to make the Proxy of, one that waits only for a browser's Thumbnail Strip
+		$master = $this->versionOf($this->deliver('master.mov', self::PRORES));
+		$cut = $this->versionOf($this->deliver('cut.mp4', self::H264));
+		$this->worker();
+		foreach ($this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'] as $asset) {
+			self::assertSame(200, $this->nc->ocs('DELETE', "/assets/{$asset['id']}/files")['status']);
+		}
+		// Their files restored by hand in Files, they still wait for their Assets (story 202)
+		$this->nc->restoreFromTrash('master.mov');
+		$this->nc->restoreFromTrash('cut.mp4');
+
+		$this->passAgo($master, 121);
+		$this->passAgo($cut, 121);
+		$this->cron($master);
+		$this->cron($cut);
+		$this->scan();
+		self::assertSame([[], []], $this->told(), 'nobody hears of a Deleted Asset (ADR 0025)');
+		self::assertSame([], $this->subjectsTo($managerEmail), 'nor its Managers that a browser has to make its Proxy');
+		$notified = $this->nc->ocsForm('GET', '/ocs/v2.php/apps/notifications/api/v2/notifications')['data'];
+		self::assertSame([], array_values(array_filter($notified, static fn (array $n) => $n['app'] === 'deliver')));
+	}
+
 	public function testVersionsNobodyWillBeToldOfDoNotKeepTheHourlyScanFromOlderOnes(): void {
 		$this->withoutFfmpeg();
 		$id = $this->versionOf($this->deliver('cut.mp4', self::H264));

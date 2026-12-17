@@ -161,6 +161,20 @@ class SearchTest extends TestCase {
 		self::assertSame([], $unified($this->guest)['data']['entries'], 'nothing of a Project they do not see');
 	}
 
+	public function testADeletedAssetIsFoundByNobody(): void {
+		$project = $this->owner->ocs('POST', '/projects', ['name' => 'Spot'])['data']['id'];
+		$cut = $this->enable("spot/{$this->word}_cut.mp4", $project);
+		$this->comment($cut['versionId'], "the {$this->word} jumps too early");
+		self::assertSame(200, $this->owner->ocs('DELETE', "/assets/{$cut['assetId']}/files")['status']);
+		// Its file restored by hand in Files, it still waits for its Asset (story 202)
+		$this->owner->restoreFromTrash("{$this->word}_cut.mp4");
+
+		$found = $this->search($this->owner, $this->word);
+		self::assertSame([[], []], [$found['assets'], $found['comments']], 'neither the Asset nor its Comments (ADR 0025)');
+		$unified = $this->owner->ocsForm('GET', '/ocs/v2.php/search/providers/deliver/search?' . http_build_query(['term' => $this->word]));
+		self::assertSame([], $unified['data']['entries'], 'nor in Nextcloud\'s unified search');
+	}
+
 	public function testPercentAndUnderscoreAreTakenLiterallyAndOneLetterFindsNothing(): void {
 		$project = $this->owner->ocs('POST', '/projects', ['name' => "Spot {$this->word}"])['data']['id'];
 		$cut = $this->enable("spot/{$this->word}_cut.mp4", $project);
