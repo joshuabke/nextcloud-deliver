@@ -4751,6 +4751,8 @@ test.describe('Audio review', () => {
 		const second = page.locator('.deliver-comments__list > .deliver-comment').filter({ hasText: 'while it played' })
 		const openFirst = async () => {
 			await first.locator('.deliver-comment__anchor').click()
+			// Once the wave has glided there, from the start of the piece after a click on the bar: a click lands on what is drawn
+			await expect.poll(() => canvas.evaluate((element) => Math.abs(element.drawnAt - document.querySelector('video.deliver-player__video').currentTime))).toBeLessThan(0.01)
 			const at = await audio.evaluate((element) => element.currentTime)
 			await canvas.click({ position: { x: box.width / 2, y: box.height - 20 } })
 			expect(await audio.evaluate((element) => element.currentTime)).toBe(at)
