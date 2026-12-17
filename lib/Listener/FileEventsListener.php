@@ -133,7 +133,7 @@ class FileEventsListener implements IEventListener {
 		self::$goingToTrash[$node->getId()] = true;
 		$version = $this->versionOf($node);
 		if ($version !== null) {
-			$this->stacks->markMissing($version);
+			$this->stacks->markMissing($version, 'its file went to the trash');
 		}
 	}
 
@@ -165,7 +165,7 @@ class FileEventsListener implements IEventListener {
 		}
 		$version = $this->versionOf($node);
 		if ($version !== null) {
-			$this->stacks->fileGone($version);
+			$this->stacks->fileGone($version, 'its file was deleted for good');
 		}
 	}
 
