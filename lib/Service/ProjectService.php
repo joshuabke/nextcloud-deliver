@@ -23,6 +23,7 @@ use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use OCP\Files\NotFoundException;
+use OCP\Files\SimpleFS\ISimpleFile;
 use OCP\Files\Storage\ISharedStorage;
 use OCP\IL10N;
 use OCP\IURLGenerator;
@@ -69,6 +70,7 @@ class ProjectService {
 		private ReviewLinkMapper $links,
 		private IL10N $l,
 		private LoggerInterface $logger,
+		private Branding $branding,
 	) {
 	}
 
@@ -315,8 +317,11 @@ class ProjectService {
 		?string $timecodeMode = null,
 		?string $name = null,
 		?bool $lockFiles = null,
+		?string $accent = null,
+		?string $theme = null,
 	): array {
 		[$project, $folder] = $this->editable($uid, $id);
+		Branding::setLook($project, $accent, $theme);
 		if (($fpsNum !== null && $fpsNum < 1) || ($fpsDen !== null && $fpsDen < 1)) {
 			throw new InvalidRequestException('A frame rate is a positive fraction');
 		}
@@ -577,6 +582,49 @@ class ProjectService {
 		throw new NotFoundException('Version not found');
 	}
 
+	/**
+	 * Which of many Versions this Member reaches, as reachVersion() decides
+	 * for one, without opening every file: one whose file they open, looked
+	 * up folder by folder (#64), or a Missing one as reachVersion() finds it.
+	 * None of a Deleted Project or of one where they have None.
+	 *
+	 * @param Version[] $versions
+	 * @return array<int, true> by Version id
+	 */
+	public function reachable(string $uid, array $versions): array {
+		$sees = [];
+		$ready = [];
+		$missing = [];
+		foreach ($versions as $version) {
+			$projectId = $version->getProjectId();
+			$sees[$projectId ?? self::NONE] ??= !$this->projects->isDeleted($projectId) && $this->access->sees($uid, $this->projectById($projectId));
+			if (!$sees[$projectId ?? self::NONE]) {
+				continue;
+			}
+			if ($version->getState() === Version::STATE_READY) {
+				$ready[] = $version;
+			} else {
+				$missing[] = $version;
+			}
+		}
+		$open = $this->openFiles->among($this->root->getUserFolder($uid), array_map(static fn (Version $version) => $version->getFileId(), $ready));
+		$reached = [];
+		foreach ($ready as $version) {
+			if (isset($open[$version->getFileId()])) {
+				$reached[$version->getId()] = true;
+			}
+		}
+		foreach ($missing as $version) {
+			try {
+				$this->reachVersion($uid, $version->getId());
+				$reached[$version->getId()] = true;
+			} catch (NotFoundException) {
+				// Seen by nothing of theirs
+			}
+		}
+		return $reached;
+	}
+
 	private function projectById(?int $id): ?Project {
 		try {
 			return $id === null ? null : $this->projects->find($id);
@@ -642,6 +690,12 @@ class ProjectService {
 	public function proxyProgress(string $uid, int $versionId, int $percent): array {
 		$version = $this->writableVersion($uid, $versionId);
 		$this->media->proxyProgress($version, $percent);
+		return [];
+	}
+
+	/** A browser's pass without a Proxy is still at the Version (story 201) */
+	public function passProgress(string $uid, int $versionId): array {
+		$this->media->passProgress($this->writableVersion($uid, $versionId));
 		return [];
 	}
 
@@ -1292,6 +1346,31 @@ class ProjectService {
 		}
 	}
 
+	/**
+	 * Gives the Project the logo of its Review Links, in place of the one it had (story 199)
+	 *
+	 * @param ?array $upload the form field as IRequest::getUploadedFile() hands it over
+	 * @throws AccessDeniedException the user does not manage the Project
+	 * @throws InvalidRequestException no PNG, JPEG or WebP, or too large
+	 */
+	public function setLogo(string $uid, int $id, ?array $upload): array {
+		[$project, $folder] = $this->editable($uid, $id);
+		$this->branding->storeLogo($project, $upload);
+		return $this->serialize($this->projects->update($project), $folder, $uid);
+	}
+
+	/** @throws AccessDeniedException the user does not manage the Project */
+	public function removeLogo(string $uid, int $id): array {
+		[$project, $folder] = $this->editable($uid, $id);
+		$this->branding->removeLogo($project);
+		return $this->serialize($this->projects->update($project), $folder, $uid);
+	}
+
+	/** @throws NotFoundException the Member does not see the Project, or it has no logo */
+	public function logo(string $uid, int $id): ISimpleFile {
+		return $this->branding->logo($this->visible($uid, $id)[0]);
+	}
+
 	/** Deletes a Deleted Project for good, with all its data (story 150) */
 	public function deleteForGood(string $uid, int $id): void {
 		$this->stacks->deleteProject($this->deletedEditable($uid, $id));
@@ -1863,6 +1942,8 @@ class ProjectService {
 			'archivedBy' => $project->isArchived() ? $this->authors->of($project->getArchivedBy(), null)['name'] : null,
 			// Take it out of the archive, or delete it: whoever manages it when in use
 			'unarchives' => $project->isArchived() && $this->access->asInUse(fn () => $this->mayEdit($project, $folder, $uid)),
+			// How its Review Links look (story 199)
+			'branding' => Branding::serialize($project, $this->urls->linkToRoute('deliver.media.logo', ['id' => $project->getId()])),
 		];
 	}
 
@@ -1890,6 +1971,7 @@ class ProjectService {
 			'archivedAt' => null,
 			'archivedBy' => null,
 			'unarchives' => false,
+			'branding' => Branding::serialize($defaults, ''),
 		];
 	}
 

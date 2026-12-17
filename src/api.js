@@ -38,6 +38,7 @@ export function chunkSizeFor(size) {
 }
 
 export const listProjects = () => axios.get(url('/projects')).then(data)
+export const searchAll = (q) => axios.get(url('/search'), { params: { q } }).then(data)
 export const getProject = (id) => axios.get(url(`/projects/${id}`)).then(data)
 export const getProjectForFolder = (folderId) => axios.get(url(`/folders/${folderId}/project`)).then(data)
 // Whether the browser makes the Proxies of what the Files app uploads into a folder, and to which settings (ADR 0019)
@@ -50,6 +51,17 @@ export const updateProject = (id, settings) => axios.put(url(`/projects/${id}`),
  * @param {number} id - the Project
  * @return {Promise<{trash: boolean, count: number, size: number, kept: string[], unseen: number}>} what sending its files to the trash would take
  */
+/**
+ * @param {number} id - the Project
+ * @param {File} file - a PNG, JPEG or WebP picture
+ * @return {Promise<object>} the Project, with the logo of its Review Links (story 199)
+ */
+export function uploadProjectLogo(id, file) {
+	const form = new FormData()
+	form.append('file', file)
+	return axios.post(url(`/projects/${id}/logo`), form).then(data)
+}
+export const removeProjectLogo = (id) => axios.delete(url(`/projects/${id}/logo`)).then(data)
 export const getProjectFiles = (id) => axios.get(url(`/projects/${id}/files`)).then(data)
 /**
  * @param {number} id - the Project
@@ -251,6 +263,8 @@ export function handInWaveform(file, asset, etag = null) {
 
 // How far this browser has got with a Version's Proxy, and the Proxy itself, uploaded next to the Version's file, where the server has no ffmpeg (ADR 0019)
 export const reportProxy = (versionId, percent) => axios.post(url(`/versions/${versionId}/proxy/progress`), { percent }).then(data)
+// That a pass of this browser without a Proxy is still at the Version, so it is not told of before its Thumbnail Strip and Waveform come (story 201)
+export const reportPass = (versionId) => axios.post(url(`/versions/${versionId}/pass/progress`)).then(data)
 export const giveProxy = (versionId, fileId, converted = false) => axios.post(url(`/versions/${versionId}/proxy`), { fileId, converted }).then(data)
 // The Scrub Proxy this browser made in the same pass, uploaded next to the Version's file (#169)
 export const giveScrub = (versionId, fileId) => axios.post(url(`/versions/${versionId}/scrub`), { fileId }).then(data)
@@ -289,10 +303,10 @@ export const retryFailedJobs = () => axios.post(url('/admin/jobs/retry')).then(d
 // Public review page only
 export const getPublicContext = (params) => axios.get(url('/context'), { params }).then(data)
 /**
- * @param {{replies: boolean, comments: boolean, versions: boolean}} mail - what the Reviewer wants mailed
+ * @param {{replies: boolean, comments: boolean, versions: boolean, every?: string}} mail - what the Reviewer wants mailed, and how often: now, hour or day
  * @return {object} those wishes as the server takes them
  */
-const mailFields = (mail) => ({ mailReplies: mail.replies, mailComments: mail.comments, mailVersions: mail.versions })
+const mailFields = (mail) => ({ mailReplies: mail.replies, mailComments: mail.comments, mailVersions: mail.versions, mailEvery: mail.every })
 /**
  * @param {string} name - how the Reviewer calls themselves
  * @param {string|null} email - where to mail them, if anywhere

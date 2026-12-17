@@ -46,9 +46,11 @@ build:
 	npm ci --ignore-scripts
 	npm run build
 
-# PHP dev dependencies (PHPUnit) without a local PHP: vendor/ is gitignored
+# PHP dev dependencies (PHPUnit) without a local PHP: vendor/ is gitignored.
+# CI takes the image from a mirror (COMPOSER_IMAGE in ci.yml).
+COMPOSER_IMAGE ?= composer:2
 composer:
-	docker run --rm -u $(shell id -u):$(shell id -g) -v $(CURDIR):/app -w /app composer:2 install
+	docker run --rm -u $(shell id -u):$(shell id -g) -v $(CURDIR):/app -w /app $(COMPOSER_IMAGE) install
 
 # Coding standard and Psalm, as CI runs them, in a throwaway PHP container
 PHP = docker run --rm -u $(shell id -u):$(shell id -g) -v $(CURDIR):/app -w /app php:8.3-cli php -d memory_limit=2G

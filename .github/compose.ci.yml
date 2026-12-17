@@ -1,8 +1,16 @@
 # The dev instance for CI runners: no GPU, no extra binds, only this machine.
+# Images come from Google's Docker Hub mirror: the same images, without Docker
+# Hub's limit on anonymous pulls, which shared runner addresses run into.
 services:
   nextcloud:
+    build:
+      args:
+        BASE_IMAGE: mirror.gcr.io/library/nextcloud
     ports: !override
       - 127.0.0.1:8080:80
     devices: !reset []
   mail:
+    image: mirror.gcr.io/axllent/mailpit:latest
     ports: !reset []
+  db:
+    image: mirror.gcr.io/library/postgres:17

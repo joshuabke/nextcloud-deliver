@@ -74,6 +74,22 @@ class InternalCommentTest extends TestCase {
 		self::assertStringContainsString('the client must not read this', $csv['body']);
 	}
 
+	public function testAnInternalCommentAboutTheWholeAssetStaysAmongTheMembers(): void {
+		$internal = $this->memberComments(['inFrame' => null, 'body' => 'overall too long for the client', 'internal' => true]);
+		self::assertSame([null, true], [$internal['inFrame'], $internal['internal']]);
+		$reply = $this->memberComments(['inFrame' => 7, 'body' => 'cut a minute', 'parentId' => $internal['id']]);
+		self::assertSame([null, true], [$reply['inFrame'], $reply['internal']], 'a Reply takes both from its Comment');
+		$open = $this->memberComments(['inFrame' => null, 'body' => 'looks great overall']);
+
+		$members = $this->nc->ocs('GET', "/versions/{$this->versionId}/comments")['data']['comments'];
+		self::assertSame([$internal['id'], $reply['id'], $open['id']], array_column($members, 'id'));
+		$reviewer = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $this->token);
+		$reviewer->call('POST', '/api/reviewer', ['name' => 'Mara']);
+		$seen = $reviewer->call('GET', "/api/versions/{$this->versionId}/comments")['data']['comments'];
+		self::assertSame([$open['id']], array_column($seen, 'id'), 'the Reviewer sees only the open one');
+		self::assertSame(400, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => null, 'outFrame' => 9, 'body' => 'x', 'internal' => true])['status']);
+	}
+
 	public function testAReviewerGetsNoInternalCommentThroughAnyPath(): void {
 		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
 		$reviewer = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $this->token);

@@ -43,7 +43,7 @@ An Asset that is a picture (PNG, JPEG, WebP, GIF, AVIF). It has one Frame, so ev
 _Avoid_: Image asset, photo
 
 **Version**:
-One concrete file that represents one iteration of an Asset, carrying a Version Number chosen by a Member. Comments belong to a Version, never to the Asset as a whole.
+One concrete file that represents one iteration of an Asset, carrying a Version Number chosen by a Member. Comments belong to a Version, never to the Asset as a whole; even one about the whole Asset is written on, and stays with, one Version.
 _Avoid_: Revision, cut, upload
 
 **Version Number**:
@@ -57,7 +57,7 @@ _Avoid_: History
 ### Review
 
 **Comment**:
-A note anchored to a Frame or a Range on one Version. Has an author, may have Replies, and can be Resolved.
+A note anchored to a Frame or a Range on one Version, or about the whole Asset without either: such a Comment stores no Frame, stands at the top of the list, has no circle on the timeline and goes into no marker export. Has an author, may have Replies, and can be Resolved.
 _Avoid_: Note, annotation, marker (marker is an export term)
 
 **Frame**:
@@ -154,9 +154,17 @@ _Avoid_: Guest, anonymous user, client, external user
 The only review link (ADR 0010, 0011): Deliver makes it for a Project and it shows the whole Project, growing as Assets join, or the Assets the Member picks, with its own password, expiry, pause switch and rights. Every Member with Share sees and manages all its links, each saying who made it (ADR 0016, 0017). Made on No Project, it is that Member's alone and shows only Assets of No Project that they pick, at least one; an Asset leaves it once it joins a Project. It shows only files the Member who made it may share, and goes with its Project.
 _Avoid_: Project Link (it need not show the whole Project), Project share, collection link, Share Link (a Nextcloud link made in Files shows files and is never a review surface)
 
+**Branding**:
+How a Project's Review Links look to Reviewers, set by a Member with Manage in the Project's settings: light or dark, an accent colour and a logo. It applies to every Review Link of the Project, a Member's preview included, never to Deliver for Members. The logo lives in Deliver's app data, not in Files, and goes with the Project.
+_Avoid_: Theme (that is Nextcloud's), skin, white label
+
 **Personal Link**:
 A Review Link URL carrying the key of one Reviewer on that link, so that whoever opens it is that Reviewer there, forever, on any device. Each link a Reviewer is on has a Personal Link of its own (ADR 0014). Issued by a Member as an invitation, or mailed or shown to a Reviewer after they name themselves; copied from the Reviewer's menu whenever this browser knows them.
 _Avoid_: Invite link, magic link, session (a browser remembering a Reviewer is their session, which they end from their menu; the Personal Link outlives it)
+
+**Digest**:
+One mail to a Reviewer with everything they asked to hear of since the last one, by Project and Asset, hourly or daily as they chose in their menu; at once, one mail each, is the default. Members have none of Deliver's: Nextcloud bundles its own notification mails.
+_Avoid_: Newsletter, summary, batch mail
 
 **Unseen**:
 A Comment or Reply the current person has not yet had on screen since it was written. Tracked per person per Version.
@@ -203,7 +211,7 @@ The integrated loudness (LUFS, ITU-R BS.1770 / EBU R 128) and the true peak (dBT
 _Avoid_: Volume, level, LUFS value
 
 **Processing**:
-The time in which a Version's derived media is being made. The original plays meanwhile; a failed part can be made again.
+The time in which a Version's derived media is being made. The original plays meanwhile; a failed part can be made again. Members and Reviewers hear of a new Version once its Processing is done (story 201).
 _Avoid_: Transcoding, rendering, conversion
 
 **Missing**:
@@ -237,13 +245,16 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Asset | Asset |
 | Version, Version Number, Version Stack | Version, Versionsnummer, Versionsstapel |
 | Comment, Reply | Kommentar, Antwort |
+| About the whole Asset | Zum ganzen Asset |
 | Internal Comment | Interner Kommentar (the switch: „Intern“) |
 | Frame, Range | Frame, Bereich |
 | Resolved (and its opposite) | Erledigt (Offen) |
 | Member, Reviewer | Mitglied, Reviewer |
 | Delivered by | Geliefert von (the filter: „Von mir geliefert“) |
 | Review Link, Personal Link | Review-Link, Persönlicher Link |
+| Branding (light or dark, accent colour, logo) | Branding (Darstellung hell oder dunkel, Akzentfarbe, Logo) |
 | Unseen | Ungesehen |
+| Digest | Sammelmail |
 | Proxy, Thumbnail Strip, Waveform | Proxy, Vorschauleiste, Wellenform |
 | Proxy bitrate threshold | Proxy-Bitratengrenze |
 | Scrub Proxy | Scrub-Proxy |

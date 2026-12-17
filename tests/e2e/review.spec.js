@@ -91,13 +91,54 @@ test.describe('Review view', () => {
 		await page.getByRole('link', { name: folder, exact: true }).click()
 		await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`))
 
-		// The Project list finds a Project by name, and a right click opens it too
+		// The Project list finds a Project by name (story 198), and a right click on its tile opens it too
 		await page.goto('/apps/deliver/')
-		await page.getByRole('searchbox', { name: 'Find a Project' }).fill(folder)
-		await expect(page.locator('.deliver-project-card')).toHaveCount(1)
+		const search = page.getByRole('searchbox', { name: 'Search all Projects' })
+		await search.fill(folder)
+		const projects = page.locator('.deliver-search__group[data-kind=projects]')
+		await expect(projects.getByRole('link')).toHaveText([folder])
+		await projects.getByRole('link').click()
+		await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`))
+		await page.goto('/apps/deliver/')
 		await tile.click({ button: 'right' })
 		await page.getByRole('menuitem', { name: 'Open', exact: true }).click()
 		await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`))
+	})
+
+	test('the search on the Project list finds a Comment and opens the Review view at it', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const word = 'pelican' + randomBytes(3).toString('hex')
+		const made = await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${versionId}/comments?format=json`, { data: { inFrame: 25, body: `The ${word} flies in too early, cut a second` } })
+		const commentId = (await made.json()).ocs.data.id
+		await api.dispose()
+		try {
+			await page.goto('/apps/deliver/')
+			await page.getByRole('searchbox', { name: 'Search all Projects' }).fill(word.toUpperCase())
+			const comments = page.locator('.deliver-search__group[data-kind=comments]')
+			const hit = comments.getByRole('link')
+			await expect(hit).toHaveCount(1)
+			// Author, timecode at 25 fps, the text with the match marked, and where it is
+			await expect(hit).toContainText(USER)
+			await expect(hit).toContainText('00:00:01:00')
+			await expect(hit.locator('mark')).toHaveText(word)
+			await expect(hit).toContainText(`· V1 · ${folder}`)
+			await expect(page.locator('.deliver-project-card')).toHaveCount(0)
+			await hit.click()
+			// The Review view at the Comment (#394): paused at its Frame, the Comment selected, the parameter dropped
+			await expect(page).toHaveURL(new RegExp(`/versions/${versionId}$`))
+			const video = page.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeCloseTo(1, 1)
+			expect(await video.evaluate((element) => element.paused)).toBe(true)
+			await expect(page.locator('.deliver-comment--selected > .deliver-comment__content > .deliver-comment__body')).toHaveText(`The ${word} flies in too early, cut a second`)
+			// Back on the list, the search is as it was left
+			await page.goBack()
+			await expect(page.locator('.deliver-search__group[data-kind=comments]').getByRole('link')).toHaveCount(1)
+		} finally {
+			const cleanup = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+			await cleanup.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${commentId}?format=json`)
+			await cleanup.dispose()
+		}
 	})
 
 	test('deleting a Project sends its files to the trash where the Member switches that on', async ({ playwright }) => {
@@ -810,6 +851,81 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('a Comment about the whole Asset stands at the top of the list without a circle, from a desktop and from a Reviewer on a phone (#398)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-whole-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const { id } = (await (await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const contexts = []
+		try {
+			const version = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets[0].versions[0].id
+			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`, { data: { inFrame: 0, body: 'on the first frame' } })
+			const listed = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`)).json()).ocs.data.comments
+				.map((comment) => [comment.inFrame, comment.body, comment.author.name])
+			const shown = (on) => on.locator('.deliver-comments__list > .deliver-comment').evaluateAll((all) => all.map((each) => each.querySelector('.deliver-comment__body')?.innerText.trim()))
+			const headings = (on) => on.locator('.deliver-comments__group').allInnerTexts()
+
+			// The switch beside the Range button: the chip says so, and no Drawing or Range is offered meanwhile
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect.poll(() => shown(page)).toEqual(['on the first frame'])
+			await expect(headings(page)).resolves.toEqual([])
+			const whole = page.getByRole('button', { name: 'About the whole Asset' })
+			await whole.click()
+			await expect(page.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
+			await expect(page.getByRole('button', { name: 'Start a Range here' })).toHaveCount(0)
+			await expect(page.getByRole('button', { name: 'Draw on the picture' })).toHaveCount(0)
+			await page.locator('#deliver-comment-body').fill('fine overall, sound too low')
+			await page.locator('.deliver-comments__form button[title="Send (Enter)"]').click()
+			await expect.poll(() => shown(page)).toEqual(['fine overall, sound too low', 'on the first frame'])
+			expect(await headings(page)).toEqual(['About the whole Asset', 'On the timeline'])
+			await expect(page.locator('.deliver-comment').filter({ hasText: 'sound too low' }).locator('.deliver-comment__anchor')).toHaveText('Whole Asset')
+			// One circle, the Frame's; the switch is off again for the next Comment
+			await expect(page.locator('.deliver-player__circle')).toHaveCount(1)
+			await expect(page.locator('.deliver-comments__anchor')).not.toHaveText('Whole Asset')
+			expect(await listed()).toEqual([[null, 'fine overall, sound too low', USER], [0, 'on the first frame', USER]])
+			// A Range marked with I and O is about its passage: the switch goes off
+			await whole.click()
+			await expect(page.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
+			await page.locator('.deliver-review__title').click()
+			await page.keyboard.press('i')
+			await expect(whole).toHaveAttribute('aria-pressed', 'false')
+			await expect(page.locator('.deliver-comments__anchor')).not.toHaveText('Whole Asset')
+			await page.keyboard.press('o')
+			await page.locator('.deliver-comments__actions').getByRole('button', { name: 'Clear the Range', exact: true }).click()
+			await expect(whole).toHaveAttribute('aria-pressed', 'false')
+			// It stays at the top in another order
+			await page.getByRole('button', { name: 'Sort by: In timeline order' }).click()
+			await page.getByRole('menuitemradio', { name: 'Newest first' }).click()
+			await expect.poll(() => shown(page)).toEqual(['fine overall, sound too low', 'on the first frame'])
+
+			// A Reviewer on a phone switches it on in the composer's menu
+			const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}/links?format=json`)).json()).ocs.data
+			const guest = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+			contexts.push(guest)
+			const reviewer = await guest.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
+			await reviewer.locator('#deliver-reviewer-name').fill('Pia')
+			await reviewer.getByRole('button', { name: 'Start reviewing' }).tap()
+			await expect(reviewer.locator('.deliver-comments__gate')).toHaveCount(0)
+			await reviewer.getByRole('button', { name: 'Comment options' }).tap()
+			await reviewer.getByRole('menuitemcheckbox', { name: 'About the whole Asset' }).tap()
+			await expect(reviewer.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
+			await reviewer.locator('#deliver-comment-body').fill('love it')
+			await reviewer.getByRole('button', { name: 'Send (Enter)' }).tap()
+			await expect(reviewer.locator('.deliver-comment').filter({ hasText: 'love it' })).toContainText('Pia')
+			await expect.poll(listed).toEqual([[null, 'fine overall, sound too low', USER], [null, 'love it', 'Pia'], [0, 'on the first frame', USER]])
+			await expect(reviewer.locator('.deliver-player__circle')).toHaveCount(1)
+		} finally {
+			await Promise.all(contexts.map((each) => each.close()))
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('compares two Versions in step', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		expect((await api.fetch(`/remote.php/dav/files/${USER}/${folder}/clip_v2.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
@@ -1085,6 +1201,11 @@ test.describe('Review view', () => {
 		await expect(reviewer.locator('.deliver-comments__gate')).toHaveCount(0)
 		await reviewer.getByRole('button', { name: 'Reviewing as Mara' }).click()
 		await expect(reviewer.getByRole('checkbox', { name: 'New Versions' })).toBeChecked()
+		// One mail each at once, unless they choose a Digest (story 200)
+		await expect(reviewer.getByRole('radio', { name: 'At once' })).toBeChecked()
+		await reviewer.getByText('Daily', { exact: true }).click()
+		await expect(reviewer.getByRole('radio', { name: 'Daily' })).toBeChecked()
+		await expect(reviewer.getByRole('radio', { name: 'At once' })).not.toBeChecked()
 		// Their Personal Link, to be Mara on another device (story 128)
 		await reviewer.getByRole('button', { name: 'Copy Personal Link' }).click()
 		await expect(reviewer.getByText('Personal Link copied', { exact: true })).toBeVisible()
@@ -1217,6 +1338,60 @@ test.describe('Review view', () => {
 			await owner.delete(`${api}/members?format=json&type=user&principal=${MATE}`)
 			await owner.dispose()
 			await page.keyboard.press('Escape').catch(() => {})
+		}
+	})
+
+	test('a Manager gives the Project\'s Review Links a light look, an accent colour and a logo (story 199)', async ({ playwright }) => {
+		const owner = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const api = `/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}`
+		const branding = async () => (await (await owner.get(`${api}?format=json`)).json()).ocs.data.branding
+		/** A PNG of one red pixel */
+		const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64')
+		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+		try {
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: 'Project settings' }).click()
+			const dialog = page.getByRole('dialog')
+			await dialog.getByRole('radio', { name: 'Light' }).click()
+			await expect.poll(async () => (await branding()).theme).toBe('light')
+			await dialog.getByLabel('Accent colour').fill('#c2185b')
+			await expect.poll(async () => (await branding()).accent).toBe('#c2185b')
+			await dialog.locator('.deliver-branding input[type=file]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png })
+			await expect(dialog.locator('.deliver-branding__preview img')).toBeVisible()
+			await expect(dialog.getByRole('button', { name: 'Remove logo' })).toBeVisible()
+			await page.keyboard.press('Escape')
+
+			// The Review Link wears it, for Reviewers who come by it
+			const link = (await (await owner.post(`${api}/links?format=json`)).json()).ocs.data
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${versionId}`)
+			await expect(reviewer.locator('.deliver-layout--light')).toBeVisible()
+			await expect.poll(() => reviewer.locator('.deliver-public__logo').evaluate((logo) => logo.complete && logo.naturalWidth)).toBe(1)
+			expect(await reviewer.evaluate(() => [
+				document.body.hasAttribute('data-theme-light'),
+				document.body.hasAttribute('data-theme-dark'),
+				getComputedStyle(document.body).getPropertyValue('--color-primary-element').trim(),
+			])).toEqual([true, false, '#c2185b'])
+			// The player stays dark, the Comments beside it are light
+			const background = (selector) => reviewer.locator(selector).evaluate((element) => getComputedStyle(element).backgroundColor)
+			expect(await background('.deliver-layout__main')).toBe('rgb(20, 20, 22)')
+			expect(await background('.deliver-layout')).toBe('rgb(255, 255, 255)')
+
+			// A guest whose system asks for more contrast gets the page's light in high contrast, now and when they change it
+			const strict = await visitor.newPage()
+			await strict.emulateMedia({ contrast: 'more' })
+			await strict.goto(`/apps/deliver/s/${link.token}/versions/${versionId}`)
+			await expect(strict.locator('.deliver-layout--light')).toBeVisible()
+			const schemes = () => strict.evaluate(() => ['light', 'light-highcontrast', 'dark', 'dark-highcontrast'].filter((scheme) => document.body.hasAttribute('data-theme-' + scheme)))
+			expect(await schemes()).toEqual(['light-highcontrast'])
+			expect(await strict.evaluate(() => getComputedStyle(document.body).getPropertyValue('--color-main-text').trim())).toBe('#000000')
+			await strict.emulateMedia({ contrast: 'no-preference' })
+			await expect.poll(schemes).toEqual(['light'])
+		} finally {
+			await owner.put(`${api}?format=json`, { data: { theme: 'dark', accent: '' } })
+			await owner.delete(`${api}/logo?format=json`)
+			await owner.dispose()
+			await visitor.close()
 		}
 	})
 
@@ -1486,7 +1661,8 @@ test.describe('Review view', () => {
 				await page.setViewportSize({ width: 1024, height: 640 })
 				await expect(page.getByRole('button', { name: 'Guides' })).toBeHidden()
 				await page.keyboard.press('Escape')
-				await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+				// Beside the quality menu a 584 px player has no room for it without a Range either (#415)
+				await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible({ visible: !extra.quality })
 			}
 			await page.unroute(versionCall)
 			await page.setViewportSize({ width: 1280, height: 720 })
@@ -1544,6 +1720,94 @@ test.describe('Review view', () => {
 				await api.fetch(`${dav}/${name}`, { method: 'DELETE' })
 			}
 			await api.dispose()
+		}
+	})
+
+	test('With a Range set, nothing in the player\'s controls runs into the next at any width, with the quality menu and the CC button too (#415)', async () => {
+		test.setTimeout(240000)
+		const versionCall = /\/api\/v1\/(versions|projects)\/\d+(\?|$)/
+		const video = page.locator('video.deliver-player__video')
+		/** The first part of the row that reaches into the one before it or out of the row, or null */
+		const overlap = () => page.locator('.deliver-player__controls').evaluate((row) => {
+			const bounds = row.getBoundingClientRect()
+			const parts = [...row.querySelectorAll('button, .deliver-player__timecode > span, .deliver-player__chip > span')]
+				.map((each) => ({ name: each.getAttribute('aria-label') ?? each.textContent.trim(), box: each.getBoundingClientRect() }))
+				.filter(({ box }) => box.width > 0)
+			const at = parts.findIndex(({ box }, i) => box.left < (parts[i - 1]?.box.right ?? bounds.left) - 0.5 || box.right > bounds.right + 0.5
+				|| box.top < bounds.top - 0.5 || box.bottom > bounds.bottom + 0.5)
+			return at === -1 ? null : `${parts[at].name} at ${Math.round(parts[at].box.left)}–${Math.round(parts[at].box.right)}, ${Math.round(parts[at].box.top)}–${Math.round(parts[at].box.bottom)} after ${parts[at - 1]?.name ?? 'the edge'} at ${Math.round(parts[at - 1]?.box.right ?? bounds.left)}, in a row at ${Math.round(bounds.top)}–${Math.round(bounds.bottom)}`
+		})
+		try {
+			// The menus are forced, as the test clip takes neither a Proxy nor Captions
+			for (const extra of [{}, { captions: true }, { quality: true }, { captions: true, quality: true }]) {
+				await page.unroute(versionCall)
+				await page.route(versionCall, async (route) => {
+					const response = await route.fetch()
+					const body = await response.json()
+					const walk = (node) => {
+						if (node && typeof node === 'object') {
+							if (node.id === versionId && 'derived' in node) {
+								if (extra.quality) {
+									node.derived = { ...node.derived, proxy: { ...node.derived?.proxy, state: 'ready', url: node.url, resolution: 180 } }
+								}
+								if (extra.captions) {
+									node.captions = [{ language: 'de', url: node.url }]
+								}
+							}
+							Object.values(node).forEach(walk)
+						}
+					}
+					walk(body)
+					await route.fulfill({ response, json: body })
+				})
+				await page.setViewportSize({ width: 1024, height: 640 })
+				await page.goto(`/apps/deliver/versions/${versionId}`)
+				await expect(video).toHaveJSProperty('readyState', 4)
+				await expect(page.locator('.deliver-player__quality')).toHaveCount(extra.quality ? 1 : 0)
+				await expect(page.locator('.deliver-player__captions')).toHaveCount(extra.captions ? 1 : 0)
+				await expect(page.locator('.deliver-player__frame-download')).toHaveCount(1)
+				// Without a Range too, and with a whole one, in and out, as wide as the chip gets
+				for (const ranged of [false, true]) {
+					if (ranged) {
+						await page.keyboard.press('i')
+						for (let i = 0; i < 5; i++) {
+							await page.keyboard.press('ArrowRight')
+						}
+						await page.keyboard.press('o')
+						await expect(page.locator('.deliver-player__chip')).toContainText(/\d – \d/)
+					}
+					for (let width = 1024; width <= 1440; width += 16) {
+						await page.setViewportSize({ width, height: 640 })
+						await expect.poll(async () => (await page.locator('.deliver-player').boundingBox()).width).toBeLessThan(width)
+						await expect.poll(overlap, `${JSON.stringify(extra)} ${ranged ? 'with' : 'without'} a Range in a ${width} px window`).toBeNull()
+					}
+					// All of it where there is room, the Range's times on one line
+					await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+					if (ranged) {
+						expect((await page.locator('.deliver-player__chip > span').boundingBox()).height).toBeLessThan(20)
+					}
+				}
+			}
+			// The narrowest with both menus: what stepped aside still works by its keys, and the Range's times are in the ✕'s tooltip
+			await page.setViewportSize({ width: 1024, height: 640 })
+			const clear = page.getByRole('button', { name: 'Clear the Range (Esc)' })
+			await expect(clear).toBeVisible()
+			await expect(page.locator('.deliver-player__chip > span')).toBeHidden()
+			await expect(clear).toHaveAttribute('title', 'Clear the Range 00:00:00:00 – 00:00:00:05 (Esc)')
+			await expect(page.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' })).toBeHidden()
+			await expect(page.getByRole('button', { name: 'Forward 10 seconds (Shift+→)' })).toBeHidden()
+			const download = page.waitForEvent('download')
+			await page.keyboard.press('Shift+S')
+			expect((await download).suggestedFilename()).toMatch(/\.png$/)
+			const time = page.locator('.deliver-player__timecode > span')
+			await expect(time).toHaveText('00:00:00:05')
+			await page.keyboard.press('Shift+ArrowRight')
+			await expect(time).not.toHaveText('00:00:00:05')
+			await page.keyboard.press('Escape')
+			await expect(page.locator('.deliver-player__chip')).toHaveCount(0)
+		} finally {
+			await page.unroute(versionCall)
+			await page.setViewportSize({ width: 1280, height: 720 })
 		}
 	})
 
@@ -6252,6 +6516,44 @@ test.describe('Comparing sound', () => {
 		await slow.close()
 	})
 
+	test('a Range stays while a side\'s derived media are still being made and the pair is read again (#410)', async () => {
+		// B's Thumbnail Strip is still being made on every read, so Compare reads the pair again every 10 s
+		const versionCall = new RegExp(`/api/v1/versions/${cut[1].id}(\\?|$)`)
+		await page.route(versionCall, async (route) => {
+			const response = await route.fetch()
+			const body = await response.json()
+			for (const version of body.ocs.data.versions) {
+				if (version.id === cut[0].id) {
+					version.derived = { ...version.derived, thumbs: { ...version.derived?.thumbs, state: 'running' } }
+				}
+			}
+			await route.fulfill({ response, json: body })
+		})
+		try {
+			await page.goto(`/apps/deliver/compare/${cut[1].id}/${cut[0].id}`)
+			await expect(page.locator('.deliver-compare video').first()).toHaveJSProperty('readyState', 4)
+			const bar = await page.locator('.deliver-compare__timeline').boundingBox()
+			const at = (share) => page.mouse.click(bar.x + bar.width * share, bar.y + bar.height / 2)
+			await at(0.25)
+			await page.keyboard.press('i')
+			await at(0.5)
+			await page.keyboard.press('o')
+			await page.getByRole('button', { name: 'Loop the Range' }).click()
+			const clear = page.getByRole('button', { name: 'Clear the Range (Esc)' })
+			const times = await clear.getAttribute('title')
+
+			// The same two Versions come back, read again: once they are on screen, the Range and its loop are as they were
+			const reread = await page.waitForResponse(versionCall, { timeout: 20_000 })
+			await reread.finished()
+			await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+			await expect(clear).toHaveCount(1)
+			await expect(clear).toHaveAttribute('title', times)
+			await expect(page.getByRole('button', { name: 'Loop the Range' })).toHaveAttribute('aria-pressed', 'true')
+		} finally {
+			await page.unroute(versionCall)
+		}
+	})
+
 	test('a Range leaves the time display clear, in a narrow window beside the Comment list too', async () => {
 		try {
 			for (const pair of [mix, cut]) {
@@ -7456,6 +7758,9 @@ test.describe('Uploads without ffmpeg', () => {
 			const versionId = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets[0]?.versions[0].id
 			return versionId && (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${versionId}?format=json`)).json()).ocs.data.versions[0].derived
 		}
+		// A pass without a Proxy says that it is at the Version, so nobody is told of it before its strip (story 201)
+		const reports = []
+		page.on('request', (request) => request.url().includes('/pass/progress') && reports.push(request.method()))
 		try {
 			await login(page)
 			await page.goto(`/apps/files/files?dir=/${folder}`)
@@ -7463,6 +7768,7 @@ test.describe('Uploads without ffmpeg', () => {
 			// VP9 plays as it is, so no Proxy; the pass decodes it all the same, also without an H.264 encoder for the Scrub Proxy
 			await expect.poll(async () => (await derived())?.thumbs.state, { timeout: 60_000 }).toBe('ready')
 			expect((await derived()).proxy.state).toBe('none')
+			expect(reports).toContain('POST')
 		} finally {
 			await context.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)

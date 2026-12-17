@@ -32,15 +32,18 @@ import FilterBar from '../components/FilterBar.vue'
 import LayoutSwitch from '../components/LayoutSwitch.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectSettingsDialog from '../components/ProjectSettingsDialog.vue'
+import SearchResults from '../components/SearchResults.vue'
 import { errorMessage, makeFolder } from '../api.js'
 import { orDeletedProject } from '../composables/deletedProject.js'
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
+import { useSearch } from '../composables/search.js'
 import { confirmArchive, confirmProjectRemoval } from '../confirm.js'
 import { FILTER_LABELS, PROJECT_FILTERS, projectPasses, SORT_OPTIONS, sortProjects, SORTS } from '../lib/filters.js'
 import { projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
 import { gridStyle, mediaFit, PROJECT_LIST } from '../lib/listView.js'
+import { searchable } from '../lib/search.js'
 import { useProjectsStore } from '../store/projects.js'
 
 const store = useProjectsStore()
@@ -58,6 +61,9 @@ store.fetchAll()
 const filter = useQuery('filter', PROJECT_FILTERS, 'all')
 const sort = useQuery('sort', SORTS, 'activity')
 const query = useQuery('q', null, '')
+/** From two characters on, the search across all Projects takes the place of the tiles (story 198); in the address, so the way back from a hit finds it again */
+const found = useSearch(query)
+const searching = computed(() => searchable(query.value))
 /** Cards or compact rows and the cards' display options, remembered in this browser for the Project list */
 const look = useLayout(() => PROJECT_LIST)
 const gridOptions = useGridOptions(() => PROJECT_LIST)
@@ -232,16 +238,16 @@ async function create() {
 		<div class="deliver-projects__head">
 			<h2>{{ t('deliver', 'Projects') }}</h2>
 			<NcTextField
-				v-if="store.projects.length"
+				v-if="store.projects.length || store.archived.length"
 				v-model="query"
 				class="deliver-projects__search"
-				:label="t('deliver', 'Find a Project')"
+				:label="t('deliver', 'Search all Projects')"
 				type="search"
 				:showTrailingButton="query !== ''"
 				@trailingButtonClick="query = ''" />
 		</div>
 		<FilterBar
-			v-if="store.projects.length"
+			v-if="store.projects.length && !searching"
 			v-model:filter="filter"
 			v-model:sort="sort"
 			:filters="filters"
@@ -250,10 +256,15 @@ async function create() {
 				<LayoutSwitch v-model="look" v-model:options="gridOptions" projects />
 			</template>
 		</FilterBar>
-		<NcNoteCard v-if="error" type="error">
-			{{ error }}
+		<NcNoteCard v-if="error || (searching && found.error.value)" type="error">
+			{{ error ?? found.error.value }}
 		</NcNoteCard>
-		<NcEmptyContent v-if="!store.loaded" :name="t('deliver', 'Loading…')">
+		<SearchResults
+			v-if="searching"
+			:results="found.results.value"
+			:searching="found.searching.value"
+			:text="query.trim()" />
+		<NcEmptyContent v-else-if="!store.loaded" :name="t('deliver', 'Loading…')">
 			<template #icon>
 				<NcLoadingIcon />
 			</template>
@@ -288,8 +299,12 @@ async function create() {
 				</button>
 			</li>
 		</ul>
-		<ArchivedProjects @remove="remove" />
-		<DeletedProjects v-if="store.loaded" ref="deleted" @restored="store.fetchAll()" />
+		<ArchivedProjects v-show="!searching" @remove="remove" />
+		<DeletedProjects
+			v-if="store.loaded"
+			v-show="!searching"
+			ref="deleted"
+			@restored="store.fetchAll()" />
 		<DeliverDialog
 			v-if="naming !== null"
 			:name="t('deliver', 'New Project')"
@@ -374,7 +389,7 @@ async function create() {
 }
 
 .deliver-projects__search {
-	width: 200px !important;
+	width: min(280px, 60%) !important;
 	flex: none;
 }
 

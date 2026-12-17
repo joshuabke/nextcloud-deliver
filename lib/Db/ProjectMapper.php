@@ -32,6 +32,27 @@ class ProjectMapper extends QBMapper {
 		return $this->findEntity($qb);
 	}
 
+	/**
+	 * Projects whose name, or their folder's name in Files, holds the text,
+	 * the newest first; not Deleted Projects (ADR 0015). Who may see them is
+	 * the caller's to decide.
+	 *
+	 * @return list<Project>
+	 */
+	public function search(string $text, int $limit, int $offset): array {
+		$qb = $this->db->getQueryBuilder();
+		$like = $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($text) . '%');
+		$qb->select('p.*')->from($this->getTableName(), 'p')
+			->leftJoin('p', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'p.folder_id'))
+			->where($qb->expr()->isNull('p.deleted_at'))
+			->andWhere($qb->expr()->orX($qb->expr()->iLike('p.name', $like), $qb->expr()->iLike('f.name', $like)))
+			->orderBy('p.created_at', 'DESC')
+			->addOrderBy('p.id', 'DESC')
+			->setFirstResult($offset)
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
 	/** @return Project[] the Deleted Projects, the longest deleted first */
 	public function findDeleted(): array {
 		$qb = $this->db->getQueryBuilder();

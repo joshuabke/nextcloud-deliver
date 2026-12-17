@@ -32,6 +32,7 @@ import { actionFor, isTyping } from '../lib/hotkeys.js'
 import { t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
 import { isStill } from '../lib/media.js'
+import { aboutWholeAsset } from '../lib/merge.js'
 import { SKIP_SECONDS, skipFrames } from '../lib/skip.js'
 import { formatAt, fpsValue, frameToTime, timeToFrame } from '../lib/timecode.js'
 import { fetchWaveform } from '../lib/waveform.js'
@@ -98,10 +99,10 @@ const sourceA = computed(() => compareSource(props.a))
 const sourceB = computed(() => compareSource(props.b))
 const progress = computed(() => durationFrames.value ? (frame.value / durationFrames.value) * 100 : 0)
 const lastFrame = computed(() => Math.max(0, durationFrames.value - 1))
-/** Both sides' Comments on A's timeline, B's moved by the offset */
+/** Both sides' Comments on A's timeline, B's moved by the offset; those about the whole Asset have no place there (#398) */
 const markers = computed(() => [
-	...props.commentsA.map((comment) => ({ side: 'a', comment, at: comment.inFrame })),
-	...props.commentsB.map((comment) => ({ side: 'b', comment, at: frameOnA(comment.inFrame, props.a.fps, props.b.fps, offset.value) })),
+	...props.commentsA.filter((comment) => !aboutWholeAsset(comment)).map((comment) => ({ side: 'a', comment, at: comment.inFrame })),
+	...props.commentsB.filter((comment) => !aboutWholeAsset(comment)).map((comment) => ({ side: 'b', comment, at: frameOnA(comment.inFrame, props.a.fps, props.b.fps, offset.value) })),
 ])
 /** One above the other on A's clock, B's wave ahead by the offset */
 const lanes = computed(() => [
@@ -526,7 +527,8 @@ watch(offset, () => {
 		videoB.value.currentTime = expectedB()
 	}
 })
-watch(() => [props.a.id, props.b.id], async ([a, b]) => {
+// Each id on its own: a getter of both would give a new pair on every reload of the same Versions, and lose the Range (#410)
+watch([() => props.a.id, () => props.b.id], async ([a, b]) => {
 	playing.value = false
 	clearRange()
 	// The server knows A's length already; its media element confirms it once it loads

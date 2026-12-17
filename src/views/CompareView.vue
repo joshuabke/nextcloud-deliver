@@ -20,6 +20,7 @@ import { DERIVED_RECHECK } from '../composables/review.js'
 import { frameOnA } from '../lib/compare.js'
 import { t } from '../lib/l10n.js'
 import { derivedPending, isStill } from '../lib/media.js'
+import { aboutWholeAsset } from '../lib/merge.js'
 import { formatAt } from '../lib/timecode.js'
 
 const props = defineProps({
@@ -201,8 +202,11 @@ function jump(comment) {
 			</h3>
 			<ul v-if="shown.length" class="deliver-compare-view__list deliver-comments__list">
 				<li v-for="comment in shown" :key="comment.id">
+					<span v-if="aboutWholeAsset(comment)" class="deliver-compare-view__anchor deliver-compare-view__anchor--whole">
+						{{ t('deliver', 'Whole Asset') }}
+					</span>
 					<button
-						v-if="!isStill(versionA)"
+						v-else-if="!isStill(versionA)"
 						type="button"
 						class="deliver-compare-view__anchor"
 						@click="jump(comment)">
@@ -265,6 +269,10 @@ function jump(comment) {
 	font-family: monospace;
 	font-weight: normal;
 	cursor: pointer;
+}
+
+.deliver-compare-view__anchor--whole {
+	cursor: default;
 }
 
 .deliver-compare-view__author {

@@ -86,8 +86,21 @@ class ProjectApiController extends OCSController {
 		?string $name = null,
 		?string $newcomers = null,
 		?bool $lockFiles = null,
+		?string $accent = null,
+		?string $theme = null,
 	): Response {
-		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles));
+		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $accent, $theme));
+	}
+
+	/** Gives the Project's Review Links the uploaded `file` as their logo (story 199) */
+	#[NoAdminRequired]
+	public function logo(int $id): Response {
+		return $this->guard(fn () => $this->service->setLogo((string)$this->userId, $id, $this->request->getUploadedFile('file')));
+	}
+
+	#[NoAdminRequired]
+	public function removeLogo(int $id): Response {
+		return $this->guard(fn () => $this->service->removeLogo((string)$this->userId, $id));
 	}
 
 	#[NoAdminRequired]
@@ -157,6 +170,11 @@ class ProjectApiController extends OCSController {
 	#[NoAdminRequired]
 	public function proxyProgress(int $id, int $percent): Response {
 		return $this->guard(fn () => $this->service->proxyProgress((string)$this->userId, $id, $percent));
+	}
+
+	#[NoAdminRequired]
+	public function passProgress(int $id): Response {
+		return $this->guard(fn () => $this->service->passProgress((string)$this->userId, $id));
 	}
 
 	/** @param int $fileId the file id of the Captions, uploaded next to the Version's file */

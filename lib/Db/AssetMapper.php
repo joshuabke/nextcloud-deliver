@@ -60,16 +60,26 @@ class AssetMapper extends Mapper {
 	}
 
 	/**
-	 * @param list<int> $ids
-	 * @return Asset[]
+	 * Assets whose name holds the text, the newest first: the name a Member
+	 * gave, else the file name of any of their Versions. Not those of Deleted
+	 * Projects (ADR 0015); who may see them is the caller's to decide.
+	 *
+	 * @return list<Asset>
 	 */
-	public function findByIds(array $ids): array {
-		if ($ids === []) {
-			return [];
-		}
+	public function search(string $text, int $limit, int $offset): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')->from($this->getTableName())
-			->where($qb->expr()->in('id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+		$like = $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($text) . '%');
+		$qb->selectDistinct('a.*')->from($this->getTableName(), 'a')
+			->innerJoin('a', 'deliver_versions', 'v', $qb->expr()->eq('v.asset_id', 'a.id'))
+			->leftJoin('a', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'a.project_id'))
+			->where($qb->expr()->isNull('p.deleted_at'))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->iLike('a.name_override', $like),
+				$qb->expr()->andX($qb->expr()->isNull('a.name_override'), $qb->expr()->iLike('v.name', $like)),
+			))
+			->orderBy('a.id', 'DESC')
+			->setFirstResult($offset)
+			->setMaxResults($limit);
 		return $this->findEntities($qb);
 	}
 
