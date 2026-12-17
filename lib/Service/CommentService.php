@@ -464,7 +464,7 @@ class CommentService {
 			'outFrame' => $comment->getOutFrame(),
 			'body' => $comment->getBody(),
 			'resolved' => (bool)$comment->getResolved(),
-			// Only ever sent to Members (story 196)
+			// True only for Members: no one else is sent an Internal Comment (story 196)
 			'internal' => (bool)$comment->getInternal(),
 			'annotation' => Annotation::decode($comment->getAnnotation()),
 			// Display names of the users it @mentions (story 90); JSON object even when empty

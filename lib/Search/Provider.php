@@ -61,7 +61,10 @@ class Provider implements IProvider {
 			$entries[] = new SearchResultEntry(
 				'',
 				self::excerpt($hit['body'], $text),
-				$this->l->t('%1$s on %2$s · V%3$s · %4$s', [$hit['author']['name'], $hit['asset']['name'], $hit['number'], $project($hit['project'])]),
+				// An Internal Comment or its Reply marked as the Comment list marks it (story 196)
+				$hit['internal']
+					? $this->l->t('Internal · %1$s on %2$s · V%3$s · %4$s', [$hit['author']['name'], $hit['asset']['name'], $hit['number'], $project($hit['project'])])
+					: $this->l->t('%1$s on %2$s · V%3$s · %4$s', [$hit['author']['name'], $hit['asset']['name'], $hit['number'], $project($hit['project'])]),
 				// The Review view at the Comment (#394)
 				$this->urls->linkToRoute('deliver.page.indexversion', ['id' => $hit['versionId']]) . '?comment=' . $hit['id'],
 				$icon,
