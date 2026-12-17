@@ -1617,7 +1617,8 @@ test.describe('Review view', () => {
 				await page.setViewportSize({ width: 1024, height: 640 })
 				await expect(page.getByRole('button', { name: 'Guides' })).toBeHidden()
 				await page.keyboard.press('Escape')
-				await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+				// Beside the quality menu a 584 px player has no room for it without a Range either (#415)
+				await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible({ visible: !extra.quality })
 			}
 			await page.unroute(versionCall)
 			await page.setViewportSize({ width: 1280, height: 720 })
@@ -1675,6 +1676,94 @@ test.describe('Review view', () => {
 				await api.fetch(`${dav}/${name}`, { method: 'DELETE' })
 			}
 			await api.dispose()
+		}
+	})
+
+	test('With a Range set, nothing in the player\'s controls runs into the next at any width, with the quality menu and the CC button too (#415)', async () => {
+		test.setTimeout(240000)
+		const versionCall = /\/api\/v1\/(versions|projects)\/\d+(\?|$)/
+		const video = page.locator('video.deliver-player__video')
+		/** The first part of the row that reaches into the one before it or out of the row, or null */
+		const overlap = () => page.locator('.deliver-player__controls').evaluate((row) => {
+			const bounds = row.getBoundingClientRect()
+			const parts = [...row.querySelectorAll('button, .deliver-player__timecode > span, .deliver-player__chip-times')]
+				.map((each) => ({ name: each.getAttribute('aria-label') ?? each.textContent.trim(), box: each.getBoundingClientRect() }))
+				.filter(({ box }) => box.width > 0)
+			const at = parts.findIndex(({ box }, i) => box.left < (parts[i - 1]?.box.right ?? bounds.left) - 0.5 || box.right > bounds.right + 0.5
+				|| box.top < bounds.top - 0.5 || box.bottom > bounds.bottom + 0.5)
+			return at === -1 ? null : `${parts[at].name} at ${Math.round(parts[at].box.left)}–${Math.round(parts[at].box.right)}, ${Math.round(parts[at].box.top)}–${Math.round(parts[at].box.bottom)} after ${parts[at - 1]?.name ?? 'the edge'} at ${Math.round(parts[at - 1]?.box.right ?? bounds.left)}, in a row at ${Math.round(bounds.top)}–${Math.round(bounds.bottom)}`
+		})
+		try {
+			// The menus are forced, as the test clip takes neither a Proxy nor Captions
+			for (const extra of [{}, { captions: true }, { quality: true }, { captions: true, quality: true }]) {
+				await page.unroute(versionCall)
+				await page.route(versionCall, async (route) => {
+					const response = await route.fetch()
+					const body = await response.json()
+					const walk = (node) => {
+						if (node && typeof node === 'object') {
+							if (node.id === versionId && 'derived' in node) {
+								if (extra.quality) {
+									node.derived = { ...node.derived, proxy: { ...node.derived?.proxy, state: 'ready', url: node.url, resolution: 180 } }
+								}
+								if (extra.captions) {
+									node.captions = [{ language: 'de', url: node.url }]
+								}
+							}
+							Object.values(node).forEach(walk)
+						}
+					}
+					walk(body)
+					await route.fulfill({ response, json: body })
+				})
+				await page.setViewportSize({ width: 1024, height: 640 })
+				await page.goto(`/apps/deliver/versions/${versionId}`)
+				await expect(video).toHaveJSProperty('readyState', 4)
+				await expect(page.locator('.deliver-player__quality')).toHaveCount(extra.quality ? 1 : 0)
+				await expect(page.locator('.deliver-player__captions')).toHaveCount(extra.captions ? 1 : 0)
+				await expect(page.locator('.deliver-player__frame-download')).toHaveCount(1)
+				// Without a Range too, and with a whole one, in and out, as wide as the chip gets
+				for (const ranged of [false, true]) {
+					if (ranged) {
+						await page.keyboard.press('i')
+						for (let i = 0; i < 5; i++) {
+							await page.keyboard.press('ArrowRight')
+						}
+						await page.keyboard.press('o')
+						await expect(page.locator('.deliver-player__chip')).toContainText(/\d – \d/)
+					}
+					for (let width = 1024; width <= 1440; width += 16) {
+						await page.setViewportSize({ width, height: 640 })
+						await expect.poll(async () => (await page.locator('.deliver-player').boundingBox()).width).toBeLessThan(width)
+						await expect.poll(overlap, `${JSON.stringify(extra)} ${ranged ? 'with' : 'without'} a Range in a ${width} px window`).toBeNull()
+					}
+					// All of it where there is room, the Range's times on one line
+					await expect(page.getByRole('button', { name: 'Guides' })).toBeVisible()
+					if (ranged) {
+						expect((await page.locator('.deliver-player__chip-times').boundingBox()).height).toBeLessThan(20)
+					}
+				}
+			}
+			// The narrowest with both menus: what stepped aside still works by its keys, and the Range's times are in the ✕'s tooltip
+			await page.setViewportSize({ width: 1024, height: 640 })
+			const clear = page.getByRole('button', { name: 'Clear the Range (Esc)' })
+			await expect(clear).toBeVisible()
+			await expect(page.locator('.deliver-player__chip-times')).toBeHidden()
+			await expect(clear).toHaveAttribute('title', 'Clear the Range 00:00:00:00 – 00:00:00:05 (Esc)')
+			await expect(page.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' })).toBeHidden()
+			await expect(page.getByRole('button', { name: 'Forward 10 seconds (Shift+→)' })).toBeHidden()
+			const download = page.waitForEvent('download')
+			await page.keyboard.press('Shift+S')
+			expect((await download).suggestedFilename()).toMatch(/\.png$/)
+			const time = page.locator('.deliver-player__timecode > span')
+			await expect(time).toHaveText('00:00:00:05')
+			await page.keyboard.press('Shift+ArrowRight')
+			await expect(time).not.toHaveText('00:00:00:05')
+			await page.keyboard.press('Escape')
+			await expect(page.locator('.deliver-player__chip')).toHaveCount(0)
+		} finally {
+			await page.unroute(versionCall)
+			await page.setViewportSize({ width: 1280, height: 720 })
 		}
 	})
 
