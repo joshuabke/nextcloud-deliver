@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
 		class="deliver-comment-card"
 		:style="place"
 		role="dialog"
-		:aria-label="t('deliver', 'Comment #{number}', { number })"
+		:aria-label="number === null ? t('deliver', 'Internal Comment') : t('deliver', 'Comment #{number}', { number })"
 		tabindex="-1"
 		@pointerdown.stop
 		@wheel.stop>

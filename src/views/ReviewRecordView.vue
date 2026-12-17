@@ -221,7 +221,7 @@ function print() {
 						</div>
 						<div class="deliver-record__text">
 							<p class="deliver-record__meta">
-								<span class="deliver-record__number">#{{ thread.number }}</span>
+								<span v-if="thread.number" class="deliver-record__number">#{{ thread.number }}</span>
 								<span v-if="placeOf(thread, version, clock)" class="deliver-record__place">{{ placeOf(thread, version, clock) }}</span>
 								<span
 									v-if="thread.internal"

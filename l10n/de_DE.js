@@ -135,6 +135,7 @@ OC.L10N.register(
 		"In timeline order": "In Timeline-Reihenfolge",
 		"In your contacts": "In Ihren Kontakten",
 		"Internal": "Intern",
+		"Internal Comment": "Interner Kommentar",
 		"Invite": "Einladen",
 		"Invite a Reviewer": "Reviewer einladen",
 		"It goes on top of the Asset's Version Stack.": "Sie kommt oben auf den Versionsstapel des Assets.",

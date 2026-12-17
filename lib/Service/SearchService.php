@@ -185,6 +185,8 @@ class SearchService {
 				'inFrame' => $comment->getInFrame(),
 				'outFrame' => $comment->getOutFrame(),
 				'resolved' => (bool)$comment->getResolved(),
+				// Marked as the Comment list marks it (story 196); a Reply's is its Comment's
+				'internal' => (bool)$comment->getInternal(),
 				'createdAt' => $comment->getCreatedAt(),
 				'asset' => ['id' => $asset->getId(), 'name' => $this->nameOf($asset, $stacks[$asset->getId()] ?? [])],
 				'number' => $version->getNumber(),
