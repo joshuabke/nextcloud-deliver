@@ -17,6 +17,16 @@ const BUSY = ['running', 'uploading', 'handing']
 export const busy = (state) => BUSY.includes(state)
 
 /**
+ * What a browser's pass at a Version reports while it is at it, so that the
+ * server neither takes the tab as gone nor tells of the Version before its
+ * Thumbnail Strip and Waveform come (story 201).
+ *
+ * @param {{state: string, proxy?: boolean}} status - of the pass, as handInPass keeps it until the whole pass is handed in
+ * @return {string} 'proxy' while its Proxy is made or uploaded (that report counts for the pass too), 'pass' otherwise: waiting for its turn, the Proxy handed in or given up, the Scrub Proxy, Thumbnail Strip and Waveform going in
+ */
+export const passReport = (status) => status.proxy && ['running', 'uploading'].includes(status.state) ? 'proxy' : 'pass'
+
+/**
  * @param {?{state: string, thumbs?: boolean}} status - of a Proxy or pass this browser makes or uploads
  * @param {boolean} ffmpeg - whether the server has ffmpeg
  * @return {boolean} whether a closed tab would lose it: not a pass beside ffmpeg (convertInTurn sets `thumbs`), whose jobs ffmpeg still has (ADR 0023)

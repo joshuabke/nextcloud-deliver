@@ -6,6 +6,7 @@ namespace OCA\Deliver\Notification;
 
 use OCA\Deliver\AppInfo\Application;
 use OCA\Deliver\Service\NotificationService;
+use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\L10N\IFactory;
 use OCP\Notification\INotification;
@@ -48,14 +49,21 @@ class Notifier implements INotifier {
 			NotificationService::APPROVED => $l->t('{author} approved {asset}, Version {number}'),
 			NotificationService::CHANGES => $l->t('{author} requested changes on {asset}, Version {number}'),
 			NotificationService::BROWSER_PASS => $l->t('{asset}, Version {number}, needs its Proxy made in a browser'),
+			NotificationService::MEDIA_FAILED => ($p['what'] ?? '') === 'probe'
+				? $l->t('{asset}, Version {number}, could not be read')
+				: $l->t('Deliver could not make the {what} of {asset}, Version {number}'),
 			default => throw new UnknownNotificationException(),
 		};
 		$notification->setParsedSubject(strtr($subject, $where + [
 			'{author}' => $p['author'] ?? '',
 			'{file}' => $p['file'] ?? '',
+			'{what}' => self::kinds($l, $p['what'] ?? ''),
 		]));
 		if (($p['body'] ?? '') !== '') {
 			$notification->setParsedMessage($p['body']);
+		}
+		if ($notification->getSubject() === NotificationService::MEDIA_FAILED) {
+			$notification->setParsedMessage($l->t('Its Members and Reviewers hear of this Version once its derived media are made.'));
 		}
 		// An automatic stack is kept or undone where Version Stacks are managed: in the Project view;
 		// a Comment, Reply or mention opens at that Comment (#394)
@@ -66,5 +74,17 @@ class Notifier implements INotifier {
 		});
 		$notification->setIcon($this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg')));
 		return $notification;
+	}
+
+	/** @param string $kinds a comma list of 'proxy', 'thumbs' and 'waveform' */
+	private static function kinds(IL10N $l, string $kinds): string {
+		$names = array_map(static fn (string $kind) => match ($kind) {
+			'proxy' => $l->t('Proxy'),
+			'thumbs' => $l->t('Thumbnail Strip'),
+			'waveform' => $l->t('Waveform'),
+			default => $kind,
+		}, array_values(array_filter(explode(',', $kinds))));
+		$last = array_pop($names);
+		return $names === [] ? (string)$last : $l->t('%1$s and %2$s', [implode(', ', $names), (string)$last]);
 	}
 }
