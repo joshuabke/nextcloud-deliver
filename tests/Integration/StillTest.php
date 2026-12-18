@@ -62,7 +62,7 @@ class StillTest extends TestCase {
 		$visitor = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['data']['token']);
 
 		$still = $visitor->raw("/preview?fileId=$fileId&x=400&y=400&a=1");
-		self::assertSame(200, $still['status']);
+		self::assertSame([200, 'image/png'], [$still['status'], $still['type']]);
 		[$width, $height] = getimagesizefromstring($still['body']) ?: [0, 0];
 		// Nextcloud rounds the size up to its own steps, but keeps the shape
 		self::assertEqualsWithDelta(16 / 9, $width / max($height, 1), 0.02, "the whole 16:9 picture, not a square cut from it ({$width} × {$height})");

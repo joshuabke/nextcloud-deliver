@@ -292,7 +292,8 @@ class PublicApiController extends PublicShareController {
 			if ($file === null) {
 				return new Response(Http::STATUS_NOT_FOUND);
 			}
-			return new FileDisplayResponse($this->previews->getPreview($file, min($x, 1024), min($y, 1024), !$a));
+			$still = $this->previews->getPreview($file, min($x, 1024), min($y, 1024), !$a);
+			return new FileDisplayResponse($still, Http::STATUS_OK, ['Content-Type' => $still->getMimeType()]);
 		} catch (NotFoundException|\InvalidArgumentException) {
 			return new Response(Http::STATUS_NOT_FOUND);
 		}
