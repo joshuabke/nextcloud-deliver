@@ -11,9 +11,9 @@
 
 - 📂 **Works on your Files:** Deliver reviews the files in your Nextcloud where they are, without copying or moving them. Without ffmpeg on the server, upload through Deliver so that derived media is made.
 - 🎥 **Video Review:** show your clients your edits in a player made for feedback, with Guides for other aspect ratios that slide across the picture, and any Frame as a PNG at full size
-- 🎧 **Audio Review** with a zoomable Waveform and Loudness in LUFS and true peak
-- 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings, Replies, Reactions, Mentions and Attachments; Internal Comments only your team sees, a link to each Comment, filters and sorting
-- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range
+- 🎧 **Audio Review** with a zoomable Waveform for easy navigation
+- 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings, Replies, Reactions, Mentions and Attachments; Internal Comments only Members see, a link to each Comment, filters and sorting
+- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range, with the Loudness of both in LUFS and true peak
 - ✅ **Approvals** with Due Dates and reminders
 - ⚡ **Auto-Transcode:** Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.
 - 🔗 **Review Links for clients:** password, expiry, Watermark, downloads, who watched what, and your own Branding: logo, colours and background, edited live
@@ -54,9 +54,9 @@ Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blende
 
 - 📂 **Arbeitet mit Ihren Dateien:** Deliver prüft die Dateien in Ihrer Nextcloud dort, wo sie liegen, ohne sie zu kopieren oder zu verschieben. Ohne ffmpeg auf dem Server laden Sie am besten über Deliver hoch, damit abgeleitete Medien erzeugt werden.
 - 🎥 **Video-Review:** Zeigen Sie Ihren Kunden Ihre Schnitte in einem Player für Feedback, mit Formatrahmen für andere Seitenverhältnisse, die sich über das Bild schieben lassen, und jedem Frame als PNG in voller Größe
-- 🎧 **Audio-Review** mit einer zoombaren Wellenform und der Lautheit in LUFS und True Peak
-- 🎯 **Kommentare auf einen Frame, einen Bereich oder zum ganzen Asset** mit Zeichnungen, Antworten, Reaktionen, Erwähnungen und Anhängen; interne Kommentare nur für Ihr Team, ein Link zu jedem Kommentar, Filter und Sortierung
-- 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`); zwei davon nebeneinander, per Wischen oder A/B vergleichen, auch einen Bereich in Schleife
+- 🎧 **Audio-Review** mit einer zoombaren Wellenform zur einfachen Navigation
+- 🎯 **Kommentare auf einen Frame, einen Bereich oder zum ganzen Asset** mit Zeichnungen, Antworten, Reaktionen, Erwähnungen und Anhängen; interne Kommentare nur für Mitglieder, ein Link zu jedem Kommentar, Filter und Sortierung
+- 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`); zwei davon nebeneinander, per Wischen oder A/B vergleichen, auch einen Bereich in Schleife, mit der Lautheit beider in LUFS und True Peak
 - ✅ **Abnahmen** mit Fälligkeitsdaten und Erinnerungen
 - ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxies und abgeleitete Medien.
 - 🔗 **Review-Links für Kunden:** Passwort, Ablaufdatum, Wasserzeichen, Downloads, wer was angesehen hat, und Ihr eigenes Branding: Logo, Farben und Hintergrund, live bearbeitet

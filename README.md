@@ -11,9 +11,9 @@
 
 - 📂 **Works on your Files**: Deliver reviews the files in your Nextcloud where they are, without copying or moving them. Without ffmpeg on the server, upload through Deliver so that derived media is made.
 - 🎥 **Video Review**: show your clients your edits in a player made for feedback, with Guides for other aspect ratios that slide across the picture, and any Frame as a PNG at full size
-- 🎧 **Audio Review** with a zoomable Waveform and Loudness in LUFS and true peak
-- 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings, Replies, Reactions, Mentions and Attachments; Internal Comments only your team sees, a link to each Comment, filters and sorting
-- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range
+- 🎧 **Audio Review** with a zoomable Waveform for easy navigation
+- 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings, Replies, Reactions, Mentions and Attachments; Internal Comments only Members see, a link to each Comment, filters and sorting
+- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range, with the Loudness of both in LUFS and true peak
 - ✅ **Approvals** with Due Dates and reminders
 - ⚡ **Auto-Transcode**: Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.
 - 🔗 **Review Links for clients**: password, expiry, Watermark, downloads, who watched what, and your own Branding: logo, colours and background, edited live
@@ -64,7 +64,7 @@ Install **Deliver** from the Nextcloud App Store: *Apps → Multimedia → Deliv
 
 Everything else is optional:
 
-- **ffmpeg and ffprobe** on the server, for Proxies, Thumbnail Strips, Scrub Proxies and hardware encoding ([Derived media](docs/admin.md#derived-media)). Shared hosting without them works too: the uploading browser makes what a file needs (*Supported files* above).
+- **ffmpeg and ffprobe** on the server, for Proxies, Thumbnail Strips, Scrub Proxies and hardware encoding ([Derived media](docs/admin.md#derived-media)). Shared hosting without them works too: over https the uploading browser makes what it can decode, and the formats under *Needs ffmpeg* above stay out.
 - **The Movie preview provider**, so that lists show a still of each video instead of an icon.
 - **[notify_push](https://github.com/nextcloud/notify_push)**, so that new Comments reach open Review views at once instead of within seconds.
 
