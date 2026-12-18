@@ -1,5 +1,7 @@
 # Deliver
 
+English | [Deutsch](README_de.md)
+
 **Multimedia review tool for creatives.** A free, self-hosted alternative to Frame.io that runs inside your Nextcloud.
 
 > [!NOTE]
@@ -72,33 +74,17 @@ The details are in [docs/admin.md](docs/admin.md); a Compose setup for a server 
 
 ## Hosted Nextcloud
 
-Deliver runs without ffmpeg and without a shell, so a managed Nextcloud can run it. 
-Here is a table of providers and when the info was verified. 
-Rows dated *(docs)* come from the provider's documentation and were not tried on an account; a ❓ means even the documentation leaves it open.
-Additions or corrections are welcome as issues or pull requests!
+Deliver runs without ffmpeg and without a shell, so a managed Nextcloud can run it. These two are the recommended providers; [docs/admin.md](docs/admin.md#hosted-nextcloud) compares many more, with when each was checked.
 
 | Provider | Installable | ffmpeg | Shell / `occ` | Verified | Comment |
 | --- | --- | --- | --- | --- | --- |
-| Own server ([deploy/](deploy/README.md)) or VPS | ✅ | ✅ | ✅ | 2026-10 | Full root access |
 | wolkesicher.de (Managed Standard) | ✅ | ✅ | ❌ | 2026-11 | `ffmpeg` included on standard managed plans; no SSH/`occ` without upgrading |
 | Hetzner Storage Share | ✅ | ❌ | ❌ | 2026-10 | Managed SaaS (distinct from Hetzner Cloud VPS); `ffmpeg` is on their roadmap |
-| Webo (Admin Shared) | ✅ | ❌ | ❌ | 2026-10 (docs) | Shared hosting tier with Nextcloud Admin & App Store |
-| Tab.digital (Managed Nextcloud) | ✅ | ❌ | ❌ | 2026-10 (docs) | Managed `cloud.tab.digital` tiers (Standard/Premium) include App Store |
-| Zaclys (Stratus, Alto, Cirrus) | ✅ | ❌ | ❌ | 2026-10 (docs) | Dedicated managed instances with Admin & App Store; server/SSH/`occ` via support |
-| Cloud68 (Managed Dedicated) | ✅ | ❓ | ❌ | 2026-10 (docs) | Admin & App Store access (ticket recommended for untested apps); no SSH/`occ` provided |
-| hosting.de Managed Nextcloud | 🟡 | ❌ | ❌ | 2026-10 | Managed SaaS (distinct from hosting.de VPS); whitelisted apps via support/panel only, no SSH/`occ` |
-| Woelkli (own instance) | 🟡 | ❌ | ❌ | 2026-10 (docs) | Private multi-user plans (Levels C5–C7) allow selecting from a curated plugin catalog only; no SSH/`occ` |
-| The Good Cloud | 🟡 | ❌ | ❌ | 2026-11 | No app store on free/personal tiers; pre-selected apps on Business plans; no shell/`occ` |
-| Stackhero (Managed Nextcloud) | ❌ | ❌ | ❌ | 2026-10 (docs) | Currently stuck on NC 32; immutable container with no SSH/`occ` or `ffmpeg` |
-| IONOS Managed Nextcloud | ❌ | ❌ | ❌ | 2026-11 | Currently stuck on NC 32; locked-down SaaS (distinct from IONOS Cloud/VPS), no SSH/`occ` |
-| Murena Workspace | ❌ | ❌ | ❌ | 2026-10 (docs) | Fixed /e/OS cloud ecosystem; no custom apps, no `ffmpeg`, no shell/`occ` |
-| Framaspace | ❌ | ❌ | ❌ | 2026-10 (docs) | Locked-down NGO/community instance with fixed app list; no App Store or CLI access |
-| MagentaCLOUD | ❌ | ❌ | ❌ | 2026-10 (docs) | Proprietary Telekom Nextcloud fork; closed ecosystem, no App Store or shell |
 
 ## Documentation
 
 - [Using Deliver](docs/manual.md): how Deliver works with Files, Deleted and Archived Projects, the phone, audio, Compare, Guides, Internal Comments and Captions
-- [Running Deliver](docs/admin.md): requirements, the derived-media pipeline, hardware encoders, live updates, mail to Reviewers, troubleshooting
+- [Running Deliver](docs/admin.md): requirements, the derived-media pipeline, hardware encoders, live updates, mail to Reviewers, troubleshooting, hosted Nextcloud
 - [Developing Deliver](docs/development.md): the dev instance, tests, packaging and releases
 - [API](docs/api.md): the OCS API and the Reviewer's surface
 - [Security](SECURITY.md): how to report a vulnerability
