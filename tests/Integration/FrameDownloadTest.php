@@ -169,6 +169,29 @@ class FrameDownloadTest extends TestCase {
 		self::assertSame([640, 360], self::dimensions($this->nc->request('GET', str_replace('__frame__', '3', $url))['body']));
 	}
 
+	public function testMpegTsWithKeyframesFarApartGivesTheFrameAskedFor(): void {
+		// Keyframes 10 s apart: a jump by keyframe into MPEG-TS or MPEG-PS lands on the next one
+		foreach ([
+			'broadcast.mts' => '-c:v libx264 -pix_fmt yuv420p -g 250 -f mpegts',
+			'dvd.mpg' => '-c:v mpeg2video -g 250 -q:v 2 -f mpeg',
+		] as $name => $codec) {
+			$id = $this->upload($name, "-f lavfi -i testsrc=size=320x180:rate=25:duration=12 $codec");
+			$url = (string)$this->version($this->nc, $id)['frameUrl'];
+			foreach ([0, 60, 100, 200, 260] as $frame) {
+				$got = $this->nc->request('GET', str_replace('__frame__', (string)$frame, $url));
+				self::assertSame(200, $got['status'], "$name, Frame $frame");
+				[$before, $at, $after] = $this->apart($got['body'], [max(0, $frame - 1), $frame, $frame + 1]);
+				self::assertLessThan(min($frame === 0 ? INF : $before, $after), $at, "$name, Frame $frame and not one beside it");
+			}
+		}
+
+		// A single keyframe at 29.97 fps: a jump finds nothing to land on
+		$id = $this->upload('single.mts', '-f lavfi -i testsrc=size=320x180:rate=30000/1001:duration=6 -c:v libx264 -pix_fmt yuv420p -g 1000 -f mpegts');
+		$got = $this->nc->request('GET', str_replace('__frame__', '150', (string)$this->version($this->nc, $id)['frameUrl']));
+		self::assertSame(200, $got['status']);
+		self::assertLessThan(1, $this->apart($got['body'], [150])[0]);
+	}
+
 	/** @return array{string, NextcloudClient} a new account */
 	private function member(): array {
 		$user = 'deliver-member-' . bin2hex(random_bytes(4));

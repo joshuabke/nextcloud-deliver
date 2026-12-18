@@ -47,9 +47,11 @@ class FrameStill {
 	/**
 	 * Frame N exactly: the first picture from the middle of Frame N - 1 on,
 	 * which for a constant rate is the one a browser shows from the start of
-	 * Frame N to its end. Turned as the file says, and pixels that are not
-	 * square stretched as browsers show them, so it is the picture the player
-	 * shows at the original's size.
+	 * Frame N to its end. ffmpeg tells when the picture it took is, and one
+	 * from after the middle of Frame N is the wrong one: then it decodes from
+	 * the start, and failing that the browser draws the Frame itself. Turned
+	 * as the file says, and pixels that are not square stretched as browsers
+	 * show them, so it is the picture the player shows at the original's size.
 	 *
 	 * @param string $who whose Frame this is: one at a time each
 	 * @return string a temporary PNG, which the caller deletes
@@ -73,41 +75,63 @@ class FrameStill {
 		}
 		$num = (int)$version->getFpsNum();
 		$den = (int)$version->getFpsDen();
-		$at = max(0, ($frame - 0.5) * $den / $num);
-		$jump = max(0, $at - self::LEAD);
+		$at = max(0.0, ($frame - 0.5) * $den / $num);
+		$jump = max(0.0, $at - self::LEAD);
 
 		$key = 'deliver-frame-' . md5($who);
 		$this->locks->acquireLock($key, ILockingProvider::LOCK_EXCLUSIVE);
 		$png = tempnam(sys_get_temp_dir(), 'deliver-frame-') ?: throw new \RuntimeException('No temporary file for the Frame');
 		try {
-			$result = $this->ffmpeg->run($this->ffmpeg->ffmpeg(), [
-				'-v', 'error', '-nostdin',
-				'-ss', sprintf('%.6F', $jump),
-				...Ffmpeg::input($path),
-				'-ss', sprintf('%.6F', $at - $jump),
-				'-map', '0:V:0',
-				// Browsers show non-square pixels wider, or taller where they are narrow
-				'-vf', "scale='if(gt(sar,1),round(iw*sar),iw)':'if(lt(sar,1),round(ih/sar),ih)',setsar=1",
-				'-frames:v', '1',
-				'-pix_fmt', 'rgb24',
-				'-c:v', 'png',
-				'-f', 'image2pipe',
-				'-y', $png,
-			], self::TIMEOUT);
-			clearstatcache(true, $png);
-			if ($result['code'] !== 0) {
-				throw new \RuntimeException('ffmpeg could not cut the Frame: ' . ($this->ffmpeg->tail($result['stderr']) ?: 'exit ' . $result['code']));
+			$deadline = time() + self::TIMEOUT;
+			// A jump that lands too late, as one into MPEG-TS or MPEG-PS between keyframes far apart can, decodes from the start instead
+			foreach (array_unique([$jump, 0.0]) as $from) {
+				$taken = $this->take($path, $from, $at - $from, $png, max(1, $deadline - time()));
+				if ($taken !== null && $taken < $at - $from + $den / $num) {
+					return $png;
+				}
+				if ($taken === null && $from <= 0) {
+					throw new NotFoundException('The file has no such Frame');
+				}
 			}
-			if ((int)filesize($png) === 0) {
-				throw new NotFoundException('The file has no such Frame');
-			}
+			throw new \RuntimeException("ffmpeg gave no picture of Frame $frame, only a later one");
 		} catch (\Throwable $e) {
 			@unlink($png);
 			throw $e;
 		} finally {
 			$this->locks->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
 		}
-		return $png;
+	}
+
+	/**
+	 * Writes the first picture from `$after` seconds past `$from` on into the PNG
+	 *
+	 * @return ?float when that picture is, in seconds past `$from`, read back from ffmpeg; null where none came
+	 * @throws \RuntimeException ffmpeg failed or ran out of time
+	 */
+	private function take(string $path, float $from, float $after, string $png, int $timeout): ?float {
+		$result = $this->ffmpeg->run($this->ffmpeg->ffmpeg(), [
+			// showinfo tells the picture's time at info
+			'-v', 'info', '-hide_banner', '-nostats', '-nostdin',
+			...($from > 0 ? ['-ss', sprintf('%.6F', $from)] : []),
+			...Ffmpeg::input($path),
+			'-map', '0:V:0',
+			// Browsers show non-square pixels wider, or taller where they are narrow
+			'-vf', sprintf("select='gte(t,%.6F)',showinfo,", $after)
+				. "scale='if(gt(sar,1),round(iw*sar),iw)':'if(lt(sar,1),round(ih/sar),ih)',setsar=1",
+			'-frames:v', '1',
+			'-pix_fmt', 'rgb24',
+			'-c:v', 'png',
+			'-f', 'image2pipe',
+			'-y', $png,
+		], $timeout);
+		if ($result['code'] !== 0) {
+			throw new \RuntimeException('ffmpeg could not cut the Frame: ' . ($this->ffmpeg->tail($result['stderr']) ?: 'exit ' . $result['code']));
+		}
+		clearstatcache(true, $png);
+		if ((int)filesize($png) === 0 || preg_match('/pts_time:\s*(-?[0-9.]+)/', $result['stderr'], $match) !== 1) {
+			return null;
+		}
+		return (float)$match[1];
 	}
 
 	/** `clip_01-00-00-12.png`: as the browser names it, from the Version's start timecode (src/lib/frameImage.js) */

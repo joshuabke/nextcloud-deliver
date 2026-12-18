@@ -8111,11 +8111,6 @@ test.describe('Uploads without ffmpeg', () => {
 })
 
 /**
- * Creates the test user, or sets its password again, and keeps it in English
- *
- * @param {import('@playwright/test').PlaywrightWorkerArgs['playwright']} playwright - to talk to the API as admin
- */
-/**
  * A Frame as ffmpeg decodes it from a fixture, the whole file from its start
  *
  * @param {string} fixture - one of fixtures.js
@@ -8163,6 +8158,11 @@ function comparePicture(on, references) {
 	}, references)
 }
 
+/**
+ * Creates the test user, or sets its password again, and keeps it in English
+ *
+ * @param {import('@playwright/test').PlaywrightWorkerArgs['playwright']} playwright - to talk to the API as admin
+ */
 async function testUser(playwright) {
 	const admin = await playwright.request.newContext({
 		baseURL: URL,
