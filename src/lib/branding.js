@@ -20,8 +20,8 @@ export const MOST_COLORS = 3
 export const DEFAULT_TINT = 60
 /** How much of the page the grain covers at its strongest, 0 to 1 */
 export const GRAIN_OPACITY = 0.2
-/** The darkest and the lightest grey of the grain's noise, a little beyond what it draws */
-const NOISE = ['#333333', '#cccccc']
+/** The darkest and the lightest of the grain's noise */
+const NOISE = ['#000000', '#ffffff']
 /** WCAG's least for text */
 const READABLE = 4.5
 
@@ -194,7 +194,12 @@ export function backgroundOf(branding) {
 	const picked = (branding.background ?? []).filter(isAccent).slice(0, MOST_COLORS).map((each) => each.toLowerCase())
 	const wanted = picked.length ? percent(branding.tint ?? DEFAULT_TINT) : 0
 	const grain = percent(branding.grain ?? 0) / 100 * GRAIN_OPACITY
-	/** What the grain makes of a colour at worst: a little darker or lighter */
+	/**
+	 * What the grain makes of the colours at worst: each a little darker and a little lighter
+	 *
+	 * @param {string[]} colors - #rrggbb
+	 * @return {string[]} #rrggbb
+	 */
 	const grained = (colors) => grain === 0 ? colors : colors.flatMap((each) => [mix(each, NOISE[0], grain), mix(each, NOISE[1], grain)])
 	const readable = (color, page) => page.every((each) => contrast(color, each) >= READABLE)
 	let tint = wanted
@@ -207,8 +212,8 @@ export function backgroundOf(branding) {
 	}
 	tint = Math.max(tint, 0)
 	let muted = TEXTS[theme].muted
-	for (let share = 0.05; !readable(muted, grained(page)) && share <= 1; share += 0.05) {
-		muted = mix(TEXTS[theme].muted, TEXTS[theme].main, share)
+	for (let step = 1; !readable(muted, grained(page)) && step <= 20; step++) {
+		muted = mix(TEXTS[theme].muted, TEXTS[theme].main, step / 20)
 	}
 	return {
 		colors: tint === 0 ? [] : picked.map((each) => mix(base, each, tint / 100)),
@@ -218,6 +223,38 @@ export function backgroundOf(branding) {
 		page,
 		muted,
 	}
+}
+
+/**
+ * What the preview of a Project's page shows: its first Assets as the page
+ * lists them, all in one place, without the folders they are in.
+ *
+ * @param {object[]} assets - the Project's Assets with their Versions, newest first, as the app has them
+ * @param {number} most - how many
+ * @return {object[]} the newest Version of each as the page's list has them
+ */
+export function sampleAssets(assets, most = 6) {
+	return assets.filter((asset) => asset.versions?.length).slice(0, most).map((asset) => {
+		const newest = asset.versions[0]
+		return {
+			assetId: asset.id,
+			newestId: newest.id,
+			fileId: newest.fileId,
+			name: asset.name,
+			path: '',
+			number: newest.number,
+			createdAt: newest.createdAt,
+			count: asset.versions.length,
+			mimeType: newest.mimeType,
+			dueDate: asset.dueDate ?? null,
+			durationFrames: newest.durationFrames,
+			fps: newest.fps,
+			comments: newest.comments ?? 0,
+			approvals: newest.approvals,
+			scrubUrl: newest.scrubUrl ?? null,
+			downloadUrl: null,
+		}
+	})
 }
 
 /**
@@ -248,15 +285,17 @@ export function gradientOf(colors) {
  */
 export function grainOf(grain) {
 	const opacity = (percent(grain) / 100 * GRAIN_OPACITY).toFixed(3)
-	const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(#g)' opacity='${opacity}'/></svg>`
+	const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='linear' slope='3' intercept='-1'/><feFuncG type='linear' slope='3' intercept='-1'/><feFuncB type='linear' slope='3' intercept='-1'/><feFuncA type='linear' slope='0' intercept='1'/></feComponentTransfer></filter><rect width='100%' height='100%' filter='url(#g)' opacity='${opacity}'/></svg>`
 	return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 }
 
 /**
  * Every CSS variable of a Project's look on its page: the accent, the
- * background and its grain, and the muted text that reads on it. The page
- * takes the background from --deliver-brand-gradient and
- * --deliver-brand-grain, its own colour where there are none.
+ * background and its grain, and the muted text where it has to change to
+ * read on it. The page takes the background from --deliver-brand-gradient
+ * and --deliver-brand-grain, its own colour where there are none. Light
+ * takes Nextcloud's colours, so its muted text is Nextcloud's variable;
+ * dark has colours of its own and takes it from --deliver-brand-muted.
  *
  * @param {{accent: ?string, theme: string, background?: string[], tint?: number, grain?: number}} branding - as the server sends it
  * @return {{variables: Object<string, string>, tint: number, lowered: boolean}} the variables, and the strength the background got
@@ -264,9 +303,9 @@ export function grainOf(grain) {
 export function pageLook(branding) {
 	const theme = branding.theme === 'light' ? 'light' : 'dark'
 	const background = backgroundOf(branding)
-	const variables = {
-		...brandVariables(branding.accent, theme, background.page),
-		'--deliver-brand-muted': background.muted,
+	const variables = brandVariables(branding.accent, theme, background.page)
+	if (background.muted !== TEXTS[theme].muted) {
+		variables[theme === 'light' ? '--color-text-maxcontrast' : '--deliver-brand-muted'] = background.muted
 	}
 	if (background.colors.length) {
 		variables['--deliver-brand-gradient'] = gradientOf(background.colors)

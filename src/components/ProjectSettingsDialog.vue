@@ -38,13 +38,6 @@ function save(fields) {
 	return run(() => store.save(props.project.id, fields))
 }
 
-/**
- * @param {?File} file - the logo of the Project's Review Links, or null to remove it (story 199)
- */
-function setLogo(file) {
-	return run(() => store.setLogo(props.project.id, file))
-}
-
 /** Deletes the Project: it goes to Deleted Projects (story 9) */
 async function remove() {
 	const options = await confirmProjectRemoval(props.project)
@@ -100,11 +93,7 @@ async function archive() {
 					:disabled="busy"
 					@blur="name.trim() && name !== project.name && save({ name })" />
 				<ProjectSettingsFields :project="project" :disabled="busy" @save="save" />
-				<ProjectBranding
-					:project="project"
-					:disabled="busy"
-					@save="save"
-					@logo="setLogo" />
+				<ProjectBranding :project="project" :disabled="busy" />
 				<ProjectMembers :project="project" />
 			</template>
 			<NcNoteCard v-if="error" type="error">
