@@ -49,4 +49,26 @@ class StillTest extends TestCase {
 		$comment = $this->nc->ocs('POST', "/versions/$versionId/comments", ['inFrame' => 0, 'body' => 'warmer sky', 'annotation' => [['tool' => 'box', 'color' => '#ff0000', 'points' => [[0.1, 0.1], [0.5, 0.5]]]]]);
 		self::assertSame(201, $comment['status'], json_encode($comment['data']));
 	}
+
+	/** A Review Link's landing page asks for the whole picture, as the Project view does, so Fit can show it whole */
+	public function testAReviewLinkGivesTheStillWhole(): void {
+		$picture = imagecreatetruecolor(640, 360);
+		ob_start();
+		imagepng($picture);
+		$this->nc->put("{$this->root}/wide.png", (string)ob_get_clean());
+		$fileId = $this->nc->fileId("{$this->root}/wide.png");
+		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links");
+		self::assertSame(201, $link['status'], json_encode($link['data']));
+		$visitor = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['data']['token']);
+
+		$still = $visitor->raw("/preview?fileId=$fileId&x=400&y=400&a=1");
+		self::assertSame(200, $still['status']);
+		[$width, $height] = getimagesizefromstring($still['body']) ?: [0, 0];
+		// Nextcloud rounds the size up to its own steps, but keeps the shape
+		self::assertEqualsWithDelta(16 / 9, $width / max($height, 1), 0.02, "the whole 16:9 picture, not a square cut from it ({$width} × {$height})");
+
+		$icon = $visitor->raw("/preview?fileId=$fileId&x=64&y=64");
+		[$width, $height] = getimagesizefromstring($icon['body']) ?: [0, 0];
+		self::assertSame([64, 64], [$width, $height], 'without a=1 it is cropped, as Nextcloud\'s own preview is');
+	}
 }
