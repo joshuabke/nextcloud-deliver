@@ -305,6 +305,7 @@ class ProjectService {
 	 * Assets it collected (story 3); only a Folder Project has it, and only a
 	 * Project without a folder takes a name of its own.
 	 *
+	 * @param array{accent?: ?string, theme?: ?string, background?: mixed, tint?: ?int, grain?: ?int} $look the look of its Review Links (Branding::setLook)
 	 * @throws InvalidRequestException the frame rate is not positive, the timecode mode is unknown, or the setting does not apply
 	 */
 	public function updateSettings(
@@ -317,11 +318,10 @@ class ProjectService {
 		?string $timecodeMode = null,
 		?string $name = null,
 		?bool $lockFiles = null,
-		?string $accent = null,
-		?string $theme = null,
+		array $look = [],
 	): array {
 		[$project, $folder] = $this->editable($uid, $id);
-		Branding::setLook($project, $accent, $theme);
+		Branding::setLook($project, $look);
 		if (($fpsNum !== null && $fpsNum < 1) || ($fpsDen !== null && $fpsDen < 1)) {
 			throw new InvalidRequestException('A frame rate is a positive fraction');
 		}

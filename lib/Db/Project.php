@@ -45,6 +45,12 @@ use OCP\AppFramework\Db\Entity;
  * @method void setBrandTheme(?string $brandTheme)
  * @method ?int getBrandLogoAt()
  * @method void setBrandLogoAt(?int $brandLogoAt)
+ * @method ?string getBrandBackground()
+ * @method void setBrandBackground(?string $brandBackground)
+ * @method ?int getBrandTint()
+ * @method void setBrandTint(?int $brandTint)
+ * @method ?int getBrandGrain()
+ * @method void setBrandGrain(?int $brandGrain)
  */
 class Project extends Entity {
 	/** The newcomers setting that leaves them as Files has them; the column holds null for it */
@@ -79,12 +85,20 @@ class Project extends Entity {
 	protected ?string $brandTheme = null;
 	/** When its logo was handed in; null for none */
 	protected ?int $brandLogoAt = null;
+	/** The colours of its Review Links' background, one to three #rrggbb joined by commas; null for the page's own */
+	protected ?string $brandBackground = null;
+	/** How strongly they tint the page, 0 to 100; null for Branding's default */
+	protected ?int $brandTint = null;
+	/** How much grain lies on it, 0 to 100; null for none */
+	protected ?int $brandGrain = null;
 
 	public function __construct() {
 		$this->addType('folderId', 'integer');
 		$this->addType('deletedAt', 'integer');
 		$this->addType('archivedAt', 'integer');
 		$this->addType('brandLogoAt', 'integer');
+		$this->addType('brandTint', 'integer');
+		$this->addType('brandGrain', 'integer');
 		$this->addType('autoIntake', 'boolean');
 		$this->addType('allowOlder', 'boolean');
 		$this->addType('lockFiles', 'boolean');

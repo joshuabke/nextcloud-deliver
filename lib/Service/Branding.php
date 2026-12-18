@@ -15,13 +15,20 @@ use OCP\IL10N;
 
 /**
  * A Project's branding of its Review Links (story 199): an accent colour,
- * light or dark, and a logo. The logo is no media of the Project and lives
+ * light or dark, a background of one to three colours with its strength and
+ * grain, and a logo. The page turns them into CSS itself (src/lib/branding.js),
+ * so only colours as #rrggbb and whole numbers come through here. The logo is no media of the Project and lives
  * in app data, a folder per Project, as Captions do per Version; it goes
  * with the Project. Only pictures that cannot carry a script are taken: no
  * SVG, which a browser runs when it opens it on its own.
  */
 class Branding {
 	public const THEMES = ['dark', 'light'];
+	/** A background has one to three colours */
+	public const MOST_COLORS = 3;
+	/** How strongly the colours tint the page where the Project set nothing, as the page has it too */
+	public const DEFAULT_TINT = 60;
+	private const COLOR = '/^#[0-9a-fA-F]{6}\z/';
 	public const MAX_BYTES = 1024 * 1024;
 	/** Plenty for a logo shown at most 48 px high, on any screen */
 	public const MAX_SIDE = 4096;
@@ -39,35 +46,63 @@ class Branding {
 	 * What the Project's settings and its Review Links show
 	 *
 	 * @param string $logoUrl where the logo is served, without its version
-	 * @return array{accent: ?string, theme: string, logo: ?string}
+	 * @return array{accent: ?string, theme: string, background: list<string>, tint: int, grain: int, logo: ?string}
 	 */
 	public static function serialize(Project $project, string $logoUrl): array {
 		$at = $project->getBrandLogoAt();
+		$background = $project->getBrandBackground();
 		return [
 			'accent' => $project->getBrandAccent(),
 			'theme' => $project->getBrandTheme() ?? 'dark',
+			'background' => $background === null ? [] : explode(',', $background),
+			'tint' => $project->getBrandTint() ?? self::DEFAULT_TINT,
+			'grain' => $project->getBrandGrain() ?? 0,
 			// The version changes with each logo, so the browser may keep one
 			'logo' => $at === null ? null : $logoUrl . '?v=' . $at,
 		];
 	}
 
 	/**
-	 * Sets the accent colour (#rrggbb, '' for Nextcloud's) and the theme on the Project, unsaved
+	 * Sets what is given of the look on the Project, unsaved, and nothing if any of it is wrong: the accent colour
+	 * (#rrggbb, '' for Nextcloud's), the theme, the background's colours (a list of up to three #rrggbb, none for
+	 * the page's own), their strength and the grain (0 to 100 each). Null leaves a part as it is.
 	 *
-	 * @throws InvalidRequestException no colour or no theme
+	 * @param array{accent?: ?string, theme?: ?string, background?: mixed, tint?: ?int, grain?: ?int} $look
+	 * @throws InvalidRequestException a part that is not one
 	 */
-	public static function setLook(Project $project, ?string $accent, ?string $theme): void {
-		if ($accent !== null && $accent !== '' && preg_match('/^#[0-9a-fA-F]{6}\z/', $accent) !== 1) {
+	public static function setLook(Project $project, array $look): void {
+		$accent = $look['accent'] ?? null;
+		$theme = $look['theme'] ?? null;
+		$background = $look['background'] ?? null;
+		if ($accent !== null && $accent !== '' && preg_match(self::COLOR, $accent) !== 1) {
 			throw new InvalidRequestException('An accent colour is written as #rrggbb');
 		}
 		if ($theme !== null && !in_array($theme, self::THEMES, true)) {
 			throw new InvalidRequestException('Review Links are ' . implode(' or ', self::THEMES));
+		}
+		if ($background !== null && (!is_array($background) || !array_is_list($background) || count($background) > self::MOST_COLORS
+			|| array_filter($background, static fn (mixed $color) => !is_string($color) || preg_match(self::COLOR, $color) !== 1) !== [])) {
+			throw new InvalidRequestException('A background is a list of up to ' . self::MOST_COLORS . ' colours written as #rrggbb');
+		}
+		foreach (['tint', 'grain'] as $part) {
+			if (isset($look[$part]) && ($look[$part] < 0 || $look[$part] > 100)) {
+				throw new InvalidRequestException('The strength of the background and its grain are 0 to 100');
+			}
 		}
 		if ($accent !== null) {
 			$project->setBrandAccent($accent === '' ? null : strtolower($accent));
 		}
 		if ($theme !== null) {
 			$project->setBrandTheme($theme === 'dark' ? null : $theme);
+		}
+		if ($background !== null) {
+			$project->setBrandBackground($background === [] ? null : strtolower(implode(',', $background)));
+		}
+		if (isset($look['tint'])) {
+			$project->setBrandTint($look['tint']);
+		}
+		if (isset($look['grain'])) {
+			$project->setBrandGrain($look['grain']);
 		}
 	}
 

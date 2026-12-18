@@ -6,7 +6,7 @@ namespace OCA\Deliver\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
 
-/** A Project's branding of its Review Links: logo, accent colour, light or dark (story 199) */
+/** A Project's branding of its Review Links: logo, accent colour, light or dark, background (story 199) */
 class BrandingTest extends TestCase {
 	private const USER = 'deliver-brand';
 	private const MATE = 'deliver-brand-mate';
@@ -24,6 +24,8 @@ class BrandingTest extends TestCase {
 	private NextcloudClient $stranger;
 	private string $root;
 	private int $projectId;
+	/** What a Project without branding has */
+	private const PLAIN = ['accent' => null, 'theme' => 'dark', 'background' => [], 'tint' => 60, 'grain' => 0, 'logo' => null];
 	/** @var list<int> */
 	private array $more = [];
 
@@ -58,12 +60,12 @@ class BrandingTest extends TestCase {
 		return $created['data']['id'];
 	}
 
-	/** @return array{accent: ?string, theme: string, logo: ?string} */
+	/** @return array<string, mixed> */
 	private function branding(?NextcloudClient $as = null, ?int $id = null): array {
 		return ($as ?? $this->nc)->ocs('GET', '/projects/' . ($id ?? $this->projectId))['data']['branding'];
 	}
 
-	/** @return array{accent: ?string, theme: string, logo: ?string} what the review page of a link is given */
+	/** @return array<string, mixed> what the review page of a link is given */
 	private static function pageBranding(PublicClient $visitor): array {
 		$page = $visitor->raw('');
 		self::assertSame(200, $page['status']);
@@ -72,10 +74,10 @@ class BrandingTest extends TestCase {
 	}
 
 	public function testAManagerBrandsTheReviewLinksOfTheProject(): void {
-		self::assertSame(['accent' => null, 'theme' => 'dark', 'logo' => null], $this->branding(), 'dark with Nextcloud\'s colour and no logo, as before');
+		self::assertSame(self::PLAIN, $this->branding(), 'dark with Nextcloud\'s colour and no logo, as before');
 		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
 		$visitor = new PublicClient($this->url, $link['token']);
-		self::assertSame(['accent' => null, 'theme' => 'dark', 'logo' => null], self::pageBranding($visitor));
+		self::assertSame(self::PLAIN, self::pageBranding($visitor));
 
 		$set = $this->nc->ocs('PUT', "/projects/{$this->projectId}", ['accent' => '#FF6600', 'theme' => 'light']);
 		self::assertSame([200, '#ff6600', 'light'], [$set['status'], $set['data']['branding']['accent'], $set['data']['branding']['theme']]);
@@ -115,12 +117,52 @@ class BrandingTest extends TestCase {
 		foreach ([['accent' => 'red'], ['accent' => '#ff660'], ['accent' => "#ff0000\n"], ['theme' => 'blue']] as $wrong) {
 			self::assertSame(400, $this->nc->ocs('PUT', "/projects/{$this->projectId}", $wrong)['status'], json_encode($wrong));
 		}
-		self::assertSame(['accent' => null, 'theme' => 'dark', 'logo' => null], $this->branding());
+		self::assertSame(self::PLAIN, $this->branding());
+	}
+
+	public function testABackgroundOfUpToThreeColoursTintsEveryReviewLinkOfTheProject(): void {
+		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
+		$visitor = new PublicClient($this->url, $link['token']);
+		$set = $this->nc->ocs('PUT', "/projects/{$this->projectId}", ['background' => ['#4A2F6B', '#1f4f6e', '#6b3a2a'], 'tint' => 35, 'grain' => 40]);
+		self::assertSame(200, $set['status'], json_encode($set['data']));
+		$look = ['background' => ['#4a2f6b', '#1f4f6e', '#6b3a2a'], 'tint' => 35, 'grain' => 40];
+		self::assertSame($look, array_intersect_key($this->branding(), $look));
+		self::assertSame($look, array_intersect_key(self::pageBranding($visitor), $look), 'the link wears it');
+
+		$fewer = $this->nc->ocs('PUT', "/projects/{$this->projectId}", ['background' => ['#ffd6e0']])['data']['branding'];
+		self::assertSame([['#ffd6e0'], 35, 40], [$fewer['background'], $fewer['tint'], $fewer['grain']], 'what is not given stays');
+		$none = $this->nc->ocs('PUT', "/projects/{$this->projectId}", ['background' => [], 'grain' => 0])['data']['branding'];
+		self::assertSame([[], 0], [$none['background'], $none['grain']], 'back to the page\'s own');
+	}
+
+	public function testABackgroundTakesColoursAndNumbersOnly(): void {
+		$this->nc->ocs('PUT', "/projects/{$this->projectId}", ['background' => ['#112233'], 'tint' => 50, 'grain' => 10]);
+		foreach ([
+			['background' => '#ff0000'],
+			['background' => ['#ff0000', '#00ff00', '#0000ff', '#ffffff']],
+			['background' => ['red']],
+			['background' => ['#ff0000;background:url(x)']],
+			['background' => ["#ff0000\n"]],
+			['background' => [['#ff0000']]],
+			['background' => ['a' => '#ff0000']],
+			['background' => ['#00ff00'], 'tint' => 101],
+			['background' => ['#00ff00'], 'grain' => -1],
+			['accent' => '#00ff00', 'background' => ['#00ff0']],
+		] as $wrong) {
+			self::assertSame(400, $this->nc->ocs('PUT', "/projects/{$this->projectId}", $wrong)['status'], json_encode($wrong));
+		}
+		self::assertSame(
+			['accent' => null, 'background' => ['#112233'], 'tint' => 50, 'grain' => 10],
+			array_intersect_key($this->branding(), ['accent' => 0, 'background' => 0, 'tint' => 0, 'grain' => 0]),
+			'nothing of a refused change is kept',
+		);
 	}
 
 	public function testOnlyAMemberWithManageBrandsTheProject(): void {
 		$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => '/' . $this->root, 'shareType' => 0, 'shareWith' => self::MATE, 'permissions' => 1]);
 		self::assertSame(403, $this->mate->ocs('PUT', "/projects/{$this->projectId}", ['accent' => '#00ff00'])['status'], 'Comment changes no setting');
+		self::assertSame(403, $this->mate->ocs('PUT', "/projects/{$this->projectId}", ['background' => ['#00ff00'], 'tint' => 80])['status']);
+		self::assertSame([], $this->branding()['background']);
 		self::assertSame(403, $this->mate->upload("/projects/{$this->projectId}/logo", 'logo.png', base64_decode(self::PNG))['status']);
 		self::assertSame(200, $this->nc->upload("/projects/{$this->projectId}/logo", 'logo.png', base64_decode(self::PNG))['status']);
 		self::assertSame(403, $this->mate->ocs('DELETE', "/projects/{$this->projectId}/logo")['status']);
