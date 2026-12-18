@@ -9,7 +9,7 @@ import LinkLanding from './LinkLanding.vue'
 import SegmentedControl from './SegmentedControl.vue'
 import { getProject } from '../api.js'
 import { useBusy } from '../composables/busy.js'
-import { DEFAULT_TINT, MOST_COLORS, pageLook, sampleAssets } from '../lib/branding.js'
+import { DEFAULT_TINT, logoProblem, MOST_COLORS, pageLook, sampleAssets } from '../lib/branding.js'
 import { t } from '../lib/l10n.js'
 import { useProjectsStore } from '../store/projects.js'
 
@@ -111,39 +111,66 @@ function setColor(index, color) {
 	chosen.value = index
 }
 
-/**
- *
- */
+/** Takes the chosen colour off the background */
 function removeColor() {
 	background.value = background.value.filter((each, i) => i !== chosen.value)
 }
 
-/**
- * @param {Event} event - the file input's change
- */
-function picked(event) {
-	const file = event.target.files?.[0]
-	event.target.value = ''
-	if (file) {
-		if (logoPreview.value) {
-			URL.revokeObjectURL(logoPreview.value)
-		}
-		logoFile.value = file
-		logoPreview.value = URL.createObjectURL(file)
-	}
+/** Why a logo picked here would be refused, told before anything is saved */
+const LOGO_PROBLEMS = {
+	type: t('deliver', 'A logo is a PNG, JPEG or WebP picture. SVG is not taken, as it can carry scripts.'),
+	bytes: t('deliver', 'A logo has at most 1 MB'),
+	side: t('deliver', 'A logo is at most 4096 pixels wide and high'),
 }
 
 /**
+ * Takes a picked logo into the page, if the server will take it too
  *
+ * @param {Event} event - the file input's change
  */
+async function picked(event) {
+	const file = event.target.files?.[0]
+	event.target.value = ''
+	if (!file) {
+		return
+	}
+	error.value = null
+	const url = URL.createObjectURL(file)
+	let problem = logoProblem(file)
+	if (!problem) {
+		const picture = new Image()
+		picture.src = url
+		try {
+			await picture.decode()
+			problem = logoProblem(file, { width: picture.naturalWidth, height: picture.naturalHeight })
+		} catch {
+			problem = 'type'
+		}
+	}
+	if (problem) {
+		URL.revokeObjectURL(url)
+		error.value = LOGO_PROBLEMS[problem]
+		return
+	}
+	if (logoPreview.value) {
+		URL.revokeObjectURL(logoPreview.value)
+	}
+	logoFile.value = file
+	logoPreview.value = url
+}
+
+/** Takes the logo off the page, the saved one too once saved */
 function removeLogo() {
 	logoFile.value = null
 	logoPreview.value = null
 }
 
-/** Keeps the look, then the logo, and closes */
+/** Keeps the logo first, as only the server reads it to the end, then the look, and closes */
 function save() {
 	return run(async () => {
+		if (logoFile.value !== undefined && (logoFile.value !== null || saved.logo)) {
+			await store.setLogo(props.project.id, logoFile.value)
+		}
 		await store.save(props.project.id, {
 			theme: theme.value,
 			accent: accent.value ?? '',
@@ -151,9 +178,6 @@ function save() {
 			tint: tint.value,
 			grain: grain.value,
 		})
-		if (logoFile.value !== undefined && (logoFile.value !== null || saved.logo)) {
-			await store.setLogo(props.project.id, logoFile.value)
-		}
 		emit('close')
 	})
 }

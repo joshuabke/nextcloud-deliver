@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backgroundOf, BACKGROUNDS, blends, brandVariables, contrast, elementColor, gradientOf, GRAIN_OPACITY, grainOf, isAccent, mix, pageLook, sampleAssets, textOn, TEXTS } from './branding.js'
+import { backgroundOf, BACKGROUNDS, blends, brandVariables, contrast, elementColor, gradientOf, GRAIN_OPACITY, grainOf, isAccent, logoProblem, mix, pageLook, sampleAssets, textOn, TEXTS } from './branding.js'
 import { colorAt, hslOf, nudge, pointOf } from './colorWheel.js'
 
 /**
@@ -195,6 +195,17 @@ describe('preview', () => {
 			downloadUrl: null,
 		})
 		expect(shown.map((each) => each.assetId)).toEqual([1, 3, 4, 5, 6, 7])
+	})
+})
+
+describe('logo', () => {
+	it('is refused before saving where the server would refuse it', () => {
+		expect(logoProblem({ size: 2000, type: 'image/png' })).toBeNull()
+		expect(logoProblem({ size: 2000, type: 'image/webp' }, { width: 4096, height: 300 })).toBeNull()
+		expect(logoProblem({ size: 2000, type: 'image/svg+xml' })).toBe('type')
+		expect(logoProblem({ size: 2000, type: 'image/gif' })).toBe('type')
+		expect(logoProblem({ size: 1024 * 1024 + 1, type: 'image/jpeg' })).toBe('bytes')
+		expect(logoProblem({ size: 2000, type: 'image/png' }, { width: 4097, height: 10 })).toBe('side')
 	})
 })
 

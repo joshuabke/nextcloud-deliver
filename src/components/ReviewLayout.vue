@@ -250,7 +250,6 @@ body.deliver-review footer {
 	--deliver-comment: #1c1c20;
 	--deliver-comment-selected: #26262b;
 	--deliver-timecode: #6ea8ff;
-	background: var(--color-main-background);
 	color: var(--color-main-text);
 	color-scheme: dark;
 }
@@ -284,6 +283,7 @@ body.deliver-review footer {
 	--color-text-maxcontrast: var(--deliver-brand-muted, #9a9aa2);
 }
 
+/* The player's side dark in either look, the Project's background round it (above) */
 .deliver-layout__main {
 	background: var(--color-main-background);
 }

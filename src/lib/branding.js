@@ -22,6 +22,10 @@ export const DEFAULT_TINT = 60
 export const GRAIN_OPACITY = 0.12
 /** The darkest and the lightest of the grain's noise */
 const NOISE = ['#000000', '#ffffff']
+/** What a logo may be, as the server takes it: no SVG, which can carry scripts */
+export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+export const LOGO_BYTES = 1024 * 1024
+export const LOGO_SIDE = 4096
 /** WCAG's least for text */
 const READABLE = 4.5
 
@@ -314,4 +318,25 @@ export function pageLook(branding) {
 		variables['--deliver-brand-grain'] = grainOf(background.grain)
 	}
 	return { variables, tint: background.tint, lowered: background.lowered }
+}
+
+/**
+ * Why the server would refuse a logo, told before anything is saved: too
+ * large, not a PNG, JPEG or WebP, or too wide or high once its size is known
+ *
+ * @param {{size: number, type: string}} file - the picked file
+ * @param {?{width: number, height: number}} [picture] - its size in pixels, once read
+ * @return {?('bytes'|'type'|'side')} what is wrong with it, null for nothing
+ */
+export function logoProblem(file, picture = null) {
+	if (!LOGO_TYPES.includes(file.type)) {
+		return 'type'
+	}
+	if (file.size > LOGO_BYTES) {
+		return 'bytes'
+	}
+	if (picture && (picture.width < 1 || picture.height < 1 || picture.width > LOGO_SIDE || picture.height > LOGO_SIDE)) {
+		return 'side'
+	}
+	return null
 }

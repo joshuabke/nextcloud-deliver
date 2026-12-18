@@ -1384,9 +1384,25 @@ test.describe('Review view', () => {
 			await editor.getByLabel('Background colour 2', { exact: true }).fill('#1f4f6e')
 			await editor.getByLabel('Grain').fill('50')
 			await expect.poll(async () => (await look(preview)).image).toMatch(/^url\("data:image\/svg\+xml,.+"\), linear-gradient\(135deg, rgb/)
+			// Delete takes a colour off and leaves the keyboard on the wheel
+			await editor.getByRole('button', { name: 'Add colour' }).click()
+			await wheel.getByRole('button', { name: /^Background colour 3: / }).press('Delete')
+			await expect(wheel.getByRole('button')).toHaveCount(2)
+			await expect(wheel.getByRole('button', { name: /^Background colour 2: #1f4f6e$/ })).toBeFocused()
 			await editor.getByLabel('Accent colour').fill('#c2185b')
+			// A logo the server would refuse is refused at once, so Save cannot keep half of it
+			await editor.locator('input[type=file]').setInputFiles({ name: 'logo.gif', mimeType: 'image/gif', buffer: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64') })
+			await expect(editor.getByText('A logo is a PNG, JPEG or WebP picture.')).toBeVisible()
+			await expect(preview.locator('.deliver-landing__logo')).toHaveCount(0)
 			await editor.locator('input[type=file]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png })
 			await expect(preview.locator('.deliver-landing__logo')).toBeVisible()
+			// Dark wears the same background, the muted text and the accent made for it
+			await editor.getByRole('radio', { name: 'Dark' }).click()
+			await expect(preview).not.toHaveClass(/deliver-landing--light/)
+			const previewedDark = await look(preview)
+			expect(previewedDark.image).toMatch(/linear-gradient\(135deg, rgb/)
+			await editor.getByRole('radio', { name: 'Light' }).click()
+			await expect(preview).toHaveClass(/deliver-landing--light/)
 			const previewed = await look(preview)
 			const previewAccent = await preview.evaluate((element) => getComputedStyle(element).getPropertyValue('--color-primary-element').trim())
 			// Nothing is kept before Save
@@ -1428,6 +1444,14 @@ test.describe('Review view', () => {
 			await strict.emulateMedia({ contrast: 'no-preference' })
 			await expect.poll(schemes).toEqual(['light'])
 			await expect.poll(async () => (await look(strict.locator('.deliver-layout'))).image).toBe(previewed.image)
+
+			// Dark, as Review Links are unless chosen otherwise, around the player as well
+			await owner.put(`${api}?format=json`, { data: { theme: 'dark' } })
+			await reviewer.reload()
+			await expect(reviewer.locator('.deliver-layout')).toBeVisible()
+			await expect(reviewer.locator('.deliver-layout--light')).toHaveCount(0)
+			expect((await look(reviewer.locator('.deliver-layout'))).image).toBe(previewedDark.image)
+			expect((await look(reviewer.locator('.deliver-layout__main'))).color).toBe('rgb(20, 20, 22)')
 		} finally {
 			await owner.put(`${api}?format=json`, { data: { theme: 'dark', accent: '', background: [], tint: 60, grain: 0 } })
 			await owner.delete(`${api}/logo?format=json`)

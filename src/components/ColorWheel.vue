@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { MOST_COLORS } from '../lib/branding.js'
 import { colorAt, hslOf, nudge, pointOf } from '../lib/colorWheel.js'
 import { t } from '../lib/l10n.js'
@@ -17,6 +17,8 @@ const props = defineProps({
 })
 
 const wheel = ref(null)
+/** The colours' points on the wheel, to give the keyboard's focus to */
+const pointButtons = ref([])
 /** The colour being dragged, -1 for none */
 const dragging = ref(-1)
 const points = computed(() => colors.value.map((color) => pointOf(color)))
@@ -95,6 +97,8 @@ function key(index, event) {
 	} else if (event.key === 'Delete' || event.key === 'Backspace') {
 		colors.value = colors.value.filter((each, i) => i !== index)
 		chosen.value = Math.min(index, colors.value.length - 1)
+		// The focus stays on the wheel: on the next point, or the wheel itself once none is left
+		nextTick(() => (pointButtons.value[chosen.value] ?? wheel.value)?.focus())
 	} else {
 		return
 	}
@@ -105,6 +109,7 @@ function key(index, event) {
 <template>
 	<div
 		ref="wheel"
+		tabindex="-1"
 		class="deliver-wheel"
 		:class="{ 'deliver-wheel--disabled': disabled }"
 		role="group"
@@ -117,6 +122,7 @@ function key(index, event) {
 		<button
 			v-for="(point, index) in points"
 			:key="index"
+			ref="pointButtons"
 			type="button"
 			class="deliver-wheel__point"
 			:class="{ 'deliver-wheel__point--chosen': index === chosen }"
