@@ -155,7 +155,7 @@ The only review link (ADR 0010, 0011): Deliver makes it for a Project and it sho
 _Avoid_: Project Link (it need not show the whole Project), Project share, collection link, Share Link (a Nextcloud link made in Files shows files and is never a review surface)
 
 **Branding**:
-How a Project's Review Links look to Reviewers, set by a Member with Manage in the Project's settings: light or dark, an accent colour and a logo. It applies to every Review Link of the Project, a Member's preview included, never to Deliver for Members. The logo lives in Deliver's app data, not in Files, and goes with the Project.
+How a Project's Review Links look to Reviewers, set by a Member with Manage in the Project's settings beside the page itself: light or dark, an accent colour, a background of one to three colours with its strength and grain, and a logo. It applies to every Review Link of the Project, a Member's preview included, never to Deliver for Members. The logo lives in Deliver's app data, not in Files, and goes with the Project.
 _Avoid_: Theme (that is Nextcloud's), skin, white label
 
 **Personal Link**:
@@ -252,7 +252,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Member, Reviewer | Mitglied, Reviewer |
 | Delivered by | Geliefert von (the filter: „Von mir geliefert“) |
 | Review Link, Personal Link | Review-Link, Persönlicher Link |
-| Branding (light or dark, accent colour, logo) | Branding (Darstellung hell oder dunkel, Akzentfarbe, Logo) |
+| Branding (light or dark, accent colour, background, strength, grain, logo) | Branding (Darstellung hell oder dunkel, Akzentfarbe, Hintergrund, Stärke, Körnung, Logo) |
 | Unseen | Ungesehen |
 | Digest | Sammelmail |
 | Proxy, Thumbnail Strip, Waveform | Proxy, Vorschauleiste, Wellenform |
