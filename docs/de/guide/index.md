@@ -1,6 +1,8 @@
 # Erste Schritte
 
-Deliver prüft Video, Audio und Bilder in Ihrer Nextcloud dort, wo sie in Dateien liegen. Diese Schritte führen einen Schnitt von Dateien bis zur Abnahme durch Ihren Kunden. Die fett gesetzten Begriffe sind die aus der Oberfläche von Deliver; das übrige Handbuch gibt es nur auf Englisch.
+Deliver prüft Video, Audio und Bilder in Ihrer Nextcloud dort, wo sie in Dateien liegen. Diese Schritte führen einen Schnitt von Dateien bis zur Abnahme durch Ihren Kunden.
+
+Die fett gesetzten Begriffe sind die aus der Oberfläche von Deliver; das übrige Handbuch gibt es nur auf Englisch.
 
 ![Ein Projekt in Deliver: seine Assets als Karten mit Versionen, Kommentaren und Fälligkeitsdaten](../../screenshots/project.png "Ein Projekt: Jede Karte ist ein Asset, mit seiner neuesten Version.")
 

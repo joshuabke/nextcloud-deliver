@@ -98,3 +98,12 @@ Once any instance has installed a store release, the database schema only moves 
 
 `node dev/screenshots.mjs` takes the App Store screenshots in `docs/screenshots/` again after UI changes; its header says what it needs. The store shows screenshots through its own proxy, which keeps an image under its URL for good, so `make release` gives the screenshot URLs in `info.xml` the version as `?v=`; a screenshot replaced under the same name reaches the store with the next release.
 
+## Documentation site
+
+The site at https://joshuabke.github.io/nextcloud-deliver/ is [VitePress](https://vitepress.dev) built from `docs/`, a package of its own beside the app's, so neither `make build` nor the release ever installs it. The Markdown files stay the only copy: the home pages include `README.md` and `README_de.md`, the reference `CONTEXT.md`, `CHANGELOG.md` and `SECURITY.md`, and links are written relative to the file they are in, as GitHub needs them; the build points each at its page on the site or, for what the site leaves out (`docs/adr/`, `docs/spec-v2.md`, `docs/mockups/`), at GitHub, and fails on a dead one. `.github/workflows/docs.yml` builds it for a pull request that touches it and publishes it from `main`.
+
+```sh
+cd docs && npm ci --ignore-scripts
+npm run docs:dev      # http://localhost:5173/nextcloud-deliver/, reloading as you edit
+npm run docs:build    # what CI runs, into docs/.vitepress/dist
+```

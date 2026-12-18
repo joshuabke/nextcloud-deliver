@@ -26,7 +26,6 @@
 	--vp-custom-block-note-border: var(--vp-c-divider);
 	--vp-custom-block-note-text: var(--vp-c-text-2);
 
-	--vp-layout-max-width: 1600px;
 	--vp-sidebar-width: 264px;
 }
 
@@ -75,7 +74,8 @@
 	letter-spacing: -0.025em;
 }
 
-.vp-doc h1 + p {
+/* The first paragraph leads, except on the homes, where the README's language line comes first */
+.Layout:not(.readme) .vp-doc h1 + p {
 	font-size: 18.5px;
 	line-height: 1.6;
 }
@@ -93,6 +93,23 @@
 	color: var(--vp-c-text-2);
 }
 
+.vp-doc a {
+	text-decoration: none;
+}
+
+.vp-doc a:hover {
+	text-decoration: underline;
+}
+
+.vp-doc :not(pre) > code {
+	border: 1px solid var(--vp-c-divider);
+	color: var(--vp-c-text-1);
+}
+
+.vp-doc a > code {
+	color: var(--vp-c-brand-1);
+}
+
 .vp-doc strong {
 	color: var(--vp-c-text-1);
 }
@@ -102,7 +119,7 @@
 		font-size: 30px;
 	}
 
-	.vp-doc h1 + p {
+	.Layout:not(.readme) .vp-doc h1 + p {
 		font-size: 17px;
 	}
 
@@ -154,13 +171,6 @@
 	background: var(--vp-c-bg-elv);
 	font: 12px var(--vp-font-family-mono);
 	color: var(--vp-c-text-1);
-}
-
-.vp-doc th {
-	font-size: 12px;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	color: var(--vp-c-text-3);
 }
 
 .vp-doc td {
@@ -219,7 +229,16 @@
 	color: var(--vp-custom-block-note-text);
 }
 
-/* Sidebar: uppercase group headings, the page you are on tinted with a bar on its left */
+/* Sidebar: no rules between the groups, uppercase group headings, the page you are on tinted with a bar on its left */
+.VPSidebar .group + .group {
+	border-top: 0;
+	padding-top: 4px;
+}
+
+.VPSidebarItem.level-0 {
+	padding-bottom: 14px;
+}
+
 .VPSidebarItem.level-0:not(.is-link) > .item > .text {
 	font-size: 12px;
 	font-weight: 600;
@@ -234,7 +253,8 @@
 }
 
 .VPSidebarItem .en-only {
-	margin-left: 4px;
+	display: block;
+	margin-top: 2px;
 	font-size: 11px;
 	font-weight: 500;
 	letter-spacing: 0;
@@ -294,12 +314,13 @@
 }
 
 /* Nav: the page's section bright, the rest muted */
-.VPNavBarMenuLink,
-.VPNavBarMenuGroup .button {
+.VPNavBar .VPNavBarMenu .VPNavBarMenuLink,
+.VPNavBar .VPNavBarMenu .VPNavBarMenuGroup .button {
 	color: var(--vp-c-text-3);
 }
 
-.VPNavBarMenuLink.active {
+.VPNavBar .VPNavBarMenu .VPNavBarMenuLink:hover,
+.VPNavBar .VPNavBarMenu .VPNavBarMenuLink.active {
 	color: var(--vp-c-text-1);
 }
 

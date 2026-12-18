@@ -1,6 +1,8 @@
 # Getting started
 
-Deliver reviews the video, audio and pictures in your Nextcloud where they lie in Files. These steps take a cut from Files to a client's Approval; the pages after this one go into each part. The words in bold are the ones Deliver uses in its interface; the [glossary](../../CONTEXT.md) defines them.
+Deliver reviews the video, audio and pictures in your Nextcloud where they lie in Files. These steps take a cut from Files to a client's Approval; the pages after this one go into each part.
+
+The words in bold are the ones Deliver uses in its interface; the [glossary](../../CONTEXT.md) defines them.
 
 ![A Project in Deliver: its Assets as cards with their Versions, Comments and Due Dates](../screenshots/project.png "A Project: each card is an Asset, with its newest Version.")
 

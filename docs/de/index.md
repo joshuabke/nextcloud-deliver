@@ -1,5 +1,6 @@
 ---
 title: Deliver
+pageClass: readme
 titleTemplate: Dokumentation
 ---
 
