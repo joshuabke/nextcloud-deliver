@@ -184,6 +184,9 @@ async function seed() {
 	})
 	await comment(sarah, graded, { inFrame: 210, body: 'Agreed, I\'ll send it back to VFX with the new plate.', parentId: first.id })
 	await react(leo, first, '👍')
+	// One about the whole Asset, at the top of the list, and one among the Members that the client never sees
+	await comment(leo, graded, { inFrame: null, body: 'Overall the grade is there, only the VFX notes are left.' })
+	await comment(sarah, graded, { inFrame: 150, body: 'Budget allows one more VFX round on this shot.', internal: true })
 	// Due in a few days, whenever the shots are taken
 	const inDays = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
 	await ocs(await sarah.put(`${API}/assets/${closeup.id}?format=json`, { data: { dueDate: inDays(3) } }))
@@ -216,6 +219,10 @@ async function seed() {
 
 	// A Review Link for the client, and her own Personal Link
 	const link = await ocs(await sarah.post(`${API}/projects/${project.id}/links?format=json`))
+	await ocs(await sarah.put(`${API}/links/${link.id}?format=json`, { data: {
+		label: 'Reel 3 – grade and VFX',
+		description: 'The graded cut of reel 3 with the first VFX shots. Please leave your notes by Friday.',
+	} }))
 	const reviewer = await ocs(await sarah.post(`${API}/links/${link.id}/reviewers?format=json`, { data: { name: 'Ines Visser' } }))
 	const client = await request.newContext({ baseURL: URL })
 	const personal = new globalThis.URL(reviewer.link ?? reviewer.personalLink)
@@ -229,7 +236,7 @@ async function seed() {
 	await pub(`/versions/${graded.id}/approval`, { status: 'changes' }, 'put')
 
 	await Promise.all([sarah.dispose(), leo.dispose(), client.dispose()])
-	return { project, graded, trailer, quiet, master }
+	return { project, graded, trailer, quiet, master, personal: personal.pathname + personal.search }
 }
 
 /** @param {...string} args - for occ in the dev instance */
@@ -292,8 +299,9 @@ async function collage(page, files, path) {
  * @param {{id: number}} seeded.trailer - the trailer's Project, for the uploads
  * @param {{id: number}} seeded.quiet - the mix's v1
  * @param {{id: number}} seeded.master - the mix's v2
+ * @param {string} seeded.personal - Ines's Personal Link, path and query
  */
-async function shoot({ project, graded, trailer, quiet, master }) {
+async function shoot({ project, graded, trailer, quiet, master, personal }) {
 	mkdirSync(OUT, { recursive: true })
 	const browser = await chromium.connectOverCDP(CDP)
 	const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: FRAME, deviceScaleFactor: 2 })
@@ -310,6 +318,8 @@ async function shoot({ project, graded, trailer, quiet, master }) {
 	// The README's banner too: a Range with a Drawing, a Reply and a Reaction, the Waveform in the bar under the picture
 	await page.goto(`/apps/deliver/versions/${graded.id}`)
 	await standOn(page, page.locator('.deliver-comment', { hasText: 'Hologram' }).locator('.deliver-comment__anchor').first())
+	// The Internal Comment above it at the top of the list
+	await page.locator('.deliver-comment', { hasText: 'Budget' }).evaluate((comment) => comment.scrollIntoView({ block: 'start' }))
 	await settle()
 	await page.screenshot({ path: join(OUT, 'review.png') })
 
@@ -317,6 +327,7 @@ async function shoot({ project, graded, trailer, quiet, master }) {
 	await page.goto(`/apps/deliver/versions/${master.id}`)
 	await page.locator('.deliver-wave__step', { hasText: '1 min' }).click()
 	await standOn(page, page.locator('.deliver-comment', { hasText: 'blasts' }).locator('.deliver-comment__anchor').first())
+	await page.locator('.deliver-comment', { hasText: 'swell' }).evaluate((comment) => comment.scrollIntoView({ block: 'start' }))
 	await settle()
 	await page.screenshot({ path: join(OUT, 'audio.png') })
 
@@ -337,6 +348,52 @@ async function shoot({ project, graded, trailer, quiet, master }) {
 	await display.getByText('M', { exact: true }).click()
 	await settle()
 	await page.screenshot({ path: join(OUT, 'project.png') })
+
+	// The close-up's Review Record, as it prints: each Comment with its Frame and Drawing
+	await page.goto(`/apps/deliver/versions/${graded.id}/record`)
+	await page.waitForFunction(() => document.querySelector('.deliver-record__toolbar button:not([disabled])') !== null && !document.querySelector('.deliver-record__toolbar button[disabled]'))
+	await settle()
+	await page.screenshot({ path: join(OUT, 'record.png') })
+
+	// The Review Link as the client sees it, in the Project's Branding: a logo, the accent and a tinted background (no grain, which no PNG shrinks)
+	const logo = await desktop.newPage()
+	await logo.setViewportSize({ width: 560, height: 120 })
+	await logo.setContent(`<!doctype html><style>
+		body { margin: 0; height: 120px; display: flex; align-items: center; gap: 22px; color: #fff;
+			font: 600 56px 'Noto Sans', sans-serif; letter-spacing: 0.14em; }
+		i { width: 44px; height: 44px; border-radius: 50%; background: #ff8a3d; }
+	</style><i></i>NORTHLIGHT`)
+	const mark = await logo.screenshot({ omitBackground: true })
+	await logo.close()
+	const sarah = await as('sarah')
+	await ocs(await sarah.put(`${API}/projects/${project.id}?format=json`, {
+		data: { theme: 'dark', accent: '#ff8a3d', background: ['#0e3a4c', '#ff8a3d'], tint: 60, grain: 0 },
+	}))
+	await ocs(await sarah.post(`${API}/projects/${project.id}/logo?format=json`, {
+		multipart: { file: { name: 'northlight.png', mimeType: 'image/png', buffer: mark } },
+	}))
+	await sarah.dispose()
+	const client = await browser.newContext({ baseURL: BROWSER_URL, viewport: FRAME, deviceScaleFactor: 2 })
+	const landing = await client.newPage()
+	await landing.goto(personal)
+	// Medium cards in landscape, filled with their stills
+	const asList = landing.getByRole('button', { name: 'Show the Assets as a list' })
+	if (await asList.getAttribute('aria-pressed') === 'true') {
+		await asList.click()
+	}
+	await landing.getByRole('button', { name: 'Display options' }).click()
+	const look = landing.getByRole('dialog', { name: 'Display options' })
+	await look.getByText('Landscape', { exact: true }).click()
+	await look.getByText('Fill', { exact: true }).click()
+	await landing.keyboard.press('Escape')
+	// The popover hands the focus back to its button once it is closed
+	await landing.waitForTimeout(500)
+	await landing.evaluate(() => document.activeElement?.blur())
+	await landing.mouse.move(0, 0)
+	await landing.waitForLoadState('networkidle')
+	await landing.waitForTimeout(2000)
+	await landing.screenshot({ path: join(OUT, 'link.png') })
+	await client.close()
 
 	// The Uploads dialog: two files uploaded and processed, the third on its way on a slow line
 	await page.goto(`/apps/deliver/projects/${trailer.id}`)

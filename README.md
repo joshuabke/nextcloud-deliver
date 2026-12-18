@@ -5,20 +5,22 @@
 > [!NOTE]
 > Deliver is approaching v1.0 and will still have some bugs. Please help by [creating an issue](https://github.com/joshuabke/nextcloud-deliver/issues/new) for everything you find!
 
-[![The Review view: a Comment on a Range with a Drawing, Replies and Reactions, the Waveform in the bar under the video](docs/screenshots/review.png)](https://apps.nextcloud.com/apps/deliver)
+[![The Review view: an Internal Comment, a Comment on a Range with a Drawing, a Reply and a Reaction, the Waveform in the bar under the video](docs/screenshots/review.png)](https://apps.nextcloud.com/apps/deliver)
 
 ## What it does
 
-- 📂 **Files-integration** Deliver works with the files on your Nextcloud. If you don't have ffmpeg, you should use Deliver's own Upload feature so derived media is created.
-- 🎥 **Video Review** show your clients your edits and provide an intuitive UI for feedback
-- 🎧 **Audio Review** with a zoomable waveform for easy navigation
-- 🎯 **Comment on Frames or timecode** with Range-support, Drawings, Replies, Reactions, Mentions and Attachments
-- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`) and A/B compare
-- ✅ **Sign-off** with Approvals, Due Dates and reminders
-- ⚡ **Auto-Transcode**: Even on installations without ffmpeg, Deliver will create proxies and derived media during upload if needed.
-- 🔗 **Review Links for Clients** password, expiry, Watermark, downloads, and who watched what
+- 📂 **Works on your Files**: Deliver reviews the files in your Nextcloud where they are, without copying or moving them. Without ffmpeg on the server, upload through Deliver so that derived media is made.
+- 🎥 **Video Review**: show your clients your edits in a player made for feedback, with Guides for other aspect ratios that slide across the picture, and any Frame as a PNG at full size
+- 🎧 **Audio Review** with a zoomable Waveform and Loudness in LUFS and true peak
+- 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings, Replies, Reactions, Mentions and Attachments; Internal Comments only your team sees, a link to each Comment, filters and sorting
+- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range
+- ✅ **Approvals** with Due Dates and reminders
+- ⚡ **Auto-Transcode**: Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.
+- 🔗 **Review Links for clients**: password, expiry, Watermark, downloads, who watched what, and your own Branding: logo, colours and background, edited live
+- 🔔 **Notifications** once a new Version is ready for review; Reviewers get their mails at once or as an hourly or daily Digest
 - ⬆️ **Uploads in Deliver** resume after an interruption, run in the background and show the processing until it is done
-- 🎬 **Back into the edit** export comments as markers for:
+- 🔎 **Search** all Projects, Comment text included; archive finished Projects, restore deleted Projects and Assets with their Comments
+- 🎬 **Back into the edit**: print the Comments with a picture of each Frame or save them as PDF, and export them as markers for
   - Video: DaVinci Resolve (EDL), Premiere Pro (FCP7 XML), Final Cut Pro (FCPXML), CSV
   - Audio: WAV markers, MIDI, REAPER regions, Ableton Live Set
 - 📱 **Fully mobile ready**: use it as a web app on iOS and Android and get notifications through the official Nextcloud app
@@ -62,7 +64,7 @@ Install **Deliver** from the Nextcloud App Store: *Apps → Multimedia → Deliv
 
 Everything else is optional:
 
-- **ffmpeg and ffprobe** on the server, for Proxies, Thumbnail Strips and hardware encoding (*With ffmpeg on the server* above). Shared hosting without them works for browser-native files.
+- **ffmpeg and ffprobe** on the server, for Proxies, Thumbnail Strips, Scrub Proxies and hardware encoding ([Derived media](docs/admin.md#derived-media)). Shared hosting without them works too: the uploading browser makes what a file needs (*Supported files* above).
 - **The Movie preview provider**, so that lists show a still of each video instead of an icon.
 - **[notify_push](https://github.com/nextcloud/notify_push)**, so that new Comments reach open Review views at once instead of within seconds.
 
@@ -92,10 +94,11 @@ Additions or corrections are welcome as issues or pull requests!
 | Murena Workspace | ❌ | ❌ | ❌ | 2026-10 (docs) | Fixed /e/OS cloud ecosystem; no custom apps, no `ffmpeg`, no shell/`occ` |
 | Framaspace | ❌ | ❌ | ❌ | 2026-10 (docs) | Locked-down NGO/community instance with fixed app list; no App Store or CLI access |
 | MagentaCLOUD | ❌ | ❌ | ❌ | 2026-10 (docs) | Proprietary Telekom Nextcloud fork; closed ecosystem, no App Store or shell |
+
 ## Documentation
 
-- [Using Deliver](docs/manual.md): how Deliver works with Files, Deleted Projects
-- [Running Deliver](docs/admin.md): requirements, the derived-media pipeline, hardware encoders, live updates
+- [Using Deliver](docs/manual.md): how Deliver works with Files, Deleted and Archived Projects, the phone, audio, Compare, Guides, Internal Comments and Captions
+- [Running Deliver](docs/admin.md): requirements, the derived-media pipeline, hardware encoders, live updates, mail to Reviewers, troubleshooting
 - [Developing Deliver](docs/development.md): the dev instance, tests, packaging and releases
 - [API](docs/api.md): the OCS API and the Reviewer's surface
 - [Security](SECURITY.md): how to report a vulnerability
