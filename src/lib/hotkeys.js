@@ -18,6 +18,14 @@ const KEYS = {
 	g: 'guides',
 }
 
+/** With Alt: the arrows move the Guide's frame (story 194), the steps of NUDGES in src/lib/guides.js */
+const ALT_KEYS = {
+	arrowleft: 'guideLeft',
+	arrowright: 'guideRight',
+	arrowup: 'guideUp',
+	arrowdown: 'guideDown',
+}
+
 /**
  * Keys typed into a field are text, not hotkeys.
  *
@@ -54,10 +62,14 @@ export function closesDialog(event) {
  * @return {string|null} the action to run, or null when the key means nothing here
  */
 export function actionFor(event) {
-	if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) {
+	if (event.ctrlKey || event.metaKey || isTyping(event.target)) {
 		return null
 	}
 	const key = event.key.toLowerCase()
+	// Alt (Option on a Mac) and an arrow move the Guide's frame; Alt with anything else is the browser's
+	if (event.altKey) {
+		return event.shiftKey ? null : ALT_KEYS[key] ?? null
+	}
 	if (event.shiftKey && (key === 'arrowright' || key === 'arrowleft')) {
 		return key === 'arrowright' ? 'skipForward' : 'skipBack'
 	}
