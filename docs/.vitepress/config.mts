@@ -14,7 +14,8 @@ const repo = 'https://github.com/joshuabke/nextcloud-deliver'
 // Kept in the repository for whoever works on Deliver, not published: their
 // links lead to GitHub. The spec and the ADRs are the record of how Deliver came
 // to be, superseded parts included, and would answer searches with them.
-const offSite = ['adr/', 'mockups/', 'spec-v2.md']
+// manual.md only points links from outside to the guide.
+const offSite = ['adr/', 'mockups/', 'spec-v2.md', 'manual.md']
 
 const version = fs.readFileSync(path.join(repoRoot, 'appinfo/info.xml'), 'utf8')
 	.match(/<version>(\d+\.\d+)/)![1]

@@ -50,6 +50,10 @@ export function repoLinks(md: MarkdownIt, { srcDir, repoRoot, repo, offSite }: R
 			if (/^([a-z][a-z\d+.-]*:|#|\/)/i.test(url)) return url
 			const [file, hash] = url.split(/(?=#)/)
 			const target = path.resolve(baseDir, decodeURI(file))
+			// GitHub would answer a link to a missing file with a 404, and the site's own check sees only pages
+			if (!fs.existsSync(target) && !fs.existsSync(target + '.md')) {
+				throw new Error('Link to a missing file in ' + state.env.relativePath + ': ' + url)
+			}
 			const page = includedBy.get(target)
 			if (page) return relative(pageDir, page) + (hash ?? '')
 			if (target.startsWith(srcDir + path.sep) && !isOffSite(target)) {
@@ -67,6 +71,15 @@ export function repoLinks(md: MarkdownIt, { srcDir, repoRoot, repo, offSite }: R
 			}
 		}
 		visit(state.tokens)
+
+		// VitePress's titles of GitHub alerts are one set for every language
+		if (state.env.relativePath?.startsWith('de/')) {
+			for (const token of state.tokens) {
+				if (token.type === 'github_alert_open' && token.meta.title === token.meta.type.toUpperCase()) {
+					token.meta.title = germanAlerts[token.meta.type] ?? token.meta.title
+				}
+			}
+		}
 	})
 }
 
@@ -98,6 +111,14 @@ export function figures(md: MarkdownIt) {
 export function includedFiles(source: string): string[] {
 	return [...source.matchAll(/<!--\s*@include:\s*(.*?)\s*-->/g)]
 		.map(([, file]) => file.replace(/(#[\w-]+)?(\{\d*,\d*\})?$/, ''))
+}
+
+const germanAlerts: Record<string, string> = {
+	note: 'Hinweis',
+	tip: 'Tipp',
+	important: 'Wichtig',
+	warning: 'Warnung',
+	caution: 'Vorsicht',
 }
 
 function relative(fromDir: string, file: string): string {

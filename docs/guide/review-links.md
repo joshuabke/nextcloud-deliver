@@ -49,7 +49,7 @@ A **Reviewer** is anyone who reviews through a Review Link instead of Files.
 **Invite a Reviewer**, with the plus next to **Reviewers** in the Project's navigation or at a link, puts one person on a Review Link of their own: their name, suggested from your address books, an optional address, and the whole Project or the Assets you pick (always picked on No Project). Their Personal Link goes out by mail under your message, or you copy it.
 
 - An address that reviews the Project already gets the new link added to them.
-- Each Reviewer has rights of their own on each link they are on, within the link's: set them from the gear at the link, in their dialog or in the link's settings. From there they are put on another link of the Project or taken off one.
+- Each Reviewer can have rights of their own on each link they are on, which win over the link's: whether they may comment, whether also on older Versions, and whether a Watermark shows their name. Each is **From the Review Link**, Yes or No; set them from the gear at the link, in their dialog or in the link's settings. From there they are put on another link of the Project or taken off one.
 - **New Personal Links** replaces the Personal Links of a Reviewer: the old ones stop working, and their Comments stay theirs.
 - **Save to Contacts** in a Reviewer's menu puts someone who named themselves into your address book.
 

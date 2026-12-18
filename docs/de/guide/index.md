@@ -24,7 +24,7 @@ Ein neuer Schnitt desselben Stücks ist eine neue **Version** seines Assets. Dat
 
 ## Mit Kunden teilen
 
-**Review-Link erstellen** legt einen [Review-Link](../../guide/review-links.md) (Englisch) an: für das ganze Projekt oder die Assets, die Sie auswählen, mit Passwort, Ablaufdatum, Wasserzeichen und Downloads nach Ihrer Wahl. Reviewer öffnen ihn im Browser, ohne Konto. **Reviewer einladen** gibt einer Person einen eigenen persönlichen Link.
+**Review-Link erstellen** legt einen [Review-Link](../../guide/review-links.md) (Englisch) an: für das ganze Projekt oder die Assets, die Sie auswählen, mit Passwort, Ablaufdatum, Wasserzeichen und Downloads nach Ihrer Wahl. Reviewer öffnen ihn im Browser, ohne Konto. **Reviewer einladen** gibt einer Person einen eigenen Persönlichen Link.
 
 ## Abnehmen und zurück in den Schnitt
 

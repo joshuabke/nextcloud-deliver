@@ -36,7 +36,7 @@ No. They open the Review Link in their browser and give their name; with an emai
 
 ## What happens to the Comments when a file is deleted?
 
-In the trash of Files, its Version is Missing and keeps its Comments until the file is restored. Deleted for good, the Version goes with its Comments, except in a Deleted or Archived Project and for a Deleted Asset. See [deleting and archiving](./deleting.md).
+In the trash of Files, its Version is Missing. Its Comments stay, and restoring the file brings the Version back. Deleted for good, the Version goes with its Comments, except in a Deleted or Archived Project and for a Deleted Asset. See [deleting and archiving](./deleting.md).
 
 ## Does deleting a Project delete its files?
 
