@@ -777,12 +777,14 @@ test.describe('Review view', () => {
 			const desktop = await page.locator('[role^=menuitem]').evaluateAll((all) => all.filter((each) => each.checkVisibility())
 				.map((each) => [each.getAttribute('role'), each.innerText.replace(/\s+/g, ' ').trim(), each.getAttribute('aria-checked')]))
 			// Mark all as seen follows while the mate's Comments are Unseen
-			expect(desktop.slice(0, 7).map(([role, text]) => [role, text])).toEqual([
+			expect(desktop.slice(0, 9).map(([role, text]) => [role, text])).toEqual([
 				['menuitemradio', 'All Comments'],
 				['menuitemradio', 'Unresolved'],
 				['menuitemradio', 'Resolved'],
 				['menuitemcheckbox', 'With attachments'],
 				['menuitemcheckbox', 'With a drawing'],
+				['menuitemcheckbox', 'Whole Asset'],
+				['menuitemcheckbox', 'Internal'],
 				['menuitemcheckbox', expect.stringMatching(/deliver-e2e$/)],
 				['menuitemcheckbox', expect.stringMatching(/Mara Mate$/)],
 			])
@@ -829,7 +831,7 @@ test.describe('Review view', () => {
 			await expect(sheet.getByText('Written by', { exact: true })).toBeVisible()
 			const onPhone = await small.locator('[role^=menuitem]').evaluateAll((all) => all.filter((each) => each.checkVisibility())
 				.map((each) => [each.getAttribute('role'), each.innerText.replace(/\s+/g, ' ').trim(), each.getAttribute('aria-checked')]))
-			expect(onPhone.slice(0, 7)).toEqual(desktop.slice(0, 7))
+			expect(onPhone.slice(0, 9)).toEqual(desktop.slice(0, 9))
 			await small.getByRole('menuitemcheckbox', { name: 'With attachments' }).tap()
 			await expect(small.getByRole('menuitemcheckbox', { name: 'With attachments' })).toHaveAttribute('aria-checked', 'true')
 			await expect(sheet).toBeVisible()
@@ -888,7 +890,8 @@ test.describe('Review view', () => {
 			await page.goto(`/apps/deliver/versions/${version}`)
 			await expect.poll(() => shown(page)).toEqual(['on the first frame'])
 			await expect(headings(page)).resolves.toEqual([])
-			const whole = page.getByRole('button', { name: 'About the whole Asset' })
+			// The switch in the Comment field, not the list's heading of the same name, which folds its group away
+			const whole = page.locator('.deliver-comments__form').getByRole('button', { name: 'About the whole Asset' })
 			await whole.click()
 			await expect(page.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
 			await expect(page.getByRole('button', { name: 'Start a Range here' })).toHaveCount(0)

@@ -70,6 +70,23 @@ describe('the Comment list filter', () => {
 			.toBe('Resolved, 2 people, With attachments')
 	})
 
+	it('shows only those about the whole Asset, or only the Internal ones, each with its Replies (#398, #402)', () => {
+		const more = [
+			...threads,
+			comment({ id: 7, author: anna, body: 'overall fine', inFrame: null, replies: [comment({ id: 8, author: carl, inFrame: null })] }),
+			comment({ id: 9, author: anna, body: 'between us', internal: true }),
+			comment({ id: 10, author: carl, body: 'both', inFrame: null, internal: true }),
+		]
+		expect(ids(filterComments(more, { ...NO_FILTER, whole: true }))).toEqual([7, 10])
+		expect(ids(filterComments(more, { ...NO_FILTER, internal: true }))).toEqual([9, 10])
+		expect(ids(filterComments(more, { ...NO_FILTER, whole: true, internal: true }))).toEqual([10])
+		expect(filtering({ ...NO_FILTER, whole: true }, more)).toBe(true)
+		expect(filtering({ ...NO_FILTER, internal: true }, more)).toBe(true)
+		expect(filterName({ ...NO_FILTER, show: 'open', whole: true, internal: true }, more)).toBe('Unresolved, Whole Asset, Internal')
+		expect(loosen({ ...NO_FILTER, internal: true, whole: true }, more[0], more)).toEqual(NO_FILTER)
+		expect(loosen({ ...NO_FILTER, internal: true, whole: true }, more[5], more)).toEqual({ ...NO_FILTER, internal: true })
+	})
+
 	it('takes off only the parts that hide a Comment jumped to', () => {
 		const filter = { ...NO_FILTER, show: 'resolved', people: [personKey(anna)], attachments: true, query: 'cut' }
 		expect(loosen(filter, threads[1], threads)).toEqual({ ...filter, attachments: false })
@@ -92,6 +109,21 @@ describe('the Comment list order', () => {
 		const more = [...threads, comment({ id: 8, author: bea, body: 'later' })]
 		expect(ids(sortComments(more, 'author'))).toEqual([2, 3, 8, 5, 1])
 		expect(ids(more)).toEqual([1, 2, 3, 5, 8])
+	})
+
+	it('sorts an Internal Comment as any other in every order (#402)', () => {
+		// As on the preview: eight Comments on one Frame, the Internal one written last there, one on Frame 0 after it
+		const same = (fields) => comment({ inFrame: 887, author: bea, ...fields })
+		const all = [
+			comment({ id: 46, inFrame: 0, author: bea, createdAt: 50 }),
+			same({ id: 37, author: anna, createdAt: 10 }),
+			same({ id: 38, createdAt: 11 }),
+			same({ id: 45, author: anna, internal: true, createdAt: 40 }),
+			same({ id: 39, createdAt: 12 }),
+		]
+		expect(ids(sortComments(all, 'frame'))).toEqual([46, 37, 38, 45, 39])
+		expect(ids(sortComments(all, 'newest'))).toEqual([46, 45, 39, 38, 37])
+		expect(ids(sortComments(all, 'author'))).toEqual([37, 45, 46, 38, 39])
 	})
 
 	it('keeps the Comments about the whole Asset at the top in every order (#398)', () => {

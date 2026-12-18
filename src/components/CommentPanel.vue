@@ -1,6 +1,9 @@
 <script setup>
+import wholeIcon from '@mdi/svg/svg/arrow-expand-horizontal.svg?raw'
 import filterIcon from '@mdi/svg/svg/chevron-down.svg?raw'
+import chevronIcon from '@mdi/svg/svg/chevron-right.svg?raw'
 import drawingIcon from '@mdi/svg/svg/draw.svg?raw'
+import internalIcon from '@mdi/svg/svg/lock-outline.svg?raw'
 import searchIcon from '@mdi/svg/svg/magnify.svg?raw'
 import attachmentIcon from '@mdi/svg/svg/paperclip.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
@@ -18,11 +21,11 @@ import ContextMenu from './ContextMenu.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import SortMenu from './SortMenu.vue'
 import { COMMENT_SORTS, commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, SHOW_LABELS, sortComments } from '../lib/commentFilter.js'
+import { commentGroups, groupOf, readFolded, writeFolded } from '../lib/commentGroups.js'
 import { t } from '../lib/l10n.js'
-import { aboutWholeAsset } from '../lib/merge.js'
 import { useCommentsStore } from '../store/comments.js'
 
-defineProps({
+const props = defineProps({
 	/** How time is shown: { fps, mode, startFrame, dropFrame } */
 	clock: { type: Object, required: true },
 	/** Where a new Comment lands: { inFrame, outFrame } */
@@ -52,6 +55,10 @@ const people = computed(() => commenters(store.threads))
 /** Where more than one commented, or someone is picked, so the pick can be taken back on a Version only they commented on */
 const offered = computed(() => offersPeople(filter.value, store.threads))
 const filterLabel = computed(() => filterName(filter.value, store.threads))
+/** Members alone see Internal Comments (story 196): in the app, never on a Review Link */
+const seesInternal = computed(() => store.me?.type === 'user')
+/** A still has no timeline, so nothing on it is about the whole Asset; while on, it stays to be taken back */
+const offersWhole = computed(() => !props.clock.still || filter.value.whole)
 /** Whether to say how many of the Comments the list shows */
 const narrowed = computed(() => filtering(filter.value, store.threads) || filter.value.query.trim() !== '')
 
@@ -69,6 +76,8 @@ const filterItems = computed(() => [
 	...Object.entries(SHOW_LABELS).map(([id, label]) => ({ label, checked: filter.value.show === id, action: () => { filter.value.show = id } })),
 	{ label: t('deliver', 'With attachments'), icon: attachmentIcon, group: 'kinds', checked: filter.value.attachments, keepOpen: true, action: () => { filter.value.attachments = !filter.value.attachments } },
 	{ label: t('deliver', 'With a drawing'), icon: drawingIcon, checked: filter.value.drawing, keepOpen: true, action: () => { filter.value.drawing = !filter.value.drawing } },
+	offersWhole.value && { label: t('deliver', 'Whole Asset'), icon: wholeIcon, checked: filter.value.whole, keepOpen: true, action: () => { filter.value.whole = !filter.value.whole } },
+	seesInternal.value && { label: t('deliver', 'Internal'), icon: internalIcon, checked: filter.value.internal, keepOpen: true, action: () => { filter.value.internal = !filter.value.internal } },
 	...(offered.value ? people.value : []).map(({ key, author }, index) => ({
 		key,
 		label: author.name,
@@ -101,18 +110,36 @@ watch(() => store.me, (me) => {
 
 const threads = computed(() => sortComments(filterComments(store.threads, filter.value), sort.value))
 
+/** Which of the list's two groups this browser keeps folded away, for every Version alike */
+const folded = ref(readFolded())
+/** Those about the whole Asset first under a heading of their own, the rest under another; each folds away where both are there (#398) */
+const groups = computed(() => commentGroups(threads.value, folded.value))
+
 /**
- * Those about the whole Asset come first, under a heading of their own; the rest, if any, under another (#398)
- *
- * @param {number} index - a thread's place in the list
- * @return {string|null} the heading above it
+ * @param {'whole'|'timeline'} id - the group whose heading was pressed
  */
-function headingAt(index) {
-	const [before, here] = [threads.value[index - 1], threads.value[index]]
-	if (aboutWholeAsset(here)) {
-		return before ? null : t('deliver', 'About the whole Asset')
+function toggleGroup(id) {
+	folded.value = { ...folded.value, [id]: !folded.value[id] }
+	writeFolded(folded.value)
+}
+
+/**
+ * Unfolds the group a Comment stands in where it is folded away, so a jump to it or one just written shows
+ *
+ * @param {'whole'|'timeline'} id - the group
+ */
+function unfold(id) {
+	if (groups.value.find((group) => group.id === id)?.folded) {
+		toggleGroup(id)
 	}
-	return before && aboutWholeAsset(before) ? t('deliver', 'On the timeline') : null
+}
+
+/**
+ * @param {{whole: boolean}} [posted] - whether the Comment written is about the whole Asset
+ */
+function onPosted(posted) {
+	unfold(posted?.whole ? 'whole' : 'timeline')
+	emit('posted')
 }
 
 /** Why the list is empty: no Comments yet, or none that pass the search or the filter */
@@ -142,6 +169,7 @@ async function reveal(id) {
 		if (filter.value.query !== words) {
 			searching.value = false
 		}
+		unfold(groupOf(thread))
 	}
 	await nextTick()
 	const item = list.value?.querySelector(`[data-comment="${id}"]`)
@@ -256,6 +284,18 @@ function claim() {
 					</template>
 					{{ t('deliver', 'With a drawing') }}
 				</NcActionButton>
+				<NcActionButton v-if="offersWhole" v-model="filter.whole" type="checkbox">
+					<template #icon>
+						<NcIconSvgWrapper :svg="wholeIcon" />
+					</template>
+					{{ t('deliver', 'Whole Asset') }}
+				</NcActionButton>
+				<NcActionButton v-if="seesInternal" v-model="filter.internal" type="checkbox">
+					<template #icon>
+						<NcIconSvgWrapper :svg="internalIcon" />
+					</template>
+					{{ t('deliver', 'Internal') }}
+				</NcActionButton>
 				<!-- Picking nobody shows everyone's; one person alone has nothing to pick from -->
 				<template v-if="offered">
 					<NcActionCaption :name="t('deliver', 'Written by')" />
@@ -313,11 +353,30 @@ function claim() {
 			@keydown.esc="searching = false; filter.query = ''">
 
 		<ul v-if="threads.length" ref="list" class="deliver-comments__list">
-			<template v-for="(thread, index) in threads" :key="thread.id">
-				<li v-if="headingAt(index)" class="deliver-comments__group">
-					{{ headingAt(index) }}
+			<template v-for="group in groups" :key="group.id">
+				<li v-if="group.heading" class="deliver-comments__group">
+					<button
+						v-if="group.foldable"
+						type="button"
+						class="deliver-comments__fold"
+						:aria-expanded="String(!group.folded)"
+						@click="toggleGroup(group.id)">
+						<NcIconSvgWrapper
+							class="deliver-comments__chevron"
+							:class="{ 'deliver-comments__chevron--open': !group.folded }"
+							:svg="chevronIcon"
+							:size="16"
+							inline />
+						{{ group.heading }}
+						<span v-if="group.folded" class="deliver-comments__group-count">{{ group.count }}</span>
+					</button>
+					<template v-else>
+						{{ group.heading }}
+					</template>
 				</li>
 				<CommentItem
+					v-for="thread in group.threads"
+					:key="thread.id"
 					:comment="thread"
 					:clock="clock"
 					:number="store.numbers.get(thread.id)"
@@ -339,7 +398,7 @@ function claim() {
 			:members="members"
 			:canDraw="canDraw"
 			:range="range"
-			@posted="emit('posted')"
+			@posted="onPosted"
 			@left="emit('left')"
 			@draw="emit('draw')"
 			@range="emit('range')"
@@ -492,6 +551,43 @@ function claim() {
 	color: var(--color-text-maxcontrast);
 	font-size: 12px;
 	font-weight: bold;
+}
+
+/* Where both groups are there, a heading folds its group away and back: the whole row, without a button's look */
+.deliver-comments__group .deliver-comments__fold {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	min-height: 0;
+	margin: 0 0 0 -4px;
+	padding: 2px 6px 2px 2px;
+	border: none;
+	border-radius: var(--border-radius);
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.deliver-comments__fold:hover {
+	color: var(--color-main-text);
+}
+
+.deliver-comments__fold:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+}
+
+.deliver-comments__chevron {
+	transition: transform 0.15s;
+}
+
+.deliver-comments__chevron--open {
+	transform: rotate(90deg);
+}
+
+.deliver-comments__group-count {
+	margin-left: var(--default-grid-baseline);
+	font-weight: normal;
 }
 
 /* The Comment jumped to */

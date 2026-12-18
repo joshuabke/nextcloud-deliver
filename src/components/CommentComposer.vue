@@ -265,11 +265,13 @@ function submit() {
 				error.value = message
 			}
 		}
+		// So the list can unfold the group it lands in (#398)
+		const posted = { whole: whole.value }
 		body.value = ''
 		files.value = []
 		whole.value = false
 		internal.value = false
-		emit('posted')
+		emit('posted', posted)
 	})
 }
 
