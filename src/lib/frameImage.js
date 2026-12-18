@@ -16,3 +16,113 @@ export function frameFileName(fileName, frame, clock) {
 	const timecode = formatAt(frame, { ...clock, mode: 'smpte' }).replace(/[:;]/g, '-')
 	return `${stem}_${timecode}.png`
 }
+
+/**
+ * Where the picture of a Frame comes from, best first (story 192): the
+ * server cuts it out of the original where it offers that (`frameUrl`, with
+ * ffmpeg); else this browser reads it from the original, only the byte ranges
+ * around it, where it plays the original but shows another source; and last
+ * what plays. Each later one is what is left should the one before fail.
+ *
+ * @param {object} sources - what the Version offers
+ * @param {?string} sources.frameUrl - the server's Frames of the original, `__frame__` standing for the Frame
+ * @param {?string} sources.original - the original, where this browser may play it
+ * @param {?string} sources.playing - what the player plays
+ * @return {Array<'server'|'original'|'playing'>} the ways to try, in turn
+ */
+export function frameWays({ frameUrl, original, playing }) {
+	return [
+		frameUrl ? 'server' : null,
+		original && original !== playing ? 'original' : null,
+		'playing',
+	].filter(Boolean)
+}
+
+/**
+ * Whether the picture is no bigger than the Proxy, as only what plays is
+ * left and that is not the original
+ *
+ * @param {object} sources - as for frameWays
+ * @return {boolean} true where the menu should say so
+ */
+export function frameAtProxySize(sources) {
+	return frameWays(sources)[0] === 'playing' && sources.playing !== sources.original
+}
+
+/**
+ * @param {string} template - the server's `frameUrl`
+ * @param {number} frame - the Frame, zero-based
+ * @return {string} the URL of that Frame
+ */
+export function frameUrlOf(template, frame) {
+	return template.replace('__frame__', String(frame))
+}
+
+/**
+ * The Frame as the server cut it out of the original
+ *
+ * @param {string} template - the server's `frameUrl`
+ * @param {number} frame - the Frame, zero-based
+ * @return {Promise<Blob>} the PNG; rejects where the server gives none (busy, no ffmpeg after all, out of time)
+ */
+export async function frameFromServer(template, frame) {
+	const response = await fetch(frameUrlOf(template, frame), { credentials: 'same-origin', signal: AbortSignal.timeout(30_000) })
+	if (!response.ok) {
+		throw new Error(`The server gave no Frame: ${response.status}`)
+	}
+	return response.blob()
+}
+
+/**
+ * What a media element shows, at its own size, as a PNG
+ *
+ * @param {HTMLVideoElement} element - showing the Frame
+ * @return {Promise<Blob>} the PNG
+ */
+export async function pictureOf(element) {
+	if (!element.videoWidth) {
+		throw new Error('No picture')
+	}
+	const canvas = document.createElement('canvas')
+	canvas.width = element.videoWidth
+	canvas.height = element.videoHeight
+	canvas.getContext('2d').drawImage(element, 0, 0, canvas.width, canvas.height)
+	const picture = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+	if (!picture) {
+		throw new Error('No picture')
+	}
+	return picture
+}
+
+/**
+ * A Frame read from a file this browser plays, in a media element of its
+ * own that is never shown: it asks only for the byte ranges around that
+ * place, not for the whole file
+ *
+ * @param {string} url - the original
+ * @param {number} seconds - the middle of the Frame, as the player seeks
+ * @return {Promise<Blob>} the PNG at the file's own size; rejects where this browser cannot play it in time
+ */
+export function frameFromFile(url, seconds) {
+	const element = document.createElement('video')
+	element.muted = true
+	element.playsInline = true
+	element.preload = 'auto'
+	let timer
+	const picture = new Promise((resolve, reject) => {
+		timer = setTimeout(() => reject(new Error('Out of time')), 30_000)
+		const draw = () => pictureOf(element).then(resolve, reject)
+		element.addEventListener('error', () => reject(new Error('Not playable here')), { once: true })
+		element.addEventListener('loadedmetadata', () => {
+			element.addEventListener('seeked', () => element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA ? draw() : element.addEventListener('canplay', draw, { once: true }), { once: true })
+			element.currentTime = seconds
+		}, { once: true })
+		element.src = url
+	})
+	// Stops the reading either way
+	return picture.finally(() => {
+		clearTimeout(timer)
+		element.removeAttribute('src')
+		element.load()
+	})
+}

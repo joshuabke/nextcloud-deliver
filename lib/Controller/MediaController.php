@@ -8,14 +8,17 @@ use OCA\Deliver\Http\RangeFileResponse;
 use OCA\Deliver\Service\Captions;
 use OCA\Deliver\Service\CommentService;
 use OCA\Deliver\Service\DerivedMedia;
+use OCA\Deliver\Service\FrameStill;
 use OCA\Deliver\Service\ProjectService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\Response;
 use OCP\Files\NotFoundException;
 use OCP\IRequest;
+use Psr\Log\LoggerInterface;
 
 /** Derived media and attachments for Members; Reviewers get them through PublicApiController */
 class MediaController extends Controller {
@@ -26,6 +29,8 @@ class MediaController extends Controller {
 		private DerivedMedia $media,
 		private Captions $captions,
 		private CommentService $comments,
+		private FrameStill $stills,
+		private LoggerInterface $logger,
 		private ?string $userId,
 	) {
 		parent::__construct($appName, $request);
@@ -42,6 +47,22 @@ class MediaController extends Controller {
 		} catch (NotFoundException) {
 			return new Response(Http::STATUS_NOT_FOUND);
 		}
+	}
+
+	/**
+	 * A Frame of the original as a PNG, where the Member may download the file
+	 * (story 192). Rate limited, as each one runs ffmpeg.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[UserRateLimit(limit: 60, period: 300)]
+	public function frame(int $id, int $frame): Response {
+		try {
+			[$version, $file] = $this->projects->downloadableOriginal((string)$this->userId, $id);
+		} catch (NotFoundException) {
+			return new Response(Http::STATUS_NOT_FOUND);
+		}
+		return FrameResponse::of($this->stills, $this->logger, $version, $file, $frame, 'user/' . $this->userId);
 	}
 
 	/** The logo of a Project's Review Links, for its Members (story 199) */

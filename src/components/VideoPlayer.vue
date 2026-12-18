@@ -39,7 +39,7 @@ import { useLongPress } from '../composables/longpress.js'
 import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
 import { COLORS, drawingsAt } from '../lib/drawing.js'
-import { frameFileName } from '../lib/frameImage.js'
+import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf } from '../lib/frameImage.js'
 import { TAP_SLOP } from '../lib/gestures.js'
 import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
 import { actionFor } from '../lib/hotkeys.js'
@@ -877,12 +877,16 @@ function onKey(event) {
 	actions[action]()
 }
 
+/** Where the Frame's picture comes from (story 192): the original where it can, else what plays */
+const frameSources = computed(() => ({ frameUrl: props.version.frameUrl ?? null, original: original.value, playing: source.value }))
+
 /**
- * Downloads the Frame under the playhead as a PNG at the size of what plays,
- * the Proxy or the original (#396). Playback stops, and the picture is taken
- * once the element shows that Frame: always after a seek to its middle, as a
- * step does, since a pause leaves the element anywhere within a Frame, where
- * it may already show the next one.
+ * Downloads the Frame under the playhead as a PNG at the original's size
+ * where it can (#396, story 192): cut by the server with ffmpeg, else read
+ * by this browser from the original, else at the size of what plays.
+ * Playback stops, and the Frame is the one the element shows after a seek to
+ * its middle, as a step does, since a pause leaves the element anywhere
+ * within a Frame, where it may already show the next one.
  */
 async function downloadFrame() {
 	const element = video.value
@@ -897,11 +901,21 @@ async function downloadFrame() {
 		return
 	}
 	const at = frame.value
-	const canvas = document.createElement('canvas')
-	canvas.width = element.videoWidth
-	canvas.height = element.videoHeight
-	canvas.getContext('2d').drawImage(element, 0, 0, canvas.width, canvas.height)
-	const picture = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+	const sources = frameSources.value
+	let picture = null
+	for (const way of frameWays(sources)) {
+		try {
+			picture = way === 'server'
+				? await frameFromServer(sources.frameUrl, at)
+				: way === 'original' ? await frameFromFile(sources.original, frameToTime(at, fps.value)) : await pictureOf(element)
+			break
+		} catch {
+			// The next way
+		}
+	}
+	if (!picture) {
+		return
+	}
 	const link = document.createElement('a')
 	link.href = URL.createObjectURL(picture)
 	link.download = frameFileName(props.version.name, at, props.clock)
@@ -1686,7 +1700,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					class="deliver-player__frame-download"
 					:disabled="!source"
 					:aria-label="t('deliver', 'Download the Frame as PNG (Shift+S)')"
-					:title="t('deliver', 'Download the Frame as PNG (Shift+S)')"
+					:title="frameAtProxySize(frameSources) ? t('deliver', 'Download the Frame as PNG, at the size of the Proxy (Shift+S)') : t('deliver', 'Download the Frame as PNG (Shift+S)')"
 					@click="downloadFrame">
 					<template #icon>
 						<NcIconSvgWrapper :svg="frameIcon" />

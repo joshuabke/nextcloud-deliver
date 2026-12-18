@@ -12,6 +12,7 @@ return [
 		['name' => 'media#attachment', 'url' => '/attachments/{id}', 'verb' => 'GET'],
 		['name' => 'media#logo', 'url' => '/projects/{id}/logo', 'verb' => 'GET'],
 		['name' => 'media#show', 'url' => '/versions/{id}/media/{kind}', 'verb' => 'GET'],
+		['name' => 'media#frame', 'url' => '/versions/{id}/frame/{frame}', 'verb' => 'GET'],
 		['name' => 'export#download', 'url' => '/versions/{id}/export/{format}', 'verb' => 'GET'],
 		['name' => 'export#liveSet', 'url' => '/versions/{id}/export/ableton', 'verb' => 'POST'],
 		// Behind a Review Link. The {token} parameter lets the public-share
@@ -23,6 +24,7 @@ return [
 		['name' => 'PublicApi#context', 'url' => '/s/{token}/api/context', 'verb' => 'GET'],
 		['name' => 'PublicApi#assets', 'url' => '/s/{token}/api/assets', 'verb' => 'GET'],
 		['name' => 'PublicApi#media', 'url' => '/s/{token}/media/{versionId}/{kind}', 'verb' => 'GET'],
+		['name' => 'PublicApi#frame', 'url' => '/s/{token}/frame/{versionId}/{frame}', 'verb' => 'GET'],
 		['name' => 'PublicApi#download', 'url' => '/s/{token}/download', 'verb' => 'GET'],
 		['name' => 'PublicApi#preview', 'url' => '/s/{token}/preview', 'verb' => 'GET'],
 		['name' => 'PublicApi#logo', 'url' => '/s/{token}/logo', 'verb' => 'GET'],

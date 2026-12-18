@@ -17,6 +17,7 @@ use OCA\Deliver\Service\Branding;
 use OCA\Deliver\Service\Captions;
 use OCA\Deliver\Service\CommentService;
 use OCA\Deliver\Service\DerivedMedia;
+use OCA\Deliver\Service\FrameStill;
 use OCA\Deliver\Service\InvalidRequestException;
 use OCA\Deliver\Service\ProjectService;
 use OCA\Deliver\Service\ReviewerMail;
@@ -42,6 +43,7 @@ use OCP\ISession;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
 use OCP\Security\RateLimiting\ILimiter;
+use Psr\Log\LoggerInterface;
 
 /**
  * The API behind a Review Link. Token, password and expiry are checked by
@@ -72,6 +74,8 @@ class PublicApiController extends PublicShareController {
 		private CommentMapper $commentRows,
 		private ApprovalMapper $approvalRows,
 		private Branding $branding,
+		private FrameStill $stills,
+		private LoggerInterface $logger,
 	) {
 		parent::__construct($appName, $request, $session);
 	}
@@ -250,6 +254,28 @@ class PublicApiController extends PublicShareController {
 		} catch (NotFoundException) {
 			return new Response(Http::STATUS_NOT_FOUND);
 		}
+	}
+
+	/**
+	 * A Frame of the original as a PNG, where the link and the Member's own
+	 * access allow downloads (story 192). Rate limited, as each one runs ffmpeg.
+	 */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	#[AnonRateLimit(limit: 30, period: 300)]
+	#[UserRateLimit(limit: 60, period: 300)]
+	public function frame(int $versionId, int $frame): Response {
+		try {
+			$link = $this->link();
+			$version = $this->links->version($link, $versionId);
+		} catch (NotFoundException) {
+			return new Response(Http::STATUS_NOT_FOUND);
+		}
+		$file = $link->downloadable($version) ? $link->originalFile($version) : null;
+		$uid = $this->userSession->getUser()?->getUID();
+		// One at a time for each Member, else for each address on the link
+		$who = $uid !== null ? 'user/' . $uid : 'link/' . $link->token() . '/' . $this->request->getRemoteAddress();
+		return FrameResponse::of($this->stills, $this->logger, $version, $file, $frame, $who);
 	}
 
 	/**
@@ -470,7 +496,11 @@ class PublicApiController extends PublicShareController {
 		$url = $this->mayPlayOriginal($version, $download) ? $original : null;
 		return $this->projects->describeVersion($version, $this->projects->settingsOf($version), $url, $media)
 			// Asked for as a download, so the link's activity notes it (story 124)
-			+ ['downloadUrl' => $download ? $original . '?download=1' : null];
+			+ ['downloadUrl' => $download ? $original . '?download=1' : null]
+			// Where the server cuts a Frame out of the original itself, `__frame__` standing for it (story 192)
+			+ ['frameUrl' => $download && $this->stills->offered($version, $link->originalFile($version))
+				? $this->urls->linkToRoute('deliver.PublicApi.frame', ['token' => $this->getToken(), 'versionId' => $version->getId(), 'frame' => '__frame__'])
+				: null];
 	}
 
 	private function mediaUrl(Version $version, string $kind): string {

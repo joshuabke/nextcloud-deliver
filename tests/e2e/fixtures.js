@@ -9,6 +9,9 @@ const ROOT = join(FIXTURES, '..', '..', '..')
 /** WebM, because open-source Chromium builds carry no H.264 decoder */
 export const CLIP = join(FIXTURES, 'clip-25fps.webm')
 
+/** Twice the size of CLIP in each direction, as an original that has a smaller Proxy (story 192) */
+export const FRAME_MASTER = join(FIXTURES, 'master-640-25fps.webm')
+
 /** Long enough to skip ten seconds twice inside it */
 export const LONG = join(FIXTURES, 'long-25fps.webm')
 
@@ -59,6 +62,7 @@ export default function globalSetup() {
 		relative(ROOT, file),
 	], { cwd: ROOT, stdio: 'inherit' })
 	make(CLIP, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=4', '-c:v', 'libvpx-vp9', '-b:v', '200k'])
+	make(FRAME_MASTER, ['-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=25:duration=4', '-c:v', 'libvpx-vp9', '-b:v', '400k'])
 	make(LONG, ['-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=25:duration=30', '-c:v', 'libvpx-vp9', '-b:v', '50k'])
 	make(CLIP_SCRUB, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', '200k', '-g', '25', '-f', 'mp4'])
 	make(MIX, ['-f', 'lavfi', '-i', 'sine=duration=1', '-f', 'wav'])

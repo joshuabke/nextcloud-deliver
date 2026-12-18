@@ -71,6 +71,7 @@ class ProjectService {
 		private IL10N $l,
 		private LoggerInterface $logger,
 		private Branding $branding,
+		private FrameStill $stills,
 	) {
 	}
 
@@ -500,6 +501,18 @@ class ProjectService {
 	}
 
 	/**
+	 * A Version with its original as the Member reaches it, where they may
+	 * download it: a Frame of it is a picture of the file (story 192)
+	 *
+	 * @return array{0: Version, 1: ?File} no file where it is gone or may only be viewed
+	 * @throws NotFoundException the Version is gone or out of reach
+	 */
+	public function downloadableOriginal(string $uid, int $versionId): array {
+		[$version, $file] = $this->reachVersion($uid, $versionId);
+		return [$version, $file !== null && self::downloadable($file) ? $file : null];
+	}
+
+	/**
 	 * Sets the Version Number, or clears the undo mark of an automatic stack
 	 * (stories 13 and 15).
 	 *
@@ -864,6 +877,10 @@ class ProjectService {
 				'fileModified' => $file?->getMTime(),
 				// Whether the picture may leave as a file, a Frame of it too (#396): Files' download right on the share
 				'canDownload' => $file !== null && self::downloadable($file),
+				// Where the server cuts that Frame out of the original itself, `__frame__` standing for it (story 192)
+				'frameUrl' => $file !== null && self::downloadable($file) && $this->stills->offered($version, $file)
+					? $this->urls->linkToRoute('deliver.media.frame', ['id' => $version->getId(), 'frame' => '__frame__'])
+					: null,
 				'manages' => $grant->manages(),
 				'deliveredBy' => $this->deliveredBy($version),
 				'createdAt' => $version->getCreatedAt(),

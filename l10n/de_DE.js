@@ -188,6 +188,7 @@ OC.L10N.register(
 		"Download support report": "Support-Bericht herunterladen",
 		"Download the Frame as PNG": "Frame als PNG herunterladen",
 		"Download the Frame as PNG (Shift+S)": "Frame als PNG herunterladen (Umschalt+S)",
+		"Download the Frame as PNG, at the size of the Proxy (Shift+S)": "Frame als PNG herunterladen, in der Größe des Proxys (Umschalt+S)",
 		"Download the original": "Original herunterladen",
 		"Download {name}": "{name} herunterladen",
 		"Draw on the picture": "Aufs Bild zeichnen",
