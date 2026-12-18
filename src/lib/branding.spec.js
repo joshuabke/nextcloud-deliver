@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backgroundOf, BACKGROUNDS, blends, brandVariables, contrast, elementColor, gradientOf, grainOf, isAccent, mix, pageLook, sampleAssets, textOn, TEXTS } from './branding.js'
+import { backgroundOf, BACKGROUNDS, blends, brandVariables, contrast, elementColor, gradientOf, GRAIN_OPACITY, grainOf, isAccent, mix, pageLook, sampleAssets, textOn, TEXTS } from './branding.js'
 import { colorAt, hslOf, nudge, pointOf } from './colorWheel.js'
 
 /**
@@ -103,7 +103,7 @@ describe('branding', () => {
 				for (const grain of [0, 100]) {
 					const found = backgroundOf({ theme, background, tint: 100, grain })
 					expect(found.lowered).toBe(found.tint < 100)
-					const grained = found.page.flatMap((each) => [each, mix(each, '#000000', grain / 500), mix(each, '#ffffff', grain / 500)])
+					const grained = found.page.flatMap((each) => [each, mix(each, '#000000', grain / 100 * GRAIN_OPACITY), mix(each, '#ffffff', grain / 100 * GRAIN_OPACITY)])
 					expect(leastOn(TEXTS[theme].main, grained)).toBeGreaterThanOrEqual(4.5)
 					expect(leastOn(found.muted, grained)).toBeGreaterThanOrEqual(4.5)
 				}
@@ -151,8 +151,8 @@ describe('branding', () => {
 	})
 
 	it('draws the grain from a number only', () => {
-		expect(decodeURIComponent(grainOf(100))).toContain("opacity='0.200'")
-		expect(decodeURIComponent(grainOf(25))).toContain("opacity='0.050'")
+		expect(decodeURIComponent(grainOf(100))).toContain("opacity='0.120'")
+		expect(decodeURIComponent(grainOf(25))).toContain("opacity='0.030'")
 		expect(decodeURIComponent(grainOf('1\'/><script>'))).toContain("opacity='0.000'")
 		expect(grainOf(50)).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\)$/)
 	})

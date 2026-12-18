@@ -19,7 +19,7 @@ export const MOST_COLORS = 3
 /** How strongly the colours tint the page and how much grain lies on it, 0 to 100, unless the Project set them */
 export const DEFAULT_TINT = 60
 /** How much of the page the grain covers at its strongest, 0 to 1 */
-export const GRAIN_OPACITY = 0.2
+export const GRAIN_OPACITY = 0.12
 /** The darkest and the lightest of the grain's noise */
 const NOISE = ['#000000', '#ffffff']
 /** WCAG's least for text */
