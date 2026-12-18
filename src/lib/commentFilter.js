@@ -8,7 +8,7 @@ import { aboutWholeAsset } from './merge.js'
  * together, and how it orders them.
  */
 
-/** The states the list can show, everything by default */
+/** The menu's first choices: All Comments, which takes every part of the filter off, then Unresolved or Resolved, at most one */
 export const SHOW_LABELS = {
 	all: t('deliver', 'All Comments'),
 	open: t('deliver', 'Unresolved'),
@@ -129,6 +129,28 @@ export function loosen(filter, thread, threads) {
  */
 export function filtering(filter, threads) {
 	return filter.show !== 'all' || filter.attachments || filter.drawing || filter.whole || filter.internal || pickedHere(filter, threads).length > 0
+}
+
+/**
+ * @param {object} filter - the list's filter, as NO_FILTER
+ * @param {string} id - one of SHOW_LABELS
+ * @param {object[]} threads - every Comment of the Version, with its Replies
+ * @return {boolean} whether the menu ticks it: All Comments only while no part of the filter, the search aside, narrows the list
+ */
+export function showTicked(filter, id, threads) {
+	return id === 'all' ? !filtering(filter, threads) : filter.show === id
+}
+
+/**
+ * @param {object} filter - the list's filter, as NO_FILTER
+ * @param {string} id - one of SHOW_LABELS, picked in the menu
+ * @return {object} the filter after it: All Comments takes off every part but the search, its own field; the state ticked already goes back to any
+ */
+export function pickShow(filter, id) {
+	if (id === 'all') {
+		return { ...NO_FILTER, query: filter.query }
+	}
+	return { ...filter, show: filter.show === id ? 'all' : id }
 }
 
 /**
