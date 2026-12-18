@@ -1,0 +1,17 @@
+{
+	"name": "deliver-docs",
+	"private": true,
+	"type": "module",
+	"description": "The documentation site of Deliver, built with VitePress; apart from the app's own dependencies",
+	"scripts": {
+		"docs:dev": "vitepress dev",
+		"docs:build": "vitepress build",
+		"docs:preview": "vitepress preview"
+	},
+	"devDependencies": {
+		"vitepress": "^1.6.4"
+	},
+	"engines": {
+		"node": "^22.0.0"
+	}
+}

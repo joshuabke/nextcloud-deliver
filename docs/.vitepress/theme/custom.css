@@ -1,0 +1,309 @@
+/*
+ * The look of the mockups in docs/mockups/438-docs-site: VitePress's default
+ * theme, dark by default in Nextcloud's blue, with the yellow of Drawings as
+ * the outline marker. Everything else is the default theme.
+ */
+:root {
+	--deliver-accent: #0082c9;
+	--deliver-mark: #f5c518;
+
+	--vp-c-brand-1: #0070ad;
+	--vp-c-brand-2: #0082c9;
+	--vp-c-brand-3: #0082c9;
+	--vp-c-brand-soft: rgba(0, 130, 201, 0.12);
+
+	--vp-c-text-1: #1b1b1f;
+	--vp-c-text-2: #3c3c43;
+	--vp-c-text-3: #67676c;
+
+	--vp-custom-block-tip-bg: #eaf4fb;
+	--vp-custom-block-tip-border: #c3dff1;
+	--vp-custom-block-tip-text: #0070ad;
+	--vp-custom-block-warning-bg: #fdf5d8;
+	--vp-custom-block-warning-border: #ecd88d;
+	--vp-custom-block-warning-text: #7a5d00;
+	--vp-custom-block-note-bg: var(--vp-c-bg-soft);
+	--vp-custom-block-note-border: var(--vp-c-divider);
+	--vp-custom-block-note-text: var(--vp-c-text-2);
+
+	--vp-layout-max-width: 1600px;
+	--vp-sidebar-width: 264px;
+}
+
+.dark {
+	--vp-c-bg: #0c0c0e;
+	--vp-c-bg-alt: #111114;
+	--vp-c-bg-soft: #151518;
+	--vp-c-bg-elv: #1c1c20;
+	--vp-c-divider: #26262b;
+	--vp-c-border: #26262b;
+	--vp-c-gutter: #0c0c0e;
+
+	--vp-c-text-1: #ececef;
+	--vp-c-text-2: #c9c9cf;
+	--vp-c-text-3: #9a9aa2;
+
+	--vp-c-brand-1: #6ea8ff;
+	--vp-c-brand-2: #8fbcff;
+	--vp-c-brand-3: #0082c9;
+	--vp-c-brand-soft: rgba(0, 130, 201, 0.18);
+
+	--vp-code-bg: #1c1c20;
+	--vp-code-block-bg: #151518;
+	--vp-nav-bg-color: rgba(12, 12, 14, 0.9);
+	--vp-local-nav-bg-color: rgba(12, 12, 14, 0.92);
+
+	--vp-custom-block-tip-bg: #15283a;
+	--vp-custom-block-tip-border: #1f3b57;
+	--vp-custom-block-tip-text: #6ea8ff;
+	--vp-custom-block-warning-bg: #35290f;
+	--vp-custom-block-warning-border: #4d3c15;
+	--vp-custom-block-warning-text: #f5c518;
+	--vp-custom-block-note-bg: #151518;
+	--vp-custom-block-note-border: #26262b;
+	--vp-custom-block-note-text: #c9c9cf;
+}
+
+/* Text column and headings */
+.VPDoc.has-aside .content-container {
+	max-width: 720px;
+}
+
+.vp-doc h1 {
+	font-size: 40px;
+	line-height: 1.1;
+	letter-spacing: -0.025em;
+}
+
+.vp-doc h1 + p {
+	font-size: 18.5px;
+	line-height: 1.6;
+}
+
+.vp-doc h2 {
+	margin-top: 44px;
+	padding-top: 4px;
+	border-top: 0;
+	font-size: 24px;
+	letter-spacing: -0.015em;
+}
+
+.vp-doc p,
+.vp-doc li {
+	color: var(--vp-c-text-2);
+}
+
+.vp-doc strong {
+	color: var(--vp-c-text-1);
+}
+
+@media (max-width: 767px) {
+	.vp-doc h1 {
+		font-size: 30px;
+	}
+
+	.vp-doc h1 + p {
+		font-size: 17px;
+	}
+
+	.vp-doc h2 {
+		margin-top: 34px;
+		font-size: 21px;
+	}
+}
+
+/* Screenshots, with a caption where the Markdown gives the image a title */
+.vp-doc img {
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 10px;
+}
+
+.vp-doc .figure {
+	margin: 28px 0 8px;
+}
+
+.vp-doc .figure img {
+	width: 100%;
+}
+
+.vp-doc .figure figcaption {
+	display: flex;
+	gap: 10px;
+	margin-top: 10px;
+	font-size: 13.5px;
+	line-height: 1.5;
+	color: var(--vp-c-text-3);
+}
+
+.vp-doc .figure figcaption::before {
+	content: '';
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 1px;
+	background-color: currentColor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Keys and tables */
+.vp-doc kbd {
+	padding: 2px 6px;
+	border: 1px solid var(--vp-c-divider);
+	border-bottom-width: 2px;
+	border-radius: 5px;
+	background: var(--vp-c-bg-elv);
+	font: 12px var(--vp-font-family-mono);
+	color: var(--vp-c-text-1);
+}
+
+.vp-doc th {
+	font-size: 12px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--vp-c-text-3);
+}
+
+.vp-doc td {
+	color: var(--vp-c-text-2);
+}
+
+/* Tip, warning and note blocks, with the README's GitHub alerts */
+.vp-doc .custom-block {
+	position: relative;
+	padding: 14px 16px 14px 50px;
+	border-radius: 10px;
+}
+
+.vp-doc .custom-block::before {
+	content: '';
+	position: absolute;
+	top: 17px;
+	left: 18px;
+	width: 18px;
+	height: 18px;
+	background-color: var(--icon-color, currentColor);
+	mask: var(--icon) center / contain no-repeat;
+}
+
+.vp-doc .custom-block .custom-block-title {
+	margin-bottom: 4px;
+	font-size: 13px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.vp-doc .custom-block p {
+	color: var(--vp-c-text-2);
+}
+
+.vp-doc .custom-block.tip {
+	--icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6M10 21h4'/%3E%3Cpath d='M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'/%3E%3C/svg%3E");
+}
+
+.vp-doc .custom-block.warning,
+.vp-doc .custom-block.caution,
+.vp-doc .custom-block.danger {
+	--icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 20h20z'/%3E%3Cpath d='M12 10v4M12 17h.01'/%3E%3C/svg%3E");
+}
+
+.vp-doc .custom-block.note,
+.vp-doc .custom-block.info,
+.vp-doc .custom-block.important {
+	--icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5h.01'/%3E%3C/svg%3E");
+}
+
+.vp-doc .custom-block.info {
+	border-color: var(--vp-custom-block-note-border);
+	background-color: var(--vp-custom-block-note-bg);
+	color: var(--vp-custom-block-note-text);
+}
+
+/* Sidebar: uppercase group headings, the page you are on tinted with a bar on its left */
+.VPSidebarItem.level-0:not(.is-link) > .item > .text {
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--vp-c-text-3);
+}
+
+.VPSidebarItem.level-0.is-link > .item .text {
+	font-weight: 500;
+	color: var(--vp-c-text-2);
+}
+
+.VPSidebarItem .en-only {
+	margin-left: 4px;
+	font-size: 11px;
+	font-weight: 500;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--vp-c-text-3);
+	opacity: 0.8;
+}
+
+.VPSidebarItem.level-0 > .items {
+	margin-left: -10px;
+}
+
+.VPSidebarItem.level-1 > .item,
+.VPSidebarItem.level-0.is-link > .item {
+	padding: 0 10px;
+	border-radius: 7px;
+}
+
+.VPSidebarItem.level-0.is-link {
+	margin-left: -10px;
+}
+
+.VPSidebarItem.level-1 > .item:hover,
+.VPSidebarItem.level-0.is-link > .item:hover {
+	background-color: var(--vp-c-bg-soft);
+}
+
+.VPSidebarItem.is-active > .item {
+	background-color: var(--vp-c-brand-soft);
+	box-shadow: inset 2px 0 0 var(--vp-c-brand-3);
+}
+
+.VPSidebarItem.is-active > .item .indicator {
+	display: none;
+}
+
+.VPSidebarItem.is-active > .item .link > .text,
+.VPSidebarItem.level-0.is-link.is-active > .item .text {
+	color: var(--vp-c-text-1);
+	font-weight: 600;
+}
+
+/* Outline: the yellow of Drawings marks where you are */
+.VPDocAsideOutline .outline-marker {
+	background-color: var(--deliver-mark);
+}
+
+.VPDocAsideOutline .outline-title {
+	font-size: 12px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--vp-c-text-3);
+}
+
+.VPDocOutlineItem .outline-link.active {
+	color: var(--vp-c-text-1);
+}
+
+/* Nav: the page's section bright, the rest muted */
+.VPNavBarMenuLink,
+.VPNavBarMenuGroup .button {
+	color: var(--vp-c-text-3);
+}
+
+.VPNavBarMenuLink.active {
+	color: var(--vp-c-text-1);
+}
+
+/* Previous and next page */
+.VPDocFooter .pager-link {
+	background-color: var(--vp-c-bg-soft);
+}

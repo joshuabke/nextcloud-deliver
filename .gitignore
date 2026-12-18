@@ -21,6 +21,9 @@ tests/e2e/media/
 /.*.mjs
 
 # Tool caches
+# The documentation site's build (docs/package.json)
+docs/.vitepress/cache/
+docs/.vitepress/dist/
 .phpunit.cache/
 .phpunit.result.cache
 build/

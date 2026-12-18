@@ -83,10 +83,11 @@ Deliver runs without ffmpeg and without a shell, so a managed Nextcloud can run 
 
 ## Documentation
 
-- [Using Deliver](docs/manual.md): how Deliver works with Files, Deleted and Archived Projects, the phone, audio, Compare, Guides, Internal Comments and Captions
+- [Using Deliver](docs/guide/index.md): how Deliver works with Files, Deleted and Archived Projects, the phone, audio, Compare, Guides, Internal Comments and Captions
 - [Running Deliver](docs/admin.md): requirements, the derived-media pipeline, hardware encoders, live updates, mail to Reviewers, troubleshooting, hosted Nextcloud
 - [Developing Deliver](docs/development.md): the dev instance, tests, packaging and releases
 - [API](docs/api.md): the OCS API and the Reviewer's surface
+- [FAQ](docs/guide/faq.md): short answers to the questions that come up most
 - [Security](SECURITY.md): how to report a vulnerability
 - [Glossary](CONTEXT.md), [decisions](docs/adr/) and the [spec](docs/spec-v2.md)
 - [Changelog](CHANGELOG.md)
