@@ -27,7 +27,7 @@ import { useGuides } from '../composables/guides.js'
 import { useRange } from '../composables/range.js'
 import { useSoundMix } from '../composables/soundMix.js'
 import { averageError, compareSource, FALLBACK_TOLERANCE, follower, frameOnA, frameOnB, laneShift, loudnessGap, loudnessParts, nextPass, outOfStep, switchKey, toleranceFor } from '../lib/compare.js'
-import { GUIDES, guidesShown } from '../lib/guides.js'
+import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
 import { actionFor, isTyping } from '../lib/hotkeys.js'
 import { t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
@@ -77,7 +77,7 @@ const { mixing, start: startMix, hear, together, late } = useSoundMix()
 /** Each pass of the loop plays the other side (A2c); off until asked for, every time */
 const alternate = ref(false)
 /** The guides over both pictures (story 194), as in the player */
-const { guides, pickRatio, toggleSafe, toggle: toggleGuides } = useGuides()
+const { guides, offset: guideOffset, moved: guideMoved, pickRatio, toggleSafe, toggle: toggleGuides, moveGuide, centreGuide, nudgeGuide } = useGuides()
 /** Each side's picture size once its video knows it, so the guides sit on the picture */
 const pictures = ref({ a: null, b: null })
 /** Each side's Waveform, once loaded, with its loudness where it was measured */
@@ -505,6 +505,13 @@ function onKey(event) {
 		return
 	}
 	const action = actionFor(event)
+	// Alt and an arrow move both frames alike, along the free side of A's picture
+	if (action in NUDGES) {
+		if (!audioView.value && !stillA.value && nudgeGuide(action, { width: pictures.value.a?.width || props.a.width || 0, height: pictures.value.a?.height || props.a.height || 0 })) {
+			event.preventDefault()
+		}
+		return
+	}
 	const actions = {
 		playPause: () => (playing.value ? pause() : play()),
 		stepForward: () => step(1),
@@ -590,7 +597,10 @@ onBeforeUnmount(() => {
 					:pictureWidth="pictures.a?.width || a.width || 0"
 					:pictureHeight="pictures.a?.height || a.height || 0"
 					:ratio="guides.ratio"
-					:safe="guides.safe" />
+					:safe="guides.safe"
+					:offset="guideOffset"
+					:movable="mode !== 'wipe'"
+					@update:offset="moveGuide" />
 				<span class="deliver-compare__label">{{ t('deliver', 'V{number}', { number: a.number }) }}</span>
 			</div>
 			<div class="deliver-compare__side deliver-compare__side--b" :style="mode === 'wipe' ? { clipPath: `inset(0 0 0 ${wipe}%)` } : null">
@@ -608,7 +618,10 @@ onBeforeUnmount(() => {
 					:pictureWidth="pictures.b?.width || b.width || 0"
 					:pictureHeight="pictures.b?.height || b.height || 0"
 					:ratio="guides.ratio"
-					:safe="guides.safe" />
+					:safe="guides.safe"
+					:offset="guideOffset"
+					:movable="mode !== 'wipe'"
+					@update:offset="moveGuide" />
 				<span class="deliver-compare__label deliver-compare__label--b">{{ t('deliver', 'V{number}', { number: b.number }) }}</span>
 			</div>
 			<div v-if="mode === 'wipe'" class="deliver-compare__handle" :style="{ left: wipe + '%' }" />
@@ -758,6 +771,9 @@ onBeforeUnmount(() => {
 								@click="pickRatio(each.id)">
 								{{ t('deliver', 'Guide: {ratio}', { ratio: each.label }) }}
 							</NcActionButton>
+							<NcActionButton v-if="guideMoved" closeAfterClick @click="centreGuide">
+								{{ t('deliver', 'Center the guide') }}
+							</NcActionButton>
 							<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">
 								{{ t('deliver', 'Safe margins') }}
 							</NcActionButton>
@@ -856,6 +872,9 @@ onBeforeUnmount(() => {
 						closeAfterClick
 						@click="pickRatio(each.id)">
 						{{ each.label }}
+					</NcActionButton>
+					<NcActionButton v-if="guideMoved" closeAfterClick @click="centreGuide">
+						{{ t('deliver', 'Center the guide') }}
 					</NcActionButton>
 					<NcActionSeparator />
 					<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">

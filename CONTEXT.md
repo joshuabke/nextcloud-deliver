@@ -93,7 +93,7 @@ The Reviewer's name and the date, repeated across the picture on a Review Link t
 _Avoid_: Stamp, overlay (alone)
 
 **Guide**:
-The frame of another aspect ratio (2.39:1, 1.85:1, 16:9, 4:5, 1:1, 9:16) drawn over the picture in the player and in Compare, the picture outside it dimmed; with the title and action safe margins inside it where someone turns them on. Chosen in each browser for every Version alike, never stored on the server.
+The frame of another aspect ratio (2.39:1, 1.85:1, 16:9, 4:5, 1:1, 9:16) drawn over the picture in the player and in Compare, the picture outside it dimmed; with the title and action safe margins inside it where someone turns them on. In the middle until someone slides it along the side where the picture has room for it. Chosen and placed in each browser for every Version alike, never stored on the server.
 _Avoid_: Mask (alone), crop, overlay (alone)
 
 **Captions**:

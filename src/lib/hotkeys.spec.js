@@ -39,6 +39,17 @@ describe('hotkeys', () => {
 		expect(actionFor(key({ key: 'c', target: { tagName: 'DIV', isContentEditable: true } }))).toBeNull()
 	})
 
+	it('moves the Guide\'s frame with Alt and the arrows (#397)', () => {
+		expect(actionFor(key({ key: 'ArrowLeft', altKey: true }))).toBe('guideLeft')
+		expect(actionFor(key({ key: 'ArrowRight', altKey: true }))).toBe('guideRight')
+		expect(actionFor(key({ key: 'ArrowUp', altKey: true }))).toBe('guideUp')
+		expect(actionFor(key({ key: 'ArrowDown', altKey: true }))).toBe('guideDown')
+		// Alt with anything else stays the browser's or the system's
+		expect(actionFor(key({ key: 'g', altKey: true }))).toBeNull()
+		expect(actionFor(key({ key: 'ArrowLeft', altKey: true, shiftKey: true }))).toBeNull()
+		expect(actionFor(key({ key: 'ArrowLeft', altKey: true, target: { tagName: 'INPUT' } }))).toBeNull()
+	})
+
 	it('leaves browser shortcuts alone', () => {
 		expect(actionFor(key({ key: 'l', ctrlKey: true }))).toBeNull()
 		expect(actionFor(key({ key: 'F5' }))).toBeNull()

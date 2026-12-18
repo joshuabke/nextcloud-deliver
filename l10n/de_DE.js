@@ -99,6 +99,7 @@ OC.L10N.register(
 		"Captions off": "Untertitel aus",
 		"Captions: {language}": "Untertitel: {language}",
 		"Card size": "Kartengröße",
+		"Center the guide": "Formatrahmen zentrieren",
 		"Change the Due Date": "Fälligkeitsdatum ändern",
 		"Changes requested": "Änderungen gewünscht",
 		"Checking whether this browser can convert it": "Prüft, ob dieser Browser sie umwandeln kann",

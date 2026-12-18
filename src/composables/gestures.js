@@ -17,7 +17,7 @@ function noop() {}
  * @param {() => void} [handlers.holdEnd] - the resting finger lifts
  * @param {(step: number) => void} [handlers.swipe] - a swipe, with 1 for the next Asset and -1 for the previous
  * @param {import('vue').Ref<boolean>} enabled - false while drawing
- * @return {object} the zoom to apply, the pointer listeners, and whether the last pointer was a finger
+ * @return {object} the zoom to apply, the pointer listeners, whether the last pointer was a finger, and a way to let go of one
  */
 export function useGestures({ tap = noop, doubleTap = noop, holdStart = noop, holdEnd = noop, swipe = noop }, enabled) {
 	const zoom = ref({ scale: 1, x: 0, y: 0 })
@@ -159,5 +159,22 @@ export function useGestures({ tap = noop, doubleTap = noop, holdStart = noop, ho
 		}, DOUBLE_TAP_MS)
 	}
 
-	return { zoom, touched, reset, listeners: { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up } }
+	/**
+	 * Hands a finger or pen to a layer that drags with it, the Guide's frame: no tap, hold or swipe comes of it
+	 *
+	 * @param {PointerEvent} event - the pointer moving off
+	 * @return {boolean} false while two fingers zoom or a held finger plays fast, which keep it
+	 */
+	function release(event) {
+		if (pinch || holding) {
+			return false
+		}
+		if (pointers.delete(event.pointerId)) {
+			clearTimeout(holdTimer)
+			start = null
+		}
+		return true
+	}
+
+	return { zoom, touched, reset, release, listeners: { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up } }
 }

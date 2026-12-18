@@ -41,7 +41,7 @@ import { languageName, toWebVtt } from '../lib/captions.js'
 import { COLORS, drawingsAt } from '../lib/drawing.js'
 import { frameFileName } from '../lib/frameImage.js'
 import { TAP_SLOP } from '../lib/gestures.js'
-import { GUIDES, guidesShown } from '../lib/guides.js'
+import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
 import { actionFor } from '../lib/hotkeys.js'
 import { n, t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
@@ -207,7 +207,7 @@ function showOnBar(comment) {
 	store.selected = comment.id
 }
 /** The guides over the picture (story 194): this browser's choice, the same in every player */
-const { guides, pickRatio, toggleSafe, toggle: toggleGuides } = useGuides()
+const { guides, offset: guideOffset, moved: guideMoved, pickRatio, toggleSafe, toggle: toggleGuides, moveGuide, centreGuide, nudgeGuide } = useGuides()
 const tool = ref('pen')
 const color = ref(COLORS[0])
 /** The picture's own size, for placing drawings on it */
@@ -258,7 +258,7 @@ function skipTap(side) {
 }
 
 /** Touch on the picture (story 104); drawing takes the fingers for itself */
-const { zoom, touched, reset: resetZoom, listeners: gestures } = useGestures({
+const { zoom, touched, reset: resetZoom, release: releaseFinger, listeners: gestures } = useGestures({
 	// On a phone a tap goes in and out of fullscreen, as in the Frame.io app
 	tap: () => {
 		if (isMobile.value) {
@@ -847,6 +847,14 @@ function setSpeed(rate) {
  */
 function onKey(event) {
 	const action = actionFor(event)
+	// Alt and an arrow move the Guide's frame along its free side; otherwise the key stays the browser's
+	if (action in NUDGES) {
+		const size = { width: picture.value.width || props.version.width || 0, height: picture.value.height || props.version.height || 0 }
+		if (!props.version.audioOnly && nudgeGuide(action, size)) {
+			event.preventDefault()
+		}
+		return
+	}
 	if (action === null || (action === 'comment' && !props.canComment) || (action === 'guides' && props.version.audioOnly) || (action === 'downloadFrame' && !framePicture.value)) {
 		return
 	}
@@ -1106,7 +1114,12 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					:pictureWidth="picture.width || version.width || 0"
 					:pictureHeight="picture.height || version.height || 0"
 					:ratio="guides.ratio"
-					:safe="guides.safe" />
+					:safe="guides.safe"
+					:offset="guideOffset"
+					:movable="!drawing && zoom.scale === 1"
+					:mayDrag="releaseFinger"
+					@update:offset="moveGuide"
+					@click="onVideoClick" />
 				<DrawingLayer
 					v-if="(source || still) && !version.audioOnly"
 					v-model:draft="draft"
@@ -1454,6 +1467,9 @@ onBeforeUnmount(() => controlsResized.disconnect())
 							@click="pickRatio(each.id)">
 							{{ t('deliver', 'Guide: {ratio}', { ratio: each.label }) }}
 						</NcActionButton>
+						<NcActionButton v-if="guideMoved" closeAfterClick @click="centreGuide">
+							{{ t('deliver', 'Center the guide') }}
+						</NcActionButton>
 						<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">
 							{{ t('deliver', 'Safe margins') }}
 						</NcActionButton>
@@ -1609,6 +1625,9 @@ onBeforeUnmount(() => controlsResized.disconnect())
 						closeAfterClick
 						@click="pickRatio(each.id)">
 						{{ each.label }}
+					</NcActionButton>
+					<NcActionButton v-if="guideMoved" closeAfterClick @click="centreGuide">
+						{{ t('deliver', 'Center the guide') }}
 					</NcActionButton>
 					<NcActionSeparator />
 					<NcActionButton :modelValue="guides.safe" type="checkbox" @click="toggleSafe">
