@@ -1730,6 +1730,158 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('The Guide\'s frame slides along the free side of the picture, by drag and with Alt and the arrows, without seeking, in its own place per ratio, in Compare on both sides, and centers again (#397)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		const files = ['sliding.webm', 'sliding_v2.webm']
+		const assetOf = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json())
+			.ocs.data.assets.find((each) => each.name.startsWith('sliding'))
+		let phone
+		try {
+			for (const name of files) {
+				expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+			}
+			await expect.poll(async () => (await assetOf())?.versions.length).toBe(2)
+			const stack = (await assetOf()).versions
+			/** Where a video's picture shows inside its element */
+			const pictureOf = (video) => video.evaluate((element) => {
+				const box = element.getBoundingClientRect()
+				const scale = Math.min(box.width / element.videoWidth, box.height / element.videoHeight)
+				const [width, height] = [element.videoWidth * scale, element.videoHeight * scale]
+				return { x: box.left + (box.width - width) / 2, y: box.top + (box.height - height) / 2, width, height }
+			})
+			/** Drags with the mouse from the middle of a box by so much */
+			const drag = async (box, dx, dy) => {
+				await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+				await page.mouse.down()
+				await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 8 })
+				await page.mouse.up()
+			}
+
+			await page.goto(`/apps/deliver/versions/${stack[0].id}`)
+			const video = page.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			const guides = page.locator('.deliver-player .deliver-guides')
+			const frame = guides.locator('.deliver-guides__frame')
+			const mask = guides.locator('.deliver-guides__mask')
+			await page.getByRole('button', { name: 'Guides' }).click()
+			await page.getByRole('menuitemradio', { name: '9:16' }).click()
+			const picture = await pictureOf(video)
+			const centred = await frame.boundingBox()
+			expect(centred.x + centred.width / 2).toBeCloseTo(picture.x + picture.width / 2, 0)
+			const room = picture.width - centred.width
+			const maskBefore = await mask.getAttribute('d')
+			const at = await video.evaluate((element) => element.currentTime)
+
+			// A quarter of the way to the right; the move down does nothing, the mask follows, and the playhead stays
+			await drag(centred, room / 4, 60)
+			await expect.poll(async () => (await frame.boundingBox()).x - centred.x).toBeCloseTo(room / 4, 0)
+			expect((await frame.boundingBox()).y).toBeCloseTo(centred.y, 0)
+			expect(await mask.getAttribute('d')).not.toBe(maskBefore)
+			expect(await video.evaluate((element) => [element.paused, element.currentTime])).toEqual([true, at])
+			// Past the edge it stops at the picture's edge
+			await drag(await frame.boundingBox(), room * 2, 0)
+			await expect.poll(async () => {
+				const box = await frame.boundingBox()
+				// To the pixel, the frame's line aside
+				return Math.abs(box.x + box.width - picture.x - picture.width)
+			}).toBeLessThan(1)
+			expect(await video.evaluate((element) => [element.paused, element.currentTime])).toEqual([true, at])
+			// A click on the frame still plays and pauses
+			const moved = await frame.boundingBox()
+			await page.mouse.click(moved.x + moved.width / 2, moved.y + moved.height / 2)
+			await expect(video).toHaveJSProperty('paused', false)
+			await page.mouse.click(moved.x + moved.width / 2, moved.y + moved.height / 2)
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// Alt and the arrows step along the free side; across it they move nothing
+			await page.keyboard.press('Alt+ArrowLeft')
+			await expect.poll(async () => moved.x - (await frame.boundingBox()).x).toBeCloseTo(room * 0.05, 0)
+			await page.keyboard.press('Alt+ArrowUp')
+			expect((await frame.boundingBox()).y).toBeCloseTo(centred.y, 0)
+			expect(page.url()).toContain(`/versions/${stack[0].id}`)
+
+			// Each ratio has its own place, a wider one moves up and down, and the places are remembered
+			await page.getByRole('button', { name: 'Guides' }).click()
+			await page.getByRole('menuitemradio', { name: '2.39:1' }).click()
+			const wide = await frame.boundingBox()
+			expect(wide.y + wide.height / 2).toBeCloseTo(picture.y + picture.height / 2, 0)
+			await drag(wide, 200, -(picture.height - wide.height))
+			await expect.poll(async () => Math.abs((await frame.boundingBox()).y - picture.y)).toBeLessThan(1)
+			expect((await frame.boundingBox()).x).toBeCloseTo(wide.x, 0)
+			await page.reload()
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect.poll(async () => Math.abs((await frame.boundingBox())?.y - picture.y)).toBeLessThan(1)
+			await page.getByRole('button', { name: 'Guides' }).click()
+			await page.getByRole('menuitemradio', { name: '9:16' }).click()
+			await expect.poll(async () => moved.x - (await frame.boundingBox()).x).toBeCloseTo(room * 0.05, 0)
+
+			// Compare shows the frame in the same place on both sides, and a drag on either moves both
+			await page.goto(`/apps/deliver/compare/${stack[0].id}/${stack[1].id}`)
+			const sides = page.locator('.deliver-compare__side')
+			await expect(sides.locator('video').nth(1)).toHaveJSProperty('readyState', 4)
+			const placeOn = async (index) => {
+				const shown = await pictureOf(sides.nth(index).locator('video'))
+				const box = await sides.nth(index).locator('.deliver-guides__frame').boundingBox()
+				return (box.x - shown.x) / (shown.width - box.width)
+			}
+			await expect.poll(() => placeOn(0)).toBeCloseTo(0.95, 2)
+			await expect.poll(() => placeOn(1)).toBeCloseTo(0.95, 2)
+			const sideB = await pictureOf(sides.nth(1).locator('video'))
+			const frameB = await sides.nth(1).locator('.deliver-guides__frame').boundingBox()
+			await drag(frameB, -(sideB.width - frameB.width) * 0.45, 0)
+			await expect.poll(() => placeOn(1)).toBeCloseTo(0.5, 1)
+			await expect.poll(() => placeOn(0)).toBeCloseTo(await placeOn(1), 2)
+
+			// Centered again from the menu, which offers it only for a moved frame
+			await page.getByRole('button', { name: 'Guides' }).click()
+			await page.getByRole('menuitem', { name: 'Center the guide' }).click()
+			await expect.poll(() => placeOn(0)).toBeCloseTo(0.5, 2)
+			await page.getByRole('button', { name: 'Guides' }).click()
+			await expect(page.getByRole('menuitem', { name: 'Center the guide' })).toHaveCount(0)
+			await page.keyboard.press('Escape')
+
+			// A finger on a phone drags it too, through a Review Link: no swipe to another Asset, no tap
+			const token = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data.token
+			phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+			const reviewer = await phone.newPage()
+			await reviewer.goto(`/apps/deliver/s/${token}/versions/${stack[0].id}`)
+			const phoneVideo = reviewer.locator('video.deliver-player__video')
+			await expect(phoneVideo).toHaveJSProperty('readyState', 4)
+			await reviewer.getByRole('button', { name: 'Playback settings' }).tap()
+			await reviewer.getByRole('menuitemradio', { name: 'Guide: 9:16' }).tap()
+			const phoneFrame = reviewer.locator('.deliver-player .deliver-guides__frame')
+			const phonePicture = await pictureOf(phoneVideo)
+			const before = await phoneFrame.boundingBox()
+			const touch = await phone.newCDPSession(reviewer)
+			const finger = (type, x) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: before.y + before.height / 2 }] })
+			const from = before.x + before.width / 2
+			await finger('touchStart', from)
+			for (let step = 1; step <= 8; step++) {
+				await finger('touchMove', from - step * 20)
+			}
+			await finger('touchEnd')
+			// Further than the way to the left edge, where it stops
+			expect(before.x - phonePicture.x).toBeLessThan(150)
+			await expect.poll(async () => Math.abs((await phoneFrame.boundingBox()).x - phonePicture.x)).toBeLessThan(1)
+			await reviewer.waitForTimeout(DOUBLE_TAP_MS + 100)
+			expect(reviewer.url()).toContain(`/versions/${stack[0].id}`)
+			await expect(reviewer.locator('.deliver-player--fullscreen')).toHaveCount(0)
+			expect(await phoneVideo.evaluate((element) => [element.paused, element.playbackRate])).toEqual([true, 1])
+		} finally {
+			await phone?.close()
+			await page.evaluate(() => localStorage.removeItem('deliver.guides')).catch(() => {})
+			const asset = await assetOf()
+			if (asset) {
+				await api.delete(`/ocs/v2.php/apps/deliver/api/v1/assets/${asset.id}/files?format=json`)
+			}
+			for (const name of files) {
+				await api.fetch(`${dav}/${name}`, { method: 'DELETE' })
+			}
+			await api.dispose()
+		}
+	})
+
 	test('With a Range set, nothing in the player\'s controls runs into the next at any width, with the quality menu and the CC button too (#415)', async () => {
 		test.setTimeout(240000)
 		const versionCall = /\/api\/v1\/(versions|projects)\/\d+(\?|$)/
