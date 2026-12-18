@@ -189,7 +189,7 @@ test.describe('Review view', () => {
 		}
 	})
 
-	test('a deleted Asset waits under Deleted Assets in the menu of its Project and comes back with its files and Comments (#382)', async ({ playwright }) => {
+	test('a deleted Asset waits under Deleted Assets at the end of its Project and in its menu, and comes back with its files and Comments (#382)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const name = 'deliver-e2e-undo-' + randomBytes(4).toString('hex')
 		const dav = `/remote.php/dav/files/${USER}/${name}`
@@ -208,20 +208,29 @@ test.describe('Review view', () => {
 			await page.locator('.deliver-card', { hasText: 'cut' }).click({ button: 'right' })
 			await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
 			const ask = page.getByRole('dialog', { name: 'Delete this Asset?' })
-			await expect(ask).toContainText('It goes to Deleted Assets in the menu of the Project')
+			await expect(ask).toContainText('It goes to Deleted Assets at the end of this page')
 			await ask.getByRole('button', { name: 'Delete' }).click()
 			await expect(page.locator('.deliver-card')).toHaveCount(1)
 			expect((await api.fetch(`${dav}/cut.webm`, { method: 'PROPFIND' })).status()).toBe(404)
 
+			// Also under the Project's menu in the Project list
 			await page.goto('/apps/deliver/')
 			await page.locator('.deliver-project-card', { hasText: name }).click({ button: 'right' })
-			await page.getByRole('menuitem', { name: 'Deleted Assets (1)' }).click()
+			await expect(page.getByRole('menuitem', { name: 'Deleted Assets (1)' })).toBeVisible()
+
+			// Found where the Member deleted it, at the end of the Project's Assets
+			await page.goto(`/apps/deliver/projects/${id}`)
+			const entry = page.getByRole('button', { name: 'Deleted Assets (1)' })
+			await entry.click()
 			const deleted = page.getByRole('dialog', { name: 'Deleted Assets' })
 			const row = deleted.locator('li', { hasText: 'cut' })
 			await expect(row).toContainText('1 Version · 1 Comment')
 			await expect(row).toContainText(/Deleted on .+ by /)
 			await row.getByRole('button', { name: 'Restore' }).click()
 			await expect(deleted).toContainText('No deleted Assets')
+			await deleted.getByRole('button', { name: 'Close' }).click()
+			await expect(page.locator('.deliver-card')).toHaveCount(2)
+			await expect(entry).toHaveCount(0)
 			expect((await api.fetch(`${dav}/cut.webm`, { method: 'PROPFIND' })).status()).toBe(207)
 			const back = (await assets()).find((asset) => asset.name === 'cut')
 			expect([back?.id, back?.versions[0].state, back?.versions[0].comments]).toEqual([cut.id, 'ready', 1])
