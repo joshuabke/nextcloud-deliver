@@ -1,31 +1,67 @@
 # Erste Schritte
 
-Deliver prüft Video, Audio und Bilder in Ihrer Nextcloud dort, wo sie in Dateien liegen. Diese Schritte führen einen Schnitt von Dateien bis zur Abnahme durch Ihren Kunden.
+Deliver prüft Video, Audio und Standbilder direkt dort, wo sie in Nextcloud Dateien liegen. Mit diesen fünf Schritten bringen Sie einen Schnitt vom Upload bis zur Kunden-Abnahme und zurück in Ihr Schnittprogramm.
 
-Die fett gesetzten Begriffe sind die aus der Oberfläche von Deliver; das übrige Handbuch gibt es nur auf Englisch.
+Fett gesetzte Begriffe entsprechen der Oberfläche von Deliver. Die weiterführenden Seiten sind auf Englisch.
 
-![Ein Projekt in Deliver: seine Assets als Karten mit Versionen, Kommentaren und Fälligkeitsdaten](../../screenshots/project.png "Ein Projekt: Jede Karte ist ein Asset, mit seiner neuesten Version.")
+![Ein Projekt in Deliver: seine Assets als Karten mit Versionen, Kommentaren und Fälligkeitsdaten](../../screenshots/project.png "Ein Projekt: Jede Karte ist ein Asset mit seiner neuesten Version.")
 
-## Ein Projekt anlegen
+## 1. Projekt anlegen
 
-Ein **Projekt** fasst die Assets zusammen, die gemeinsam geprüft werden. In der Projektliste von Deliver legt **Neues Projekt** eines mit Namen an, samt eigenem Ordner in Dateien, solange Sie das nicht abschalten; **Projekt aus einem Ordner** macht einen vorhandenen Ordner zum **Ordnerprojekt**. In Dateien bietet der Deliver-Tab in der Seitenleiste eines Ordners ebenfalls **Diesen Ordner zum Projekt machen** an. Ein Ordnerprojekt nimmt jede Mediendatei in seinem Ordner auf, auch spätere (**Automatische Aufnahme**).
+Ein **Projekt** bündelt die Assets, die Sie gemeinsam prüfen. Zwei Wege führen dorthin:
 
-## Schnitte hochladen
+1. **Neues leeres Projekt:** Öffnen Sie Deliver und klicken Sie auf **Neues Projekt**. Vergeben Sie einen Namen — Deliver legt automatisch einen passenden Ordner in Dateien an, sofern Sie das nicht abschalten.
+2. **Vorhandener Ordner:** Klicken Sie in Deliver auf **Projekt aus einem Ordner**, oder öffnen Sie in Dateien die Seitenleiste des Ordners → Tab **Deliver** → **Diesen Ordner zum Projekt machen**.
 
-Legen Sie Dateien in Deliver auf dem Projekt ab, oder wählen Sie **Hochladen**. Eine Datei, die schon in Dateien liegt, kommt über die automatische Aufnahme dazu oder über den Deliver-Tab ihrer Seitenleiste. Ohne ffmpeg auf dem Server laden Sie am besten über Deliver hoch: Dann erzeugt Ihr Browser, was der Server nicht kann ([Derived media from your browser](../../guide/files.md#derived-media-from-your-browser), Englisch).
+> [!TIP]
+> Ein **Ordnerprojekt** aktiviert standardmäßig die **Automatische Aufnahme**: Jede Mediendatei in diesem Ordner — auch später hinzugefügte — wird automatisch zum Asset.
 
-## Versionen stapeln
+## 2. Schnitte und Versionen hinzufügen
 
-Ein neuer Schnitt desselben Stücks ist eine neue **Version** seines Assets. Dateien mit `…_v1`, `…_v2` im Namen stapeln sich von selbst; **Neue Version hochladen** im Menü eines Assets stapelt eine von Hand. [Vergleichen](../../guide/compare.md) (Englisch) spielt zwei Versionen nebeneinander ab.
+1. Ziehen Sie Mediendateien in Deliver auf Ihr Projekt, oder klicken Sie auf **Hochladen**.
+2. Für einen neuen Schnitt desselben Stücks haben Sie zwei Möglichkeiten:
+   - Dateien als `…_v1`, `…_v2` benennen — Deliver stapelt sie automatisch als **Versionen**.
+   - Im Menü (**⋯**) eines Assets **Neue Version hochladen** wählen.
 
-## Kommentieren
+> [!NOTE]
+> Wenn auf Ihrem Server kein ffmpeg läuft, laden Sie Videos am besten über Deliver hoch statt über einen Sync-Client. Ihr Browser erzeugt Proxy, Vorschauleiste, Wellenform und Scrub-Proxy dann direkt beim Upload ([Derived media from your browser](../../guide/files.md#derived-media-from-your-browser), Englisch).
 
-Öffnen Sie ein Asset, um es zu prüfen. Halten Sie auf einem Frame an und schreiben Sie in **Kommentar schreiben …**: <kbd>C</kbd> kommentiert den Frame, <kbd>I</kbd> und <kbd>O</kbd> setzen einen Bereich, und eine Zeichnung auf dem Bild zeigt, was Sie meinen. Mitglieder werden über neue Kommentare und Antworten benachrichtigt. Mit **Intern** bleibt ein Kommentar unter den Mitgliedern ([Internal Comments](../../guide/internal-comments.md), Englisch).
+## 3. Prüfen und kommentieren
 
-## Mit Kunden teilen
+Öffnen Sie ein Asset für die Review-Ansicht:
 
-**Review-Link erstellen** legt einen [Review-Link](../../guide/review-links.md) (Englisch) an: für das ganze Projekt oder die Assets, die Sie auswählen, mit Passwort, Ablaufdatum, Wasserzeichen und Downloads nach Ihrer Wahl. Reviewer öffnen ihn im Browser, ohne Konto. **Reviewer einladen** gibt einer Person einen eigenen Persönlichen Link.
+1. Mit <kbd>Leertaste</kbd> (oder <kbd>J</kbd>/<kbd>K</kbd>/<kbd>L</kbd>) abspielen, mit <kbd>←</kbd> / <kbd>→</kbd> Frame für Frame springen.
+2. <kbd>C</kbd> kommentiert den aktuellen Frame, <kbd>I</kbd> und <kbd>O</kbd> setzen einen **Bereich**.
+3. Über das Stift-Symbol (**Aufs Bild zeichnen**) markieren Sie Stellen direkt im Bild.
+4. Mit `@` erwähnen Sie Mitglieder; mit **Intern** bleibt ein Kommentar für Kunden unsichtbar.
 
-## Abnehmen und zurück in den Schnitt
+Alle Tastaturkürzel, Zeichnungen und Export-Formate stehen unter [Reviewing & exporting](../../guide/reviewing.md) (Englisch).
 
-Mitglieder mit **Abnehmen** und Reviewer, deren Link Kommentare erlaubt, nehmen eine Version ab oder fordern Änderungen an. Ein **Fälligkeitsdatum** erinnert die Mitglieder am Vortag und am Tag selbst. **Exportieren** bringt die Kommentare als Marker in Ihre Schnitt- oder Audiosoftware, und **Review-Protokoll drucken** druckt sie mit einem Bild jedes Frames. Ein fertiges Projekt lässt sich [archivieren](../../guide/deleting.md#archived-projects) (Englisch).
+## 4. Mit Kunden teilen
+
+Kunden prüfen im Browser — ganz ohne Nextcloud-Konto:
+
+1. Klicken Sie in der Projektnavigation auf **+** (**Review-Link erstellen**) neben **Links**, oder öffnen Sie in der Review-Ansicht **Teilen** und klicken Sie auf **Review-Link erstellen**.
+2. Wählen Sie das ganze Projekt oder einzelne Assets aus.
+3. Optional: **Passwort**, **Ablaufdatum**, **Wasserzeichen** oder Download-Erlaubnis setzen.
+4. Link kopieren — oder über **Reviewer einladen** einer Person direkt ihren eigenen **Persönlichen Link** per E-Mail senden.
+
+Mehr zu Branding, Rechten und Aktivitätsprotokoll unter [Review Links](../../guide/review-links.md) (Englisch).
+
+## 5. Abnehmen und zurück in den Schnitt
+
+1. **Abnehmen:** Mitglieder mit **Abnehmen** sowie Reviewer auf einem Link mit Kommentarrecht öffnen **Abnehmen** und wählen **Diese Version abnehmen** oder **Änderungen anfordern**.
+2. **Marker exportieren:** Klicken Sie in der Review-Ansicht auf **Exportieren**, um Kommentare als Marker für DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV oder CSV herunterzuladen.
+3. **Drucken oder als PDF sichern:** Über **Review-Protokoll drucken** erhalten Sie eine Übersicht mit Standbild zu jedem kommentierten Frame.
+4. **Abschließen:** Ein **Fälligkeitsdatum** erinnert automatisch vor dem Termin; fertige Projekte lassen sich [archivieren](../../guide/deleting.md#archived-projects) (Englisch).
+
+## Weiterlesen (Englisch)
+
+| Thema | Seite |
+| --- | --- |
+| Tastaturkürzel, Zeichnungen, Abnahmen & Export | [Reviewing & exporting](../../guide/reviewing.md) |
+| Dateisperren, Zugriffsstufen & Browser-Proxies | [Deliver and Files](../../guide/files.md) |
+| Review-Links, Branding & Sammelmails | [Review Links](../../guide/review-links.md) |
+| Zwei Versionen vergleichen (Wischen, A/B) | [Comparing Versions](../../guide/compare.md) |
+| Audio-Wellenform bedienen | [Reviewing audio](../../guide/audio.md) |
+| Schnelle Antworten auf häufige Fragen | [FAQ](../../guide/faq.md) |

@@ -1,31 +1,67 @@
 # Getting started
 
-Deliver reviews the video, audio and pictures in your Nextcloud where they lie in Files. These steps take a cut from Files to a client's Approval; the pages after this one go into each part.
+Deliver reviews the video, audio and stills in your Nextcloud right where they live in Files. Follow these five steps to take a cut from upload to client Approval and back into your editing software.
 
-The words in bold are the ones Deliver uses in its interface; the [glossary](../../CONTEXT.md) defines them.
+Bold words match the Deliver interface (defined in the [glossary](../../CONTEXT.md)).
 
-![A Project in Deliver: its Assets as cards with their Versions, Comments and Due Dates](../screenshots/project.png "A Project: each card is an Asset, with its newest Version.")
+![A Project in Deliver: its Assets as cards with their Versions, Comments and Due Dates](../screenshots/project.png "A Project: each card is an Asset, showing its newest Version.")
 
-## Make a Project
+## 1. Create a Project
 
-A **Project** gathers the Assets that are reviewed together. In Deliver's Project list, **New Project** makes one by name, with a folder of its own in Files unless you switch that off, and **Project from a folder** makes a folder you have a **Folder Project**. In Files, the Deliver tab of a folder's sidebar offers **Make this folder a Project** as well. A Folder Project takes in every media file in its folder, those that arrive later too (**Auto Intake**).
+A **Project** groups the Assets you review together. Pick one of two ways to start:
 
-## Bring in your cuts
+1. **New empty Project:** Open Deliver and click **New Project**. Give it a name — Deliver creates a matching folder in Files unless you turn that off.
+2. **Existing folder:** Click **Project from a folder** in Deliver, or open a folder's sidebar in Files → **Deliver** tab → **Make this folder a Project**.
 
-Drop files onto the Project in Deliver, or press **Upload**. A file that is in Files already joins through Auto Intake, or from the Deliver tab of its sidebar in Files. Without ffmpeg on the server, upload through Deliver: your browser then makes what the server cannot ([derived media from your browser](./files.md#derived-media-from-your-browser)).
+> [!TIP]
+> A **Folder Project** turns on **Auto Intake** by default: every media file already in that folder — or added later — becomes an Asset automatically.
 
-## Stack Versions
+## 2. Add cuts and Versions
 
-A new cut of the same piece is a new **Version** of its Asset. Files named `…_v1`, `…_v2` stack by themselves; **Upload a new Version** in an Asset's menu stacks one by hand. [Compare](./compare.md) plays two Versions side by side.
+1. Drag media files onto your Project in Deliver, or click **Upload**.
+2. To add a new cut of the same piece, either:
+   - Name files `…_v1`, `…_v2` so Deliver stacks them as **Versions** automatically, or
+   - Open an Asset's menu (**⋯**) and click **Upload a new Version**.
 
-## Comment
+> [!NOTE]
+> If your server has no ffmpeg, upload through Deliver rather than a sync client. Your browser then creates the Proxy, Thumbnail Strip, Waveform and Scrub Proxy during upload ([derived media from your browser](./files.md#derived-media-from-your-browser)).
 
-Open an Asset to review it. Pause on a Frame and write in **Leave a Comment…**: <kbd>C</kbd> comments on the Frame, <kbd>I</kbd> and <kbd>O</kbd> set a Range, and you can draw on the picture to point at something. Members are notified of new Comments and Replies. With **Internal** switched on, a Comment stays among the Members ([Internal Comments](./internal-comments.md)).
+## 3. Review and comment
 
-## Share with a client
+Open an Asset to enter the Review view:
 
-**Create Review Link** makes a [Review Link](./review-links.md): the whole Project or the Assets you pick, with a password, an expiry date, a Watermark and downloads as you set them. Reviewers open it in their browser without an account. **Invite a Reviewer** gives one person a Personal Link of their own.
+1. Play with <kbd>Space</kbd> (or <kbd>J</kbd>/<kbd>K</kbd>/<kbd>L</kbd>) and step Frame by Frame with <kbd>←</kbd> / <kbd>→</kbd>.
+2. Press <kbd>C</kbd> to comment on the current Frame, or <kbd>I</kbd> and <kbd>O</kbd> to mark a **Range**.
+3. Click the pencil icon (**Draw on the picture**) to draw directly on the Frame.
+4. Type `@` to mention a team Member, or switch on **Internal** for Comments clients should not see.
 
-## Approve and take it back into the edit
+See [Reviewing & exporting](./reviewing.md) for all shortcuts, filters and Drawings.
 
-Members with **Approve**, and Reviewers whose link lets them comment, approve a Version or request changes. A **Due Date** reminds the Members the day before and on the day. **Export** takes the Comments into your editing or audio software as markers, and **Print Review Record** prints them with a picture of each Frame. A finished Project can be [archived](./deleting.md#archived-projects).
+## 4. Share with a client
+
+Clients review in their browser — no Nextcloud account needed:
+
+1. Click **+** (**Create Review Link**) next to **Links** in the Project navigation, or open **Share** inside the Review view and click **Create Review Link**.
+2. Choose whether to share the whole Project or only selected Assets.
+3. Optional: set a **Password**, **Expiry date**, **Watermark** or download toggle.
+4. Copy the link — or use **Invite a Reviewer** to send one person their own **Personal Link** by email.
+
+See [Review Links](./review-links.md) for Branding, permissions and activity tracking.
+
+## 5. Approve and export to your edit
+
+1. **Approve:** Members with **Approve** — and Reviewers on a link that allows comments — open **Approve** and choose **Approve this Version** or **Request changes**.
+2. **Export markers:** Click **Export** in the Review view to download markers for DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV or CSV.
+3. **Print or save PDF:** Click **Print Review Record** for a printable summary with a still of every commented Frame.
+4. **Wrap up:** Set a **Due Date** for automatic reminders while a cut is in review, and [archive the Project](./deleting.md#archived-projects) once it is done.
+
+## Where to go next
+
+| What you want to do | Read |
+| --- | --- |
+| Learn shortcuts, Drawings, Approvals and NLE exports | [Reviewing & exporting](./reviewing.md) |
+| Understand file locks, Access levels and browser Proxies | [Deliver and Files](./files.md) |
+| Customize client links, Branding and email Digests | [Review Links](./review-links.md) |
+| Compare two Versions side by side, by wipe or A/B | [Comparing Versions](./compare.md) |
+| Navigate audio Waveforms | [Reviewing audio](./audio.md) |
+| Check quick answers to common questions | [FAQ](./faq.md) |

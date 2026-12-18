@@ -1,7 +1,15 @@
 # Internal Comments
 
-A Member can keep a Comment among the Members: switch on **Internal** beside the Comment field (on a phone in the field's **…** menu) before sending. It is off for every new Comment.
+Keep team Comments among Members, hidden from Reviewers on a Review Link.
 
-- An Internal Comment carries a lock and **Internal** in the list, and a lock on its card at the bar. Its Replies are internal too.
-- Reviewers on a Review Link never see it: not in the list, not on the bar, not in the count of Comments, and no mail tells them of it. A Member previewing the link sees it as Reviewers do, without it.
-- Exports are for Members, so they include it.
+## How to write one
+
+1. Write your Comment in the Review view.
+2. Switch on **Internal** beside the Comment field (on a phone: in the field's **…** menu).
+3. Send the Comment. The switch resets to off for the next Comment.
+
+## Who sees Internal Comments
+
+- **Members:** Marked with a lock icon and **Internal** in the list, and a lock icon on timeline cards. Any Replies under an Internal Comment are automatically internal too.
+- **Reviewers:** Completely hidden on Review Links — not in the list, not on the timeline, not counted, and never emailed. Member previews of a Review Link hide them the same way.
+- **Exports:** Included in marker exports and Review Records, since both are for Members only.

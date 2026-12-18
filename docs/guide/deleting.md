@@ -1,38 +1,67 @@
 # Deleting and archiving
 
-What becomes of the review when files go to the trash, when a Project or an Asset is deleted or archived, and when an account is deleted.
+What happens to your media files, Comments, Approvals and Review Links when you remove, delete or archive in Deliver — or delete files in Nextcloud Files.
+
+## At a glance
+
+| Action | Files in Nextcloud | Comments & Approvals | Review Links | Reversible? |
+| --- | --- | --- | --- | --- |
+| **Remove from Project** *(or **Remove from Deliver**)* | Untouched | Deleted immediately | Asset removed | No |
+| **Delete** an Asset | Moved to Files trash | Kept in **Deleted Assets** (30 days*) | Asset hidden | Yes, until purged |
+| **Delete Project** | Untouched *(or moved to Files trash if switched on)* | Kept in **Deleted Projects** (30 days*) | Closed | Yes, until purged |
+| **Archive Project** | Untouched *(or moved to Files trash if switched on)* | Kept read-only (even if files are later deleted) | Closed | Yes, anytime |
+| Move file to Files trash | In Files trash | Kept; Version marked **Missing** | Version marked Missing | Yes, restore file in Files |
+| Delete file from Files trash | Gone permanently | Deleted *(except in Deleted/Archived Projects or Deleted Assets)* | Version removed | No |
+
+*\*Default retention is 30 days; admins can configure 1–365 days.*
 
 ## When files go to the trash or are deleted for good
 
-- A file in the trash of Files makes its Version **Missing**. Its Comments stay, and restoring the file in Files brings the Version back.
-- A file deleted for good, from the trash or by emptying it, takes its Version and all of its Comments along. This holds in every Project but a deleted or archived one, and for every Asset but a deleted one: there the Version stays, Missing, with its Comments, and so it stays once the Project or Asset is restored or taken out of the archive.
-- A Folder Project whose folder is deleted for good keeps its Assets, without a folder and without Auto Intake.
+- **In the Files trash:** The Version becomes **Missing**, while its Comments stay intact. Restoring the file in Files brings the Version right back.
+- **Permanently deleted from Files:** Removes the Version and its Comments — **except** inside a Deleted Project, Archived Project, or Deleted Asset, where the Version stays **Missing** with its Comments preserved.
+- **Folder deleted permanently:** A Folder Project keeps its remaining Assets, turning into a regular Project without a folder or Auto Intake.
 
 ## Deleted Projects
 
-- Deleting a Project moves it to **Deleted Projects**, at the end of the Project list. It stays there for 30 days, or as many as your admin set. Its locks are lifted meanwhile, so that its files can go to the trash; restoring it locks them again.
-- A switch in the question before sends the files of its Versions to the trash of Files with it; it is off at first. What else lies in its folder stays, and so do files you may not delete, which it names. Restoring the Project does not bring the files back: restore them from the trash of Files. Should Files delete them from its trash first, their Comments stay all the same.
-- Whoever may change the Project sees it there: its Members with Manage. Once its folder is out of reach, as in the trash of Files, whoever deleted it. From there it is restored with all of its review, Versions whose files are gone as Missing, its Review Links as they were, or deleted for good at once.
-- A Project cannot be deleted while it holds an Asset you may not change; Deliver names those you can open and counts the others. Move them to another Project or remove them first, or ask whoever can.
-- While deleted, a Project still holds its files: no other Project and no Auto Intake takes them. Its Review Links are closed, and nobody is notified about it. Making its folder a Project again, or enabling one of its files, offers whoever may change the Project to restore it, or to delete it for good and start afresh.
-- Deleted for good, when its time is up or by hand, everything of the Project goes: Assets, Versions, Comments, Approvals, Drawings, attachments, Proxies, Review Links and its Reviewers. The files stay where they are in Files. A Reviewer whose Comments live on in another Project, on an Asset moved there, keeps their name there. To keep the people you worked with, save them to your address book from their menu.
+### How to delete or restore a Project
+
+1. Open the Project menu (or settings) and click **Delete Project**.
+2. Optional: turn on the switch to also move its Version files to the Files trash (off by default; unrelated folder files and files you may not delete stay untouched).
+3. To restore or purge early, open **Deleted Projects** at the bottom of the Project list (visible to Members with **Manage**, or to whoever deleted it if its folder is no longer reachable).
+
+What to know while a Project is deleted:
+
+- **Locks & links:** File locks are lifted so files can be trashed, Review Links are closed, and notifications stop. Restoring re-enables locks and restores Review Links as they were.
+- **Files stay reserved:** No other Project or Auto Intake can pick up its files while it sits in Deleted Projects. Enabling one of its files prompts you to restore or permanently delete the old Project.
+- **Blocked deletes:** You cannot delete a Project while it holds an Asset you may not change — move or remove those Assets first.
+- **Restoring files:** Restoring a Project does not restore trashed files automatically; restore them from the Files trash. Comments survive even if Files already purged those files.
+- **Permanent deletion:** Removes all Assets, Versions, Comments, Approvals, Drawings, attachments, Proxies, Review Links and Reviewers. Your files in Files stay untouched. *(Save external Reviewers to Contacts first if you want to keep their addresses.)*
 
 ## Deleted Assets
 
-- **Delete** on an Asset moves its files to the trash of Files and the Asset with its Comments, Drawings and Approvals to **Deleted Assets** of its Project, reached at the end of the Project's Assets, right where you deleted it, and from the Project's menu in the Project list. It stays there as long as Deleted Projects do. **Remove** takes an Asset out of Deliver without touching its files, and deletes its review at once.
-- Whoever manages the Project restores it there, in No Project whoever enabled it: it comes back to its Project with all of its review, and its files come back from your trash of Files while they are still there. A Version whose file is gone for good stays Missing with its Comments; a file that went to somebody else's trash comes back when they restore it.
-- Meanwhile nothing shows the Asset or tells of it, not even its Review Links. A file of it you restore by hand in Files waits for its Asset: restore the Asset under Deleted Assets.
-- Deleted for good, by hand or when its time is up, its review goes; its files stay where they are. A Deleted Project keeps its Deleted Assets, and takes them along when it goes for good. An Archived Project's Deleted Assets are restored only once it is unarchived, but their time runs on in the archive.
+- **Delete vs. Remove:** **Delete** moves the Asset's files to the Files trash and puts the Asset with its review data into **Deleted Assets** (at the bottom of the Project's Asset list or via the Project menu). **Remove from Project** (or **Remove from Deliver** in No Project) drops the Asset and its review immediately without touching Files.
+- **Restoring:** Members with **Manage** (or whoever enabled it in No Project) can restore it with all Comments, Drawings, Approvals and its files from their Files trash. Files in someone else's trash return when that person restores them; permanently gone files stay **Missing** with their Comments.
+- **Restoring a file manually in Files:** Wait until you also restore the Asset under **Deleted Assets** so it reappears in the Project.
+- **Inside Deleted or Archived Projects:** A Deleted Project takes its Deleted Assets along when purged. In an Archived Project, Deleted Assets can only be restored after unarchiving, though their retention timer keeps running.
 
 ## Archived Projects
 
-- Archiving a Project, in its menu or its settings, moves it to **Archived Projects** under the Project list. Everyone who sees it can still open it, but nobody can comment, approve, upload or change anything there. Its Review Links are closed and nobody is notified about it. Its files stay locked, except those sent to the trash with it.
-- Whoever may delete a Project may archive it and unarchive it. Unarchiving asks first; afterwards the Project is as before, but its Review Links stay paused until someone with Share switches them on.
-- As when deleting, a switch sends the files of its Versions to the trash of Files. Comments and Approvals stay even when the files are deleted for good, and so do the Thumbnail Strip and the Waveform: the Review view then shows the strip's picture at each Comment.
-- Its Proxies are deleted after 30 days and made again when it is unarchived.
+Archive finished Projects to keep a permanent read-only record of Comments and Approvals — even if you later free up disk space by deleting the video files.
+
+1. Open the Project menu or settings and click **Archive Project**.
+2. Optional: switch on moving its Version files to the Files trash.
+3. Find archived work under **Archived Projects** below the Project list.
+
+While a Project is archived:
+
+- **Read-only:** Everyone with access can open and read it, but nobody can comment, approve, upload or edit. Review Links are closed and notifications stop.
+- **File locks stay on:** Archived files remain locked, except any moved to the Files trash.
+- **Outlasts deleted files:** Comments, Approvals, Thumbnail Strips and Waveforms stay even after the media files are deleted permanently — the Review view shows the strip's still at each Comment.
+- **Proxies:** Deleted automatically after 30 days to save space and regenerated if you unarchive.
+- **Unarchiving:** Anyone allowed to delete the Project can unarchive it. Afterwards everything works as before, except Review Links stay paused until someone with **Share** turns them back on.
 
 ## When an account is deleted
 
-- A Folder Project the account made passes to whoever owns the folder.
-- Any other Project it made is deleted for good at once, since nobody else could restore it.
-- Its Comments, Approvals and Reactions elsewhere stay, by a Deleted user.
+- **Folder Projects** created by that account transfer to the folder's owner.
+- **Other Projects** created by that account are deleted permanently right away.
+- **Comments, Approvals and Reactions** in other Projects remain, attributed to a Deleted user.

@@ -1,15 +1,20 @@
 # On a phone
 
-Deliver works in the browser of a phone or tablet, and as a web app on its home screen; the official Nextcloud app brings its notifications.
+Deliver works in any mobile browser and installs as a web app on iOS and Android; push notifications arrive through the official Nextcloud app.
 
-![Deliver on a phone: a Project as a list, the Review view, an Asset's menu and the display options](../screenshots/phone.png "A Project, the Review view, an Asset's menu and the display options on a phone.")
+![Deliver on a phone: a Project as a list, the Review view, an Asset's menu and the display options](../screenshots/phone.png "A Project, the Review view, an Asset's menu and display options on a phone.")
 
-## Playing
+## Controls at a glance
 
-For video and audio, Play stands under the bar beside the time and the length. Skipping ten seconds and single Frames are in the ⋯ menu in the same row; it stays open while you step.
+| Action | How on a phone |
+| --- | --- |
+| Play or pause | Tap **Play** under the timeline bar (beside time and duration) |
+| Step by Frame or ±10 s | Open the **⋯** menu in the same row — it stays open while you tap repeatedly |
+| Scrub quickly | Drag quickly across the timeline bar |
+| Find an exact Frame | **Hold your finger still** on the bar to open a zoomed loupe (1/10th of the track, up to 1 min), slide to the spot, then lift |
+| Audio Waveform gestures | See [Reviewing audio on a phone](./audio.md#on-a-phone) |
 
-## Finding a place
+## Install as a web app
 
-To find a place exactly, hold your finger still on the bar for a moment: a zoomed section of it opens above, a tenth of the piece and at most a minute, with its time at either end. Move your finger to go through it; let go to stay there. A quick drag still goes through the whole piece.
-
-How the Waveform of an audio Version takes your fingers is under [Reviewing audio](./audio.md#on-a-phone).
+- **Home screen:** Use your browser's *Add to Home Screen* action to launch Deliver fullscreen without browser bars.
+- **Notifications:** Install the official Nextcloud mobile app and sign in to receive push notifications for Comments, Mentions and Due Dates.

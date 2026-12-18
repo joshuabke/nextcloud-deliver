@@ -26,6 +26,7 @@ const adminItems = [...fs.readFileSync(path.join(srcDir, 'admin.md'), 'utf8').ma
 
 const guide = [
 	{ text: 'Getting started', link: '/guide/' },
+	{ text: 'Reviewing & exporting', link: '/guide/reviewing' },
 	{ text: 'Deliver and Files', link: '/guide/files' },
 	{ text: 'Review Links', link: '/guide/review-links' },
 	{ text: 'Reviewing audio', link: '/guide/audio' },
