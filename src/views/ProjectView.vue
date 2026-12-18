@@ -1154,7 +1154,7 @@ function dropped(event) {
 			<DeletedAssetsDialog
 				v-if="deletedOpen"
 				:project="project"
-				@changed="store.fetch(props.id)"
+				@changed="store.fetch(props.id).catch(() => {})"
 				@close="deletedOpen = false" />
 			<input
 				ref="versionInput"

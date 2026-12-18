@@ -581,7 +581,7 @@ OC.L10N.register(
 		"This browser has no room for the Proxy: {size} MB more are needed on this computer.": "Dieser Browser hat keinen Platz für den Proxy: Auf diesem Computer fehlen noch {size} MB.",
 		"This device cannot make Proxies.": "Dieses Gerät kann keine Proxies erzeugen.",
 		"This file belongs to a Project you may not change": "Diese Datei gehört zu einem Projekt, das Sie nicht ändern dürfen",
-		"This file belongs to a deleted Asset. Restore it under Deleted Assets in the menu of its Project, or delete it for good there.": "Diese Datei gehört zu einem gelöschten Asset. Stellen Sie es unter „Gelöschte Assets“ im Menü seines Projekts wieder her oder löschen Sie es dort endgültig.",
+		"This file belongs to a deleted Asset. Restore it under Deleted Assets at the end of its Project or in its menu in the Project list, or delete it for good there.": "Diese Datei gehört zu einem gelöschten Asset. Stellen Sie es unter „Gelöschte Assets“ am Ende seines Projekts oder in seinem Menü in der Projektliste wieder her oder löschen Sie es dort endgültig.",
 		"This file belongs to an archived Project. Unarchive the Project first.": "Diese Datei gehört zu einem archivierten Projekt. Holen Sie das Projekt zuerst aus dem Archiv.",
 		"This file is in review in a Project.": "Diese Datei ist in einem Projekt im Review.",
 		"This file is inside a Project you may not change": "Diese Datei liegt in einem Projekt, das Sie nicht ändern dürfen",
