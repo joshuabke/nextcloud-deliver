@@ -10,6 +10,7 @@ import captionsIcon from '@mdi/svg/svg/closed-caption-outline.svg?raw'
 import settingsIcon from '@mdi/svg/svg/cog-outline.svg?raw'
 import compareIcon from '@mdi/svg/svg/compare.svg?raw'
 import removeIcon from '@mdi/svg/svg/delete-outline.svg?raw'
+import restoreIcon from '@mdi/svg/svg/delete-restore.svg?raw'
 import downloadIcon from '@mdi/svg/svg/download.svg?raw'
 import notUpIcon from '@mdi/svg/svg/eye-off-outline.svg?raw'
 import addIcon from '@mdi/svg/svg/eye-plus-outline.svg?raw'
@@ -46,6 +47,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import AssetCard from '../components/AssetCard.vue'
 import CaptionsDialog from '../components/CaptionsDialog.vue'
 import ContextMenu from '../components/ContextMenu.vue'
+import DeletedAssetsDialog from '../components/DeletedAssetsDialog.vue'
 import DeliverDialog from '../components/DeliverDialog.vue'
 import DueDateDialog from '../components/DueDateDialog.vue'
 import FilterBar from '../components/FilterBar.vue'
@@ -81,6 +83,8 @@ const store = useProjectsStore()
 const router = useRouter()
 const error = ref(null)
 const settingsOpen = ref(false)
+/** Whether its Deleted Assets are open, from the end of the Asset list (story 202) */
+const deletedOpen = ref(false)
 /** On a phone the header keeps icons; the search opens as a row of its own (story 109) */
 const isMobile = useIsMobile()
 const searchOpen = ref(false)
@@ -886,8 +890,8 @@ async function deleteFiles(assets) {
 	const confirmed = await confirmRemoval(
 		n('deliver', 'Delete this Asset?', 'Delete %n Assets?', assets.length),
 		assets.every(allMissing)
-			? n('deliver', 'Its files are in the trash of Files already. It goes to Deleted Assets in the menu of the Project in the Project list, from where it can be restored with its Comments until it is deleted for good.', 'Their files are in the trash of Files already. They go to Deleted Assets in the menu of the Project in the Project list, from where they can be restored with their Comments until they are deleted for good.', assets.length)
-			: n('deliver', 'The files of all its Versions go to the trash of Files. It goes to Deleted Assets in the menu of the Project in the Project list, from where it can be restored with its files and Comments until it is deleted for good.', 'The files of all their Versions go to the trash of Files. They go to Deleted Assets in the menu of the Project in the Project list, from where they can be restored with their files and Comments until they are deleted for good.', assets.length),
+			? n('deliver', 'Its files are in the trash of Files already. It goes to Deleted Assets at the end of this page, from where it can be restored with its Comments until it is deleted for good.', 'Their files are in the trash of Files already. They go to Deleted Assets at the end of this page, from where they can be restored with their Comments until they are deleted for good.', assets.length)
+			: n('deliver', 'The files of all its Versions go to the trash of Files. It goes to Deleted Assets at the end of this page, from where it can be restored with its files and Comments until it is deleted for good.', 'The files of all their Versions go to the trash of Files. They go to Deleted Assets at the end of this page, from where they can be restored with their files and Comments until they are deleted for good.', assets.length),
 		t('deliver', 'Delete'),
 	)
 	if (confirmed) {
@@ -1136,6 +1140,22 @@ function dropped(event) {
 						@menu="openFileMenu($event, file)" />
 				</ul>
 			</section>
+			<!-- Where a Member looks right after deleting one: the end of the Assets, as Deleted Projects end the Project list -->
+			<NcButton
+				v-if="project.deletedAssets"
+				class="deliver-project__deleted"
+				variant="tertiary"
+				@click="deletedOpen = true">
+				<template #icon>
+					<NcIconSvgWrapper :svg="restoreIcon" />
+				</template>
+				{{ t('deliver', 'Deleted Assets ({count})', { count: project.deletedAssets }) }}
+			</NcButton>
+			<DeletedAssetsDialog
+				v-if="deletedOpen"
+				:project="project"
+				@changed="store.fetch(props.id).catch(() => {})"
+				@close="deletedOpen = false" />
 			<input
 				ref="versionInput"
 				type="file"
@@ -1441,6 +1461,10 @@ function dropped(event) {
 	border-radius: var(--border-radius-large);
 	padding-block: var(--default-grid-baseline);
 	min-height: calc(var(--default-clickable-area) + 2 * var(--default-grid-baseline));
+}
+
+.deliver-project__deleted {
+	align-self: flex-start;
 }
 
 .deliver-project__hint {

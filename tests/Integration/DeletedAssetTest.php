@@ -108,6 +108,7 @@ class DeletedAssetTest extends TestCase {
 		self::assertSame(404, $visitor->call('GET', "/api/context?versionId={$v2['id']}&r={$leon['key']}")['status'], 'nor on a Review Link');
 		$listedProject = array_column($this->nc->ocs('GET', '/projects')['data'], null, 'id')[$projectId];
 		self::assertSame([1, 1], [$listedProject['deletedAssets'], $listedProject['activity']['assets']], 'counted apart, for the menu of the Project');
+		self::assertSame(1, $this->nc->ocs('GET', "/projects/$projectId")['data']['deletedAssets'], 'and for the end of the Project, where it was deleted');
 
 		$listed = $this->deleted($projectId)['cut'] ?? null;
 		self::assertNotNull($listed, 'listed under Deleted Assets of its Project');
@@ -216,6 +217,7 @@ class DeletedAssetTest extends TestCase {
 		// An Archived Project is read only, its Deleted Assets too
 		self::assertSame(200, $this->nc->ocs('POST', "/projects/$projectId/archive")['status']);
 		self::assertSame(403, $this->nc->ocs('GET', "/projects/$projectId/deleted-assets")['status']);
+		self::assertSame(0, $this->nc->ocs('GET', "/projects/$projectId")['data']['deletedAssets'], 'nor offered at its end');
 		self::assertSame(404, $this->nc->ocs('POST', "/deleted-assets/{$cut['id']}/restore")['status']);
 		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/$projectId/archive")['status']);
 

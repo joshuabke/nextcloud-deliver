@@ -173,6 +173,8 @@ class ProjectService {
 				'davHome' => $this->davHome($uid),
 				'assets' => $this->assetTree($stacks, null, null, $home, $uid),
 				'notEnabled' => [],
+				// At the end of its Assets, as under the Project's menu in the Project list (story 202)
+				'deletedAssets' => $this->deletedAssetCounts($uid)[self::NONE] ?? 0,
 			];
 		}
 		[$project, $folder] = $this->visible($uid, $id);
@@ -182,7 +184,8 @@ class ProjectService {
 		$this->settleMissing($this->versions->findByProject($project->getId()));
 		$stacks = $this->visibleStacks($project, $uid, $home);
 		$manages = $this->mayEdit($project, $folder, $uid);
-		return $this->serialize($project, $folder, $uid) + [
+		$serialized = $this->serialize($project, $folder, $uid);
+		return $serialized + [
 			'muted' => $this->mutes->isMuted($project->getId(), $uid),
 			'davHome' => $this->davHome($uid),
 			'assets' => $this->assetTree($stacks, $project, $folder, $home, $uid),
@@ -195,6 +198,7 @@ class ProjectService {
 				// Adding it for review takes Files' write access and Manage
 				'canAdd' => Access::canWrite($file) && $manages,
 			], $this->looseFiles($project, $folder)),
+			'deletedAssets' => $serialized['manages'] ? $this->deletedAssetCounts($uid)[$project->getId()] ?? 0 : 0,
 		];
 	}
 
@@ -1436,7 +1440,7 @@ class ProjectService {
 		$projectId = $version?->getProjectId();
 		// Restored by hand from the trash of Files, it waits for its Asset's restore (story 202)
 		if ($version !== null && !$this->projects->isDeleted($projectId) && $this->assets->isDeleted($version->getAssetId())) {
-			throw new ProjectConflictException($this->l->t('This file belongs to a deleted Asset. Restore it under Deleted Assets in the menu of its Project, or delete it for good there.'));
+			throw new ProjectConflictException($this->l->t('This file belongs to a deleted Asset. Restore it under Deleted Assets at the end of its Project or in its menu in the Project list, or delete it for good there.'));
 		}
 		if ($this->projects->isArchived($projectId) && !$this->projects->isDeleted($projectId)) {
 			throw new ProjectConflictException($this->l->t('This file belongs to an archived Project. Unarchive the Project first.'));

@@ -581,7 +581,7 @@ OC.L10N.register(
 		"This browser has no room for the Proxy: {size} MB more are needed on this computer.": "Dieser Browser hat keinen Platz für den Proxy: Auf diesem Computer fehlen noch {size} MB.",
 		"This device cannot make Proxies.": "Dieses Gerät kann keine Proxies erzeugen.",
 		"This file belongs to a Project you may not change": "Diese Datei gehört zu einem Projekt, das Sie nicht ändern dürfen",
-		"This file belongs to a deleted Asset. Restore it under Deleted Assets in the menu of its Project, or delete it for good there.": "Diese Datei gehört zu einem gelöschten Asset. Stellen Sie es unter „Gelöschte Assets“ im Menü seines Projekts wieder her oder löschen Sie es dort endgültig.",
+		"This file belongs to a deleted Asset. Restore it under Deleted Assets at the end of its Project or in its menu in the Project list, or delete it for good there.": "Diese Datei gehört zu einem gelöschten Asset. Stellen Sie es unter „Gelöschte Assets“ am Ende seines Projekts oder in seinem Menü in der Projektliste wieder her oder löschen Sie es dort endgültig.",
 		"This file belongs to an archived Project. Unarchive the Project first.": "Diese Datei gehört zu einem archivierten Projekt. Holen Sie das Projekt zuerst aus dem Archiv.",
 		"This file is in review in a Project.": "Diese Datei ist in einem Projekt im Review.",
 		"This file is inside a Project you may not change": "Diese Datei liegt in einem Projekt, das Sie nicht ändern dürfen",
@@ -794,9 +794,9 @@ OC.L10N.register(
 			"Seine Kommentare und Versionen werden gelöscht. Die Dateien selbst bleiben unberührt.",
 			"Ihre Kommentare und Versionen werden gelöscht. Die Dateien selbst bleiben unberührt."
 		],
-		"_Its files are in the trash of Files already. It goes to Deleted Assets in the menu of the Project in the Project list, from where it can be restored with its Comments until it is deleted for good._::_Their files are in the trash of Files already. They go to Deleted Assets in the menu of the Project in the Project list, from where they can be restored with their Comments until they are deleted for good._": [
-			"Seine Dateien liegen schon im Papierkorb von Dateien. Es kommt zu den gelöschten Assets im Menü des Projekts in der Projektliste, von wo es sich mit seinen Kommentaren wiederherstellen lässt, bis es endgültig gelöscht wird.",
-			"Ihre Dateien liegen schon im Papierkorb von Dateien. Sie kommen zu den gelöschten Assets im Menü des Projekts in der Projektliste, von wo sie sich mit ihren Kommentaren wiederherstellen lassen, bis sie endgültig gelöscht werden."
+		"_Its files are in the trash of Files already. It goes to Deleted Assets at the end of this page, from where it can be restored with its Comments until it is deleted for good._::_Their files are in the trash of Files already. They go to Deleted Assets at the end of this page, from where they can be restored with their Comments until they are deleted for good._": [
+			"Seine Dateien liegen schon im Papierkorb von Dateien. Es kommt zu den gelöschten Assets am Ende dieser Seite, von wo es sich mit seinen Kommentaren wiederherstellen lässt, bis es endgültig gelöscht wird.",
+			"Ihre Dateien liegen schon im Papierkorb von Dateien. Sie kommen zu den gelöschten Assets am Ende dieser Seite, von wo sie sich mit ihren Kommentaren wiederherstellen lassen, bis sie endgültig gelöscht werden."
 		],
 		"_Move %n Asset to another Project_::_Move %n Assets to another Project_": [
 			"%n Asset in ein anderes Projekt verschieben",
@@ -818,9 +818,9 @@ OC.L10N.register(
 			"Dieses Asset aus dem Projekt entfernen?",
 			"%n Assets aus dem Projekt entfernen?"
 		],
-		"_The files of all its Versions go to the trash of Files. It goes to Deleted Assets in the menu of the Project in the Project list, from where it can be restored with its files and Comments until it is deleted for good._::_The files of all their Versions go to the trash of Files. They go to Deleted Assets in the menu of the Project in the Project list, from where they can be restored with their files and Comments until they are deleted for good._": [
-			"Die Dateien aller seiner Versionen kommen in den Papierkorb von Dateien. Es kommt zu den gelöschten Assets im Menü des Projekts in der Projektliste, von wo es sich mit seinen Dateien und Kommentaren wiederherstellen lässt, bis es endgültig gelöscht wird.",
-			"Die Dateien aller ihrer Versionen kommen in den Papierkorb von Dateien. Sie kommen zu den gelöschten Assets im Menü des Projekts in der Projektliste, von wo sie sich mit ihren Dateien und Kommentaren wiederherstellen lassen, bis sie endgültig gelöscht werden."
+		"_The files of all its Versions go to the trash of Files. It goes to Deleted Assets at the end of this page, from where it can be restored with its files and Comments until it is deleted for good._::_The files of all their Versions go to the trash of Files. They go to Deleted Assets at the end of this page, from where they can be restored with their files and Comments until they are deleted for good._": [
+			"Die Dateien aller seiner Versionen kommen in den Papierkorb von Dateien. Es kommt zu den gelöschten Assets am Ende dieser Seite, von wo es sich mit seinen Dateien und Kommentaren wiederherstellen lässt, bis es endgültig gelöscht wird.",
+			"Die Dateien aller ihrer Versionen kommen in den Papierkorb von Dateien. Sie kommen zu den gelöschten Assets am Ende dieser Seite, von wo sie sich mit ihren Dateien und Kommentaren wiederherstellen lassen, bis sie endgültig gelöscht werden."
 		],
 		"before the overwrite on {date}": "vor dem Überschreiben am {date}",
 		"downloaded": "hat heruntergeladen:",
