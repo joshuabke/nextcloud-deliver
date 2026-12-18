@@ -62,7 +62,7 @@ test.describe('Comment list', () => {
 			await page.getByRole('button', { name: 'Sort by: In timeline order' }).click()
 			await page.getByRole('menuitemradio', { name: 'Newest first' }).click()
 			await expect.poll(() => shown(page)).toEqual(['overall fine', 'between us', 'late', 'early'])
-			// The order holds while the view is open
+			// A reload brings the default order back: it is not remembered
 			await page.reload()
 
 			// Both on/offs in the filter's menu, for a Member
@@ -107,6 +107,16 @@ test.describe('Comment list', () => {
 			await page.goto(`/apps/deliver/versions/${version}?comment=${late.id}`)
 			await expect(fold(page, 'On the timeline')).toHaveAttribute('aria-expanded', 'true')
 			await expect(page.locator('.deliver-comment--selected')).toContainText('late')
+			// Reply on a circle's card unfolds the group and opens the Comment's Reply field there
+			await fold(page, 'On the timeline').click()
+			await expect.poll(() => shown(page)).toEqual(['overall fine', 'sound too low'])
+			await page.getByRole('button', { name: 'Comment by deliver-e2e at 00:00:00:10' }).focus()
+			await page.keyboard.press('Enter')
+			const card = page.getByRole('dialog', { name: /^Comment #/ })
+			await expect(card).toContainText('early')
+			await card.getByRole('button', { name: 'Reply' }).click()
+			await expect(fold(page, 'On the timeline')).toHaveAttribute('aria-expanded', 'true')
+			await expect(page.locator('.deliver-comment').filter({ hasText: 'early' }).locator('textarea')).toBeFocused()
 
 			// On a phone the same on/offs in the filter's sheet
 			const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
