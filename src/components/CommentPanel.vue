@@ -20,7 +20,7 @@ import CommentItem from './CommentItem.vue'
 import ContextMenu from './ContextMenu.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import SortMenu from './SortMenu.vue'
-import { COMMENT_SORTS, commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, SHOW_LABELS, sortComments } from '../lib/commentFilter.js'
+import { COMMENT_SORTS, commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, pickShow, SHOW_LABELS, showTicked, sortComments } from '../lib/commentFilter.js'
 import { commentGroups, groupOf, readFolded, writeFolded } from '../lib/commentGroups.js'
 import { t } from '../lib/l10n.js'
 import { useCommentsStore } from '../store/comments.js'
@@ -73,7 +73,7 @@ function togglePerson(key) {
 /** On a phone the filter opens as a sheet from below (#343); the state's choices close it, the rest are on/off and leave it open */
 const filterOpen = ref(false)
 const filterItems = computed(() => [
-	...Object.entries(SHOW_LABELS).map(([id, label]) => ({ label, checked: filter.value.show === id, action: () => { filter.value.show = id } })),
+	...Object.entries(SHOW_LABELS).map(([id, label]) => ({ label, checked: showTicked(filter.value, id, store.threads), action: () => { filter.value = pickShow(filter.value, id) } })),
 	{ label: t('deliver', 'With attachments'), icon: attachmentIcon, group: 'kinds', checked: filter.value.attachments, keepOpen: true, action: () => { filter.value.attachments = !filter.value.attachments } },
 	{ label: t('deliver', 'With a drawing'), icon: drawingIcon, checked: filter.value.drawing, keepOpen: true, action: () => { filter.value.drawing = !filter.value.drawing } },
 	offersWhole.value && { label: t('deliver', 'Whole Asset'), icon: wholeIcon, checked: filter.value.whole, keepOpen: true, action: () => { filter.value.whole = !filter.value.whole } },
@@ -265,10 +265,10 @@ function claim() {
 				<NcActionButton
 					v-for="(label, id) in SHOW_LABELS"
 					:key="id"
-					:modelValue="filter.show === id"
+					:modelValue="showTicked(filter, id, store.threads)"
 					type="radio"
 					closeAfterClick
-					@click="filter.show = id">
+					@click="filter = pickShow(filter, id)">
 					{{ label }}
 				</NcActionButton>
 				<NcActionSeparator />

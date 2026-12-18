@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, personKey, sortComments } from './commentFilter.js'
+import { commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, personKey, pickShow, showTicked, sortComments } from './commentFilter.js'
 
 const anna = { type: 'user', id: 'anna', name: 'Anna' }
 const bea = { type: 'reviewer', id: 7, name: 'Bea' }
@@ -85,6 +85,28 @@ describe('the Comment list filter', () => {
 		expect(filterName({ ...NO_FILTER, show: 'open', whole: true, internal: true }, more)).toBe('Unresolved, Whole Asset, Internal')
 		expect(loosen({ ...NO_FILTER, internal: true, whole: true }, more[0], more)).toEqual(NO_FILTER)
 		expect(loosen({ ...NO_FILTER, internal: true, whole: true }, more[5], more)).toEqual({ ...NO_FILTER, internal: true })
+	})
+
+	it('ticks All Comments only while nothing narrows the list, the search aside', () => {
+		const ticked = (filter) => ['all', 'open', 'resolved'].filter((id) => showTicked(filter, id, threads))
+		expect(ticked(NO_FILTER)).toEqual(['all'])
+		expect(ticked({ ...NO_FILTER, query: 'cut' })).toEqual(['all'])
+		expect(ticked({ ...NO_FILTER, show: 'open' })).toEqual(['open'])
+		expect(ticked({ ...NO_FILTER, show: 'resolved', drawing: true })).toEqual(['resolved'])
+		for (const part of [{ attachments: true }, { drawing: true }, { whole: true }, { internal: true }, { people: [personKey(bea)] }]) {
+			expect(ticked({ ...NO_FILTER, ...part })).toEqual([])
+		}
+		// Someone picked who wrote nothing here filters nothing
+		expect(ticked({ ...NO_FILTER, people: ['user:gone'] })).toEqual(['all'])
+	})
+
+	it('takes every part but the search off for All Comments, and a ticked state back to any', () => {
+		const filter = { ...NO_FILTER, show: 'open', people: [personKey(bea), 'user:gone'], attachments: true, drawing: true, whole: true, internal: true, query: 'cut' }
+		expect(pickShow(filter, 'all')).toEqual({ ...NO_FILTER, query: 'cut' })
+		expect(pickShow(filter, 'resolved')).toEqual({ ...filter, show: 'resolved' })
+		expect(pickShow(filter, 'open')).toEqual({ ...filter, show: 'all' })
+		expect(pickShow(NO_FILTER, 'all')).toEqual(NO_FILTER)
+		expect(filter.show).toBe('open')
 	})
 
 	it('takes off only the parts that hide a Comment jumped to', () => {

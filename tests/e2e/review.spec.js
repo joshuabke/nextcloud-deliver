@@ -789,9 +789,10 @@ test.describe('Review view', () => {
 				['menuitemcheckbox', expect.stringMatching(/deliver-e2e$/)],
 				['menuitemcheckbox', expect.stringMatching(/Mara Mate$/)],
 			])
-			// The on/offs leave the menu open and combine; the count says how many of all show
+			// The on/offs leave the menu open and combine; the count says how many of all show, and All Comments is no longer ticked
 			await page.getByRole('menuitemcheckbox', { name: 'With attachments' }).click()
 			await expect.poll(() => shown(page)).toEqual(['mate with file'])
+			await expect(page.getByRole('menuitemradio', { name: 'All Comments' })).toHaveAttribute('aria-checked', 'false')
 			await expect(count(page)).toHaveText('1 of 3')
 			await page.getByRole('menuitemcheckbox', { name: 'With a drawing' }).click()
 			await expect(page.locator('.deliver-comments__empty')).toHaveText('No Comment matches.')
@@ -810,10 +811,19 @@ test.describe('Review view', () => {
 			await page.getByRole('button', { name: 'Sort by: In timeline order' }).click()
 			await page.getByRole('menuitemradio', { name: 'Author' }).click()
 			await expect.poll(() => shown(page)).toEqual(['mine plain', 'mate with file'])
+			// Unresolved joins the person; picked again it goes back to any state
 			await filter(page).click()
-			await page.getByRole('menuitemcheckbox', { name: /Mara Mate$/ }).click()
-			await page.keyboard.press('Escape')
+			await page.getByRole('menuitemradio', { name: 'Unresolved' }).click()
+			await expect(filter(page)).toHaveText('Unresolved, Mara Mate')
+			await filter(page).click()
+			await expect(page.getByRole('menuitemradio', { name: 'Unresolved' })).toHaveAttribute('aria-checked', 'true')
+			await page.getByRole('menuitemradio', { name: 'Unresolved' }).click()
+			await expect(filter(page)).toHaveText('Mara Mate')
+			// All Comments takes every part off
+			await filter(page).click()
+			await page.getByRole('menuitemradio', { name: 'All Comments' }).click()
 			await expect.poll(() => shown(page)).toEqual(['mine plain', 'mine drawn', 'mate with file'])
+			await expect(filter(page)).toHaveText('All Comments')
 			await expect(count(page)).toHaveCount(0)
 
 			// On a phone the same entries in a sheet, whose on/offs leave it open
@@ -835,11 +845,17 @@ test.describe('Review view', () => {
 			expect(onPhone.slice(0, 9)).toEqual(desktop.slice(0, 9))
 			await small.getByRole('menuitemcheckbox', { name: 'With attachments' }).tap()
 			await expect(small.getByRole('menuitemcheckbox', { name: 'With attachments' })).toHaveAttribute('aria-checked', 'true')
+			await expect(small.getByRole('menuitemradio', { name: 'All Comments' })).toHaveAttribute('aria-checked', 'false')
 			await expect(sheet).toBeVisible()
 			await small.keyboard.press('Escape')
 			await expect(sheet).toHaveCount(0)
 			await expect.poll(() => shown(small)).toEqual(['mate with file'])
 			await expect(filter(small)).toHaveText('With attachments')
+			await filter(small).tap()
+			await small.getByRole('menuitemradio', { name: 'All Comments' }).tap()
+			await expect(sheet).toHaveCount(0)
+			await expect.poll(() => shown(small)).toEqual(['mate with file', 'mine plain', 'mine drawn'])
+			await expect(filter(small)).toHaveText('All Comments')
 
 			// A Reviewer on a Review Link filters by the Members, and they by the Reviewer
 			const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}/links?format=json`)).json()).ocs.data
@@ -857,6 +873,10 @@ test.describe('Review view', () => {
 			await reviewer.getByRole('menuitemcheckbox', { name: /deliver-e2e$/ }).click()
 			await expect.poll(() => shown(reviewer)).toEqual(['from the client', 'mine plain', 'mine drawn'])
 			await expect(filter(reviewer)).toHaveText('2 people')
+			await expect(reviewer.getByRole('menuitemradio', { name: 'All Comments' })).toHaveAttribute('aria-checked', 'false')
+			await reviewer.getByRole('menuitemradio', { name: 'All Comments' }).click()
+			await expect.poll(() => shown(reviewer)).toEqual(['mate with file', 'from the client', 'mine plain', 'mine drawn'])
+			await expect(filter(reviewer)).toHaveText('All Comments')
 			await page.reload()
 			await filter(page).click()
 			await page.getByRole('menuitemcheckbox', { name: /Rita$/ }).click()
