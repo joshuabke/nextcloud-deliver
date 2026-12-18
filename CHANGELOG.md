@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.25.0 – 2026-12-18
+
+### Added
+
+- Filter Comments by person, attachments and Drawing, and sort them by author ([#404](https://github.com/joshuabke/nextcloud-deliver/pull/404)).
+- Copy a link to a Comment ([#403](https://github.com/joshuabke/nextcloud-deliver/pull/403)).
+- Download the Frame under the playhead as PNG ([#407](https://github.com/joshuabke/nextcloud-deliver/pull/407)).
+- Internal Comments that Reviewers on a Review Link never see ([#408](https://github.com/joshuabke/nextcloud-deliver/pull/408)).
+- Print a Version's Comments with a picture of each Frame ([#411](https://github.com/joshuabke/nextcloud-deliver/pull/411)).
+- Aspect ratio guides with a mask over the picture ([#405](https://github.com/joshuabke/nextcloud-deliver/pull/405)).
+- Search all Projects, Comment text included ([#412](https://github.com/joshuabke/nextcloud-deliver/pull/412)).
+- Reviewers can get their mails hourly or daily ([#414](https://github.com/joshuabke/nextcloud-deliver/pull/414)).
+- Branding for a Project's Review Links ([#416](https://github.com/joshuabke/nextcloud-deliver/pull/416)).
+- Comments about the whole Asset, without a Frame ([#417](https://github.com/joshuabke/nextcloud-deliver/pull/417)).
+- Tell of a new Version once it can be reviewed ([#420](https://github.com/joshuabke/nextcloud-deliver/pull/420)).
+- Restore a deleted Asset with its Comments ([#430](https://github.com/joshuabke/nextcloud-deliver/pull/430)).
+- Filter the Comment list by Internal and whole Asset, and fold its groups ([#432](https://github.com/joshuabke/nextcloud-deliver/pull/432)).
+- Slide the Guide's frame across the picture ([#433](https://github.com/joshuabke/nextcloud-deliver/pull/433)).
+- Edit a Project's Review Link look live, with a tinted gradient background ([#434](https://github.com/joshuabke/nextcloud-deliver/pull/434)).
+- Download a Frame at the original's full size ([#435](https://github.com/joshuabke/nextcloud-deliver/pull/435)).
+
+### Fixed
+
+- Compare forgetting its Range while a side is still being processed ([#424](https://github.com/joshuabke/nextcloud-deliver/pull/424)).
+- Range chip covering the timecode on a narrow player ([#427](https://github.com/joshuabke/nextcloud-deliver/pull/427)).
+- Comment numbers differing between Members and Reviewers ([#428](https://github.com/joshuabke/nextcloud-deliver/pull/428)).
+- Deleted Assets hard to find ([#431](https://github.com/joshuabke/nextcloud-deliver/pull/431)).
+- "All Comments" staying ticked while the list is filtered ([#436](https://github.com/joshuabke/nextcloud-deliver/pull/436)).
+
 ## 0.24.1 – 2026-12-16
 
 - Download all on a Review Link giving a TAR on a Mac ([#392](https://github.com/joshuabke/nextcloud-deliver/pull/392)).
