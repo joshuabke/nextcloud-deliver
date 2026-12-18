@@ -881,7 +881,8 @@ test.describe('Review view', () => {
 			await page.goto(`/apps/deliver/versions/${version}`)
 			await expect.poll(() => shown(page)).toEqual(['on the first frame'])
 			await expect(headings(page)).resolves.toEqual([])
-			const whole = page.getByRole('button', { name: 'About the whole Asset' })
+			// The switch in the Comment field, not the list's heading of the same name, which folds its group away
+			const whole = page.locator('.deliver-comments__form').getByRole('button', { name: 'About the whole Asset' })
 			await whole.click()
 			await expect(page.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
 			await expect(page.getByRole('button', { name: 'Start a Range here' })).toHaveCount(0)

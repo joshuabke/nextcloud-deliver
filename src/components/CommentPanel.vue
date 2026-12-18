@@ -365,7 +365,8 @@ function claim() {
 							class="deliver-comments__chevron"
 							:class="{ 'deliver-comments__chevron--open': !group.folded }"
 							:svg="chevronIcon"
-							:size="16" />
+							:size="16"
+							inline />
 						{{ group.heading }}
 						<span v-if="group.folded" class="deliver-comments__group-count">{{ group.count }}</span>
 					</button>
@@ -553,13 +554,13 @@ function claim() {
 }
 
 /* Where both groups are there, a heading folds its group away and back: the whole row, without a button's look */
-.deliver-comments__fold {
+.deliver-comments__group .deliver-comments__fold {
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
 	min-height: 0;
 	margin: 0 0 0 -4px;
-	padding: 2px 4px;
+	padding: 2px 6px 2px 2px;
 	border: none;
 	border-radius: var(--border-radius);
 	background: none;

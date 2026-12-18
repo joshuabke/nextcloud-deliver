@@ -62,8 +62,8 @@ test.describe('Comment list', () => {
 			await page.getByRole('button', { name: 'Sort by: In timeline order' }).click()
 			await page.getByRole('menuitemradio', { name: 'Newest first' }).click()
 			await expect.poll(() => shown(page)).toEqual(['overall fine', 'between us', 'late', 'early'])
-			await page.getByRole('button', { name: 'Sort by: Newest first' }).click()
-			await page.getByRole('menuitemradio', { name: 'In timeline order' }).click()
+			// The order holds while the view is open
+			await page.reload()
 
 			// Both on/offs in the filter's menu, for a Member
 			await filter(page).click()
