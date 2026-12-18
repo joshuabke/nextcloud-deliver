@@ -3,8 +3,9 @@ import { aboutWholeAsset } from './merge.js'
 
 /**
  * The filter and the order of the Comment list (stories 35, 38, 193): which
- * Comments it shows by state, by who took part, by attachments, by Drawing
- * and by the search's words, all together, and how it orders them.
+ * Comments it shows by state, by who took part, by attachments, by Drawing,
+ * by being about the whole Asset or Internal, and by the search's words, all
+ * together, and how it orders them.
  */
 
 /** The states the list can show, everything by default */
@@ -15,7 +16,7 @@ export const SHOW_LABELS = {
 }
 
 /** The list as it opens: every Comment */
-export const NO_FILTER = Object.freeze({ show: 'all', people: [], attachments: false, drawing: false, query: '' })
+export const NO_FILTER = Object.freeze({ show: 'all', people: [], attachments: false, drawing: false, whole: false, internal: false, query: '' })
 
 /** The orders of the list, by Frame by default */
 export const COMMENT_SORTS = [
@@ -87,6 +88,9 @@ function verdict(thread, filter, people) {
 		people: people.length === 0 || parts.some((part) => people.includes(personKey(part.author))),
 		attachments: !filter.attachments || parts.some((part) => part.attachments?.length > 0),
 		drawing: !filter.drawing || parts.some((part) => part.annotation?.length > 0),
+		// Both belong to the thread: its Replies sit where it sits and take Internal from it (stories 195, 196)
+		whole: !filter.whole || aboutWholeAsset(thread),
+		internal: !filter.internal || thread.internal === true,
 		query: words === '' || parts.some((part) => (part.body + ' ' + part.author.name).toLocaleLowerCase().includes(words)),
 	}
 }
@@ -124,7 +128,7 @@ export function loosen(filter, thread, threads) {
  * @return {boolean} whether any part of it, the search aside, narrows the list
  */
 export function filtering(filter, threads) {
-	return filter.show !== 'all' || filter.attachments || filter.drawing || pickedHere(filter, threads).length > 0
+	return filter.show !== 'all' || filter.attachments || filter.drawing || filter.whole || filter.internal || pickedHere(filter, threads).length > 0
 }
 
 /**
@@ -140,6 +144,8 @@ export function filterName(filter, threads) {
 		names.length === 1 ? names[0] : names.length > 1 ? n('deliver', '%n person', '%n people', names.length) : null,
 		filter.attachments ? t('deliver', 'With attachments') : null,
 		filter.drawing ? t('deliver', 'With a drawing') : null,
+		filter.whole ? t('deliver', 'Whole Asset') : null,
+		filter.internal ? t('deliver', 'Internal') : null,
 	].filter(Boolean)
 	return parts.length ? parts.join(', ') : SHOW_LABELS.all
 }
