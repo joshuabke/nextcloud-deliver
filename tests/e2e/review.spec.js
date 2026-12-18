@@ -2,8 +2,9 @@ import { chromium, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import { DOUBLE_TAP_MS } from '../../src/lib/gestures.js'
-import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B, TAKE } from './fixtures.js'
+import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, FRAME_MASTER, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B, TAKE } from './fixtures.js'
 
 const URL = process.env.DELIVER_TEST_URL ?? 'http://localhost:8080'
 const ADMIN = process.env.DELIVER_TEST_USER ?? 'admin'
@@ -2005,38 +2006,9 @@ test.describe('Review view', () => {
 		const version = project.ocs.data.assets[0].versions[0].id
 		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}/links?format=json`)).json()).ocs.data
 		// The Frames ffmpeg decodes from the same file, to tell which one the browser took
-		const decoded = (frame) => execFileSync('docker', ['compose', 'exec', '-T', '-w', '/var/www/html/custom_apps/deliver', 'nextcloud', 'ffmpeg', '-loglevel', 'error', '-i', 'tests/e2e/media/clip-25fps.webm', '-vf', `select=eq(n\\,${frame})`, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-']).toString('base64')
-		/** Keeps every picture the page hands to a download, to read it back */
-		const keep = (on) => on.evaluate(() => {
-			const make = URL.createObjectURL
-			window.deliverPictures = []
-			URL.createObjectURL = (blob) => {
-				window.deliverPictures.push(blob)
-				return make.call(URL, blob)
-			}
-		})
-		/** The kept picture: its type, its size and how far it is from each of the given PNGs, by pixel */
-		const compare = (on, references) => on.evaluate(async (pngs) => {
-			const pixels = async (blob) => {
-				const bitmap = await createImageBitmap(blob)
-				const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-				const context = canvas.getContext('2d')
-				context.drawImage(bitmap, 0, 0)
-				return { size: [bitmap.width, bitmap.height], data: context.getImageData(0, 0, bitmap.width, bitmap.height).data }
-			}
-			const picture = window.deliverPictures.at(-1)
-			const mine = await pixels(picture)
-			const apart = []
-			for (const png of pngs) {
-				const other = await pixels(new Blob([Uint8Array.from(atob(png), (char) => char.charCodeAt(0))], { type: 'image/png' }))
-				let sum = 0
-				for (let i = 0; i < mine.data.length; i++) {
-					sum += Math.abs(mine.data[i] - other.data[i])
-				}
-				apart.push(sum / mine.data.length)
-			}
-			return { type: picture.type, size: mine.size, apart }
-		}, references)
+		const decoded = (frame) => decodedFrame(CLIP, frame)
+		const keep = keepPictures
+		const compare = comparePicture
 		try {
 			// A Member who may download: the button and Shift+S, stopped on Frame 12
 			await page.goto(`/apps/deliver/versions/${version}`)
@@ -2122,6 +2094,97 @@ test.describe('Review view', () => {
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/deleted-projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
+	test('the Frame downloads at the original\'s size while the Proxy plays: cut by the server, else read from the original by this browser, else from the Proxy (story 192)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const admin = await playwright.request.newContext({ baseURL: URL, httpCredentials: { username: ADMIN, password: ADMIN_PASSWORD, send: 'always' }, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-still-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		await api.fetch(`${dav}-proxy`, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/master.webm`, { method: 'PUT', data: readFileSync(FRAME_MASTER) })).status()).toBe(201)
+		// A smaller rendition of the same picture stands in for its Proxy, which this browser would not decode as H.264
+		expect((await api.fetch(`${dav}-proxy/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const { id } = (await created.json()).ocs.data
+		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()
+		const version = project.ocs.data.assets[0].versions[0].id
+		const decoded = (frame) => decodedFrame(FRAME_MASTER, frame)
+		const frameCalls = []
+		page.on('request', (request) => request.url().includes('/frame/') && frameCalls.push(request.url()))
+		/** The Version with the stand-in as its Proxy; without the original where no browser plays it */
+		const withProxy = async (playable) => {
+			await page.unroute(/\/api\/v1\/versions\/\d+(\?|$)/)
+			await page.route(/\/api\/v1\/versions\/\d+(\?|$)/, async (route) => {
+				const response = await route.fetch()
+				const body = await response.json()
+				for (const each of body.ocs.data.versions) {
+					each.derived.proxy = { ...each.derived.proxy, state: 'ready', url: `${dav}-proxy/clip.webm`, resolution: 180 }
+					each.playable = playable
+				}
+				await route.fulfill({ response, json: body })
+			})
+			await page.goto(`/apps/deliver/versions/${version}`)
+			const video = page.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			if (playable) {
+				await page.locator('.deliver-player__quality').click()
+				await page.getByRole('menuitemradio', { name: 'Proxy · 180p' }).click()
+			}
+			await expect.poll(() => video.evaluate((element) => [element.readyState, element.videoWidth])).toEqual([4, 320])
+			await keepPictures(page)
+			await page.locator('.deliver-review__title').click()
+			for (let i = 0; i < 12; i++) {
+				await page.keyboard.press('ArrowRight')
+			}
+			await expect(page.locator('.deliver-player__timecode')).toContainText('00:00:00:12')
+		}
+		const take = async () => {
+			const download = page.waitForEvent('download')
+			await page.keyboard.press('Shift+S')
+			expect((await download).suggestedFilename()).toBe('master_00-00-00-12.png')
+			return comparePicture(page, [11, 12, 13].map(decoded))
+		}
+		const button = page.getByRole('button', { name: 'Download the Frame as PNG (Shift+S)' })
+		try {
+			// Read by ffmpeg, so it knows the frame rate
+			await expect.poll(async () => {
+				execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+				return (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}?format=json`)).json()).ocs.data.versions[0].frameUrl
+			}, { timeout: 30_000 }).toMatch(/\/frame\/__frame__$/)
+
+			// With ffmpeg the server cuts it out of the original
+			await withProxy(true)
+			await expect(button).toHaveAttribute('title', 'Download the Frame as PNG (Shift+S)')
+			let taken = await take()
+			expect([taken.type, taken.size]).toEqual(['image/png', [640, 360]])
+			expect(taken.apart[1], 'Frame 12 itself').toBeLessThan(Math.min(taken.apart[0], taken.apart[2]))
+			expect(frameCalls).toEqual([expect.stringMatching(new RegExp(`/versions/${version}/frame/12$`))])
+
+			// Without, this browser reads it from the original it plays
+			expect((await admin.put('/ocs/v2.php/apps/deliver/api/v1/admin/settings?format=json', { data: { ffmpegPath: '/nonexistent/ffmpeg', ffprobePath: '/nonexistent/ffprobe' } })).ok()).toBe(true)
+			await withProxy(true)
+			taken = await take()
+			expect([taken.type, taken.size]).toEqual(['image/png', [640, 360]])
+			expect(taken.apart[1], 'Frame 12 itself').toBeLessThan(Math.min(taken.apart[0], taken.apart[2]))
+			expect(frameCalls).toHaveLength(1)
+
+			// Where no browser plays the original, only the Proxy is left, and the button says so
+			await withProxy(false)
+			await expect(button).toHaveAttribute('title', 'Download the Frame as PNG, at the size of the Proxy (Shift+S)')
+			taken = await take()
+			expect(taken.size).toEqual([320, 180])
+		} finally {
+			await admin.put('/ocs/v2.php/apps/deliver/api/v1/admin/settings?format=json', { data: { ffmpegPath: '', ffprobePath: '' } })
+			await page.unroute(/\/api\/v1\/versions\/\d+(\?|$)/)
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/deleted-projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.fetch(`${dav}-proxy`, { method: 'DELETE' })
+			await admin.dispose()
 			await api.dispose()
 		}
 	})
@@ -8052,6 +8115,54 @@ test.describe('Uploads without ffmpeg', () => {
  *
  * @param {import('@playwright/test').PlaywrightWorkerArgs['playwright']} playwright - to talk to the API as admin
  */
+/**
+ * A Frame as ffmpeg decodes it from a fixture, the whole file from its start
+ *
+ * @param {string} fixture - one of fixtures.js
+ * @param {number} frame - zero-based
+ * @return {string} the PNG in base64
+ */
+function decodedFrame(fixture, frame) {
+	return execFileSync('docker', ['compose', 'exec', '-T', '-w', '/var/www/html/custom_apps/deliver', 'nextcloud', 'ffmpeg', '-loglevel', 'error', '-i', `tests/e2e/media/${basename(fixture)}`, '-vf', `select=eq(n\\,${frame})`, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-']).toString('base64')
+}
+
+/** Keeps every picture the page hands to a download, to read it back */
+function keepPictures(on) {
+	return on.evaluate(() => {
+		const make = URL.createObjectURL
+		window.deliverPictures = []
+		URL.createObjectURL = (blob) => {
+			window.deliverPictures.push(blob)
+			return make.call(URL, blob)
+		}
+	})
+}
+
+/** The kept picture: its type, its size and how far it is from each of the given PNGs, by pixel */
+function comparePicture(on, references) {
+	return on.evaluate(async (pngs) => {
+		const pixels = async (blob) => {
+			const bitmap = await createImageBitmap(blob)
+			const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+			const context = canvas.getContext('2d')
+			context.drawImage(bitmap, 0, 0)
+			return { size: [bitmap.width, bitmap.height], data: context.getImageData(0, 0, bitmap.width, bitmap.height).data }
+		}
+		const picture = window.deliverPictures.at(-1)
+		const mine = await pixels(picture)
+		const apart = []
+		for (const png of pngs) {
+			const other = await pixels(new Blob([Uint8Array.from(atob(png), (char) => char.charCodeAt(0))], { type: 'image/png' }))
+			let sum = 0
+			for (let i = 0; i < mine.data.length; i++) {
+				sum += Math.abs(mine.data[i] - other.data[i])
+			}
+			apart.push(sum / mine.data.length)
+		}
+		return { type: picture.type, size: mine.size, apart }
+	}, references)
+}
+
 async function testUser(playwright) {
 	const admin = await playwright.request.newContext({
 		baseURL: URL,
