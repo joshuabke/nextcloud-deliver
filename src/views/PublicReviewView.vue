@@ -39,8 +39,8 @@ const props = defineProps({
 	versionId: { type: Number, default: null },
 	/** The link's title and description for that grid, the Reviewer this browser knows, the ZIP of all and, for a Member's preview, the way into the app */
 	link: { type: Object, default: () => ({ title: '', description: null, reviewer: null, downloadAll: null, memberUrl: null }) },
-	/** How the Project's Review Links look: accent colour, light or dark, logo (story 199) */
-	branding: { type: Object, default: () => ({ accent: null, theme: 'dark', logo: null }) },
+	/** How the Project's Review Links look: accent colour, light or dark, background, logo (story 199) */
+	branding: { type: Object, default: () => ({ accent: null, theme: 'dark', background: [], tint: 0, grain: 0, logo: null }) },
 })
 
 const store = useCommentsStore()

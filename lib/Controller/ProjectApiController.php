@@ -88,8 +88,13 @@ class ProjectApiController extends OCSController {
 		?bool $lockFiles = null,
 		?string $accent = null,
 		?string $theme = null,
+		mixed $background = null,
+		?int $tint = null,
+		?int $grain = null,
 	): Response {
-		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $accent, $theme));
+		// The look of its Review Links (story 199); the background is a list of colours, checked by Branding
+		$look = ['accent' => $accent, 'theme' => $theme, 'background' => $background, 'tint' => $tint, 'grain' => $grain];
+		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $look));
 	}
 
 	/** Gives the Project's Review Links the uploaded `file` as their logo (story 199) */

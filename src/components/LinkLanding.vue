@@ -39,6 +39,8 @@ const props = defineProps({
 	logo: { type: String, default: null },
 	/** Light, where the Project chose it; dark, like the Review view, otherwise */
 	light: { type: Boolean, default: false },
+	/** Inside the box it is put in, as the preview of a Project's look has it (story 199), rather than the whole window */
+	contained: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['open'])
@@ -132,13 +134,13 @@ function clearPicks() {
 // Another folder starts a new selection, so a ZIP holds only what is in view
 watch(folder, clearPicks)
 
-// Nextcloud's header and footer step aside, as for the Review view
-onMounted(() => document.body.classList.add('deliver-review'))
-onBeforeUnmount(() => document.body.classList.remove('deliver-review'))
+// Nextcloud's header and footer step aside, as for the Review view; a preview leaves them be
+onMounted(() => props.contained || document.body.classList.add('deliver-review'))
+onBeforeUnmount(() => props.contained || document.body.classList.remove('deliver-review'))
 </script>
 
 <template>
-	<div class="deliver-landing" :class="{ 'deliver-landing--light': light }">
+	<div class="deliver-landing" :class="{ 'deliver-landing--light': light, 'deliver-landing--contained': contained }">
 		<div class="deliver-landing__page">
 			<div v-if="link.memberUrl" class="deliver-landing__preview">
 				{{ t('deliver', 'A preview of what Reviewers see. You comment and approve in Deliver.') }}
@@ -316,10 +318,10 @@ onBeforeUnmount(() => document.body.classList.remove('deliver-review'))
 </template>
 
 <style scoped>
-/* The whole window, dark like the Review view it leads into */
+/* The whole window, dark like the Review view it leads into, on the Project's background where it has one (story 199) */
 .deliver-landing {
 	--color-main-text: #ececef;
-	--color-text-maxcontrast: #9a9aa2;
+	--color-text-maxcontrast: var(--deliver-brand-muted, #9a9aa2);
 	--color-background-hover: #2a2a30;
 	--landing-surface: #1c1c20;
 	--landing-border: #2e2e35;
@@ -329,9 +331,21 @@ onBeforeUnmount(() => document.body.classList.remove('deliver-review'))
 	inset: 0;
 	z-index: 1000;
 	overflow-y: auto;
-	background: #141416;
+	background: var(--deliver-brand-grain, none), var(--deliver-brand-gradient, #141416);
 	color: var(--color-main-text);
 	color-scheme: dark;
+}
+
+.deliver-landing--contained {
+	position: absolute;
+	z-index: auto;
+}
+
+/* The grain is a texture over the page: gone for who asks for less of that */
+@media (prefers-reduced-transparency: reduce) {
+	.deliver-landing {
+		--deliver-brand-grain: none;
+	}
 }
 
 /* Light, where the Project chose it (story 199): Nextcloud's light colours, stills still on dark */
@@ -343,7 +357,7 @@ onBeforeUnmount(() => document.body.classList.remove('deliver-review'))
 	--landing-border: var(--color-border-dark);
 	--landing-approved: #2e7d32;
 	--landing-changes: #a35400;
-	background: var(--color-main-background);
+	background: var(--deliver-brand-grain, none), var(--deliver-brand-gradient, var(--color-main-background));
 	color-scheme: light;
 }
 

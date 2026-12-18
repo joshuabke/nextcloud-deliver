@@ -250,7 +250,6 @@ body.deliver-review footer {
 	--deliver-comment: #1c1c20;
 	--deliver-comment-selected: #26262b;
 	--deliver-timecode: #6ea8ff;
-	background: var(--color-main-background);
 	color: var(--color-main-text);
 	color-scheme: dark;
 }
@@ -275,8 +274,24 @@ body.deliver-review footer {
 	padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 	flex-direction: column;
 	min-width: 0;
-	background: var(--color-main-background);
+	/* A Review Link's Project may give the page round the player a background (story 199); the player stays dark */
+	background: var(--deliver-brand-grain, none), var(--deliver-brand-gradient, var(--color-main-background));
 	color: var(--color-main-text);
+}
+
+.deliver-layout:not(.deliver-layout--light) {
+	--color-text-maxcontrast: var(--deliver-brand-muted, #9a9aa2);
+}
+
+/* The player's side dark in either look, the Project's background round it (above) */
+.deliver-layout__main {
+	background: var(--color-main-background);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.deliver-layout {
+		--deliver-brand-grain: none;
+	}
 }
 
 .deliver-layout__bar {
