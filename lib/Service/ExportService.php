@@ -16,7 +16,7 @@ use OCP\Files\IRootFolder;
  * notes, FCP7 XML for Premiere Pro, FCPXML for Final Cut Pro, CSV, and for audio a WAV with embedded
  * markers, a MIDI marker file, REAPER's marker CSV and locators in an Ableton
  * Live Set. Timecodes start at the file's embedded start unless the export
- * is zero-based.
+ * is zero-based. Internal Comments go in unless the export leaves them out (#425).
  */
 class ExportService {
 	/** Format => [MIME type, file name ending] */
@@ -46,7 +46,7 @@ class ExportService {
 	 * @throws InvalidRequestException an unknown format, or an Ableton export without a Live Set
 	 * @return array{name: string, mime: string, body?: string, path?: string} the file, as content or as a temporary file the caller deletes
 	 */
-	public function export(Viewer $viewer, Version $version, Project $project, string $format, bool $unresolvedOnly, bool $zeroBased, ?string $liveSet = null): array {
+	public function export(Viewer $viewer, Version $version, Project $project, string $format, bool $unresolvedOnly, bool $zeroBased, bool $excludeInternal, ?string $liveSet = null): array {
 		if (!$viewer->manages) {
 			throw new AccessDeniedException('Exporting needs Manage');
 		}
@@ -72,7 +72,7 @@ class ExportService {
 			'width' => $version->getWidth(),
 			'height' => $version->getHeight(),
 		];
-		$markers = self::markers($this->comments->list($viewer, $version)['comments'], $unresolvedOnly);
+		$markers = self::markers($this->comments->list($viewer, $version)['comments'], $unresolvedOnly, $excludeInternal);
 		if ($format !== 'csv') {
 			// A Comment about the whole Asset has no place on a timeline; only the CSV lists it (#398)
 			$markers = array_values(array_filter($markers, static fn (array $marker) => $marker['in'] !== null));
@@ -112,11 +112,15 @@ class ExportService {
 
 	/**
 	 * Top-level Comments in Frame order, those about the whole Asset first, each with its Replies (story 71).
+	 * Without Internal Comments, a Comment that is internal goes with its Replies, which are internal too (story 196).
 	 *
 	 * @param list<array<string, mixed>> $comments as CommentService serializes them
 	 * @return list<array{in: ?int, out: ?int, author: string, body: string, resolved: bool, replies: list<array{author: string, body: string}>}>
 	 */
-	public static function markers(array $comments, bool $unresolvedOnly): array {
+	public static function markers(array $comments, bool $unresolvedOnly, bool $excludeInternal): array {
+		if ($excludeInternal) {
+			$comments = array_filter($comments, static fn (array $comment) => !$comment['internal']);
+		}
 		$replies = [];
 		foreach ($comments as $comment) {
 			if ($comment['parentId'] !== null) {

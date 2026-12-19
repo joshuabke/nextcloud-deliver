@@ -72,6 +72,7 @@ class ProjectService {
 		private LoggerInterface $logger,
 		private Branding $branding,
 		private FrameStill $stills,
+		private Posters $posters,
 	) {
 	}
 
@@ -830,6 +831,34 @@ class ProjectService {
 	}
 
 	/**
+	 * Takes the picture of one of a video Version's Frames, cut by the browser,
+	 * as its Poster Frame, which stands for it on cards, lists, its Project's
+	 * tile and Review Links (#391)
+	 *
+	 * @param ?array $upload the form field as IRequest::getUploadedFile() hands it over
+	 * @param int $frame the Frame the picture shows
+	 * @throws AccessDeniedException they do not manage the Version
+	 * @throws InvalidRequestException no video, or no picture fit for it
+	 */
+	public function setPoster(string $uid, int $versionId, ?array $upload, int $frame): array {
+		$version = $this->writableVersion($uid, $versionId);
+		$file = $this->root->getFirstNodeById($version->getFileId());
+		// Audio, a picture, or a video file that turned out to hold sound only
+		if (!$file instanceof File || Reviewable::kind($file->getMimeType()) !== 'video' || ($version->getPlayable() !== null && !$version->getHasVideo())) {
+			throw new InvalidRequestException('Only a video has a Poster Frame');
+		}
+		$this->posters->store($version, $upload, $frame);
+		return $this->versionPayload($version, $uid);
+	}
+
+	/** Takes a Version's Poster Frame away, so that Nextcloud's preview stands for it again (#391) */
+	public function removePoster(string $uid, int $versionId): array {
+		$version = $this->writableVersion($uid, $versionId);
+		$this->posters->remove($version);
+		return $this->versionPayload($version, $uid);
+	}
+
+	/**
 	 * What the Review view needs for one Version: its Project (or No Project),
 	 * its Asset and the Versions of its Stack this Member can see, newest first.
 	 *
@@ -963,6 +992,8 @@ class ProjectService {
 			// The short side in pixels, as in "1080p"
 			'resolution' => $shortSide,
 			'url' => $url,
+			// The Frame that stands for it on cards, lists and Review Links, with its picture; null for Nextcloud's preview (#391)
+			'poster' => $version->getPosterAt() === null ? null : ['frame' => $version->getPosterFrame(), 'url' => Posters::url($version, $media)],
 			// Shown in the player on request, never in Compare (#54)
 			'captions' => array_map(
 				static fn (string $language) => ['language' => $language, 'url' => str_replace('__kind__', 'captions-' . $language, $media)],
@@ -1810,6 +1841,8 @@ class ProjectService {
 					'scrubUrl' => $version->getScrubState() === DerivedMedia::STATE_READY
 						? $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => 'scrub'])
 						: null,
+					// Its Poster Frame, which the card shows in place of Nextcloud's preview (#391)
+					'posterUrl' => Posters::url($version, $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => '__kind__'])),
 					// Queued or running derived media, or the probe not done yet, with the running job's progress; while none runs, the card says what the queue waits for (#328)
 					'processing' => array_intersect(
 						[$version->getProxyState(), $version->getThumbsState(), $version->getWaveformState()],
@@ -1933,6 +1966,8 @@ class ProjectService {
 			'nextDue' => $nextDue,
 			'lastActivity' => max($project?->getCreatedAt() ?? 0, ($newest[0] ?? null)?->getCreatedAt() ?? 0, ...array_values($latestComments)),
 			'still' => (array_values($videos)[0] ?? null)?->getFileId(),
+			// That Version's Poster Frame, shown in place of Nextcloud's preview (#391)
+			'poster' => ($tile = array_values($videos)[0] ?? null) === null ? null : Posters::url($tile, $this->urls->linkToRoute('deliver.media.show', ['id' => $tile->getId(), 'kind' => '__kind__'])),
 		];
 	}
 

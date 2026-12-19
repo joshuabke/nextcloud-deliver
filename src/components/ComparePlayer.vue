@@ -14,7 +14,7 @@ import mutedIcon from '@mdi/svg/svg/volume-off.svg?raw'
 import wavesIcon from '@mdi/svg/svg/waveform.svg?raw'
 import { getLanguage } from '@nextcloud/l10n'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
@@ -23,20 +23,21 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import GuidesLayer from './GuidesLayer.vue'
 import NameText from './NameText.vue'
 import WaveformStage from './WaveformStage.vue'
+import { useFullscreen } from '../composables/fullscreen.js'
 import { useGuides } from '../composables/guides.js'
 import { useRange } from '../composables/range.js'
 import { useSoundMix } from '../composables/soundMix.js'
 import { averageError, compareSource, FALLBACK_TOLERANCE, follower, frameOnA, frameOnB, laneShift, loudnessGap, loudnessParts, nextPass, outOfStep, switchKey, toleranceFor } from '../lib/compare.js'
 import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
-import { actionFor, isTyping } from '../lib/hotkeys.js'
+import { actionFor, isTyping, nextShuttle, nextVolume } from '../lib/hotkeys.js'
 import { t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
 import { isStill } from '../lib/media.js'
 import { aboutWholeAsset } from '../lib/merge.js'
-import { SKIP_SECONDS, skipFrames } from '../lib/skip.js'
+import { keySkipFrames, SKIP_SECONDS, skipFrames } from '../lib/skip.js'
 import { formatAt, fpsValue, frameToTime, timeToFrame } from '../lib/timecode.js'
 import { fetchWaveform } from '../lib/waveform.js'
-import { overviewWindow, readSpan } from '../lib/waveWindow.js'
+import { overviewWindow, readSpan, writeSpan, zoomStep } from '../lib/waveWindow.js'
 
 /** Frames B is ahead of A */
 const offset = defineModel('offset', { type: Number, default: 0 })
@@ -73,7 +74,24 @@ const playing = ref(false)
 const wipe = ref(50)
 const { outPoint, loop, range, loopsWhole, markIn, markOut, clearRange, wrapFrom } = useRange(frame)
 /** Both sides into one AudioContext, the one heard at a gain of 1 (A7); muting stands in until it runs */
-const { mixing, start: startMix, hear, together, late } = useSoundMix()
+const { mixing, start: startMix, hear, together, level, late } = useSoundMix()
+/** M mutes both sides, ↑ and ↓ turn both up and down (#391): through the mix's way out once it runs, on the elements until then */
+const muted = ref(false)
+const volume = ref(1)
+watchEffect(() => {
+	level(muted.value ? 0 : volume.value)
+	for (const element of [videoA.value, videoB.value]) {
+		if (element) {
+			element.volume = mixing.value ? 1 : volume.value
+		}
+	}
+})
+/** J and L, as in the Review view: 1×, 2× and 4×, negative backwards */
+const speed = ref(1)
+/** Steps backwards while J runs, as media elements refuse a negative rate */
+let reverse = null
+/** F: the stage, the lanes and the controls fill the screen */
+const { fullscreen, filling, toggle: toggleFullscreen } = useFullscreen(root)
 /** Each pass of the loop plays the other side (A2c); off until asked for, every time */
 const alternate = ref(false)
 /** The guides over both pictures (story 194), as in the player */
@@ -195,6 +213,11 @@ watch(audio, () => {
  * join it, they stand some 20 ms apart (measured), started after, in step.
  */
 function play() {
+	// A seek, a loop's next pass or the end while J runs backwards plays forwards from there, at 1×
+	if (reverse !== null) {
+		stopReverse()
+		speed.value = 1
+	}
 	playing.value = true
 	const joining = !mixing.value
 	const waiting = startMix(elements(), heardIndex)
@@ -210,8 +233,13 @@ function play() {
 	startBoth()
 }
 
-/** Both from the same Frame, at once */
+/** Both from the same Frame, at once, at the shuttle's speed */
 function startBoth() {
+	for (const element of elements()) {
+		if (element) {
+			element.playbackRate = Math.abs(speed.value) || 1
+		}
+	}
 	together(elements(), () => {
 		seekTo(frame.value)
 		return Promise.all([videoA.value?.play(), videoB.value?.play()])
@@ -222,8 +250,10 @@ function startBoth() {
 	})
 }
 
-/** Both stop, and B lands exactly on A's Frame again */
+/** Both stop, and B lands exactly on A's Frame again; the shuttle's speed goes */
 function pause() {
+	stopReverse()
+	speed.value = 1
 	playing.value = false
 	videoA.value?.pause()
 	videoB.value?.pause()
@@ -472,12 +502,101 @@ function startWipe(event) {
 }
 
 /**
- * Shift+arrows: both sides jump together and play on if they played
+ * Shift+arrows: both sides jump together and play on if they played; ten Frames on pictures, ten seconds on audio (#391)
+ *
+ * @param {number} direction - -1 back, 1 forward
+ */
+function skipByKey(direction) {
+	seekPlaying(frame.value + keySkipFrames(direction, props.a.audioOnly === true, fpsValue(props.a.fps)))
+}
+
+/**
+ * A double tap or double click on the lanes skips ten seconds on both sides together, as on the one Waveform (story 104)
  *
  * @param {number} direction - -1 back, 1 forward
  */
 function skipBy(direction) {
 	seekPlaying(frame.value + skipFrames(direction * SKIP_SECONDS, fpsValue(props.a.fps)))
+}
+
+/** What a key did, shown for a moment over the player, as in the Review view */
+const flash = ref(null)
+let flashTimer = null
+
+/**
+ * @param {string} text - what to show
+ */
+function showFlash(text) {
+	clearTimeout(flashTimer)
+	flash.value = text
+	flashTimer = setTimeout(() => {
+		flash.value = null
+	}, 600)
+}
+
+/**
+ * ↑ and ↓ turn both sides up and down; up brings back the sound of a muted pair
+ *
+ * @param {number} direction - 1 up, -1 down
+ */
+function turnVolume(direction) {
+	volume.value = nextVolume(volume.value, direction)
+	if (direction > 0) {
+		muted.value = false
+	}
+	showFlash(t('deliver', 'Volume {percent} %', { percent: Math.round(volume.value * 100) }))
+}
+
+/**
+ * J and L step through 1×, 2× and 4×, both sides together; J plays backwards, a seek every 100 ms, as in the Review view
+ *
+ * @param {number} direction - 1 forward, -1 backwards
+ */
+function shuttle(direction) {
+	const next = nextShuttle(speed.value, direction, playing.value)
+	if (direction > 0) {
+		const backwards = reverse !== null
+		stopReverse()
+		speed.value = next
+		if (playing.value && !backwards) {
+			for (const element of elements()) {
+				if (element) {
+					element.playbackRate = next
+				}
+			}
+		} else {
+			play()
+		}
+		return
+	}
+	const rate = Math.abs(next)
+	pause()
+	speed.value = next
+	playing.value = true
+	reverse = setInterval(() => {
+		if (frame.value <= 0) {
+			pause()
+			return
+		}
+		seekTo(frame.value - Math.max(1, Math.round(fpsValue(props.a.fps) / 10) * rate))
+	}, 100)
+}
+
+/** Ends a backwards shuttle */
+function stopReverse() {
+	clearInterval(reverse)
+	reverse = null
+}
+
+/**
+ * + and − step through the lanes' zoom steps, 0 shows the whole piece, remembered as the buttons do
+ *
+ * @param {number} direction - -1 in, 1 out, 0 the whole piece
+ */
+function zoomLanes(direction) {
+	const seconds = durationFrames.value / fpsValue(props.a.fps)
+	span.value = zoomStep(span.value, seconds, direction)
+	writeSpan(span.value, seconds)
 }
 
 /**
@@ -516,16 +635,34 @@ function onKey(event) {
 		playPause: () => (playing.value ? pause() : play()),
 		stepForward: () => step(1),
 		stepBack: () => step(-1),
-		skipForward: () => skipBy(1),
-		skipBack: () => skipBy(-1),
+		skipForward: () => skipByKey(1),
+		skipBack: () => skipByKey(-1),
+		shuttleForward: () => shuttle(1),
+		shuttleBack: () => shuttle(-1),
+		start: () => seekPlaying(0),
+		end: () => seekPlaying(lastFrame.value),
+		mute: () => {
+			muted.value = !muted.value
+			showFlash(muted.value ? t('deliver', 'Muted') : t('deliver', 'Sound on'))
+		},
+		volumeUp: () => turnVolume(1),
+		volumeDown: () => turnVolume(-1),
+		loop: () => {
+			loop.value = !loop.value
+			showFlash(loop.value ? t('deliver', 'Loop on') : t('deliver', 'Loop off'))
+		},
+		alternate: toggleAlternate,
 		markIn,
 		markOut,
 		clearRange,
-		...(audioView.value ? {} : { guides: toggleGuides }),
+		...(audioView.value ? {} : { guides: toggleGuides, fullscreen: toggleFullscreen }),
+		...(lanesShown.value && durationFrames.value > 0 ? { zoomIn: () => zoomLanes(-1), zoomOut: () => zoomLanes(1), zoomFit: () => zoomLanes(0) } : {}),
 	}
-	if (actions[action] && !stillA.value) {
+	// A still on side A has no time to play; F still shows both pictures big
+	const run = action === null || (stillA.value && action !== 'fullscreen') ? null : actions[action]
+	if (run) {
 		event.preventDefault()
-		actions[action]()
+		run()
 	}
 }
 
@@ -536,6 +673,8 @@ watch(offset, () => {
 })
 // Each id on its own: a getter of both would give a new pair on every reload of the same Versions, and lose the Range (#410)
 watch([() => props.a.id, () => props.b.id], async ([a, b]) => {
+	stopReverse()
+	speed.value = 1
 	playing.value = false
 	clearRange()
 	// The server knows A's length already; its media element confirms it once it loads
@@ -562,6 +701,8 @@ onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => {
 	window.removeEventListener('keydown', onKey)
 	cancelAnimationFrame(loopRequest)
+	stopReverse()
+	clearTimeout(flashTimer)
 })
 </script>
 
@@ -570,9 +711,10 @@ onBeforeUnmount(() => {
 	<div
 		ref="root"
 		class="deliver-compare"
-		:class="{ 'deliver-compare--audio': audioView, 'deliver-compare--lanes': lanesShown, 'deliver-compare--mobile': isMobile }"
+		:class="{ 'deliver-compare--audio': audioView, 'deliver-compare--lanes': lanesShown, 'deliver-compare--mobile': isMobile, 'deliver-compare--fullscreen': fullscreen, 'deliver-compare--filling': filling }"
 		tabindex="-1"
 		@mousedown="takeFocus">
+		<span v-if="flash" class="deliver-compare__flash">{{ flash }}</span>
 		<div
 			v-show="!audioView"
 			ref="stage"
@@ -585,7 +727,7 @@ onBeforeUnmount(() => {
 					v-else-if="sourceA"
 					ref="videoA"
 					:src="sourceA"
-					:muted="!mixing && audio !== 'a'"
+					:muted="!mixing && (muted || audio !== 'a')"
 					playsinline
 					preload="auto"
 					@loadedmetadata="onLoaded"
@@ -609,7 +751,7 @@ onBeforeUnmount(() => {
 					v-else-if="sourceB"
 					ref="videoB"
 					:src="sourceB"
-					:muted="!mixing && audio !== 'b'"
+					:muted="!mixing && (muted || audio !== 'b')"
 					playsinline
 					preload="auto"
 					@loadedmetadata="pictureOf('b', videoB); seekTo(frame)" />
@@ -693,7 +835,7 @@ onBeforeUnmount(() => {
 					:aria-checked="audio === side.id ? 'true' : 'false'"
 					:title="t('deliver', 'Listen to {version} ({key})', { version: side.label, key: side.key })"
 					@click="listen(side.id)">
-					<NcIconSvgWrapper :svg="audio === side.id ? volumeIcon : mutedIcon" :size="20" />
+					<NcIconSvgWrapper :svg="audio === side.id && !muted ? volumeIcon : mutedIcon" :size="20" />
 					<span v-if="isMobile && side.loudness.length" class="deliver-compare__sound-text">
 						<!-- A phone has room for the numbers, not the file's name: the integrated loudness beside the Version, the peak below -->
 						<span class="deliver-compare__sound-name"><strong>{{ side.label }}</strong> {{ side.loudness[0] }}</span>
@@ -923,12 +1065,41 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .deliver-compare {
+	position: relative;
 	container: deliver-compare / inline-size;
 	display: flex;
 	flex-direction: column;
 	height: 100%;
 	/* It takes the focus from a pointer only, for Tab to switch the sound: no ring, the controls keep theirs */
 	outline: none;
+}
+
+.deliver-compare--fullscreen {
+	background: var(--color-main-background);
+}
+
+/* Fullscreen without the browser's help: the comparison covers the window */
+.deliver-compare--filling {
+	position: fixed;
+	inset: 0;
+	padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+	z-index: 10000;
+}
+
+/* What M, the arrows up and down and R did, for a moment over the middle, as the Review view's player shows it */
+.deliver-compare__flash {
+	position: absolute;
+	top: 40%;
+	left: 50%;
+	z-index: 3;
+	padding: 6px 14px;
+	border-radius: var(--border-radius-pill);
+	background: rgba(0, 0, 0, 0.6);
+	color: #fff;
+	font-size: 15px;
+	font-weight: bold;
+	transform: translate(-50%, -50%);
+	pointer-events: none;
 }
 
 .deliver-compare__stage {

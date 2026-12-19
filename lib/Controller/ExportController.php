@@ -30,23 +30,23 @@ class ExportController extends Controller {
 
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function download(int $id, string $format, bool $unresolvedOnly = false, bool $zeroBased = false): Response {
-		return $this->respond($id, $format, $unresolvedOnly, $zeroBased, null);
+	public function download(int $id, string $format, bool $unresolvedOnly = false, bool $zeroBased = false, bool $excludeInternal = false): Response {
+		return $this->respond($id, $format, $unresolvedOnly, $zeroBased, $excludeInternal, null);
 	}
 
 	/** The Ableton export: the person's own Live Set goes in, the same set with locators comes out */
 	#[NoAdminRequired]
-	public function liveSet(int $id, bool $unresolvedOnly = false, bool $zeroBased = false): Response {
+	public function liveSet(int $id, bool $unresolvedOnly = false, bool $zeroBased = false, bool $excludeInternal = false): Response {
 		$upload = $this->request->getUploadedFile('set');
 		$set = is_array($upload) && ($upload['error'] ?? 1) === UPLOAD_ERR_OK ? file_get_contents($upload['tmp_name']) : false;
-		return $this->respond($id, 'ableton', $unresolvedOnly, $zeroBased, $set === false ? null : $set);
+		return $this->respond($id, 'ableton', $unresolvedOnly, $zeroBased, $excludeInternal, $set === false ? null : $set);
 	}
 
-	private function respond(int $id, string $format, bool $unresolvedOnly, bool $zeroBased, ?string $liveSet): Response {
-		return $this->guard(function () use ($id, $format, $unresolvedOnly, $zeroBased, $liveSet) {
+	private function respond(int $id, string $format, bool $unresolvedOnly, bool $zeroBased, bool $excludeInternal, ?string $liveSet): Response {
+		return $this->guard(function () use ($id, $format, $unresolvedOnly, $zeroBased, $excludeInternal, $liveSet) {
 			[$viewer, $version] = $this->projects->viewerForVersion((string)$this->userId, $id);
 			$project = $this->projects->settingsOf($version);
-			$file = $this->exports->export($viewer, $version, $project, $format, $unresolvedOnly, $zeroBased, $liveSet);
+			$file = $this->exports->export($viewer, $version, $project, $format, $unresolvedOnly, $zeroBased, $excludeInternal, $liveSet);
 			if (!isset($file['path'])) {
 				return new DataDownloadResponse($file['body'], $file['name'], $file['mime']);
 			}

@@ -21,11 +21,16 @@ import flatIcon from '@mdi/svg/svg/folder-off-outline.svg?raw'
 import folderIcon from '@mdi/svg/svg/folder-outline.svg?raw'
 import stackIcon from '@mdi/svg/svg/layers-outline.svg?raw'
 import newVersionIcon from '@mdi/svg/svg/layers-plus.svg?raw'
+import projectWideIcon from '@mdi/svg/svg/link-box-variant-outline.svg?raw'
+import pausedIcon from '@mdi/svg/svg/link-variant-off.svg?raw'
+import newLinkIcon from '@mdi/svg/svg/link-variant-plus.svg?raw'
 import searchIcon from '@mdi/svg/svg/magnify.svg?raw'
 import proxyIcon from '@mdi/svg/svg/movie-cog-outline.svg?raw'
 import uploadProxyIcon from '@mdi/svg/svg/movie-open-plus-outline.svg?raw'
 import removeProxyIcon from '@mdi/svg/svg/movie-open-remove-outline.svg?raw'
 import openIcon from '@mdi/svg/svg/open-in-app.svg?raw'
+import pickedIcon from '@mdi/svg/svg/playlist-check.svg?raw'
+import addToLinkIcon from '@mdi/svg/svg/playlist-plus.svg?raw'
 import printIcon from '@mdi/svg/svg/printer-outline.svg?raw'
 import retryIcon from '@mdi/svg/svg/refresh.svg?raw'
 import renameIcon from '@mdi/svg/svg/rename-outline.svg?raw'
@@ -33,9 +38,10 @@ import deleteIcon from '@mdi/svg/svg/trash-can-outline.svg?raw'
 import uploadIcon from '@mdi/svg/svg/tray-arrow-up.svg?raw'
 import audioIcon from '@mdi/svg/svg/waveform.svg?raw'
 import { getCurrentUser } from '@nextcloud/auth'
+import { showSuccess } from '@nextcloud/dialogs'
 import { generateRemoteUrl, generateUrl } from '@nextcloud/router'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
@@ -56,8 +62,10 @@ import NameText from '../components/NameText.vue'
 import NotUpForReviewCard from '../components/NotUpForReviewCard.vue'
 import ProjectSettingsDialog from '../components/ProjectSettingsDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
+import ReviewLinkDialog from '../components/ReviewLinkDialog.vue'
 import VersionStack from '../components/VersionStack.vue'
-import { assignAsset, deleteAsset, disableAsset, enableFile, errorMessage, regenerateVersion, removeProxy, renameFile, stackVersion, updateAsset } from '../api.js'
+import { assignAsset, createReviewLink, deleteAsset, disableAsset, enableFile, errorMessage, linkApi, regenerateVersion, removeProxy, renameFile, stackVersion, updateAsset } from '../api.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
 import { confirmOtherDate, confirmRemoval, confirmUnarchive } from '../confirm.js'
@@ -65,6 +73,7 @@ import { day } from '../lib/day.js'
 import { addToSelection, allMissing, between, canSelect, FILTER_LABELS, FILTERS, found, passes, selectAll, SORT_OPTIONS, sortAssets, SORTS } from '../lib/filters.js'
 import { folderLevel, groupByFolder, inFolder, projectDavPath, projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
+import { linkChoices, withAsset } from '../lib/linkChoices.js'
 import { gridStyle, mediaFit } from '../lib/listView.js'
 import { acceptFor, mediaKind, stackKind } from '../lib/media.js'
 import { versionHead } from '../lib/menu.js'
@@ -105,9 +114,22 @@ let menuAgain = null
 const dueFor = ref(null)
 /** The Version whose Captions the dialog adds and removes */
 const captionsFor = ref(null)
+/** The Review Link made from an Asset's menu, its settings open (#310) */
+const linkOpen = ref(null)
 /** The Asset a new Version is picked for */
 const stackOn = ref(null)
 const project = computed(() => store.details[props.id])
+const searchBox = ref(null)
+// / puts the cursor into the search, on a phone opening its row first (#391)
+useHotkeys({
+	search: () => {
+		if (!project.value?.assets.length) {
+			return false
+		}
+		searchOpen.value = true
+		nextTick(() => searchBox.value?.$el?.querySelector('input')?.focus())
+	},
+})
 /** The Asset whose Version Stack is being managed; managing is the Project view's, not the Review view's */
 const managing = ref(null)
 const managed = computed(() => project.value?.assets.find((asset) => asset.id === managing.value) ?? null)
@@ -233,6 +255,10 @@ const groups = computed(() => browsing.value
 	: groupByFolder(sortAssets(shown.value, sort.value)))
 /** The Asset cards on screen, which ticking and the select-all box act on */
 const onScreen = computed(() => groups.value.flatMap((group) => group.assets))
+/** Whether this Member manages the Project's Review Links: Share (ADR 0016, 0017) */
+const canShare = computed(() => project.value?.access?.share ?? false)
+/** The Project's Review Links as its navigation reads them, for "Add to a Review Link…" (#310) */
+const projectLinks = computed(() => store.links[props.id] ?? null)
 /** The Assets my Review Links leave out, where I make links: Files does not let me share their files (ADR 0010) */
 const offLinks = computed(() => project.value?.access?.share ? project.value.assets.filter((asset) => asset.offLinks).length : 0)
 // Ticked Assets a filter, a search or another folder takes off the screen are no longer ticked: the menu acts only on what is in sight
@@ -393,6 +419,7 @@ async function rename(name) {
  * @param {object} file - a media file in the folder that is no Asset
  */
 function openFileMenu(event, file) {
+	menuFor = null
 	const canAdd = file.canAdd
 	const dir = projectDir(project.value.path) + (file.path ? '/' + file.path : '')
 	menu.value = {
@@ -547,6 +574,13 @@ function openMenu(event, asset) {
 		}
 	}
 }
+
+// Links read while an Asset's menu is open, as on a Project opened again from what was read before, show in it at once (#310)
+watch(projectLinks, () => {
+	if (menu.value && menuFor) {
+		menu.value.items = assetItems(menuFor).filter(Boolean)
+	}
+})
 
 /**
  * @param {object} asset - an Asset
@@ -768,19 +802,20 @@ async function dropHandedIn(version) {
 function assetItems(asset) {
 	const [newest, previous] = asset.versions
 	const dir = asset.path.startsWith('/') ? asset.path : projectDir(project.value.path) + (asset.path ? '/' + asset.path : '')
+	// In groups, a line between them on a desktop: open, review and share, Versions and media, the file, then what removes it
 	return [
 		{ label: t('deliver', 'Open'), icon: openIcon, group: 'open', action: () => router.push(`/versions/${newest.id}`) },
 		previous && { label: t('deliver', 'Compare with the Version before'), icon: compareIcon, action: () => router.push(`/compare/${previous.id}/${newest.id}`) },
+		...shareItems(asset),
+		asset.manages && !isMobile.value && { label: asset.dueDate ? t('deliver', 'Change the Due Date') : t('deliver', 'Set a Due Date'), icon: dueIcon, group: 'review', action: () => { dueFor.value = [asset] } },
+		{ label: t('deliver', 'Print Review Record'), icon: printIcon, group: 'review', action: () => router.push(`/versions/${newest.id}/record`) },
 		asset.manages && asset.filesWrite && { label: t('deliver', 'Upload a new Version'), icon: newVersionIcon, group: 'media', action: () => pickVersion(asset) },
+		asset.manages && { label: t('deliver', 'Manage Versions'), icon: stackIcon, group: 'media', action: () => { managing.value = asset.id } },
 		asset.manages && newest.processingFailed && { label: t('deliver', 'Process again'), icon: retryIcon, group: 'media', action: () => processAgain([asset]) },
 		...missingEntries(asset).map((item) => ({ ...item, group: 'media' })),
 		asset.manages && newest.takesProxy && newest.url && !uploads.proxies[newest.id] && { label: t('deliver', 'Upload Proxy…'), icon: uploadProxyIcon, group: 'media', action: () => pickProxy(newest) },
 		asset.manages && newest.proxyHandedIn && !uploads.proxies[newest.id] && { label: t('deliver', 'Remove Proxy'), icon: removeProxyIcon, group: 'media', action: () => dropHandedIn(newest) },
 		asset.manages && asset.filesWrite && newest.url && newest.mimeType?.startsWith('video/') && { label: t('deliver', 'Add Captions…'), icon: captionsIcon, group: 'media', action: () => { captionsFor.value = newest } },
-		{ label: t('deliver', 'Print Review Record'), icon: printIcon, group: 'review', action: () => router.push(`/versions/${newest.id}/record`) },
-		asset.manages && !isMobile.value && { label: asset.dueDate ? t('deliver', 'Change the Due Date') : t('deliver', 'Set a Due Date'), icon: dueIcon, group: 'review', action: () => { dueFor.value = [asset] } },
-		asset.manages && { label: t('deliver', 'Manage Versions'), icon: stackIcon, action: () => { managing.value = asset.id } },
-		asset.manages && { label: t('deliver', 'Move to Project…'), icon: moveIcon, action: () => openAssign([asset]) },
 		...(newest.url ? fileItems(newest.url, newest.name, newest.fileId, asset.manages && asset.filesWrite) : []),
 		{
 			label: t('deliver', 'Show in Files'),
@@ -788,10 +823,107 @@ function assetItems(asset) {
 			group: 'file',
 			href: generateUrl('/apps/files/files/{fileId}', { fileId: newest.fileId }) + '?' + new URLSearchParams({ dir, opendetails: 'true' }),
 		},
+		asset.manages && { label: t('deliver', 'Move to Project…'), icon: moveIcon, group: 'file', action: () => openAssign([asset]) },
 		canSelect(asset, selected.value, tickedMissing.value) && { label: t('deliver', 'Select'), icon: selectIcon, group: 'file', action: () => select(asset) },
-		asset.manages && { label: project.value.none ? t('deliver', 'Remove from Deliver') : t('deliver', 'Remove from Project'), icon: removeIcon, danger: true, action: () => remove([asset]) },
-		asset.manages && asset.filesWrite && { label: t('deliver', 'Delete'), icon: deleteIcon, danger: true, action: () => deleteFiles([asset]) },
+		...dangerItems([asset], { removes: asset.manages, deletes: asset.manages && asset.filesWrite }),
 	]
+}
+
+/**
+ * Removing and deleting, each saying what becomes of the files, as both are
+ * red and look alike otherwise
+ *
+ * @param {object[]} assets - the Assets they act on
+ * @param {{removes: boolean, deletes: boolean}} may - whether this Member may remove them, and delete their files
+ * @return {Array<object|false>} the menu entries
+ */
+function dangerItems(assets, { removes, deletes }) {
+	return [
+		removes && {
+			label: project.value.none ? t('deliver', 'Remove from Deliver') : t('deliver', 'Remove from Project'),
+			description: t('deliver', 'Deletes the Comments, keeps the files'),
+			icon: removeIcon,
+			danger: true,
+			action: () => remove(assets),
+		},
+		deletes && {
+			label: t('deliver', 'Delete'),
+			description: t('deliver', 'Moves the files to the trash; restore from Deleted Assets'),
+			icon: deleteIcon,
+			danger: true,
+			action: () => deleteFiles(assets),
+		},
+	]
+}
+
+/**
+ * A Review Link for this Asset alone, or the Asset added to one the Project
+ * has (#310): for a Member with Share, where Files lets them share its file
+ *
+ * @param {object} asset - an Asset
+ * @return {object[]} the menu entries
+ */
+function shareItems(asset) {
+	if (!canShare.value || !asset.versions[0].url) {
+		return []
+	}
+	if (asset.offLinks) {
+		return [{ label: t('deliver', 'New Review Link'), description: t('deliver', 'Files does not let you share this file'), icon: newLinkIcon, group: 'review', disabled: true }]
+	}
+	const links = projectLinks.value?.links ?? []
+	return [
+		{ label: t('deliver', 'New Review Link'), icon: newLinkIcon, group: 'review', action: () => newLinkFor(asset) },
+		links.length > 0 && {
+			label: t('deliver', 'Add to a Review Link…'),
+			icon: addToLinkIcon,
+			key: 'add-to-link',
+			items: linkChoices(links, asset.id).map((choice) => ({
+				label: choice.title,
+				key: 'link-' + choice.link.id,
+				description: choice.why ?? (choice.link.live ? null : t('deliver', 'Paused or expired')),
+				icon: !choice.link.live ? pausedIcon : choice.link.assetIds === null ? projectWideIcon : pickedIcon,
+				disabled: !choice.adds,
+				action: () => addToLink(choice, asset),
+			})),
+		},
+	].filter(Boolean)
+}
+
+/**
+ * Makes a live Review Link that shows only this Asset and opens its settings (#310)
+ *
+ * @param {object} asset - an Asset
+ */
+async function newLinkFor(asset) {
+	error.value = null
+	try {
+		const created = await createReviewLink(props.id, [asset.id])
+		await store.fetchLinks(props.id)
+		linkOpen.value = projectLinks.value?.links.find((link) => link.token === created.token) ?? { ...created, title: asset.name }
+	} catch (e) {
+		error.value = errorMessage(e)
+	}
+}
+
+/**
+ * @param {{link: object, title: string}} choice - a Review Link that shows picked Assets, not this one
+ * @param {object} asset - the Asset to add to it
+ */
+async function addToLink(choice, asset) {
+	error.value = null
+	try {
+		await linkApi(choice.link).update({ assetIds: withAsset(choice.link, asset.id) })
+		showSuccess(t('deliver', 'Added to "{link}"', { link: choice.title }))
+	} catch (e) {
+		error.value = errorMessage(e)
+	}
+	await store.fetchLinks(props.id)
+}
+
+/** Switches and invitations made in the link's settings show in the navigation */
+function closeLink() {
+	linkOpen.value = null
+	store.fetchLinks(props.id)
 }
 
 /**
@@ -818,8 +950,7 @@ function selectionItems() {
 		{ label: t('deliver', 'Set a Due Date'), icon: dueIcon, action: () => { dueFor.value = assets } },
 		{ label: t('deliver', 'Move to Project…'), icon: moveIcon, action: () => openAssign(assets) },
 		{ label: t('deliver', 'Clear the selection'), icon: clearIcon, action: () => { selected.value = [] } },
-		{ label: project.value.none ? t('deliver', 'Remove from Deliver') : t('deliver', 'Remove from Project'), icon: removeIcon, danger: true, action: () => remove(assets) },
-		{ label: t('deliver', 'Delete'), icon: deleteIcon, danger: true, action: () => deleteFiles(assets) },
+		...dangerItems(assets, { removes: true, deletes: true }),
 	]
 }
 
@@ -975,6 +1106,7 @@ function dropped(event) {
 				</NcButton>
 				<NcTextField
 					v-else-if="project.assets.length"
+					ref="searchBox"
 					v-model="query"
 					class="deliver-project__search"
 					:label="t('deliver', 'Find an Asset')"
@@ -1014,6 +1146,7 @@ function dropped(event) {
 			</NcNoteCard>
 			<NcTextField
 				v-if="isMobile && (searchOpen || query !== '')"
+				ref="searchBox"
 				v-model="query"
 				:label="t('deliver', 'Find an Asset')"
 				type="search"
@@ -1239,6 +1372,15 @@ function dropped(event) {
 				:name="renaming.name"
 				@rename="rename"
 				@close="renaming = null" />
+			<ReviewLinkDialog
+				v-if="linkOpen"
+				:link="linkOpen"
+				:assets="project.assets"
+				:people="projectLinks?.reviewers ?? []"
+				:canMail="projectLinks?.canMail ?? false"
+				@update="linkOpen = { ...linkOpen, ...$event }"
+				@deleted="closeLink"
+				@close="closeLink" />
 			<CaptionsDialog
 				v-if="captionsFor"
 				:version="captionsFor"

@@ -7,6 +7,7 @@ import compareIcon from '@mdi/svg/svg/compare.svg?raw'
 import printIcon from '@mdi/svg/svg/printer-outline.svg?raw'
 import shareIcon from '@mdi/svg/svg/share-variant-outline.svg?raw'
 import uploadIcon from '@mdi/svg/svg/tray-arrow-up.svg?raw'
+import { showSuccess } from '@nextcloud/dialogs'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
@@ -30,7 +31,8 @@ import ReviewLinks from '../components/ReviewLinks.vue'
 import UploadsButton from '../components/UploadsButton.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
-import { errorMessage, getVersion, listMembers, renameFile, updateAsset } from '../api.js'
+import { errorMessage, getVersion, listMembers, removePoster, renameFile, setPoster, updateAsset } from '../api.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { useLiveUpdates } from '../composables/live.js'
 import { useMissingWaveforms } from '../composables/missingWaveform.js'
 import { landscape, listOutOfSight, usePanelOpen } from '../composables/panel.js'
@@ -155,6 +157,40 @@ async function setDue(dueDate) {
 }
 
 /**
+ * The Frame the player took becomes the Version's Poster Frame, on its card and its Review Links at once (#391)
+ *
+ * @param {{frame: number, picture: ?Blob}} taken - the Frame, and its picture where the browser could take one
+ */
+async function takePoster({ frame, picture }) {
+	error.value = null
+	if (!picture) {
+		error.value = t('deliver', 'This browser could not take a picture of the Frame.')
+		return
+	}
+	try {
+		await setPoster(props.id, picture, frame)
+		showSuccess(t('deliver', 'The Frame is the Poster Frame now'))
+		await reload()
+		projects.fetch(context.value.project.id).catch(() => {})
+	} catch (e) {
+		error.value = errorMessage(e)
+	}
+}
+
+/** Nextcloud's preview stands for the Version again (#391) */
+async function resetPoster() {
+	error.value = null
+	try {
+		await removePoster(props.id)
+		showSuccess(t('deliver', 'The Poster Frame is reset'))
+		await reload()
+		projects.fetch(context.value.project.id).catch(() => {})
+	} catch (e) {
+		error.value = errorMessage(e)
+	}
+}
+
+/**
  * Renames the Asset's newest file, which names the Asset, from the head of the menu's sheet
  *
  * @param {string} name - the new name
@@ -210,6 +246,12 @@ function step(by) {
 		router.push(`/versions/${asset.versions[0].id}`)
 	}
 }
+
+// [ and ], or Alt+Page Up and Alt+Page Down, as the arrows beside the Asset's name
+useHotkeys({
+	previousAsset: () => step(-1),
+	nextAsset: () => step(1),
+})
 
 /**
  * Where a file picked here, or in the Uploads dialog, goes: the next Version,
@@ -364,6 +406,7 @@ function upload(event) {
 			:canComment="store.canComment === true"
 			:commentButton="collapsed"
 			:canDownload="version.canDownload === true"
+			:canSetPoster="context.manages === true"
 			:pending="pinned"
 			:composing="composing"
 			@comment="startComment"
@@ -371,7 +414,9 @@ function upload(event) {
 			@reply="reply"
 			@swipe="step"
 			@seeked="letGo"
-			@closeComposer="closeInline">
+			@closeComposer="closeInline"
+			@poster="takePoster"
+			@resetPoster="resetPoster">
 			<!-- With the list out of sight, a Comment on audio is written at the Waveform (N12): the same field as under the list -->
 			<template #composer>
 				<CommentComposer
@@ -436,7 +481,11 @@ function upload(event) {
 		:name="t('deliver', 'Review Links on {name}', { name: context.asset.name })"
 		size="normal"
 		@closing="sharing = false">
-		<ReviewLinks :projectId="context.project.id" :assetId="context.asset.id" />
+		<ReviewLinks
+			:projectId="context.project.id"
+			:assetId="context.asset.id"
+			:assets="projects.details[context.project.id]?.assets ?? null"
+			@changed="projects.fetchLinks(context.project.id)" />
 	</DeliverDialog>
 </template>
 
