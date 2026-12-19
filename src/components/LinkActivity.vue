@@ -3,17 +3,14 @@ import { ref } from 'vue'
 import NcDateTime from '@nextcloud/vue/components/NcDateTime'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
-import DeliverDialog from './DeliverDialog.vue'
 import { linkApi } from '../api.js'
 import { t } from '../lib/l10n.js'
 
-// Who opened a link, watched and downloaded what, newest first (story 124)
+// Who opened a link, watched and downloaded what, newest first (story 124), on the Activity tab of the link's dialog
 const props = defineProps({
 	/** A Review Link as the Project's navigation lists it */
 	link: { type: Object, required: true },
 })
-
-const emit = defineEmits(['close'])
 
 const activity = ref(null)
 linkApi(props.link).activity().then((rows) => {
@@ -30,11 +27,7 @@ const DOINGS = {
 </script>
 
 <template>
-	<DeliverDialog
-		:name="t('deliver', 'Activity')"
-		size="normal"
-		sheet
-		@closing="emit('close')">
+	<div class="deliver-activity-panel">
 		<NcEmptyContent v-if="!activity" :name="t('deliver', 'Loading…')">
 			<template #icon>
 				<NcLoadingIcon />
@@ -59,7 +52,7 @@ const DOINGS = {
 				</td>
 			</tr>
 		</table>
-	</DeliverDialog>
+	</div>
 </template>
 
 <style scoped>
