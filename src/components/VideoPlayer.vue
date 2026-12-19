@@ -33,6 +33,7 @@ import DrawingLayer from './DrawingLayer.vue'
 import DrawToolbar from './DrawToolbar.vue'
 import GuidesLayer from './GuidesLayer.vue'
 import WaveformStage from './WaveformStage.vue'
+import ZoomPill from './ZoomPill.vue'
 import { useFullscreen } from '../composables/fullscreen.js'
 import { useGestures } from '../composables/gestures.js'
 import { useGuides } from '../composables/guides.js'
@@ -41,7 +42,7 @@ import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
 import { COLORS, drawingsShown } from '../lib/drawing.js'
 import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf, posterOf, showFrame } from '../lib/frameImage.js'
-import { TAP_SLOP } from '../lib/gestures.js'
+import { TAP_SLOP, zoomPercent } from '../lib/gestures.js'
 import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
 import { actionFor, nextShuttle, nextVolume } from '../lib/hotkeys.js'
 import { n, t } from '../lib/l10n.js'
@@ -264,8 +265,10 @@ function skipTap(side) {
 	showFlash(side < 0 ? t('deliver', '−{seconds} s', { seconds: SKIP_SECONDS }) : t('deliver', '+{seconds} s', { seconds: SKIP_SECONDS }), side)
 }
 
-/** Touch on the picture (story 104); drawing takes the fingers for itself */
-const { zoom, touched, reset: resetZoom, release: releaseFinger, listeners: gestures } = useGestures({
+/** The stage, for the zoom keys */
+const stage = useTemplateRef('stage')
+/** Touch on the picture (story 104), and on a desktop Ctrl and the wheel and a drag once zoomed (story 207); drawing takes the pointer for itself */
+const { zoom, touched, panning, reset: resetZoom, step: stepZoom, release: releaseFinger, listeners: gestures } = useGestures({
 	// On a phone a tap goes in and out of fullscreen, as in the Frame.io app
 	tap: () => {
 		if (isMobile.value) {
@@ -291,7 +294,7 @@ const { zoom, touched, reset: resetZoom, release: releaseFinger, listeners: gest
 		}
 	},
 	swipe: (step) => emit('swipe', step),
-}, computed(() => !props.drawing))
+}, computed(() => !props.drawing), { stage, zoomable: computed(() => !props.version.audioOnly) })
 
 watch(() => props.version.id, async (id) => {
 	pause()
@@ -894,6 +897,20 @@ function zoomWave(direction) {
 }
 
 /**
+ * + and − zoom the picture through its steps, 0 and T fit it again, as the zoom's buttons over the picture do; the zoom shows for a moment (story 207)
+ *
+ * @param {number} direction - 1 in, -1 out, 0 to fit
+ */
+function zoomPicture(direction) {
+	if (direction === 0) {
+		resetZoom()
+	} else {
+		stepZoom(direction)
+	}
+	showFlash(t('deliver', 'Zoom {percent} %', { percent: zoomPercent(zoom.value.scale) }))
+}
+
+/**
  * @param {KeyboardEvent} event - the keystroke
  */
 function onKey(event) {
@@ -929,7 +946,9 @@ function onKey(event) {
 		...(props.canComment ? { comment } : {}),
 		...(audio ? {} : { guides: toggleGuides }),
 		...(framePicture.value ? { downloadFrame } : {}),
+		// On audio + and − zoom the scrolling Waveform, on a picture the picture
 		...(scrolling.value ? { zoomIn: () => zoomWave(-1), zoomOut: () => zoomWave(1), zoomFit: () => zoomWave(0) } : {}),
+		...(audio ? {} : { zoomIn: () => zoomPicture(1), zoomOut: () => zoomPicture(-1), zoomFit: () => zoomPicture(0) }),
 	}
 	const run = action === null ? null : actions[action]
 	if (run) {
@@ -1162,10 +1181,11 @@ onBeforeUnmount(() => controlsResized.disconnect())
 		ref="root"
 		class="deliver-player"
 		:class="{ 'deliver-player--fullscreen': fullscreen, 'deliver-player--filling': filling, 'deliver-player--mobile': isMobile }">
-		<div class="deliver-player__stage" v-on="gestures">
-			<!-- Two fingers zoom the picture and its drawings together -->
+		<div ref="stage" class="deliver-player__stage" v-on="gestures">
+			<!-- Two fingers, or Ctrl and the wheel, zoom the picture and its drawings together; once zoomed the mouse drags it -->
 			<div
 				class="deliver-player__zoom"
+				:class="{ 'deliver-player__zoom--pannable': zoom.scale > 1 && !drawing, 'deliver-player__zoom--panning': panning }"
 				:style="zoom.scale > 1 ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` } : null">
 				<video
 					v-if="source"
@@ -1237,6 +1257,12 @@ onBeforeUnmount(() => controlsResized.disconnect())
 				:class="`deliver-player__flash--${flash.side < 0 ? 'left' : flash.side > 0 ? 'right' : 'middle'}`">
 				{{ flash.text }}
 			</div>
+			<ZoomPill
+				v-if="zoom.scale > 1 && !drawing"
+				:scale="zoom.scale"
+				@zoomIn="stepZoom(1)"
+				@zoomOut="stepZoom(-1)"
+				@fit="resetZoom" />
 			<div v-if="watermark" class="deliver-player__watermark" :style="{ backgroundImage: watermarkTile(watermark) }" />
 			<DrawToolbar
 				v-if="drawing"
@@ -1912,6 +1938,17 @@ onBeforeUnmount(() => controlsResized.disconnect())
 	height: 100%;
 	object-fit: contain;
 	cursor: pointer;
+}
+
+/* Zoomed in, the mouse grabs the picture to move it (story 207) */
+.deliver-player__zoom--pannable,
+.deliver-player__zoom--pannable .deliver-player__video {
+	cursor: grab;
+}
+
+.deliver-player__zoom--panning,
+.deliver-player__zoom--panning .deliver-player__video {
+	cursor: grabbing;
 }
 
 .deliver-player__still {

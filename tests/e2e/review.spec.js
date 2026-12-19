@@ -958,6 +958,200 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('zooms a video and a still with + and −, 0 and T, Ctrl and the wheel at the pointer and the buttons over the picture, drags it once zoomed without playing, draws on it zoomed, and fits again on the next Asset and on a Review Link (story 207)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-zoom-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/a-clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/b-clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/c-board.png`, { method: 'PUT', data: pixel })).status()).toBe(201)
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const contexts = []
+		try {
+			const assets = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets
+			const [first, still] = ['a-clip', 'c-board'].map((each) => assets.find((asset) => asset.name === each).versions[0].id)
+			await page.goto(`/apps/deliver/versions/${first}`)
+			const video = page.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await page.locator('.deliver-review__title').click()
+			const zoom = page.locator('.deliver-player__zoom')
+			const pill = page.getByRole('group', { name: 'Zoom' })
+			const scale = async () => (await zoomOf(zoom)).scale
+
+			// + and − step through the zoom, the flash and the buttons over the picture say how far; 0 and T fit it again
+			await page.keyboard.press('+')
+			await expect(page.locator('.deliver-player__flash')).toHaveText('Zoom 150 %')
+			await expect(pill.locator('.deliver-zoom__fit')).toHaveText('150 %')
+			for (const expected of [2, 3, 4, 4]) {
+				await page.keyboard.press('+')
+				await expect.poll(scale).toBeCloseTo(expected)
+			}
+			await expect(pill.getByRole('button', { name: 'Zoom in (+)' })).toBeDisabled()
+			await page.keyboard.press('-')
+			await expect.poll(scale).toBeCloseTo(3)
+			await page.keyboard.press('0')
+			await expect.poll(scale).toBe(1)
+			await expect(page.locator('.deliver-player__flash')).toHaveText('Zoom 100 %')
+			await expect(pill).toHaveCount(0)
+			await page.keyboard.press('+')
+			await page.keyboard.press('+')
+			await expect.poll(scale).toBeCloseTo(2)
+			await page.keyboard.press('t')
+			await expect.poll(scale).toBe(1)
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// The buttons over the picture zoom too and play nothing
+			await page.keyboard.press('+')
+			await pill.getByRole('button', { name: 'Zoom in (+)' }).click()
+			await expect.poll(scale).toBeCloseTo(2)
+			await pill.getByRole('button', { name: 'Zoom out (−)' }).click()
+			await expect.poll(scale).toBeCloseTo(1.5)
+			await expect(pill.getByRole('button', { name: '150 %, fit (0)' })).toHaveAttribute('title', 'Fit (0)')
+			await pill.getByRole('button', { name: '150 %, fit (0)' }).click()
+			await expect.poll(scale).toBe(1)
+			await expect(pill).toHaveCount(0)
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// Ctrl and the wheel zoom around the pointer: the point under it stays; the wheel alone zooms nothing
+			const stage = await page.locator('.deliver-player__stage').boundingBox()
+			const at = { x: stage.x + stage.width * 0.75, y: stage.y + stage.height * 0.25 }
+			await page.mouse.move(at.x, at.y)
+			await page.mouse.wheel(0, -100)
+			await page.waitForTimeout(200)
+			expect(await scale()).toBe(1)
+			await page.keyboard.down('Control')
+			await page.mouse.wheel(0, -100)
+			await page.keyboard.up('Control')
+			await expect.poll(scale).toBeGreaterThan(1.1)
+			const wheeled = await zoomOf(zoom)
+			const point = { x: stage.width * 0.25, y: -stage.height * 0.25 }
+			expect(wheeled.x).toBeCloseTo(point.x - point.x * wheeled.scale, 0)
+			expect(wheeled.y).toBeCloseTo(point.y - point.y * wheeled.scale, 0)
+			await page.keyboard.down('Control')
+			for (let turn = 0; turn < 12; turn++) {
+				await page.mouse.wheel(0, 100)
+			}
+			await page.keyboard.up('Control')
+			await expect.poll(() => zoomOf(zoom)).toEqual({ scale: 1, x: 0, y: 0 })
+
+			// Zoomed, the mouse grabs the picture and drags it within its frame; letting go plays nothing, a click without moving still does
+			await page.keyboard.press('+')
+			await page.keyboard.press('+')
+			await expect(video).toHaveCSS('cursor', 'grab')
+			const middle = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 }
+			await page.mouse.move(middle.x, middle.y)
+			await page.mouse.down()
+			await page.mouse.move(middle.x - 30, middle.y - 15, { steps: 3 })
+			await page.mouse.move(middle.x - 60, middle.y - 30, { steps: 3 })
+			await expect(video).toHaveCSS('cursor', 'grabbing')
+			await page.mouse.up()
+			expect(await zoomOf(zoom)).toEqual({ scale: 2, x: -60, y: -30 })
+			await page.waitForTimeout(DOUBLE_TAP_MS)
+			await expect(video).toHaveJSProperty('paused', true)
+			// Dragged all across, the picture stops at its edge
+			await page.mouse.move(stage.x + stage.width - 2, middle.y)
+			await page.mouse.down()
+			await page.mouse.move(stage.x + 2, middle.y, { steps: 6 })
+			await page.mouse.up()
+			expect((await zoomOf(zoom)).x).toBeCloseTo(-stage.width / 2, 0)
+			await expect(video).toHaveJSProperty('paused', true)
+			await page.mouse.click(middle.x, middle.y)
+			await expect(video).toHaveJSProperty('paused', false)
+			await page.keyboard.press('k')
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// A press at the picture's foot let go 3 px further on the controls, short of a pan, ends there: the mouse moving over the picture after it moves nothing
+			const before = await zoomOf(zoom)
+			await page.mouse.move(middle.x, stage.y + stage.height - 1)
+			await page.mouse.down()
+			await page.mouse.move(middle.x, stage.y + stage.height + 2)
+			await page.mouse.up()
+			await page.mouse.move(middle.x + 80, middle.y - 40, { steps: 5 })
+			await page.mouse.move(middle.x - 80, middle.y + 40, { steps: 5 })
+			expect(await zoomOf(zoom)).toEqual(before)
+			await page.mouse.click(middle.x, middle.y)
+			await expect(video).toHaveJSProperty('paused', false)
+			await page.keyboard.press('k')
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// A smaller stage keeps the zoomed picture within it
+			await page.setViewportSize({ width: 1100, height: 680 })
+			await expect.poll(async () => (await page.locator('.deliver-player__stage').boundingBox()).width).toBeLessThan(stage.width)
+			const smaller = await page.locator('.deliver-player__stage').boundingBox()
+			await expect.poll(async () => (await zoomOf(zoom)).x).toBeCloseTo(-smaller.width / 2, 0)
+			await page.setViewportSize({ width: 1280, height: 720 })
+			await expect.poll(async () => (await page.locator('.deliver-player__stage').boundingBox()).width).toBeCloseTo(stage.width, 0)
+
+			// The next Asset opens fitted
+			await page.locator('.deliver-review__title').click()
+			await page.keyboard.press(']')
+			await expect(page).toHaveURL(new RegExp(`/versions/(?!${first}\\b)\\d+`))
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect.poll(scale).toBe(1)
+			await expect(pill).toHaveCount(0)
+
+			// Drawing on the zoomed picture puts the stroke where the pen is, and pans nothing
+			await page.keyboard.press('+')
+			await page.keyboard.press('+')
+			await page.keyboard.press('p')
+			await expect(pill).toHaveCount(0)
+			await expect(page.locator('.deliver-drawing--editing')).toHaveCSS('cursor', 'crosshair')
+			await page.mouse.move(middle.x - 20, middle.y + 10)
+			await page.mouse.down()
+			await page.mouse.move(middle.x + 20, middle.y + 10, { steps: 8 })
+			await page.mouse.up()
+			const stroke = await page.locator('.deliver-drawing path').boundingBox()
+			// Its box takes in the line's width, 4 px zoomed to 8
+			expect(Math.abs(stroke.x + stroke.width / 2 - middle.x)).toBeLessThan(1)
+			expect(Math.abs(stroke.y + stroke.height / 2 - (middle.y + 10))).toBeLessThan(1)
+			expect(Math.abs(stroke.width - 48)).toBeLessThan(2)
+			expect(await zoomOf(zoom)).toEqual({ scale: 2, x: 0, y: 0 })
+			await page.keyboard.press('Control+z')
+			await page.keyboard.press('Escape')
+
+			// A still zooms the same way, on a Review Link too
+			const link = (await (await api.post(`${ocs}/projects/${id}/links?format=json`)).json()).ocs.data
+			const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+			contexts.push(visitor)
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${still}`)
+			const picture = reviewer.locator('.deliver-still__zoom')
+			const shown = await reviewer.locator('.deliver-still__stage').boundingBox()
+			const centre = { x: shown.x + shown.width / 2, y: shown.y + shown.height / 2 }
+			await reviewer.mouse.click(centre.x, centre.y)
+			await reviewer.keyboard.press('+')
+			await expect.poll(async () => (await zoomOf(picture)).scale).toBeCloseTo(1.5)
+			await expect(reviewer.getByRole('group', { name: 'Zoom' }).locator('.deliver-zoom__fit')).toHaveText('150 %')
+			await reviewer.keyboard.press('+')
+			await expect(picture).toHaveCSS('cursor', 'grab')
+			await reviewer.mouse.move(centre.x, centre.y)
+			await reviewer.mouse.down()
+			await reviewer.mouse.move(centre.x + 40, centre.y + 20, { steps: 4 })
+			await reviewer.mouse.up()
+			expect(await zoomOf(picture)).toEqual({ scale: 2, x: 40, y: 20 })
+			await reviewer.keyboard.press('0')
+			await expect.poll(() => zoomOf(picture)).toEqual({ scale: 1, x: 0, y: 0 })
+			await reviewer.mouse.move(shown.x + shown.width * 0.25, centre.y)
+			await reviewer.keyboard.down('Control')
+			await reviewer.mouse.wheel(0, -100)
+			await reviewer.keyboard.up('Control')
+			await expect.poll(async () => (await zoomOf(picture)).scale).toBeGreaterThan(1.1)
+			expect((await zoomOf(picture)).x).toBeGreaterThan(0)
+			await reviewer.keyboard.press('t')
+			await expect.poll(() => zoomOf(picture)).toEqual({ scale: 1, x: 0, y: 0 })
+			await expect(reviewer.getByRole('group', { name: 'Zoom' })).toHaveCount(0)
+		} finally {
+			await Promise.all(contexts.map((each) => each.close()))
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('a Comment about the whole Asset stands at the top of the list without a circle, from a desktop and from a Reviewer on a phone (#398)', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
@@ -9358,6 +9552,18 @@ function comparePicture(on, references) {
 		}
 		return { type: picture.type, size: mine.size, apart }
 	}, references)
+}
+
+/**
+ * @param {import('@playwright/test').Locator} zoomed - the element the zoom transforms
+ * @return {Promise<{scale: number, x: number, y: number}>} its zoom, offsets in px rounded to tenths
+ */
+function zoomOf(zoomed) {
+	return zoomed.evaluate((element) => {
+		const transform = getComputedStyle(element).transform
+		const matrix = transform === 'none' ? new DOMMatrix() : new DOMMatrix(transform)
+		return { scale: Math.round(matrix.a * 1000) / 1000, x: Math.round(matrix.e * 10) / 10 || 0, y: Math.round(matrix.f * 10) / 10 || 0 }
+	})
 }
 
 /**

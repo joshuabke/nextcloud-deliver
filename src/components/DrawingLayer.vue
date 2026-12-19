@@ -48,10 +48,12 @@ onBeforeUnmount(() => observer?.disconnect())
  */
 function pointOf(event) {
 	const rect = root.value.getBoundingClientRect()
+	// The layer zooms with the picture: its box on the screen is that much larger than its own (story 207)
+	const scale = size.value.width ? rect.width / size.value.width : 1
 	const clamp = (value) => Math.min(1, Math.max(0, value))
 	return [
-		clamp((event.clientX - rect.left - box.value.left) / box.value.width),
-		clamp((event.clientY - rect.top - box.value.top) / box.value.height),
+		clamp(((event.clientX - rect.left) / scale - box.value.left) / box.value.width),
+		clamp(((event.clientY - rect.top) / scale - box.value.top) / box.value.height),
 	].map((value) => Math.round(value * 10000) / 10000)
 }
 
