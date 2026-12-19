@@ -59,6 +59,7 @@ class StackService {
 		private ReviewerMapper $reviewers,
 		private FileLock $fileLock,
 		private Captions $captions,
+		private Posters $posters,
 		private Branding $branding,
 		private LoggerInterface $logger,
 	) {
@@ -394,7 +395,7 @@ class StackService {
 	}
 
 	/**
-	 * Deletes a Version with its Comments, Unseen marks, Approvals, derived media and Captions, and
+	 * Deletes a Version with its Comments, Unseen marks, Approvals, derived media, Captions and Poster Frame, and
 	 * its Asset if that was the last Version (stories 4 and 19). The file stays.
 	 *
 	 * @param string $why what made it go, for the log
@@ -404,6 +405,7 @@ class StackService {
 		$this->fileLock->release($version);
 		$this->media->forget($version->getId());
 		$this->captions->forget($version->getId());
+		$this->posters->forget($version->getId());
 		$commentIds = array_map(static fn ($comment) => $comment->getId(), $this->comments->findByVersion($version->getId()));
 		$this->notifications->versionGone($version, $commentIds);
 		$this->reactions->deleteByComments($commentIds);

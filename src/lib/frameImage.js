@@ -126,3 +126,82 @@ export function frameFromFile(url, seconds) {
 		element.load()
 	})
 }
+
+/** HTMLMediaElement.HAVE_NOTHING and HAVE_CURRENT_DATA: no metadata yet, and the picture at its position */
+const HAVE_NOTHING = 0
+const HAVE_CURRENT_DATA = 2
+
+/**
+ * Brings a paused media element to a time and waits until it shows the
+ * picture there. An element without metadata (not loaded yet, or a source it
+ * cannot play) never ends a seek, and one that shows the time already has
+ * nothing to seek to; neither is waited for, nor is a seek that does not end
+ * in time. While a seek runs the element may hold less than the picture, so
+ * only the end decides.
+ *
+ * @param {HTMLMediaElement} element - paused
+ * @param {number} seconds - where to show, the middle of a Frame
+ * @param {number} timeout - milliseconds to wait for the seek at most
+ * @return {Promise<boolean>} whether it shows the picture there
+ */
+export async function showFrame(element, seconds, timeout = 5000) {
+	if (element.readyState === HAVE_NOTHING) {
+		return false
+	}
+	if (!element.seeking && element.readyState >= HAVE_CURRENT_DATA && element.currentTime === seconds) {
+		return true
+	}
+	let timer
+	let onSeeked
+	const seeked = await new Promise((resolve) => {
+		onSeeked = () => resolve(true)
+		element.addEventListener('seeked', onSeeked, { once: true })
+		timer = setTimeout(() => resolve(false), timeout)
+		element.currentTime = seconds
+	})
+	clearTimeout(timer)
+	element.removeEventListener('seeked', onSeeked)
+	return seeked && element.readyState >= HAVE_CURRENT_DATA
+}
+
+/** A Poster Frame's longest side at most, as a card is far smaller (#391) */
+export const POSTER_SIDE = 960
+/** And at most this large, as the server takes no more */
+export const POSTER_BYTES = 1024 * 1024
+
+/**
+ * The size of a Poster Frame of a picture: its own, or smaller so that its
+ * longest side is POSTER_SIDE, its sides kept in proportion and whole
+ *
+ * @param {number} width - the picture's width in pixels
+ * @param {number} height - its height
+ * @param {number} most - the longest side at most
+ * @return {{width: number, height: number}} the Poster Frame's
+ */
+export function posterSize(width, height, most = POSTER_SIDE) {
+	const scale = Math.min(1, most / Math.max(width, height))
+	return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+}
+
+/**
+ * What a media element shows, made small as a JPEG for a Poster Frame (#391),
+ * its quality lowered until it fits into POSTER_BYTES
+ *
+ * @param {HTMLVideoElement} element - showing the Frame
+ * @return {Promise<Blob>} the JPEG
+ */
+export async function posterOf(element) {
+	if (!element.videoWidth) {
+		throw new Error('No picture')
+	}
+	const canvas = document.createElement('canvas')
+	Object.assign(canvas, posterSize(element.videoWidth, element.videoHeight))
+	canvas.getContext('2d').drawImage(element, 0, 0, canvas.width, canvas.height)
+	for (const quality of [0.85, 0.7, 0.5, 0.3]) {
+		const picture = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+		if (picture && picture.size <= POSTER_BYTES) {
+			return picture
+		}
+	}
+	throw new Error('No picture')
+}
