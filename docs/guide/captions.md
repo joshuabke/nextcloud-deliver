@@ -13,10 +13,14 @@ Members with **Manage** can add or remove Captions on an Asset's newest Version:
 - Uploading a file for a language the Version already has replaces the old one.
 - Open the same dialog to see attached languages or remove them.
 
+![Add Captions in the Asset menu](../screenshots/guide/asset-menu.png "Add Captions in the Asset menu")
+
 ## Watching with Captions
 
 - Click the **Captions** (`CC`) button in the player controls (on a phone: inside the **⋯** menu) to pick a language or turn Captions off (they start off by default).
 - Available to Members and Reviewers on Review Links; not shown in Compare.
+
+![Captions menu in the player](../screenshots/guide/captions-player.png "Captions in the player")
 
 ## Start timecode
 

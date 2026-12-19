@@ -8,6 +8,8 @@ Overlay another aspect ratio on your video to check how a cut frames for cinema,
 2. Pick a ratio: **2.39:1**, **1.85:1**, **16:9**, **4:5**, **1:1**, or **9:16**. Everything outside the frame is dimmed.
 3. Optional: switch on **Safe margins** to show action safe (93 %) and title safe (90 %) lines inside the frame (or across the full picture when no ratio is chosen).
 
+![9:16 Guide with safe margins](../screenshots/guide/guides-menu.png "9:16 Guide with safe margins")
+
 ## Moving the frame
 
 A narrower frame (such as 9:16 over 16:9) slides sideways; a wider one (such as 2.39:1) slides up and down.
@@ -20,6 +22,8 @@ A narrower frame (such as 9:16 over 16:9) slides sideways; a wider one (such as 
 
 - Dragging moves only the frame, never the playhead; a single click still plays or pauses.
 - Each aspect ratio remembers its own offset; the frame stays locked while drawing, zoomed in, or dragging Compare's wipe.
+
+![Sliding a 9:16 Guide across a 16:9 shot](../screenshots/guide/anim-guides.gif "Sliding a 9:16 Guide across a 16:9 shot")
 
 ## Where they show
 

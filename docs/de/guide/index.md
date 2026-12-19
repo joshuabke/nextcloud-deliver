@@ -4,7 +4,7 @@ Deliver prüft Video, Audio und Standbilder direkt dort, wo sie in Nextcloud Dat
 
 Fett gesetzte Begriffe entsprechen der Oberfläche von Deliver. Die weiterführenden Seiten sind auf Englisch.
 
-![Ein Projekt in Deliver: seine Assets als Karten mit Versionen, Kommentaren und Fälligkeitsdaten](../../screenshots/project.png "Ein Projekt: Jede Karte ist ein Asset mit seiner neuesten Version.")
+![Projektübersicht](../../screenshots/guide/project-clean.png "Projektübersicht")
 
 ## 1. Projekt anlegen
 
@@ -12,6 +12,8 @@ Ein **Projekt** bündelt die Assets, die Sie gemeinsam prüfen. Zwei Wege führe
 
 1. **Neues leeres Projekt:** Öffnen Sie Deliver und klicken Sie auf **Neues Projekt**. Vergeben Sie einen Namen — Deliver legt automatisch einen passenden Ordner in Dateien an, sofern Sie das nicht abschalten.
 2. **Vorhandener Ordner:** Klicken Sie in Deliver auf **Projekt aus einem Ordner**, oder öffnen Sie in Dateien die Seitenleiste des Ordners → Tab **Deliver** → **Diesen Ordner zum Projekt machen**.
+
+![Schaltflächen für neues Projekt und Ordnerprojekt](../../screenshots/guide/new-project.png "Neues Projekt anlegen")
 
 > [!TIP]
 > Ein **Ordnerprojekt** aktiviert standardmäßig die **Automatische Aufnahme**: Jede Mediendatei in diesem Ordner — auch später hinzugefügte — wird automatisch zum Asset.
@@ -22,6 +24,8 @@ Ein **Projekt** bündelt die Assets, die Sie gemeinsam prüfen. Zwei Wege führe
 2. Für einen neuen Schnitt desselben Stücks haben Sie zwei Möglichkeiten:
    - Dateien als `…_v1`, `…_v2` benennen — Deliver stapelt sie automatisch als **Versionen**.
    - Im Menü (**⋯**) eines Assets **Neue Version hochladen** wählen.
+
+![Asset-Menü mit neuer Version](../../screenshots/guide/asset-menu.png "Asset-Menü")
 
 > [!NOTE]
 > Wenn auf Ihrem Server kein ffmpeg läuft, laden Sie Videos am besten über Deliver hoch statt über einen Sync-Client. Ihr Browser erzeugt Proxy, Vorschauleiste, Wellenform und Scrub-Proxy dann direkt beim Upload ([Derived media from your browser](../../guide/files.md#derived-media-from-your-browser), Englisch).
@@ -37,6 +41,8 @@ Ein **Projekt** bündelt die Assets, die Sie gemeinsam prüfen. Zwei Wege führe
 
 Alle Tastaturkürzel, Zeichnungen und Export-Formate stehen unter [Reviewing & exporting](../../guide/reviewing.md) (Englisch).
 
+![Direkt auf einen Video-Frame zeichnen](../../screenshots/guide/anim-drawing.gif "Direkt auf einen Frame zeichnen")
+
 ## 4. Mit Kunden teilen
 
 Kunden prüfen im Browser — ganz ohne Nextcloud-Konto:
@@ -48,12 +54,16 @@ Kunden prüfen im Browser — ganz ohne Nextcloud-Konto:
 
 Mehr zu Branding, Rechten und Aktivitätsprotokoll unter [Review Links](../../guide/review-links.md) (Englisch).
 
+![Einstellungen eines Review-Links](../../screenshots/guide/link-settings.png "Review-Link-Einstellungen")
+
 ## 5. Abnehmen und zurück in den Schnitt
 
 1. **Abnehmen:** Mitglieder mit **Abnehmen** sowie Reviewer auf einem Link mit Kommentarrecht öffnen **Abnehmen** und wählen **Diese Version abnehmen** oder **Änderungen anfordern**.
 2. **Marker exportieren:** Klicken Sie in der Review-Ansicht auf **Exportieren**, um Kommentare als Marker für DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV oder CSV herunterzuladen.
 3. **Drucken oder als PDF sichern:** Über **Review-Protokoll drucken** erhalten Sie eine Übersicht mit Standbild zu jedem kommentierten Frame.
 4. **Abschließen:** Ein **Fälligkeitsdatum** erinnert automatisch vor dem Termin; fertige Projekte lassen sich [archivieren](../../guide/deleting.md#archived-projects) (Englisch).
+
+![Export-Menü für Marker](../../screenshots/guide/export-menu.png "Kommentare als Marker exportieren")
 
 ## Weiterlesen (Englisch)
 

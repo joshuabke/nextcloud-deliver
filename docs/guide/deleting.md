@@ -29,6 +29,8 @@ What happens to your media files, Comments, Approvals and Review Links when you 
 2. Optional: turn on the switch to also move its Version files to the Files trash (off by default; unrelated folder files and files you may not delete stay untouched).
 3. To restore or purge early, open **Deleted Projects** at the bottom of the Project list (visible to Members with **Manage**, or to whoever deleted it if its folder is no longer reachable).
 
+![Delete Project confirmation dialog](../screenshots/guide/delete-project-dialog.png "Delete Project confirmation dialog")
+
 What to know while a Project is deleted:
 
 - **Locks & links:** File locks are lifted so files can be trashed, Review Links are closed, and notifications stop. Restoring re-enables locks and restores Review Links as they were.
@@ -51,6 +53,8 @@ Archive finished Projects to keep a permanent read-only record of Comments and A
 1. Open the Project menu or settings and click **Archive Project**.
 2. Optional: switch on moving its Version files to the Files trash.
 3. Find archived work under **Archived Projects** below the Project list.
+
+![Archived Projects below the Project list](../screenshots/guide/archived-projects.png "Archived Projects")
 
 While a Project is archived:
 

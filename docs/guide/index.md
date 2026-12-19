@@ -4,7 +4,7 @@ Deliver reviews the video, audio and stills in your Nextcloud right where they l
 
 Bold words match the Deliver interface (defined in the [glossary](../../CONTEXT.md)).
 
-![A Project in Deliver: its Assets as cards with their Versions, Comments and Due Dates](../screenshots/project.png "A Project: each card is an Asset, showing its newest Version.")
+![Project overview](../screenshots/guide/project-clean.png "Project overview")
 
 ## 1. Create a Project
 
@@ -12,6 +12,8 @@ A **Project** groups the Assets you review together. Pick one of two ways to sta
 
 1. **New empty Project:** Open Deliver and click **New Project**. Give it a name — Deliver creates a matching folder in Files unless you turn that off.
 2. **Existing folder:** Click **Project from a folder** in Deliver, or open a folder's sidebar in Files → **Deliver** tab → **Make this folder a Project**.
+
+![New Project and Project from a folder buttons](../screenshots/guide/new-project.png "Creating a new Project")
 
 > [!TIP]
 > A **Folder Project** turns on **Auto Intake** by default: every media file already in that folder — or added later — becomes an Asset automatically.
@@ -22,6 +24,8 @@ A **Project** groups the Assets you review together. Pick one of two ways to sta
 2. To add a new cut of the same piece, either:
    - Name files `…_v1`, `…_v2` so Deliver stacks them as **Versions** automatically, or
    - Open an Asset's menu (**⋯**) and click **Upload a new Version**.
+
+![Asset menu with Upload a new Version](../screenshots/guide/asset-menu.png "Asset menu")
 
 > [!NOTE]
 > If your server has no ffmpeg, upload through Deliver rather than a sync client. Your browser then creates the Proxy, Thumbnail Strip, Waveform and Scrub Proxy during upload ([derived media from your browser](./files.md#derived-media-from-your-browser)).
@@ -37,6 +41,8 @@ Open an Asset to enter the Review view:
 
 See [Reviewing & exporting](./reviewing.md) for all shortcuts, filters and Drawings.
 
+![Drawing on a video Frame](../screenshots/guide/anim-drawing.gif "Drawing directly on a Frame")
+
 ## 4. Share with a client
 
 Clients review in their browser — no Nextcloud account needed:
@@ -48,12 +54,16 @@ Clients review in their browser — no Nextcloud account needed:
 
 See [Review Links](./review-links.md) for Branding, permissions and activity tracking.
 
+![Review Link settings](../screenshots/guide/link-settings.png "Review Link settings")
+
 ## 5. Approve and export to your edit
 
 1. **Approve:** Members with **Approve** — and Reviewers on a link that allows comments — open **Approve** and choose **Approve this Version** or **Request changes**.
 2. **Export markers:** Click **Export** in the Review view to download markers for DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV or CSV.
 3. **Print or save PDF:** Click **Print Review Record** for a printable summary with a still of every commented Frame.
 4. **Wrap up:** Set a **Due Date** for automatic reminders while a cut is in review, and [archive the Project](./deleting.md#archived-projects) once it is done.
+
+![Marker export menu](../screenshots/guide/export-menu.png "Exporting Comments as timeline markers")
 
 ## Where to go next
 

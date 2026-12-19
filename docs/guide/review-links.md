@@ -2,7 +2,7 @@
 
 Share a Project — or selected Assets — with clients outside Nextcloud. Reviewers open the link in their browser without an account. Ordinary Nextcloud Share Links made in Files stay plain file shares without Comments or Reviewers.
 
-![A Review Link with the Project's Branding: logo, background, description and the Assets with their Versions](../screenshots/link.png "A Review Link as Reviewers see it, with the Project's Branding.")
+![Branded Review Link](../screenshots/link.png "Branded Review Link")
 
 | Share method | Best for | How the client enters |
 | --- | --- | --- |
@@ -16,6 +16,8 @@ You need the **Share** switch in the Project (available where Files allows resha
 1. Click **+** (**Create Review Link**) next to **Links** in the Project navigation — or click **Create Review Link** under **Share** in the Review view or the **Deliver** tab of the Files sidebar.
 2. Under **What the link shows**, pick the whole Project (grows automatically as Assets join) or select specific Assets.
 3. Optional: add a **Description for Reviewers**, set link options below, and copy the URL.
+
+![Review Link settings](../screenshots/guide/link-settings.png "Review Link settings")
 
 - **Layout:** A link with one Asset opens directly in the player; a link with multiple Assets opens a grid (folders first, matching Files).
 - **Team management:** Every Member with **Share** sees and manages all Review Links of the Project (each shows who created it).
@@ -63,6 +65,8 @@ Give one person their own dedicated Review Link and Personal Link in one step:
 2. Enter their name (with autocomplete from your address books) and optional email, then pick the whole Project or specific Assets.
 3. Send the invitation email with a custom message, or copy their Personal Link manually.
 
+![Invite a Reviewer dialog](../screenshots/guide/invite-reviewer.png "Invite a Reviewer")
+
 Managing invited Reviewers:
 
 - **Per-link rights:** Override a Reviewer's rights on any link (**From the Review Link**, **Yes**, or **No**) for commenting, older Versions, and Watermark. Individual overrides win over the link's settings.
@@ -73,6 +77,8 @@ Managing invited Reviewers:
 ## Who watched what
 
 Open **Activity** on any Review Link to see who opened it, which Versions they watched, what they downloaded, and when.
+
+![Review Link activity log](../screenshots/guide/link-activity.png "Review Link activity log")
 
 ## Branding
 
@@ -85,6 +91,8 @@ Members with **Manage** can customize how every Review Link of a Project looks (
    - **Background:** 1–3 colours, **Strength** and **Grain**
    - **Logo:** PNG, JPEG or WebP up to 1 MB (no SVG)
 3. Click **Save** to apply it to all Review Links of the Project (including Member previews).
+
+![Live Branding editor](../screenshots/guide/anim-branding.gif "Editing Review Link Branding live")
 
 ## Mail to Reviewers
 

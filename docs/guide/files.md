@@ -25,9 +25,11 @@ Deliver **locks** any file that has Comments or Approvals so nothing outside Del
 - **Turning locks off:** A Member with **Manage** can disable file locking in the Project's settings.
 - **If overwritten anyway:** Without a lock, existing Comments stay attached, are marked as made before the overwrite, and Project Members are notified.
 
+![Locked file in Nextcloud Files sidebar](../screenshots/guide/files-sidebar.png "Locked file in the Files sidebar")
+
 ## Derived media from your browser
 
-![Uploads in Deliver: each file with its progress, and what the browser makes of it while it uploads](../screenshots/uploads.png "Uploads run in the background and show what is still being processed.")
+![Uploads in Deliver](../screenshots/uploads.png "Background uploads and processing")
 
 When the server has no ffmpeg, your browser generates playback media over **HTTPS** instead.
 
@@ -49,6 +51,8 @@ If you already rendered a Proxy in your editing software, a Member with **Manage
 1. Open the Asset card's menu (**⋯**) and click **Upload Proxy…**.
 2. Pick your rendered MP4 file. Without ffmpeg on the server, keep the tab open a moment longer so your browser can generate the Thumbnail Strip, Waveform and Scrub Proxy from it.
 3. To remove it later, click **Remove Proxy** in the same menu (**Regenerate derived media** or overwriting the file drops it too).
+
+![Asset menu](../screenshots/guide/asset-menu.png "Asset menu")
 
 **Requirements for custom Proxies:**
 
@@ -88,3 +92,5 @@ What a Member can do in a Project is controlled by their **Access level** plus t
 
 - Changing or deleting an actual file always requires **write access in Files**, even with **Manage**.
 - On a Project without a folder, Project settings and Members are managed by its creator and anyone granted **Manage**; write access to a specific file still lets a Member manage that Asset.
+
+![Project members and access levels](../screenshots/guide/access-levels.png "Project members and access levels")

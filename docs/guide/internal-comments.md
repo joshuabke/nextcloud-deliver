@@ -13,3 +13,5 @@ Keep team Comments among Members, hidden from Reviewers on a Review Link.
 - **Members:** Marked with a lock icon and **Internal** in the list, and a lock icon on timeline cards. Any Replies under an Internal Comment are automatically internal too.
 - **Reviewers:** Completely hidden on Review Links — not in the list, not on the timeline, not counted, and never emailed. Member previews of a Review Link hide them the same way.
 - **Exports:** Included in marker exports and Review Records, since both are for Members only.
+
+![Internal Comment and composer toggle](../screenshots/guide/internal-comment.png "Internal Comment and toggle in the composer")

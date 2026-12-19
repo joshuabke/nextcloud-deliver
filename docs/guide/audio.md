@@ -2,7 +2,7 @@
 
 Audio Versions open on a zoomable **Waveform** (1 minute visible by default) that scrolls smoothly under a centered playhead.
 
-![The Review view of an audio Version: the Waveform with a Range, the Comments as circles under it, the whole piece in the bar](../screenshots/audio.png "An audio Version: Comments sit under the wave as circles; the bar below shows the whole track.")
+![Audio Review view](../screenshots/audio.png "Audio Review view")
 
 ## Moving through time
 
@@ -24,6 +24,8 @@ Audio Versions open on a zoomable **Waveform** (1 minute visible by default) tha
 - **Overview bar:** Shows the entire track with a bracket for the visible window; drag the playhead across it to scroll live.
 - Your zoom level is remembered in your browser for the next audio Version.
 
+![Zooming the audio Waveform](../screenshots/guide/anim-audio-wave.gif "Zooming the Waveform and opening a Comment")
+
 ## On a phone
 
 - Swiping the wave scrubs through time instead of switching to the next Asset — use the **⋯** menu for **Previous Asset** / **Next Asset**.
@@ -38,6 +40,8 @@ Audio Versions open on a zoomable **Waveform** (1 minute visible by default) tha
 - **Preview card:** Click or tap any circle (or focus with <kbd>Tab</kbd> and press <kbd>Enter</kbd>) to preview the author, position, first two lines and Reply count. Click the position to jump there, or **Reply** to open the Comment list directly at that Comment (clearing any filter that hid it).
 - **Overview bar:** Shows the same circles translucent across the full length (except when the wave already shows the whole piece). Long-pressing a circle on a phone opens the zoomed loupe there.
 - Click outside, press <kbd>Esc</kbd>, or start playback to close the card; any Reply you started stays in the list.
+
+![Comment preview card on the Waveform](../screenshots/guide/audio-comment-card.png "Comment preview card on the Waveform")
 
 ## Commenting
 

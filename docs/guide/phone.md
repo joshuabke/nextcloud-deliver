@@ -2,7 +2,7 @@
 
 Deliver works in any mobile browser and installs as a web app on iOS and Android; push notifications arrive through the official Nextcloud app.
 
-![Deliver on a phone: a Project as a list, the Review view, an Asset's menu and the display options](../screenshots/phone.png "A Project, the Review view, an Asset's menu and display options on a phone.")
+![Deliver on a phone](../screenshots/phone.png "Deliver on a phone")
 
 ## Controls at a glance
 

@@ -62,6 +62,8 @@ Deliver remains usable on shared hosting without `ffmpeg`:
 
 Configure under *Administration → Deliver* or via `occ config:app:set deliver <key> --value=<val>`:
 
+![Deliver administration settings](./screenshots/guide/admin-settings.png "Deliver administration settings")
+
 | Setting | `occ` key | Default | Range / Notes |
 | --- | --- | --- | --- |
 | Path to ffmpeg | `ffmpeg_path` | *(empty)* | Empty uses `ffmpeg` on `PATH` |

@@ -2,7 +2,7 @@
 
 Play cuts frame by frame, leave frame-accurate feedback with Drawings and Approvals, and bring Comments straight back into your editing or audio software.
 
-![The Review view: an Internal Comment, a Comment on a Range with a Drawing, a Reply and a Reaction, and the Waveform under the video](../screenshots/review.png "The Review view with Comments, Drawings, Replies, Reactions and the Waveform.")
+![Review view](../screenshots/review.png "Review view")
 
 ## Keyboard shortcuts
 
@@ -29,6 +29,8 @@ Shortcuts work whenever the cursor is not in a text field.
 4. Optional: type `@` to **Mention** a team Member, or switch on **[Internal](./internal-comments.md)** to keep the Comment hidden from Reviewers.
 5. Type your Comment in **Leave a Comment…** and press <kbd>Enter</kbd> to send.
 
+![Drawing on a Frame](../screenshots/guide/anim-drawing.gif "Drawing directly on a Frame")
+
 Working with existing feedback:
 
 - **Reply & React:** Reply under any Comment or add a quick Reaction emoji.
@@ -40,6 +42,8 @@ Working with existing feedback:
 
 1. Click **Approve** in the Review view.
 2. Choose **Approve this Version**, **Request changes**, or **Take my decision back**.
+
+![Approval menu](../screenshots/guide/approval-menu.png "Approval menu")
 
 - **Who can approve:** Members with **Approve**, and Reviewers whose Review Link allows comments.
 - **Due Dates:** A Member with **Manage** can set a **Due Date** on an Asset. Members receive automatic reminders the day before and on the day, unless the newest Version is approved with nobody requesting changes.
@@ -59,6 +63,8 @@ Members with **Manage** can export a Version's Comments as timeline markers:
 2. Optional: tick **Unresolved only** and/or **Timecode from 00:00:00:00**.
 3. Pick your target format:
 
+![Export menu](../screenshots/guide/export-menu.png "Export menu for video editing software")
+
 | Media | Format | Works with |
 | --- | --- | --- |
 | Video | **EDL** | DaVinci Resolve |
@@ -75,7 +81,7 @@ Members with **Manage** can export a Version's Comments as timeline markers:
 
 ## Printing a Review Record
 
-![A Review Record: Comments, Replies, Approvals and a picture of each Frame ready to print or save as PDF](../screenshots/record.png "A Review Record ready to print or save as PDF.")
+![Printable Review Record](../screenshots/record.png "Printable Review Record")
 
 1. Click **Print Review Record** in the Review view (or in an Asset's menu).
 2. Click **Print or save as PDF**.
