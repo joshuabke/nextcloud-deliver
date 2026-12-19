@@ -31,7 +31,7 @@ Deliver **locks** any file that has Comments or Approvals so nothing outside Del
 
 Open a file's or folder's sidebar in Files and pick the **Deliver** tab:
 
-- **Project:** which Project holds the file, or **Make this folder a Project** for a folder.
+- **Enable & open:** switch **Review in Deliver** on or off for a file, assign it to a Project (or **Make this folder a Project** for a folder), and jump straight in with **Open in Deliver**.
 - **Review Links:** the Project's links in short rows (live, paused or expired, what it shows, Reviewers, **Copy link**). Click a row for the [Review Link dialog](./review-links.md#creating-and-managing-links), **Create Review Link** for a new one, or **Add** the file to an existing link.
 
 ## Browser processing without ffmpeg
@@ -68,7 +68,7 @@ Each Asset's **⋯** menu (a sheet on a phone) is grouped, with a line between g
 | Open | **Open**, **Compare with the Version before** |
 | Review and share | **New Review Link**, **Add to a Review Link…**, **Set a Due Date**, **Print Review Record** |
 | Versions and media | **Upload a new Version**, **Manage Versions**, **Upload Proxy…** / **Remove Proxy**, **Add Captions…**, making missing derived media |
-| File | **Download**, **Rename…**, **Move to Project…**, **Select**, **Show in Files** |
+| File | **Download**, **Rename…**, **Show in Files**, **Move to Project…**, **Select** |
 | Remove or delete | **Remove from Project** — *Deletes the Comments, keeps the files*; **Delete** — *Moves the files to the trash; restore from Deleted Assets* |
 
 Entries show only where they apply and you have the rights. See [Deleting and archiving](./deleting.md) for what Remove and Delete do.

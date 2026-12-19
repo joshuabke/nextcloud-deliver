@@ -45,7 +45,7 @@ Press <kbd>?</kbd> in Compare to see them all.
 | <kbd>Tab</kbd> | Switch the sound (after a click into the player) |
 | <kbd>Space</kbd> / <kbd>K</kbd> | Play or pause |
 | <kbd>J</kbd> / <kbd>L</kbd> | Play backwards / forwards, faster with every press |
-| <kbd>←</kbd> / <kbd>→</kbd> | One Frame back / forward |
+| <kbd>←</kbd> / <kbd>→</kbd> or <kbd>,</kbd> / <kbd>.</kbd> | One Frame back / forward |
 | <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>Shift</kbd>+<kbd>→</kbd> | 10 Frames back / forward (10 seconds on audio) |
 | <kbd>Home</kbd> / <kbd>End</kbd> | To the start / end |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Volume up / down |
@@ -55,9 +55,10 @@ Press <kbd>?</kbd> in Compare to see them all.
 | <kbd>A</kbd> | Alternate A/B on every pass of the loop |
 | <kbd>W</kbd> | Side by side or Wipe |
 | <kbd>X</kbd> | Swap sides |
-| <kbd>F</kbd> | Fullscreen on or off |
-| <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> | Zoom the Waveform lanes in / out / whole |
-| <kbd>G</kbd> | Show or hide [Guides](./guides.md) |
+| <kbd>F</kbd> | Fullscreen on or off (video) |
+| <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> / <kbd>T</kbd> | Zoom the Waveform lanes in / out / whole |
+| <kbd>G</kbd> | Show or hide [Guides](./guides.md) (video) |
+| <kbd>Alt</kbd>+arrows | Slide the Guide frame across the picture |
 
 ## Loudness
 

@@ -107,7 +107,7 @@ On a desktop, look closer at any video or still, in Deliver and on Review Links:
 
 When you have download permission, press <kbd>Shift</kbd>+<kbd>S</kbd> or click **Download the Frame as PNG** in the player controls:
 
-- Deliver saves the Frame at **full original resolution** — cut by server `ffmpeg` on local, unencrypted storage, or read directly from a browser-playable original.
+- Deliver saves the Frame at **full original resolution** — taken by server `ffmpeg` on local, unencrypted storage, or read directly from a browser-playable original.
 - Only when neither the server nor the browser can read the original does Deliver fall back to the size of the Proxy currently playing.
 
 ## Choosing the Poster Frame
@@ -115,8 +115,8 @@ When you have download permission, press <kbd>Shift</kbd>+<kbd>S</kbd> or click 
 A video that opens on black, a slate or a fade shows exactly that on its card. Members with **Manage** pick a better picture:
 
 1. Step to the Frame you want.
-2. Click the Poster Frame button next to **Download the Frame as PNG** (on a phone: the **⋯** menu) and choose **Make the Frame the Poster Frame**.
-3. To go back to Nextcloud's own preview, choose **Reset the Poster Frame** there.
+2. Click the Poster Frame button next to **Download the Frame as PNG** (on a phone: the **⋯** menu → **Make the Frame the Poster Frame**).
+3. Once set, clicking that button opens a menu with **Make the Frame the Poster Frame** (to replace it) and **Reset the Poster Frame** (to go back to Nextcloud's own preview).
 
 - Shows on Asset cards, in the list view, the Version Stack, on the Project tile and on Review Links.
 - Works without ffmpeg on the server: the browser takes the picture.
