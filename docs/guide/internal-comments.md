@@ -2,13 +2,13 @@
 
 Keep team Comments among Members, hidden from Reviewers on a Review Link.
 
-## How to write one
+## Writing an Internal Comment
 
 1. Write your Comment in the Review view.
 2. Switch on **Internal** beside the Comment field (on a phone: in the field's **…** menu).
 3. Send the Comment. The switch resets to off for the next Comment.
 
-## Who sees Internal Comments
+## Who can see them
 
 - **Members:** Marked with a lock icon and **Internal** in the list, and a lock icon on timeline cards. Any Replies under an Internal Comment are automatically internal too.
 - **Reviewers:** Completely hidden on Review Links — not in the list, not on the timeline, not counted, and never emailed. Member previews of a Review Link hide them the same way.

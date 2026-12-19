@@ -4,7 +4,7 @@ Play two Versions in lockstep — **Side by side** or under a **Wipe** — switc
 
 ![Comparing two audio Versions](../screenshots/compare.png "Comparing two audio Versions")
 
-## Open Compare
+## Side-by-side and Wipe modes
 
 1. Click **Compare with another Version** in the Review view (or **Compare with the Version before** in an Asset's **⋯** menu).
 2. Switch layout between **Side by side** and **Wipe** (video only), or use **Swap sides** to flip A and B.
@@ -12,7 +12,7 @@ Play two Versions in lockstep — **Side by side** or under a **Wipe** — switc
 
 ![Wipe comparison between two video Versions](../screenshots/guide/anim-compare-wipe.gif "Wipe comparison between v1 and v2")
 
-## Hear A or B
+## Switching audio (A/B)
 
 Both Versions always play in sync while you listen to one of them. Switching is instant and seamless, with no gap or jump. Click either half of the **A/B switch** below the timeline, or use the keyboard:
 

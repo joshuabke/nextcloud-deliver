@@ -15,7 +15,7 @@ What happens to your media files, Comments, Approvals and Review Links when you 
 
 *\*Default retention is 30 days; admins can configure 1–365 days.*
 
-## When files go to the trash or are deleted for good
+## Deleting files in Nextcloud Files
 
 - **In the Files trash:** The Version becomes **Missing**, while its Comments stay intact. Restoring the file in Files brings the Version right back.
 - **Permanently deleted from Files:** Removes the Version and its Comments — **except** inside a Deleted Project, Archived Project, or Deleted Asset, where the Version stays **Missing** with its Comments preserved.
@@ -64,7 +64,7 @@ While a Project is archived:
 - **Proxies:** Deleted automatically after 30 days to save space and regenerated if you unarchive.
 - **Unarchiving:** Anyone allowed to delete the Project can unarchive it. Afterwards everything works as before, except Review Links stay paused until someone with **Share** turns them back on.
 
-## When an account is deleted
+## Deleted user accounts
 
 - **Folder Projects** created by that account transfer to the folder's owner.
 - **Other Projects** created by that account are deleted permanently right away.

@@ -28,7 +28,7 @@ A **Project** groups the Assets you review together. Pick one of two ways to sta
 ![Asset menu with Upload a new Version](../screenshots/guide/asset-menu.png "Asset menu")
 
 > [!NOTE]
-> If your server has no ffmpeg, upload through Deliver rather than a sync client. Your browser then creates the Proxy, Thumbnail Strip, Waveform and Scrub Proxy during upload ([derived media from your browser](./files.md#derived-media-from-your-browser)).
+> If your server has no ffmpeg, upload through Deliver rather than a sync client. Your browser then creates the Proxy, Thumbnail Strip, Waveform and Scrub Proxy during upload ([browser processing without ffmpeg](./files.md#browser-processing-without-ffmpeg)).
 
 ## 3. Review and comment
 
@@ -70,7 +70,8 @@ See [Review Links](./review-links.md) for Branding, permissions and activity tra
 | What you want to do | Read |
 | --- | --- |
 | Learn shortcuts, Drawings, Approvals and NLE exports | [Reviewing & exporting](./reviewing.md) |
-| Understand file locks, Access levels and browser Proxies | [Deliver and Files](./files.md) |
+| Understand file locks and browser Proxies | [Deliver and Files](./files.md) |
+| Manage team Access levels, Share and Approve rights | [Permissions & team access](./permissions.md) |
 | Customize client links, Branding and email Digests | [Review Links](./review-links.md) |
 | Compare two Versions side by side, by wipe or A/B | [Comparing Versions](./compare.md) |
 | Navigate audio Waveforms | [Reviewing audio](./audio.md) |

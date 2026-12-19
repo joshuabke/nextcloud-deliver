@@ -10,7 +10,7 @@ No. Browser-native files play directly, and your browser creates Proxies, Thumbn
 
 ### Does Deliver move or copy my files?
 
-No. Media stays where it is in Nextcloud Files. Deliver modifies files only when you explicitly upload, rename or delete an Asset inside Deliver. See [what Deliver does to your files](./files.md#what-deliver-does-to-your-files).
+No. Media stays where it is in Nextcloud Files. Deliver modifies files only when you explicitly upload, rename or delete an Asset inside Deliver. See [how Deliver works with Nextcloud Files](./files.md#how-deliver-works-with-nextcloud-files).
 
 ### Why can I not overwrite or rename a file in Files?
 
@@ -19,11 +19,11 @@ Deliver locks any file that has Comments or Approvals so nothing outside Deliver
 - Replacing, renaming and deleting still work inside Deliver.
 - The file owner can lift the lock in Files, or a Member with **Manage** can disable locking in Project settings.
 
-See [locked files](./files.md#locked-files).
+See [file locks](./files.md#file-locks).
 
 ### A video has no Thumbnail Strip or Proxy. What now?
 
-Without ffmpeg on the server, videos that arrived outside Deliver (such as via a sync client) lack derived media. A Member with **Manage** can open the Asset card's **⋯** menu and click **Make missing derived media in this browser**. See [derived media from your browser](./files.md#derived-media-from-your-browser).
+Without ffmpeg on the server, videos that arrived outside Deliver (such as via a sync client) lack derived media. A Member with **Manage** can open the Asset card's **⋯** menu and click **Make missing derived media in this browser**. See [browser processing without ffmpeg](./files.md#browser-processing-without-ffmpeg).
 
 ### Why does a list show an icon instead of a video still?
 
@@ -33,7 +33,7 @@ An admin must enable Nextcloud's Movie preview provider. See [requirements](../a
 
 ### Do Reviewers need a Nextcloud account?
 
-No. They open the Review Link in their browser and enter their name once; if they add an email address, Deliver sends them their Personal Link. See [Reviewers](./review-links.md#reviewers).
+No. They open the Review Link in their browser and enter their name once; if they add an email address, Deliver sends them their Personal Link. See [inviting and managing Reviewers](./review-links.md#inviting-and-managing-reviewers).
 
 ### Can Reviewers see Internal Comments?
 
@@ -41,7 +41,7 @@ No — not in the list, not on the timeline, not in Comment counts, and never in
 
 ### Why is a file not on my Review Link?
 
-A Review Link only includes files its creator is allowed to share in Files. Files shared without resharing — or on external storage without **Enable sharing** — show **Not on your Review Links** on their card. See [files you may not share](./files.md#files-you-may-not-share) and [external storage](../admin.md#external-storage).
+A Review Link only includes files its creator is allowed to share in Files. Files shared without resharing — or on external storage without **Enable sharing** — show **Not on your Review Links** on their card. See [file writes and sharing limits](./permissions.md#file-writes-and-sharing-limits) and [external storage](../admin.md#external-storage).
 
 ### What happens to Comments when a file is deleted?
 

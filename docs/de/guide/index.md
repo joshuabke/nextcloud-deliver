@@ -28,7 +28,7 @@ Ein **Projekt** bündelt die Assets, die Sie gemeinsam prüfen. Zwei Wege führe
 ![Asset-Menü mit neuer Version](../../screenshots/guide/asset-menu.png "Asset-Menü")
 
 > [!NOTE]
-> Wenn auf Ihrem Server kein ffmpeg läuft, laden Sie Videos am besten über Deliver hoch statt über einen Sync-Client. Ihr Browser erzeugt Proxy, Vorschauleiste, Wellenform und Scrub-Proxy dann direkt beim Upload ([Derived media from your browser](../../guide/files.md#derived-media-from-your-browser), Englisch).
+> Wenn auf Ihrem Server kein ffmpeg läuft, laden Sie Videos am besten über Deliver hoch statt über einen Sync-Client. Ihr Browser erzeugt Proxy, Vorschauleiste, Wellenform und Scrub-Proxy dann direkt beim Upload ([Browser processing without ffmpeg](../../guide/files.md#browser-processing-without-ffmpeg), Englisch).
 
 ## 3. Prüfen und kommentieren
 
@@ -70,7 +70,8 @@ Mehr zu Branding, Rechten und Aktivitätsprotokoll unter [Review Links](../../gu
 | Thema | Seite |
 | --- | --- |
 | Tastaturkürzel, Zeichnungen, Abnahmen & Export | [Reviewing & exporting](../../guide/reviewing.md) |
-| Dateisperren, Zugriffsstufen & Browser-Proxies | [Deliver and Files](../../guide/files.md) |
+| Dateisperren & Browser-Proxies | [Deliver and Files](../../guide/files.md) |
+| Berechtigungen, Zugriffsstufen & Team-Zugriff | [Permissions & team access](../../guide/permissions.md) |
 | Review-Links, Branding & Sammelmails | [Review Links](../../guide/review-links.md) |
 | Zwei Versionen vergleichen (Wischen, A/B) | [Comparing Versions](../../guide/compare.md) |
 | Audio-Wellenform bedienen | [Reviewing audio](../../guide/audio.md) |

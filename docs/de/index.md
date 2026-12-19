@@ -83,8 +83,8 @@ const features = [
     text: 'Uploads setzen sich nach Unterbrechungen fort und laufen im Hintergrund. Auch ohne ffmpeg auf dem Server erzeugt Ihr Browser beim Upload Proxies, Vorschauleisten und Wellenformen.',
     image: 'uploads.png',
     caption: 'Uploads im Hintergrund mit Verarbeitungsstand',
-    link: '/guide/files#derived-media-from-your-browser',
-    linkText: 'Derived media (Englisch)',
+    link: '/guide/files#browser-processing-without-ffmpeg',
+    linkText: 'Browser processing (Englisch)',
   },
   {
     title: 'Suche, Archivieren & Wiederherstellen',

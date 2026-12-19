@@ -22,12 +22,12 @@ Members with **Manage** can add or remove Captions on an Asset's newest Version:
 
 ![Captions menu in the player](../screenshots/guide/captions-player.png "Captions in the player")
 
-## Start timecode
+## Timeline start timecode
 
 > [!TIP]
 > Captions exported from a timeline starting at `01:00:00:00` (such as DaVinci Resolve or Premiere Pro) align automatically: if no cue starts before the Version's start timecode, Deliver shifts every cue back to match (including 23.976 fps, where `01:00:00:00` sits at 3603.6 s).
 
-## What Deliver does not do with them
+## Limitations
 
 - Captions are display-only: Deliver does not edit them, burn them into video, or export them.
 - They survive **Process again** and overwriting the Version's file under the same name, and are deleted only when the Version is deleted.

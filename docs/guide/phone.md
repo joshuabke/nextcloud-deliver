@@ -12,7 +12,7 @@ Deliver works in any mobile browser and installs as a web app on iOS and Android
 | Step by Frame or ±10 s | Open the **⋯** menu in the same row — it stays open while you tap repeatedly |
 | Scrub quickly | Drag quickly across the timeline bar |
 | Find an exact Frame | **Hold your finger still** on the bar to open a zoomed loupe (1/10th of the track, up to 1 min), slide to the spot, then lift |
-| Audio Waveform gestures | See [Reviewing audio on a phone](./audio.md#on-a-phone) |
+| Audio Waveform gestures | See [Reviewing audio](./audio.md#playback-and-navigation) |
 
 ## Install as a web app
 

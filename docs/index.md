@@ -83,8 +83,8 @@ const features = [
     text: 'Uploads resume after interruptions and run in the background. Even without ffmpeg on the server, your browser creates Proxies, Thumbnail Strips and Waveforms during upload.',
     image: 'uploads.png',
     caption: 'Background uploads with processing status',
-    link: '/guide/files#derived-media-from-your-browser',
-    linkText: 'Derived media from your browser',
+    link: '/guide/files#browser-processing-without-ffmpeg',
+    linkText: 'Browser processing without ffmpeg',
   },
   {
     title: 'Search, archive & restore',

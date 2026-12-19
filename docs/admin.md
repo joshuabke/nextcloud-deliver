@@ -88,7 +88,7 @@ Configure under *Administration → Deliver* or via `occ config:app:set deliver 
 > [!TIP]
 > **VAAPI in Docker:** Pass `/dev/dri` into the container **and** add the web server user (`www-data`) to the group owning `/dev/dri/renderD128` in the image (`RENDER_GID` in `deploy/Dockerfile`). Compose's `group_add` does not survive Apache switching to `www-data`.
 
-### How long a Proxy from the browser takes
+### Browser Proxy benchmarks
 
 Measured on a MacBook Pro M4 Max (64 GB, macOS 26.5) converting synthetic ProRes 422 HQ 25 fps masters (1080p @ 194 Mbit/s for 60 s; 2160p @ 773 Mbit/s for 30 s) at the default 20 Mbit/s threshold, including Thumbnail Strip, Waveform and verification. Times are **seconds per minute of master · Frames per second** (Safari RAM growth was measured on a running browser and is only a rough comparison):
 
