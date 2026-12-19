@@ -2,6 +2,7 @@ import { getScrollOffset, useRoute } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
 import { defineComponent, h, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import FeatureGallery from './FeatureGallery.vue'
+import SupportedFormats from './SupportedFormats.vue'
 import './custom.css'
 
 // Highlights a single active section in the left sidebar (matching clicked anchors and scroll position)
@@ -167,5 +168,6 @@ export default {
 	Layout,
 	enhanceApp({ app }: { app: { component: (name: string, comp: unknown) => void } }) {
 		app.component('FeatureGallery', FeatureGallery)
+		app.component('SupportedFormats', SupportedFormats)
 	},
 }

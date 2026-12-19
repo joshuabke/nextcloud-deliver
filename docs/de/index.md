@@ -7,20 +7,20 @@ titleTemplate: Dokumentation
 <script setup>
 const features = [
   {
-    title: 'Arbeitet direkt mit Ihren Dateien',
-    text: 'Deliver prüft Medien in Ihrer Nextcloud genau dort, wo sie liegen — ohne Kopieren oder Verschieben. Dateien mit Kommentaren werden automatisch gesperrt, damit sie nicht versehentlich überschrieben werden.',
-    image: 'guide/files-sidebar.png',
-    caption: 'Deliver-Tab in Nextcloud Dateien',
-    link: '/guide/files',
-    linkText: 'Deliver and Files (Englisch)',
+    title: 'Video-Review, Kommentare & Zeichnungen',
+    text: 'Prüfen Sie Schnitte Frame für Frame. Kommentieren Sie auf einen exakten Frame, einen Bereich oder das ganze Asset — mit Zeichnungen direkt im Bild, Antworten, Reaktionen, Erwähnungen, Anhängen und internen Kommentaren nur fürs Team.',
+    image: 'guide/anim-drawing.gif',
+    caption: 'Direkt auf einen Video-Frame zeichnen',
+    link: '/guide/reviewing',
+    linkText: 'Reviewing & exporting (Englisch)',
   },
   {
-    title: 'Video-Review & Formatrahmen',
-    text: 'Zeigen Sie Schnitte in einem frame-genauen Player mit verschiebbaren Formatrahmen für Kino, Social Media oder Hochformat, Safe Areas und PNG-Export einzelner Frames.',
-    image: 'guide/anim-guides.gif',
-    caption: '9:16-Formatrahmen mit Safe Areas verschieben',
-    link: '/guide/guides',
-    linkText: 'Guides (Englisch)',
+    title: 'Video-Versionen & A/B-Wischvergleich',
+    text: 'Neue Schnitte stapeln sich automatisch über den Dateinamen oder von Hand. Vergleichen Sie zwei Video-Versionen nebeneinander oder per Wischen, bei Bedarf mit Frame-Versatz.',
+    image: 'guide/anim-compare-wipe.gif',
+    caption: 'Wisch-Vergleich zwischen Version 1 und 2',
+    link: '/guide/compare',
+    linkText: 'Comparing Versions (Englisch)',
   },
   {
     title: 'Audio-Review mit zoombarer Wellenform',
@@ -31,20 +31,20 @@ const features = [
     linkText: 'Reviewing audio (Englisch)',
   },
   {
-    title: 'Kommentare, Zeichnungen & interne Notizen',
-    text: 'Kommentieren Sie auf einen Frame, einen Bereich oder das ganze Asset — mit Zeichnungen direkt im Bild, Antworten, Reaktionen, Erwähnungen, Anhängen und internen Kommentaren nur fürs Team.',
-    image: 'guide/anim-drawing.gif',
-    caption: 'Direkt auf einen Video-Frame zeichnen',
-    link: '/guide/reviewing',
-    linkText: 'Reviewing & exporting (Englisch)',
-  },
-  {
-    title: 'Versionen & direkter Vergleich',
-    text: 'Neue Schnitte stapeln sich automatisch über den Dateinamen oder von Hand. Vergleichen Sie zwei Versionen nebeneinander, per Wischen oder A/B — inklusive Schleife und LUFS-Lautheit.',
-    image: 'guide/anim-compare-wipe.gif',
-    caption: 'Wisch-Vergleich zwischen Version 1 und 2',
+    title: 'Audio A/B-Vergleich & Lautheit',
+    text: 'Schalten Sie nahtlos zwischen zwei Mischungen auf einer Zeitleiste um — mit gestapelten Wellenformen, Bereichs-Schleife, wechselndem A/B und Lautheit in LUFS & True Peak (dBTP).',
+    image: 'compare.png',
+    caption: 'Audio A/B-Vergleich mit Wellenformen und Lautheit',
     link: '/guide/compare',
     linkText: 'Comparing Versions (Englisch)',
+  },
+  {
+    title: 'Formatrahmen & Einzelbild-PNG',
+    text: 'Prüfen Sie den Bildausschnitt für Kino, Social Media oder Hochformat mit verschiebbaren Formatrahmen (2.39:1 bis 9:16), Safe Areas und PNG-Export einzelner Frames in voller Größe.',
+    image: 'guide/anim-guides.gif',
+    caption: '9:16-Formatrahmen mit Safe Areas verschieben',
+    link: '/guide/guides',
+    linkText: 'Guides (Englisch)',
   },
   {
     title: 'Abnahmen & Fälligkeitsdaten',
@@ -55,28 +55,12 @@ const features = [
     linkText: 'Approvals & Due Dates (Englisch)',
   },
   {
-    title: 'Hintergrund-Uploads & Auto-Transcode',
-    text: 'Uploads setzen sich nach Unterbrechungen fort und laufen im Hintergrund. Auch ohne ffmpeg auf dem Server erzeugt Ihr Browser beim Upload Proxies, Vorschauleisten und Wellenformen.',
-    image: 'uploads.png',
-    caption: 'Uploads im Hintergrund mit Verarbeitungsstand',
-    link: '/guide/files#derived-media-from-your-browser',
-    linkText: 'Derived media (Englisch)',
-  },
-  {
     title: 'Review-Links & Live-Branding',
     text: 'Teilen Sie Projekte mit Kunden ganz ohne Nextcloud-Konto — mit Passwort, Ablaufdatum, Wasserzeichen, Download-Schalter, Aktivitätsprotokoll und eigenem Branding live bearbeitet.',
     image: 'guide/anim-branding.gif',
     caption: 'Review-Link-Branding live anpassen',
     link: '/guide/review-links',
     linkText: 'Review Links (Englisch)',
-  },
-  {
-    title: 'Suche, Archivieren & Wiederherstellen',
-    text: 'Durchsuchen Sie alle Projekte samt Kommentartexten. Fertige Projekte lassen sich archivieren, gelöschte Projekte und Assets mitsamt Kommentaren wiederherstellen.',
-    image: 'guide/global-search.png',
-    caption: 'Suche über alle Projekte und Kommentare',
-    link: '/guide/deleting',
-    linkText: 'Deleting and archiving (Englisch)',
   },
   {
     title: 'Zurück in den Schnitt',
@@ -87,12 +71,90 @@ const features = [
     linkText: 'Exporting markers (Englisch)',
   },
   {
+    title: 'Arbeitet direkt mit Ihren Dateien',
+    text: 'Deliver prüft Medien in Ihrer Nextcloud genau dort, wo sie liegen — ohne Kopieren oder Verschieben. Dateien mit Kommentaren werden automatisch gesperrt, damit sie nicht versehentlich überschrieben werden.',
+    image: 'guide/files-sidebar.png',
+    caption: 'Deliver-Tab in Nextcloud Dateien',
+    link: '/guide/files',
+    linkText: 'Deliver and Files (Englisch)',
+  },
+  {
+    title: 'Hintergrund-Uploads & Auto-Transcode',
+    text: 'Uploads setzen sich nach Unterbrechungen fort und laufen im Hintergrund. Auch ohne ffmpeg auf dem Server erzeugt Ihr Browser beim Upload Proxies, Vorschauleisten und Wellenformen.',
+    image: 'uploads.png',
+    caption: 'Uploads im Hintergrund mit Verarbeitungsstand',
+    link: '/guide/files#derived-media-from-your-browser',
+    linkText: 'Derived media (Englisch)',
+  },
+  {
+    title: 'Suche, Archivieren & Wiederherstellen',
+    text: 'Durchsuchen Sie alle Projekte samt Kommentartexten. Fertige Projekte lassen sich archivieren, gelöschte Projekte und Assets mitsamt Kommentaren wiederherstellen.',
+    image: 'guide/global-search.png',
+    caption: 'Suche über alle Projekte und Kommentare',
+    link: '/guide/deleting',
+    linkText: 'Deleting and archiving (Englisch)',
+  },
+  {
     title: 'Voll mobiltauglich',
     text: 'Unterwegs im Browser oder als Web-App auf iOS und Android nutzbar, mit Push-Benachrichtigungen über die offizielle Nextcloud-App.',
     image: 'phone.png',
     caption: 'Deliver auf dem Smartphone',
     link: '/guide/phone',
     linkText: 'On a phone (Englisch)',
+  },
+]
+
+const formatTiers = [
+  {
+    badge: 'Direkt abspielbar',
+    tone: 'direct',
+    hint: 'Kein Proxy nötig, solange die Datei unter der Proxy-Bitratengrenze liegt (Standard: 20 Mbit/s).',
+    items: [
+      { name: 'H.264 (8 Bit 4:2:0)', detail: 'Baseline, Main, High · MP4, MOV, MKV mit AAC oder MP3' },
+      { name: 'VP8 & VP9', detail: 'WebM, MKV mit Opus oder Vorbis' },
+      { name: 'Audio', detail: 'MP3, AAC, FLAC, Ogg (Vorbis, Opus, FLAC), WAV (PCM)' },
+    ],
+  },
+  {
+    badge: 'Proxy beim Upload',
+    tone: 'proxy',
+    hint: 'Ohne ffmpeg auf dem Server wandelt Ihr Browser diese Formate direkt beim Upload um (sofern er den Codec dekodiert).',
+    items: [
+      { name: 'H.264 10 Bit / 4:2:2', detail: 'High 10, 4:2:2, 4:4:4 · H.264 in WebM' },
+      { name: 'H.265 / HEVC', detail: '8 und 10 Bit (bei passender Browser-/Hardware-Unterstützung)' },
+      { name: 'ProRes & AV1', detail: 'ProRes auf CPU · VP8/VP9 in MP4 & MOV' },
+      { name: 'AC-3 / E-AC-3', detail: 'Weitere Tonspuren in Videodateien' },
+    ],
+  },
+  {
+    badge: 'Braucht ffmpeg auf dem Server',
+    tone: 'ffmpeg',
+    hint: 'Erfordert ffmpeg auf Ihrem Nextcloud-Server für einen abspielbaren Proxy.',
+    items: [
+      { name: 'DNxHD', detail: 'Broadcast- / Schnitt-Codecs' },
+      { name: 'MXF, AVI, MPEG-TS', detail: 'Nicht browserfähige Container' },
+      { name: 'Weitere Audioformate', detail: 'Reine Audiodateien außerhalb der Direkt-Liste' },
+    ],
+  },
+]
+
+const formatExtras = [
+  {
+    title: 'Untertitel (ohne ffmpeg)',
+    items: [
+      { name: 'SRT', detail: 'eine Datei je Sprache' },
+      { name: 'WebVTT', detail: 'eine Datei je Sprache' },
+    ],
+  },
+  {
+    title: 'Standbilder (ohne ffmpeg)',
+    items: [
+      { name: 'JPEG' },
+      { name: 'PNG' },
+      { name: 'WebP' },
+      { name: 'GIF' },
+      { name: 'AVIF' },
+    ],
   },
 ]
 </script>
@@ -118,4 +180,12 @@ const features = [
   next-label="Weiter"
 />
 
-<!--@include: ../../README_de.md{31,}-->
+## Unterstützte Dateien
+
+<SupportedFormats
+  intro="Deliver spielt browserfähige Medien direkt ab und erzeugt bei Bedarf automatisch Proxies — entweder mit ffmpeg auf dem Server oder direkt im Browser während des Uploads."
+  :tiers="formatTiers"
+  :extras="formatExtras"
+/>
+
+<!--@include: ../../README_de.md{59,}-->
