@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cliff=$PWD/node_modules/.bin/git-cliff
-[ -x "$cliff" ] || npm ci --ignore-scripts --silent
+[ -x "$cliff" ] || bun install --frozen-lockfile --ignore-scripts --silent
 
 git fetch --quiet --tags origin main
 work=$(mktemp -d)
@@ -26,7 +26,7 @@ git switch --quiet -c "release-$version"
 sed -i.bak "s|<version>[^<]*</version>|<version>$version</version>|" appinfo/info.xml && rm appinfo/info.xml.bak
 # The store proxies screenshots under their URL and keeps them for good, so each release asks for them under a URL of its own
 sed -i.bak -E "s|(docs/screenshots/[^<?]*\.png)(\?v=[^<]*)?<|\1?v=$version<|" appinfo/info.xml && rm appinfo/info.xml.bak
-npm version --no-git-tag-version --allow-same-version "$version" >/dev/null
+bun pm version --no-git-tag-version --allow-same-version "$version" >/dev/null
 # Below the title line and the blank line after it
 { head -n 2 CHANGELOG.md; printf '%s\n\n' "$section"; tail -n +3 CHANGELOG.md; } >CHANGELOG.md.new && mv CHANGELOG.md.new CHANGELOG.md
 

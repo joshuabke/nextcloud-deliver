@@ -4,7 +4,7 @@ The vocabulary is in [CONTEXT.md](../CONTEXT.md), the decisions in [adr/](adr/),
 
 ## Dev instance
 
-Everything runs in Docker; no local PHP is needed. Node 22 builds the frontend.
+Everything runs in Docker; no local PHP is needed. Bun 1.5 builds and unit-tests the frontend (Node 22 runs ESLint and Playwright).
 
 The dev image is `deploy/Dockerfile` built for Nextcloud 34: ffmpeg, the Team folders app (groupfolders, release 22.x, downloaded from GitHub at build time, so `make up` needs no app store; the image ships it disabled and `make up` enables it) and the VAAPI drivers, with `/dev/dri` passed in, so the hardware encoder of ADR 0003 can be tried on real hardware (`vainfo --display drm --device /dev/dri/renderD128`). A machine without `/dev/dri` (macOS, or Linux without an iGPU) fails `make up` with `error gathering device information`; drop the device in the gitignored `docker-compose.override.yml`, as CI does:
 
@@ -18,12 +18,13 @@ The deploy example builds the same Dockerfile without `GROUPFOLDERS_VERSION` (it
 
 ```sh
 make up               # Nextcloud 34 + ffmpeg + Postgres + Team folders on http://localhost:8080 (admin / adminadmin123), enables the app
-make build            # npm ci && vite build → js/
-npm run watch         # rebuild on change
+make build            # bun install --frozen-lockfile --ignore-scripts && vite build → js/
+bun run watch         # rebuild on change
 make test-integration # PHPUnit over the HTTP API, run inside the Nextcloud container
-npm run test:unit     # vitest, pure client logic only
+bun run test:unit     # bun test, pure client logic only
 dev/e2e.sh            # playwright against the dev instance, with a headless Chrome in Docker
-npm run lint          # eslint
+bun run lint          # eslint (@nextcloud/eslint-config)
+bun run fmt:check     # bun fmt check
 make lint-php         # PHP coding standard and Psalm; make fix-php applies the standard
 make occ ARGS="deliver:worker --once"  # any occ command inside the dev container
 make down
@@ -71,11 +72,11 @@ services:
     ports: !reset []
 ```
 
-The tests read `DELIVER_CDP` (the browser), `DELIVER_BROWSER_URL` (Nextcloud as the browser sees it) and `DELIVER_TEST_URL` (Nextcloud for their own API calls, default `http://localhost:8080`); `npm run test:e2e` runs them with whatever these say. The media fixtures are generated on first run by the ffmpeg of the dev container into the gitignored `tests/e2e/media/`; they are WebM because open-source Chromium builds carry no H.264 decoder.
+The tests read `DELIVER_CDP` (the browser), `DELIVER_BROWSER_URL` (Nextcloud as the browser sees it) and `DELIVER_TEST_URL` (Nextcloud for their own API calls, default `http://localhost:8080`); `bun run test:e2e` runs them with whatever these say. The media fixtures are generated on first run by the ffmpeg of the dev container into the gitignored `tests/e2e/media/`; they are WebM because open-source Chromium builds carry no H.264 decoder.
 
-`npm run test:unit` is vitest on pure client logic only (timecode math, the keyboard map, the polling merge, the filename convention). Component rendering is covered by the browser tests instead; `vitest.config.js` keeps it to `src/`.
+`bun run test:unit` (or `bun test`) runs pure client logic tests only (timecode math, the keyboard map, the polling merge, the filename convention). Component rendering is covered by the browser tests instead; `bunfig.toml` keeps `bun test` to `src/`.
 
-PHPUnit has two tiers: `tests/Unit` for pure PHP (filename convention, timecode, export writers, pipeline arithmetic) and `tests/Integration` for everything that needs a running Nextcloud. `make test-integration` runs both; `--testsuite Unit` runs the fast one alone. `make test-integration SHARD=2/3` runs one of three shards of the integration tests (`dev/shard.php`); CI runs the three side by side, each against its own instance, and the browser tests in three more jobs the same way (`npx playwright test --shard=1/3`), so that it takes about 12 minutes. Playwright shards by whole files, and by describe block in `review.spec.js`, whose blocks run in parallel mode, each in order inside; so a block sets up all it needs in its own hooks and leaves the instance as it found it.
+PHPUnit has two tiers: `tests/Unit` for pure PHP (filename convention, timecode, export writers, pipeline arithmetic) and `tests/Integration` for everything that needs a running Nextcloud. `make test-integration` runs both; `--testsuite Unit` runs the fast one alone. `make test-integration SHARD=2/3` runs one of three shards of the integration tests (`dev/shard.php`); CI runs the three side by side, each against its own instance, and the browser tests in three more jobs the same way (`bunx playwright test --shard=1/3`), so that it takes about 12 minutes. Playwright shards by whole files, and by describe block in `review.spec.js`, whose blocks run in parallel mode, each in order inside; so a block sets up all it needs in its own hooks and leaves the instance as it found it.
 
 ## Packaging and releases
 

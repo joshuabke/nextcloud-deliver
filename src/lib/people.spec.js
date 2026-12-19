@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { peopleToSuggest, reviewerWithAddress } from './people.js'
 
 describe('people to suggest when inviting', () => {

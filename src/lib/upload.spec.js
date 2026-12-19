@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'bun:test'
 import { browserEnv, chunkPlan, current, etagOf, goesOn, HEARTBEAT, parseChunks, sameFile, sentElsewhere, uploadFile } from './upload.js'
 
 /** When an upload starts, in seconds, and when the picked file was last changed, in milliseconds: never the same second */

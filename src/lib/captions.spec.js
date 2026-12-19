@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { isCaptionsFile, languageName, languageOfName, startOf, toWebVtt } from './captions.js'
 
 const PAL = { num: 25, den: 1 }

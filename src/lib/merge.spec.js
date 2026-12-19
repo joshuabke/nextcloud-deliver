@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { mergeComments } from './merge.js'
 
 const comment = (id, inFrame, body = 'x') => ({ id, inFrame, body, parentId: null })

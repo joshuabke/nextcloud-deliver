@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { stackSuggestions } from './suggestions.js'
 import { nextNumber, parseVersionName, versionFileName, versionNames } from './versionName.js'
 

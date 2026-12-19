@@ -44,14 +44,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      # @nextcloud/eslint-config imports node:module's findPackageJSON (Node >=22.14)
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run lint
-      - run: npm run test:unit
-      - run: npm run build
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run lint
+      - run: bun run test:unit
+      - run: bun run build
 
   php:
     needs: changes
@@ -91,12 +94,11 @@ jobs:
       COMPOSER_IMAGE: mirror.gcr.io/library/composer:2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run build
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run build
       - name: Pull and build the images, once more after a failed pull
         run: |
           $COMPOSE pull --ignore-buildable || { sleep 30; $COMPOSE pull --ignore-buildable; }
@@ -123,12 +125,11 @@ jobs:
       COMPOSE: docker compose -f docker-compose.yml -f .github/compose.ci.yml
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run build
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run build
       - name: Pull and build the images, once more after a failed pull
         run: |
           $COMPOSE pull --ignore-buildable || { sleep 30; $COMPOSE pull --ignore-buildable; }
@@ -144,7 +145,7 @@ jobs:
           docker pull "$CHROME" || { sleep 30; docker pull "$CHROME"; }
           docker run -d --name chrome --network host --shm-size=1g "$CHROME"
           timeout 60 sh -c 'until curl -sf http://127.0.0.1:9222/json/version >/dev/null; do sleep 1; done'
-          npm run test:e2e -- --shard=${{ matrix.shard }}/3
+          bun run test:e2e -- --shard=${{ matrix.shard }}/3
       - name: Nextcloud log on failure
         if: failure()
         run: $COMPOSE exec -T nextcloud tail -n 100 data/nextcloud.log || true

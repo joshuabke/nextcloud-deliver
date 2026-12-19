@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { numbersOf, pictureSource, placeOf, recordClock, recordThreads, stillFrames, stillSize, stripReason, stripTile } from './reviewRecord.js'
 
 const comment = (id, inFrame, createdAt, extra = {}) => ({ id, parentId: null, inFrame, outFrame: null, createdAt, ...extra })

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { hitPlace, hitRoute, searchable, snippet } from './search.js'
 
 describe('searchable', () => {

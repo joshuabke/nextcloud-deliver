@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { localModified, matchOriginal } from './original.js'
 
 // Files keeps the file's own time, through Deliver as through a sync client or Nextcloud's own upload

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { addToSelection, allMissing, between, canSelect, found, passes, projectPasses, selectAll, sortAssets, sortProjects } from './filters.js'
 
 const version = (fields = {}) => ({ name: 'cut_v2.mov', unseen: 0, approvals: { approved: 0, changes: 0 }, ...fields })
