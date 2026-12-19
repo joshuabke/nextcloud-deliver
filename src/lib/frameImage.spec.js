@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frameAtProxySize, frameFileName, frameUrlOf, frameWays } from './frameImage.js'
+import { frameAtProxySize, frameFileName, frameUrlOf, frameWays, posterSize } from './frameImage.js'
 
 const clock = { fps: { num: 25, den: 1 }, mode: 'frames', startFrame: 0, dropFrame: false }
 
@@ -49,5 +49,24 @@ describe('frameWays', () => {
 
 	it('puts the Frame into the server\'s URL', () => {
 		expect(frameUrlOf(server, 12)).toBe('/apps/deliver/versions/7/frame/12')
+	})
+})
+
+describe('posterSize', () => {
+	it('makes a large picture small enough for a card, in proportion (#391)', () => {
+		expect(posterSize(3840, 2160)).toEqual({ width: 960, height: 540 })
+		expect(posterSize(4096, 1716)).toEqual({ width: 960, height: 402 })
+	})
+
+	it('holds the long side of an upright picture to the same', () => {
+		expect(posterSize(1080, 1920)).toEqual({ width: 540, height: 960 })
+	})
+
+	it('keeps a small picture as it is', () => {
+		expect(posterSize(640, 360)).toEqual({ width: 640, height: 360 })
+	})
+
+	it('never makes a side vanish', () => {
+		expect(posterSize(10000, 1)).toEqual({ width: 960, height: 1 })
 	})
 })

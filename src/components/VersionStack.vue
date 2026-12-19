@@ -123,7 +123,7 @@ function drop(event) {
 						<img
 							v-if="version.state === 'ready'"
 							class="deliver-stack__still"
-							:src="previewUrl(version.fileId)"
+							:src="version.poster?.url ?? previewUrl(version.fileId)"
 							alt=""
 							@error="$event.target.style.visibility = 'hidden'">
 						<span v-else class="deliver-stack__still" />

@@ -126,3 +126,45 @@ export function frameFromFile(url, seconds) {
 		element.load()
 	})
 }
+
+/** A Poster Frame's longest side at most, as a card is far smaller (#391) */
+export const POSTER_SIDE = 960
+/** And at most this large, as the server takes no more */
+export const POSTER_BYTES = 1024 * 1024
+
+/**
+ * The size of a Poster Frame of a picture: its own, or smaller so that its
+ * longest side is POSTER_SIDE, its sides kept in proportion and whole
+ *
+ * @param {number} width - the picture's width in pixels
+ * @param {number} height - its height
+ * @param {number} most - the longest side at most
+ * @return {{width: number, height: number}} the Poster Frame's
+ */
+export function posterSize(width, height, most = POSTER_SIDE) {
+	const scale = Math.min(1, most / Math.max(width, height))
+	return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+}
+
+/**
+ * What a media element shows, made small as a JPEG for a Poster Frame (#391),
+ * its quality lowered until it fits into POSTER_BYTES
+ *
+ * @param {HTMLVideoElement} element - showing the Frame
+ * @return {Promise<Blob>} the JPEG
+ */
+export async function posterOf(element) {
+	if (!element.videoWidth) {
+		throw new Error('No picture')
+	}
+	const canvas = document.createElement('canvas')
+	Object.assign(canvas, posterSize(element.videoWidth, element.videoHeight))
+	canvas.getContext('2d').drawImage(element, 0, 0, canvas.width, canvas.height)
+	for (const quality of [0.85, 0.7, 0.5, 0.3]) {
+		const picture = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+		if (picture && picture.size <= POSTER_BYTES) {
+			return picture
+		}
+	}
+	throw new Error('No picture')
+}

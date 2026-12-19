@@ -193,6 +193,17 @@ class ProjectApiController extends OCSController {
 		return $this->guard(fn () => $this->service->removeCaptions((string)$this->userId, $id, $language));
 	}
 
+	/** @param int $frame the Frame the picture in the form field `file` shows (#391) */
+	#[NoAdminRequired]
+	public function poster(int $id, int $frame = -1): Response {
+		return $this->guard(fn () => $this->service->setPoster((string)$this->userId, $id, $this->request->getUploadedFile('file'), $frame));
+	}
+
+	#[NoAdminRequired]
+	public function removePoster(int $id): Response {
+		return $this->guard(fn () => $this->service->removePoster((string)$this->userId, $id));
+	}
+
 	#[NoAdminRequired]
 	public function thumbs(int $id, string $image = '', int $every = 0, int $count = 0): Response {
 		return $this->guard(fn () => $this->service->giveThumbs((string)$this->userId, $id, $image, $every, $count));

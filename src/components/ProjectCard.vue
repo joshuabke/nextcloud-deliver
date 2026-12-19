@@ -51,7 +51,7 @@ const badges = computed(() => {
 			<div class="deliver-card__still">
 				<img
 					v-if="project.activity.still && !broken"
-					:src="previewUrl(project.activity.still, 480)"
+					:src="project.activity.poster ?? previewUrl(project.activity.still, 480)"
 					:style="{ objectFit: list ? 'contain' : fit }"
 					alt=""
 					@error="broken = true">

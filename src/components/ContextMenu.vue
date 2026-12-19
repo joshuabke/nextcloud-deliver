@@ -336,6 +336,7 @@ function close() {
 					v-if="head.fileId"
 					:fileId="head.fileId"
 					:scrubUrl="head.scrubUrl"
+					:posterUrl="head.posterUrl"
 					fit="contain" />
 				<span v-if="head.comments" class="deliver-menu-sheet__badge deliver-menu-sheet__badge--start">
 					<NcIconSvgWrapper :svg="commentIcon" :size="14" inline />

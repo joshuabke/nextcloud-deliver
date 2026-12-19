@@ -1,20 +1,38 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { previewUrl } from '../lib/preview.js'
 
-// The still of an Asset: Nextcloud's preview, else a frame of its Scrub Proxy; a mouse over it scrubs through the Scrub Proxy, as on Frame.io.
+// The still of an Asset: its Poster Frame, else Nextcloud's preview, else a frame of its Scrub Proxy; a mouse over it scrubs through the Scrub Proxy, as on Frame.io.
 // Never the original or the Proxy: a card is not worth their bitrate.
 const props = defineProps({
 	/** The file Nextcloud renders a still of */
 	fileId: { type: Number, required: true },
 	/** The Scrub Proxy to take a frame from and scrub through, once it is ready (#169); null for none */
 	scrubUrl: { type: String, default: null },
+	/** The Poster Frame a Member with Manage picked (#391), in place of Nextcloud's preview; null for none */
+	posterUrl: { type: String, default: null },
 	/** How the picture fills the box: cover or contain */
 	fit: { type: String, default: 'cover' },
 })
 
 /** Nextcloud has no still for it (no ffmpeg on the server) */
 const noStill = ref(false)
+/** The Poster Frame could not be loaded: Nextcloud's preview stands in */
+const noPoster = ref(false)
+
+// A new Poster Frame gets its own try
+watch(() => props.posterUrl, () => {
+	noPoster.value = false
+})
+
+/** A picture that failed: the Poster Frame gives way to Nextcloud's preview, and that to the Scrub Proxy */
+function stillFailed() {
+	if (props.posterUrl && !noPoster.value) {
+		noPoster.value = true
+	} else {
+		noStill.value = true
+	}
+}
 /** The Scrub Proxy could not be read (no H.264 decoder); the still or the parent's icon shows through */
 const noVideo = ref(false)
 /** The mouse is over it, so the video shows once it has a frame */
@@ -84,10 +102,10 @@ function leave() {
 		<img
 			v-if="!noStill"
 			v-show="!scrubbing || !ready"
-			:src="previewUrl(fileId, 400)"
+			:src="posterUrl && !noPoster ? posterUrl : previewUrl(fileId, 400)"
 			alt=""
 			loading="lazy"
-			@error="noStill = true">
+			@error="stillFailed">
 		<video
 			v-if="scrubUrl && !noVideo && (noStill || hovered)"
 			v-show="noStill || (scrubbing && ready)"

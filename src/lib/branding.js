@@ -256,6 +256,7 @@ export function sampleAssets(assets, most = 6) {
 			comments: newest.comments ?? 0,
 			approvals: newest.approvals,
 			scrubUrl: newest.scrubUrl ?? null,
+			posterUrl: newest.posterUrl ?? null,
 			downloadUrl: null,
 		}
 	})

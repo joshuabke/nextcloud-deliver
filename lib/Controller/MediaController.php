@@ -9,6 +9,7 @@ use OCA\Deliver\Service\Captions;
 use OCA\Deliver\Service\CommentService;
 use OCA\Deliver\Service\DerivedMedia;
 use OCA\Deliver\Service\FrameStill;
+use OCA\Deliver\Service\Posters;
 use OCA\Deliver\Service\ProjectService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -30,6 +31,7 @@ class MediaController extends Controller {
 		private Captions $captions,
 		private CommentService $comments,
 		private FrameStill $stills,
+		private Posters $posters,
 		private LoggerInterface $logger,
 		private ?string $userId,
 	) {
@@ -42,7 +44,11 @@ class MediaController extends Controller {
 		try {
 			$version = $this->projects->contentOf((string)$this->userId, $id);
 			// Not generated (yet) is a 404 as well; the player falls back to the original
-			$file = str_starts_with($kind, 'captions-') ? $this->captions->file($version->getId(), substr($kind, 9)) : $this->media->file($version, $kind);
+			$file = match (true) {
+				str_starts_with($kind, 'captions-') => $this->captions->file($version->getId(), substr($kind, 9)),
+				$kind === 'poster' => $this->posters->file($version),
+				default => $this->media->file($version, $kind),
+			};
 			return RangeFileResponse::ofSimpleFile($file, $this->request->getHeader('Range'));
 		} catch (NotFoundException) {
 			return new Response(Http::STATUS_NOT_FOUND);

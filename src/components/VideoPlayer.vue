@@ -11,6 +11,7 @@ import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import skipForwardIcon from '@mdi/svg/svg/fast-forward-10.svg?raw'
 import fullscreenExitIcon from '@mdi/svg/svg/fullscreen-exit.svg?raw'
 import fullscreenIcon from '@mdi/svg/svg/fullscreen.svg?raw'
+import posterIcon from '@mdi/svg/svg/image-outline.svg?raw'
 import pauseIcon from '@mdi/svg/svg/pause.svg?raw'
 import playIcon from '@mdi/svg/svg/play.svg?raw'
 import loopIcon from '@mdi/svg/svg/repeat.svg?raw'
@@ -39,7 +40,7 @@ import { useLongPress } from '../composables/longpress.js'
 import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
 import { COLORS, drawingsAt } from '../lib/drawing.js'
-import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf } from '../lib/frameImage.js'
+import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf, posterOf } from '../lib/frameImage.js'
 import { TAP_SLOP } from '../lib/gestures.js'
 import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
 import { actionFor } from '../lib/hotkeys.js'
@@ -78,9 +79,11 @@ const props = defineProps({
 	commentButton: { type: Boolean, default: false },
 	/** Whether the person may take the file home: the Frame under the playhead then downloads as a picture too (#396) */
 	canDownload: { type: Boolean, default: false },
+	/** Whether the person manages the Version, so the menu offers the Frame as its Poster Frame (#391) */
+	canSetPoster: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['comment', 'jump', 'reply', 'swipe', 'seeked', 'closeComposer', 'update:mode', 'update:drawing'])
+const emit = defineEmits(['comment', 'jump', 'reply', 'swipe', 'seeked', 'closeComposer', 'update:mode', 'update:drawing', 'poster', 'resetPoster'])
 
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2]
 
@@ -889,15 +892,8 @@ const frameSources = computed(() => ({ frameUrl: props.version.frameUrl ?? null,
  * within a Frame, where it may already show the next one.
  */
 async function downloadFrame() {
-	const element = video.value
+	const element = await settle()
 	if (!element) {
-		return
-	}
-	pause()
-	const shown = new Promise((resolve) => element.addEventListener('seeked', resolve, { once: true }))
-	seekTo(frame.value)
-	await shown
-	if (!element.videoWidth) {
 		return
 	}
 	const at = frame.value
@@ -921,6 +917,38 @@ async function downloadFrame() {
 	link.download = frameFileName(props.version.name, at, props.clock)
 	link.click()
 	URL.revokeObjectURL(link.href)
+}
+
+/**
+ * Stops playback and waits until the element shows the Frame under the
+ * playhead, seeking to its middle as a step does
+ *
+ * @return {Promise<?HTMLVideoElement>} the element, or null where it has no picture
+ */
+async function settle() {
+	const element = video.value
+	if (!element) {
+		return null
+	}
+	pause()
+	const shown = new Promise((resolve) => element.addEventListener('seeked', resolve, { once: true }))
+	seekTo(frame.value)
+	await shown
+	return element.videoWidth ? element : null
+}
+
+/** The Frame under the playhead, as what plays shows it, becomes the Version's Poster Frame (#391); the view hands it in */
+async function takePoster() {
+	const element = await settle()
+	if (!element) {
+		return
+	}
+	const at = frame.value
+	try {
+		emit('poster', { frame: at, picture: await posterOf(element) })
+	} catch {
+		emit('poster', { frame: at, picture: null })
+	}
 }
 
 /** C, or the Comment button: the Range if one is set, else the current Frame; the picture or the sound stops, audio too, and fullscreen ends, so the field shows */
@@ -1026,7 +1054,7 @@ const rangeTimes = computed(() => range.value && {
 /**
  * What steps aside, in this order, while the desktop's row of controls has no room for all of it, so that nothing runs
  * into the time display (#415): the Guides button, then the Range's times go on two lines, the Frame download button
- * goes, the buttons that skip ten seconds, and last the Range's times, leaving its ✕ with them in the tooltip. Their keys
+ * and the Poster Frame's go, the buttons that skip ten seconds, and last the Range's times, leaving its ✕ with them in the tooltip. Their keys
  * still work. CSS cannot tell whether the row overflows, and what fits depends on the menus in it and the time display's
  * format; the row is tried from nothing hidden on whenever its width or what it holds changes.
  */
@@ -1067,6 +1095,8 @@ watch(() => [
 	original.value && proxy.value && currentSource.value.label,
 	currentSource.value.resolution,
 	framePicture.value,
+	props.canSetPoster,
+	Boolean(props.version.poster),
 ].join(), fitControls, { flush: 'post' })
 onBeforeUnmount(() => controlsResized.disconnect())
 </script>
@@ -1418,6 +1448,22 @@ onBeforeUnmount(() => controlsResized.disconnect())
 						</template>
 						{{ t('deliver', 'Download the Frame as PNG') }}
 					</NcActionButton>
+					<NcActionButton
+						v-if="canSetPoster && !version.audioOnly"
+						:disabled="!source"
+						closeAfterClick
+						@click="takePoster">
+						<template #icon>
+							<NcIconSvgWrapper :svg="posterIcon" />
+						</template>
+						{{ t('deliver', 'Make the Frame the Poster Frame') }}
+					</NcActionButton>
+					<NcActionButton
+						v-if="canSetPoster && version.poster"
+						closeAfterClick
+						@click="emit('resetPoster')">
+						{{ t('deliver', 'Reset the Poster Frame') }}
+					</NcActionButton>
 					<NcActionSeparator />
 					<NcActionButton :modelValue="loop" type="checkbox" @click="loop = !loop">
 						{{ loopLabel }}
@@ -1706,6 +1752,26 @@ onBeforeUnmount(() => controlsResized.disconnect())
 						<NcIconSvgWrapper :svg="frameIcon" />
 					</template>
 				</NcButton>
+				<!-- One button without a Poster Frame, a menu to reset it with one (#391) -->
+				<NcActions
+					v-if="canSetPoster && !version.audioOnly"
+					variant="tertiary"
+					class="deliver-player__poster"
+					:container="fullscreen && !filling ? root : 'body'"
+					:aria-label="t('deliver', 'Poster Frame')">
+					<template #icon>
+						<NcIconSvgWrapper :svg="posterIcon" />
+					</template>
+					<NcActionButton :disabled="!source" closeAfterClick @click="takePoster">
+						<template #icon>
+							<NcIconSvgWrapper :svg="posterIcon" />
+						</template>
+						{{ t('deliver', 'Make the Frame the Poster Frame') }}
+					</NcActionButton>
+					<NcActionButton v-if="version.poster" closeAfterClick @click="emit('resetPoster')">
+						{{ t('deliver', 'Reset the Poster Frame') }}
+					</NcActionButton>
+				</NcActions>
 				<NcButton
 					variant="tertiary"
 					:aria-label="fullscreen ? t('deliver', 'Leave fullscreen') : t('deliver', 'Fullscreen')"
@@ -2190,6 +2256,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 /* What steps aside on a desktop while the row has no room for it (fitControls) */
 .deliver-player__controls--no-guides .deliver-player__guides,
 .deliver-player__controls--no-frame-download .deliver-player__frame-download,
+.deliver-player__controls--no-frame-download .deliver-player__poster,
 .deliver-player__controls--no-skip .deliver-player__skip,
 .deliver-player__controls--short-range .deliver-player__chip-times {
 	display: none;
