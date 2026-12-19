@@ -23,7 +23,6 @@ const previewStyle = computed(() => ({
 
 <template>
 	<div class="deliver-branding">
-		<h4>{{ t('deliver', 'Review Links') }}</h4>
 		<p class="deliver-branding__hint">
 			{{ t('deliver', 'How the Review Links of this Project look to Reviewers.') }}
 		</p>
