@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
-import { archiveProject, createNamedProject, createProject, getProject, listProjects, muteProject, removeProject, removeProjectLogo, unarchiveProject, updateProject, uploadProjectLogo } from '../api.js'
+import { archiveProject, createNamedProject, createProject, getProject, listProjects, listReviewLinks, muteProject, removeProject, removeProjectLogo, unarchiveProject, updateProject, uploadProjectLogo } from '../api.js'
 import { t } from '../lib/l10n.js'
+import { linkTitle } from '../lib/linkTitle.js'
 import { tellKept } from '../projectFiles.js'
 
 /**
@@ -9,6 +10,9 @@ import { tellKept } from '../projectFiles.js'
  */
 const named = (project) => project.none ? { ...project, name: t('deliver', 'No Project') } : project
 
+/** Project id → the reading of its Review Links that is newest, so an older answer arriving later is dropped */
+const linkReads = new Map()
+
 export const useProjectsStore = defineStore('projects', {
 	state: () => ({
 		projects: [],
@@ -16,6 +20,8 @@ export const useProjectsStore = defineStore('projects', {
 		archived: [],
 		/** Project id → Project with its Asset tree */
 		details: {},
+		/** Project id → its Review Links (with their titles), its Reviewers and whether mail goes out, for its navigation and its Assets' menus (#310) */
+		links: {},
 		loaded: false,
 	}),
 	actions: {
@@ -27,6 +33,19 @@ export const useProjectsStore = defineStore('projects', {
 		},
 		async fetch(id) {
 			this.details[id] = named(await getProject(id))
+		},
+		/**
+		 * Reads a Project's Review Links again; without Share there are none to read
+		 *
+		 * @param {number} id - the Project, 0 for No Project
+		 */
+		async fetchLinks(id) {
+			const read = (linkReads.get(id) ?? 0) + 1
+			linkReads.set(id, read)
+			const found = await listReviewLinks(id).catch(() => ({ links: [], reviewers: [], canMail: false }))
+			if (linkReads.get(id) === read) {
+				this.links[id] = { links: found.links.map((link) => ({ ...link, title: linkTitle(link) })), reviewers: found.reviewers, canMail: found.canMail }
+			}
 		},
 		/**
 		 * @param {number} folderId - the folder to turn into a Project

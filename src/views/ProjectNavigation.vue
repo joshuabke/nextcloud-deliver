@@ -23,12 +23,11 @@ import PersonAvatar from '../components/PersonAvatar.vue'
 import ReviewerDialog from '../components/ReviewerDialog.vue'
 import ReviewLinkDialog from '../components/ReviewLinkDialog.vue'
 import SettingsDialog from '../components/SettingsDialog.vue'
-import { createReviewLink, errorMessage, listReviewLinks, removeReviewer, saveReviewerContact } from '../api.js'
+import { createReviewLink, errorMessage, removeReviewer, saveReviewerContact } from '../api.js'
 import { copyLink } from '../clipboard.js'
 import { confirmReviewerRemoval } from '../confirm.js'
 import { folderTree } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
-import { linkTitle } from '../lib/linkTitle.js'
 import { useProjectsStore } from '../store/projects.js'
 
 const props = defineProps({
@@ -38,10 +37,12 @@ const props = defineProps({
 const store = useProjectsStore()
 const route = useRoute()
 const router = useRouter()
+/** What the store read of this Project's links, which the menus of its Assets change too (#310) */
+const shared = computed(() => store.links[props.id])
 /** The Review Links on this Project, whoever made them, paused ones too */
-const links = ref([])
+const links = computed(() => shared.value?.links ?? [])
 /** The Project's Reviewers, whoever invited them, on any of these links, each once, with their Personal Link and own rights through each link they are on */
-const reviewers = ref([])
+const reviewers = computed(() => shared.value?.reviewers ?? [])
 /** The link whose settings are open */
 const editing = ref(null)
 /** The Reviewer whose settings are open */
@@ -65,7 +66,7 @@ const settingsOpen = ref(false)
 /** Whether the dialog that invites someone on a link of their own is open (story 145) */
 const invitingOpen = ref(false)
 /** Whether this Nextcloud sends mail, for invitations */
-const canMail = ref(false)
+const canMail = computed(() => shared.value?.canMail ?? false)
 
 const project = computed(() => store.details[props.id])
 /** Whether this Member manages the Project's links and Reviewers: Share (ADR 0016) */
@@ -80,11 +81,8 @@ const byId = computed(() => new Map(reviewers.value.map((reviewer) => [reviewer.
  * @param {number} id - the Project
  */
 async function load(id = props.id) {
-	const found = await listReviewLinks(id).catch(() => ({ links: [], reviewers: [] }))
+	await store.fetchLinks(id)
 	if (props.id === id) {
-		links.value = found.links.map((link) => ({ ...link, title: linkTitle(link) }))
-		reviewers.value = found.reviewers
-		canMail.value = found.canMail
 		person.value = person.value && (byId.value.get(person.value.id) ?? null)
 	}
 }
@@ -98,7 +96,6 @@ function iconOf(link) {
 }
 
 watch(() => props.id, (id) => {
-	links.value = []
 	load(id)
 }, { immediate: true })
 
