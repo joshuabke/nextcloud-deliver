@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { insertMention, mentionAt, mentionToken, splitMentions } from './mentions.js'
 
 describe('mentions', () => {

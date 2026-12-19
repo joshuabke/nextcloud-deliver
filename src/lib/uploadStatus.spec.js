@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { advance, encodingEta, handOver, holdsTab, passReport, processingFailed, processingOf, proxyLine, settled, statusOf, timeLeft, waitFor, waitingOf } from './uploadStatus.js'
 
 const done = (version) => ({ status: 'done', loaded: 10, size: 10, version })

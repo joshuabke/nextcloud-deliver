@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { clampZoom, DOUBLE_TAP_MS, swipeStep, tapSide, waveTap } from './gestures.js'
 
 describe('gestures', () => {

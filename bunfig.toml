@@ -1,0 +1,9 @@
+[test]
+# Unit tests cover pure client logic under src/ only; browser specs live in tests/e2e (Playwright).
+root = "src"
+
+[fmt]
+useTabs = true
+semi = false
+singleQuote = true
+trailingComma = "all"

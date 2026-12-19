@@ -1,12 +1,12 @@
+import { describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
 import { n, t } from './l10n.js'
 
 describe('translations', () => {
 	// German ships (story 83): every t() and n() in src/ and lib/ is translated, nothing stale;
 	// sorted by key, so parallel branches rarely add to the same lines, and the .js written from the JSON
 	it('cover every source string, sorted', () => {
-		expect(() => execFileSync('node', ['dev/l10n.mjs'], { stdio: 'pipe' })).not.toThrow()
+		expect(() => execFileSync('bun', ['dev/l10n.mjs'], { stdio: 'pipe' })).not.toThrow()
 	})
 
 	// Vue escapes on render; escaped here too, a name would show its entities (#93)

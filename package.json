@@ -6,14 +6,16 @@
 	"license": "AGPL-3.0-or-later",
 	"type": "module",
 	"scripts": {
-		"build": "vite build",
-		"dev": "vite build --mode development",
-		"watch": "vite build --mode development --watch",
+		"build": "bun --bun vite build",
+		"dev": "bun --bun vite build --mode development",
+		"watch": "bun --bun vite build --mode development --watch",
 		"lint": "eslint src tests/e2e",
 		"lint:fix": "eslint --fix src tests/e2e",
-		"test:unit": "vitest run",
+		"fmt": "bun fmt --no-script",
+		"fmt:check": "bun fmt --no-script --check",
+		"test:unit": "bun test",
 		"test:e2e": "playwright test",
-		"l10n": "node dev/l10n.mjs write"
+		"l10n": "bun dev/l10n.mjs write"
 	},
 	"dependencies": {
 		"@mediabunny/aac-encoder": "^1.65.0",
@@ -42,14 +44,13 @@
 		"@playwright/test": "^1.63.0",
 		"eslint": "^10.0.0",
 		"git-cliff": "^2.14.2",
-		"vite": "^7.3.6",
-		"vitest": "^5.0.1"
+		"vite": "^7.3.6"
 	},
 	"browserslist": [
 		"extends @nextcloud/browserslist-config"
 	],
 	"engines": {
-		"node": "^22.0.0",
-		"npm": "^10.0.0"
+		"bun": ">=1.5.0",
+		"node": "^22.0.0"
 	}
 }

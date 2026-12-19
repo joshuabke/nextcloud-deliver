@@ -43,8 +43,8 @@ occ:
 
 # Without the dependencies' install scripts: the build needs none, and the release builds this way
 build:
-	npm ci --ignore-scripts
-	npm run build
+	bun install --frozen-lockfile --ignore-scripts
+	bun run build
 
 # PHP dev dependencies (PHPUnit) without a local PHP: vendor/ is gitignored.
 # CI takes the image from a mirror (COMPOSER_IMAGE in ci.yml).

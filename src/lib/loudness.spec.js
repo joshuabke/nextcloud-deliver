@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { channelWeights, loudnessMeter, truePeakOf, withinRanges } from './loudness.js'
 
 const RATE = 48000

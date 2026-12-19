@@ -1,8 +1,8 @@
 // Keeps the shipped translations complete. The English source strings are
 // read from every t()/n() call in src/ and lib/; each l10n/<lang>.json must
-// translate all of them. `node dev/l10n.mjs` checks and fails on gaps, on
+// translate all of them. `bun dev/l10n.mjs` checks and fails on gaps, on
 // a JSON out of key order and on a l10n/<lang>.js that differs from its JSON;
-// `node dev/l10n.mjs write` sorts the JSON by key and regenerates the .js
+// `bun dev/l10n.mjs write` sorts the JSON by key and regenerates the .js
 // from it. The JSON is the file to edit. Sorted, the keys of parallel branches
 // land in different places, so their translations rarely conflict.
 /* eslint-disable no-console -- a command line tool reports on the console */
@@ -86,10 +86,10 @@ for (const language of LANGUAGES) {
 		const keys = Object.keys(translations)
 		const unsorted = keys.findIndex((key, i) => i > 0 && keys[i - 1] > key)
 		if (unsorted > 0) {
-			console.error(`${language}: l10n/${language}.json is not sorted by key ("${keys[unsorted]}" comes after "${keys[unsorted - 1]}"), run \`npm run l10n\``)
+			console.error(`${language}: l10n/${language}.json is not sorted by key ("${keys[unsorted]}" comes after "${keys[unsorted - 1]}"), run \`bun run l10n\``)
 			failed = true
 		} else if (readFileSync(join(root, 'l10n', language + '.js'), 'utf8') !== script(file)) {
-			console.error(`${language}: l10n/${language}.js is not written from l10n/${language}.json, run \`npm run l10n\``)
+			console.error(`${language}: l10n/${language}.js is not written from l10n/${language}.json, run \`bun run l10n\``)
 			failed = true
 		}
 	}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { ACTION_SAFE, CENTRE, draggedOffset, guideAxis, guideFrame, GUIDES, GUIDES_OFF, maskPath, nudgedOffset, offsetOf, readGuides, safeBox, TITLE_SAFE, toggleGuides, withOffset, writeGuides } from './guides.js'
 
 /** A 16:9 picture letterboxed in a stage, as containedBox places it */

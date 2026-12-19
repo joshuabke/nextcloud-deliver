@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { averageError, compareSource, fadeCurve, follower, frameOnA, frameOnB, laneShift, loudnessGap, loudnessParts, loudnessText, nextPass, outOfStep, SETTLE, switchKey, SYNC_TOLERANCE, toleranceFor } from './compare.js'
 
 const PAL = { num: 25, den: 1 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { day as date } from './day.js'
 import { delivered } from './delivered.js'
 

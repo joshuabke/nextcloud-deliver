@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { commentGroups, groupOf, readFolded, writeFolded } from './commentGroups.js'
 
 const whole = (id) => ({ id, inFrame: null })

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { backgroundOf, BACKGROUNDS, blends, brandVariables, contrast, elementColor, gradientOf, GRAIN_OPACITY, grainOf, isAccent, logoProblem, mix, pageLook, sampleAssets, textOn, TEXTS } from './branding.js'
 import { colorAt, hslOf, nudge, pointOf } from './colorWheel.js'
 

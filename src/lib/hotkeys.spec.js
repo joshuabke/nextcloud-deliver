@@ -1,6 +1,6 @@
+import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
 import { actionFor, closesDialog } from './hotkeys.js'
 
 const key = (init) => ({ ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, isComposing: false, repeat: false, target: { tagName: 'BODY' }, ...init })

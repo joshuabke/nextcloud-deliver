@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { loupeFrame, loupePart, openLoupe } from './loupe.js'
 
 const HOUR = 3600 * 25

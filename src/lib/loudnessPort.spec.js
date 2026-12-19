@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'bun:test'
 import { loudnessMeter } from './loudness.js'
 import { localMeter, remoteMeter, serveMeter } from './loudnessPort.js'
 

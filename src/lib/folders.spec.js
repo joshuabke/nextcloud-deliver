@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { folderLevel, folderOrder, folderTree, groupByFolder, inFolder, projectDavPath, projectDir, uploadFolder, zipped } from './folders.js'
 
 describe('folders', () => {

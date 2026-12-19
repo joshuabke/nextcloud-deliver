@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { conflictMessage, deletedProjectOf } from './conflict.js'
 
 const conflict = (reason, message = 'from the server') => ({ response: { status: 409, data: { reason, message } } })

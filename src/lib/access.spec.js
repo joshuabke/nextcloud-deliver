@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { afterReset, approveLocked, clampSwitches, shareLocked } from './access.js'
 
 const row = (over) => ({ owner: false, canShare: true, level: 'comment', share: false, approve: false, ...over })

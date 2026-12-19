@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, personKey, pickShow, showTicked, sortComments } from './commentFilter.js'
 
 const anna = { type: 'user', id: 'anna', name: 'Anna' }

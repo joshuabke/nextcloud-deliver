@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { groupItems } from './menu.js'
 
 describe('the groups of a menu on a phone', () => {

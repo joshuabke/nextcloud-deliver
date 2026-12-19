@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { HEARTBEAT } from './upload.js'
 import { mergeBoard, totals } from './uploadBoard.js'
 

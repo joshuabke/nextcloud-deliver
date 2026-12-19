@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Which CI jobs a change needs. `node dev/ci-jobs.mjs <base> [head]` prints
 // frontend=, php=, integration= and browser= lines for $GITHUB_OUTPUT.
-// frontend and php take a minute and read across the tree (Vitest checks the
+// frontend and php take a minute and read across the tree (`bun test` checks the
 // strings in lib/, Unit tests read src/), so any change beyond text runs both;
 // the rules choose only the instance jobs. Without a base (a push on main)
 // everything runs, and so does a change to a file no rule knows, until it gets one.
@@ -70,8 +70,8 @@ const rules = [
 	// The server loads the app icons (Notifier, AdminSection)
 	[/^(lib|templates|appinfo|img)\//, INSTANCE],
 	[/^(src|l10n|tests\/e2e)\//, ['browser']],
-	[/^(package(-lock)?\.json|vite\.config\.js|playwright\.config\.js)$/, ['browser']],
-	[/^(eslint\.config\.js|vitest\.config\.js|dev\/l10n\.mjs|psalm\.xml|\.php-cs-fixer\.dist\.php|dev\/(validate-info\.php|info\.xsd))$|^tests\/(Unit|stubs)\//, []],
+	[/^(package\.json|bun\.lock|vite\.config\.js|playwright\.config\.js)$/, ['browser']],
+	[/^(eslint\.config\.js|bunfig\.toml|dev\/l10n\.mjs|psalm\.xml|\.php-cs-fixer\.dist\.php|dev\/(validate-info\.php|info\.xsd))$|^tests\/(Unit|stubs)\//, []],
 	[/^(composer\.(json|lock)|phpunit\.xml|dev\/shard\.php)$|^tests\/Integration\//, ['integration']],
 	[/^(docker-compose\.yml|\.github\/compose\.ci\.yml|Makefile|deploy\/.*|dev\/opcache\.ini)$/, INSTANCE],
 ]

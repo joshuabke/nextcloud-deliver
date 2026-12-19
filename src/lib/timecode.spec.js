@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { AUDIO_MODES, formatAt, formatLength, formatRange, frameToTime, MODES, modesFor, runtime, smpte, stepOf, timeToFrame } from './timecode.js'
 
 const PAL = { num: 25, den: 1 }

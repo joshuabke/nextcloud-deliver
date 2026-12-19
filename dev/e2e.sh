@@ -35,8 +35,8 @@ cdp=$(env_value DELIVER_CDP)
 port=${cdp##*:}
 chrome=deliver-chrome-$project-$port
 
-[ -d node_modules ] || npm ci --ignore-scripts
-[ -d js ] || npm run build
+[ -d node_modules ] || bun install --frozen-lockfile --ignore-scripts
+[ -d js ] || bun run build
 if ! curl -sf -o /dev/null "$url/status.php"; then
 	make up
 fi
@@ -71,4 +71,4 @@ id=$(docker exec "$chrome" sed -n 2p /tmp/profile/DevToolsActivePort 2>/dev/null
 [ -n "$id" ] && curl -sf --max-time 2 "$cdp/json/version" | grep -qF "$id\"" \
 	|| { echo "The browser on $cdp is not Chrome $chrome; stop whatever holds port $port" >&2; exit 1; }
 
-DELIVER_TEST_URL=$url DELIVER_BROWSER_URL=$url DELIVER_CDP=$cdp exec npx playwright test --reporter=line "$@"
+DELIVER_TEST_URL=$url DELIVER_BROWSER_URL=$url DELIVER_CDP=$cdp exec bunx playwright test --reporter=line "$@"

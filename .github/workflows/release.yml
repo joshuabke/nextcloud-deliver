@@ -7,7 +7,7 @@ name: Release
 # steps are in docs/development.md;
 # secrets: APP_PRIVATE_KEY (deliver.key) and APPSTORE_TOKEN.
 #
-# The build runs the app's npm dependencies, without their install scripts,
+# The build runs the app's JS dependencies, without their install scripts,
 # and holds no secret; only the job after it, which runs none of them, gets
 # the signing key. Actions are pinned to commits, the comment naming the release.
 on:
@@ -62,10 +62,9 @@ jobs:
           grep -q "<version>$VERSION</version>" appinfo/info.xml
           grep -q "^## $VERSION" CHANGELOG.md
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          node-version: 22
-          cache: npm
+          bun-version: 1.5.0
 
       - run: make package
 

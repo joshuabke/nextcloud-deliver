@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'bun:test'
 import { collectPeaks, MAX_PEAKS, overview, RATE, rateFor, readWaveform, toBase64, uploaded, waveformPoints } from './waveform.js'
 
 describe('the rate of a Waveform', () => {
