@@ -1,48 +1,118 @@
 <script setup>
-import { ref, watch } from 'vue'
+import copyIcon from '@mdi/svg/svg/content-copy.svg?raw'
+import projectWideIcon from '@mdi/svg/svg/link-box-variant-outline.svg?raw'
+import pausedIcon from '@mdi/svg/svg/link-variant-off.svg?raw'
+import pickedIcon from '@mdi/svg/svg/link-variant.svg?raw'
+import addIcon from '@mdi/svg/svg/plus.svg?raw'
+import { showSuccess } from '@nextcloud/dialogs'
+import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import ReviewLinkItem from './ReviewLinkItem.vue'
-import { createReviewLink, listReviewLinks } from '../api.js'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import ReviewLinkDialog from './ReviewLinkDialog.vue'
+import { createReviewLink, getProject, linkApi, listReviewLinks } from '../api.js'
+import { copyLink } from '../clipboard.js'
 import { useBusy } from '../composables/busy.js'
 import { t } from '../lib/l10n.js'
+import { linkChoices, withAsset } from '../lib/linkChoices.js'
+import { linkFacts } from '../lib/linkSummary.js'
+import { linkTitle } from '../lib/linkTitle.js'
 
-// The Review Links that show a Project or one of its Assets, in the Files sidebar and in the Review view
+// The Review Links that show a Project or one of its Assets, in a short list, in the Files sidebar and in the Review view's Share;
+// each opens in the same dialog as in the Project's navigation (story 206)
 const props = defineProps({
 	/** The Project, 0 for No Project */
 	projectId: { type: Number, required: true },
 	/** One Asset of it; null for the whole Project */
 	assetId: { type: Number, default: null },
+	/** The Project's Assets, for what a link shows; read here when not given */
+	assets: { type: Array, default: null },
 })
 
-const links = ref([])
+/** A link was made, changed, deleted, or the Asset added to one: whoever keeps the Project's links reads them again */
+const emit = defineEmits(['changed'])
+
+/** Every link of the Project, those that do not show the Asset too */
+const all = ref([])
 /** The Project's Reviewers, for inviting on a link */
 const reviewers = ref([])
 const canMail = ref(false)
+/** The Project's Assets, read here when none were given */
+const readAssets = ref([])
+/** The link whose dialog is open, by id, so that it follows each change */
+const openId = ref(null)
+/** Whether something in the open dialog changed the link */
+const touched = ref(false)
 const { busy, error, run } = useBusy()
 
 /**
  * @param {object} link - a Review Link
- * @return {boolean} whether it shows the Asset, or is about the whole Project
+ * @return {object} the same, titled as the Project's navigation titles it (story 145)
  */
-const shows = (link) => props.assetId === null || link.assetIds === null || link.assetIds.includes(props.assetId)
+const titled = (link) => ({ ...link, title: linkTitle(link) })
 
-watch(() => [props.projectId, props.assetId], ([projectId, assetId]) => {
-	links.value = []
-	run(async () => {
-		const found = await listReviewLinks(projectId)
-		// The sidebar may have moved on to another node meanwhile
-		if (props.projectId === projectId && props.assetId === assetId) {
-			links.value = found.links.filter(shows)
-			reviewers.value = found.reviewers
-			canMail.value = found.canMail
+/** The links that show the Asset, or all of them for the whole Project */
+const links = computed(() => props.assetId === null ? all.value : linkChoices(all.value, props.assetId).filter((choice) => !choice.adds).map((choice) => choice.link))
+/** The links that do not show the Asset yet, to add it to (#310) */
+const others = computed(() => props.assetId === null ? [] : linkChoices(all.value, props.assetId).filter((choice) => choice.adds).map((choice) => choice.link))
+const open = computed(() => all.value.find((link) => link.id === openId.value) ?? null)
+const assetsOf = computed(() => props.assets ?? readAssets.value)
+
+/**
+ * @param {object} link - a Review Link
+ * @return {string} its icon: paused or expired, the whole Project, or picked Assets
+ */
+const iconOf = (link) => !link.live ? pausedIcon : link.assetIds === null ? projectWideIcon : pickedIcon
+
+/**
+ * @param {object} link - one of the links that do not show the Asset
+ * @return {string} what its Add button does
+ */
+const addLabel = (link) => t('deliver', 'Add to "{link}"', { link: link.title })
+
+/** Reads the Project's links again, and its Assets where none were given */
+async function load() {
+	const [projectId, assetId] = [props.projectId, props.assetId]
+	const [found, project] = await Promise.all([
+		listReviewLinks(projectId),
+		props.assets === null ? getProject(projectId).catch(() => null) : null,
+	])
+	// The sidebar may have moved on to another node meanwhile
+	if (props.projectId === projectId && props.assetId === assetId) {
+		all.value = found.links.map(titled)
+		reviewers.value = found.reviewers
+		canMail.value = found.canMail
+		if (project) {
+			readAssets.value = project.assets
 		}
-	})
+	}
+}
+
+watch(() => [props.projectId, props.assetId], () => {
+	all.value = []
+	openId.value = null
+	run(load)
 }, { immediate: true })
 
-/** A new link, live, on the Asset alone or on the whole Project (stories 45, 120) */
+/** A new link, live, on the Asset alone or on the whole Project, its dialog open at once (stories 45, 120) */
 function addLink() {
 	return run(async () => {
-		links.value = [...links.value, await createReviewLink(props.projectId, props.assetId === null ? null : [props.assetId])]
+		const created = await createReviewLink(props.projectId, props.assetId === null ? null : [props.assetId])
+		await load()
+		openId.value = created.id
+		emit('changed')
+	})
+}
+
+/**
+ * Puts the Asset onto a link that shows other Assets picked (#310)
+ *
+ * @param {object} link - one of the links that do not show it
+ */
+function addTo(link) {
+	return run(async () => {
+		replace(await linkApi(link).update({ assetIds: withAsset(link, props.assetId) }))
+		showSuccess(t('deliver', 'Added to "{link}"', { link: link.title }))
+		emit('changed')
 	})
 }
 
@@ -50,14 +120,25 @@ function addLink() {
  * @param {object} updated - the link as the server returned it
  */
 function replace(updated) {
-	links.value = links.value.map((each) => each.id === updated.id ? updated : each)
+	all.value = all.value.map((each) => each.id === updated.id ? titled({ ...each, ...updated }) : each)
+	touched.value = true
 }
 
-/**
- * @param {number} id - the link deleted
- */
-function drop(id) {
-	links.value = links.value.filter((each) => each.id !== id)
+/** A link deleted from its dialog leaves the list */
+function drop() {
+	all.value = all.value.filter((each) => each.id !== openId.value)
+	openId.value = null
+	emit('changed')
+}
+
+/** Its Reviewers may have changed in the dialog too, so the list reads them again */
+function close() {
+	openId.value = null
+	run(load)
+	if (touched.value) {
+		touched.value = false
+		emit('changed')
+	}
 }
 </script>
 
@@ -66,20 +147,68 @@ function drop(id) {
 		<p v-if="links.length === 0 && !busy" class="deliver-links__hint">
 			{{ t('deliver', 'No link yet.') }}
 		</p>
-		<ReviewLinkItem
-			v-for="link in links"
-			:key="link.id"
-			:link="link"
-			:people="reviewers"
-			:canMail="canMail"
-			@update="replace"
-			@deleted="drop" />
+		<ul v-if="links.length > 0" class="deliver-links__list">
+			<li v-for="link in links" :key="link.id" class="deliver-links__row">
+				<button type="button" class="deliver-links__open" @click="openId = link.id">
+					<NcIconSvgWrapper :svg="iconOf(link)" />
+					<span class="deliver-links__text">
+						<span class="deliver-links__title">{{ link.title }}</span>
+						<span class="deliver-links__facts">{{ linkFacts(link, assetId).join(' · ') }}</span>
+					</span>
+				</button>
+				<NcButton
+					variant="tertiary"
+					:aria-label="t('deliver', 'Copy link')"
+					:title="t('deliver', 'Copy link')"
+					@click="copyLink(link.url, t('deliver', 'Link copied'))">
+					<template #icon>
+						<NcIconSvgWrapper :svg="copyIcon" />
+					</template>
+				</NcButton>
+			</li>
+		</ul>
 		<p v-if="error" class="deliver-links__error">
 			{{ error }}
 		</p>
 		<NcButton :disabled="busy" variant="secondary" @click="addLink">
 			{{ t('deliver', 'Create Review Link') }}
 		</NcButton>
+
+		<!-- The Project's other links, which show other Assets picked: the Asset joins one with a click (#310) -->
+		<section v-if="others.length > 0" class="deliver-links__others">
+			<h4>{{ t('deliver', 'Add to a Review Link') }}</h4>
+			<ul class="deliver-links__list">
+				<li v-for="link in others" :key="link.id" class="deliver-links__row">
+					<span class="deliver-links__open deliver-links__open--static">
+						<NcIconSvgWrapper :svg="iconOf(link)" />
+						<span class="deliver-links__text">
+							<span class="deliver-links__title">{{ link.title }}</span>
+							<span class="deliver-links__facts">{{ linkFacts(link, assetId).join(' · ') }}</span>
+						</span>
+					</span>
+					<NcButton
+						variant="tertiary"
+						:disabled="busy"
+						:aria-label="addLabel(link)"
+						@click="addTo(link)">
+						<template #icon>
+							<NcIconSvgWrapper :svg="addIcon" />
+						</template>
+						{{ t('deliver', 'Add') }}
+					</NcButton>
+				</li>
+			</ul>
+		</section>
+
+		<ReviewLinkDialog
+			v-if="open"
+			:link="open"
+			:assets="assetsOf"
+			:people="reviewers"
+			:canMail="canMail"
+			@update="replace"
+			@deleted="drop"
+			@close="close" />
 	</div>
 </template>
 
@@ -89,10 +218,93 @@ function drop(id) {
 	flex-direction: column;
 	align-items: flex-start;
 	gap: calc(2 * var(--default-grid-baseline));
+	width: 100%;
 }
 
-.deliver-links > :deep(.deliver-link) {
+.deliver-links__list {
+	display: flex;
+	flex-direction: column;
 	width: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.deliver-links__row {
+	display: flex;
+	align-items: center;
+	gap: var(--default-grid-baseline);
+	min-width: 0;
+	border-radius: var(--border-radius-element);
+}
+
+.deliver-links__row:hover {
+	background: var(--color-background-hover);
+}
+
+/* The whole row opens the link; Nextcloud's button style kept away */
+.deliver-links__open {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: calc(2 * var(--default-grid-baseline));
+	min-width: 0;
+	min-height: var(--default-clickable-area);
+	margin: 0;
+	padding: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
+	border: none;
+	border-radius: var(--border-radius-element);
+	background: none;
+	color: var(--color-main-text);
+	font-weight: normal;
+	text-align: start;
+	cursor: pointer;
+}
+
+.deliver-links__open--static {
+	cursor: default;
+}
+
+.deliver-links__open:is(:focus, :active) {
+	background: none;
+}
+
+.deliver-links__open:focus-visible {
+	outline: 2px solid var(--color-main-text);
+	outline-offset: -2px;
+}
+
+.deliver-links__text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.3;
+}
+
+.deliver-links__title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: bold;
+}
+
+.deliver-links__facts {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text-maxcontrast);
+	font-size: var(--font-size-small, 13px);
+}
+
+.deliver-links__others {
+	width: 100%;
+	padding-top: calc(2 * var(--default-grid-baseline));
+	border-top: 1px solid var(--color-border);
+}
+
+.deliver-links__others h4 {
+	margin: 0 0 var(--default-grid-baseline);
+	font-size: var(--default-font-size);
 }
 
 .deliver-links__hint {

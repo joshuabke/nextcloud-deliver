@@ -40,6 +40,8 @@ OC.L10N.register(
 		"Add colour": "Farbe hinzufügen",
 		"Add files to this Project in the Deliver tab of the Files sidebar, wherever they lie.": "Füge diesem Projekt Dateien im Deliver-Tab der Dateien-Seitenleiste hinzu, egal wo sie liegen.",
 		"Add for review": "Zum Review hinzufügen",
+		"Add to \"{link}\"": "Zu „{link}“ hinzufügen",
+		"Add to a Review Link": "Zu einem Review-Link hinzufügen",
 		"Add to a Review Link…": "Zu Review-Link hinzufügen …",
 		"Add {file} as a new Version": "{file} als neue Version hinzufügen",
 		"Added before the output file, for example -threads 4": "Wird vor der Ausgabedatei eingefügt, zum Beispiel -threads 4",
@@ -225,6 +227,7 @@ OC.L10N.register(
 		"Every video or audio file placed in this folder becomes an Asset.": "Jede Video- oder Audiodatei in diesem Ordner wird zum Asset.",
 		"Everything else ffmpeg reads, such as ProRes, H.265, MXF or AVI, plays as a Proxy.": "Alles andere, was ffmpeg liest, etwa ProRes, H.265, MXF oder AVI, spielt als Proxy.",
 		"Everything is resolved.": "Alles ist erledigt.",
+		"Expired": "Abgelaufen",
 		"Expired: the link shows nothing until you change or remove its expiry date.": "Abgelaufen: Der Link zeigt nichts, bis du sein Ablaufdatum änderst oder entfernst.",
 		"Expiry date": "Ablaufdatum",
 		"Export": "Exportieren",
@@ -305,6 +308,7 @@ OC.L10N.register(
 		"List": "Liste",
 		"Listen to {version}": "{version} anhören",
 		"Listen to {version} ({key})": "{version} anhören ({key})",
+		"Live": "Aktiv",
 		"Loading Project…": "Projekt wird geladen …",
 		"Loading Version…": "Version wird geladen …",
 		"Loading…": "Wird geladen …",
@@ -403,6 +407,7 @@ OC.L10N.register(
 		"Only the Assets picked here": "Nur die hier ausgewählten Assets",
 		"Only the files of its Versions; anything else in its folder stays.": "Nur die Dateien seiner Versionen; alles andere in seinem Ordner bleibt.",
 		"Only the newest Version": "Nur die neueste Version",
+		"Only this Asset": "Nur dieses Asset",
 		"Only video, audio and image files are uploaded.": "Nur Video-, Audio- und Bilddateien werden hochgeladen.",
 		"Only your Personal Link makes you \"{name}\" again. Without it, you will review under a new name.": "Nur dein Persönlicher Link macht dich wieder zu „{name}“. Ohne ihn reviewst du unter einem neuen Namen.",
 		"Open": "Öffnen",
@@ -421,6 +426,7 @@ OC.L10N.register(
 		"Path to ffprobe": "Pfad zu ffprobe",
 		"Pause": "Pause",
 		"Pause (Space)": "Pause (Leertaste)",
+		"Paused": "Pausiert",
 		"Paused or expired": "Pausiert oder abgelaufen",
 		"Paused until the network is back": "Pausiert, bis das Netz wieder da ist",
 		"Paused: the link shows nothing until you switch it on again.": "Pausiert: Der Link zeigt nichts, bis du ihn wieder einschaltest.",
@@ -492,6 +498,7 @@ OC.L10N.register(
 		"Restore": "Wiederherstellen",
 		"Restored, an Asset comes back with its Comments, Drawings and Approvals, and its files from your trash of Files while they are still there.": "Wiederhergestellt kommt ein Asset mit seinen Kommentaren, Zeichnungen und Abnahmen zurück, und seine Dateien aus deinem Papierkorb von Dateien, solange sie dort noch liegen.",
 		"Retry failed jobs": "Fehlgeschlagene Jobs wiederholen",
+		"Review Link": "Review-Link",
 		"Review Links": "Review-Links",
 		"Review Links on {name}": "Review-Links für {name}",
 		"Review Record": "Review-Protokoll",
@@ -522,6 +529,7 @@ OC.L10N.register(
 		"Send (Enter)": "Senden (Enter)",
 		"Set a Due Date": "Fälligkeitsdatum setzen",
 		"Set the Due Date; Members are reminded the day before and on the day": "Fälligkeitsdatum setzen; Mitglieder werden am Vortag und am Tag erinnert",
+		"Settings": "Einstellungen",
 		"Settings of {project}": "Einstellungen von {project}",
 		"Share": "Teilen",
 		"Show": "Anzeigen",
@@ -752,6 +760,10 @@ OC.L10N.register(
 		"_%n Comment_::_%n Comments_": [
 			"%n Kommentar",
 			"%n Kommentare"
+		],
+		"_%n Reviewer_::_%n Reviewers_": [
+			"%n Reviewer",
+			"%n Reviewer"
 		],
 		"_%n Unseen Comment_::_%n Unseen Comments_": [
 			"%n ungesehener Kommentar",

@@ -436,7 +436,11 @@ function upload(event) {
 		:name="t('deliver', 'Review Links on {name}', { name: context.asset.name })"
 		size="normal"
 		@closing="sharing = false">
-		<ReviewLinks :projectId="context.project.id" :assetId="context.asset.id" />
+		<ReviewLinks
+			:projectId="context.project.id"
+			:assetId="context.asset.id"
+			:assets="projects.details[context.project.id]?.assets ?? null"
+			@changed="projects.fetchLinks(context.project.id)" />
 	</DeliverDialog>
 </template>
 
