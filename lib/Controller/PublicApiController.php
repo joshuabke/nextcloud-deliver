@@ -288,18 +288,20 @@ class PublicApiController extends PublicShareController {
 
 	/**
 	 * The still of a file behind the link, as Nextcloud renders it, for the
-	 * grid; a Review Link has no share of Nextcloud's to ask for it.
+	 * grid; a Review Link has no share of Nextcloud's to ask for it. As
+	 * Nextcloud's own preview, `a` keeps the whole picture, else it is cut square.
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
-	public function preview(int $fileId, int $x = 64, int $y = 64): Response {
+	public function preview(int $fileId, int $x = 64, int $y = 64, bool $a = false): Response {
 		try {
 			$link = $this->link();
 			$file = $link->originalFile($this->links->versionForFile($link, $fileId));
 			if ($file === null) {
 				return new Response(Http::STATUS_NOT_FOUND);
 			}
-			return new FileDisplayResponse($this->previews->getPreview($file, min($x, 1024), min($y, 1024), true));
+			$still = $this->previews->getPreview($file, min($x, 1024), min($y, 1024), !$a);
+			return new FileDisplayResponse($still, Http::STATUS_OK, ['Content-Type' => $still->getMimeType()]);
 		} catch (NotFoundException|\InvalidArgumentException) {
 			return new Response(Http::STATUS_NOT_FOUND);
 		}
