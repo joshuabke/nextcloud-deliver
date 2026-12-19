@@ -50,6 +50,7 @@ export function useSoundMix() {
 				gains.set(element, gain)
 				// What is heard, readable from outside (browser tests)
 				element.deliverGain = gain
+				element.deliverOut = out
 			}
 		})
 		mixing.value = true
