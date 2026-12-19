@@ -11,6 +11,7 @@ import {
 	resolveComment,
 	updateComment,
 } from '../api.js'
+import { filterComments, NO_FILTER } from '../lib/commentFilter.js'
 import { aboutWholeAsset, mergeComments } from '../lib/merge.js'
 import { numbersOf } from '../lib/reviewRecord.js'
 
@@ -43,6 +44,8 @@ export const useCommentsStore = defineStore('comments', {
 		seenUntil: 0,
 		/** The thread last clicked, revealed or opened on the Waveform, lifted out in the list and ringed on the Waveform, as Frame.io does */
 		selected: null,
+		/** Which Comments the list shows (stories 35, 38, 193); the picture shows the Drawings of those alone */
+		filter: { ...NO_FILTER },
 		/** The Comment being written: the field under the list and the one at the Waveform (N12) show the same text, files, Internal switch (story 196) and whether it is about the whole Asset (story 195) */
 		draft: { body: '', files: [], internal: false, whole: false },
 		/** Replies being written, by the Comment they answer, kept while the list's field for them is closed */
@@ -77,6 +80,12 @@ export const useCommentsStore = defineStore('comments', {
 		 */
 		timed() {
 			return this.threads.filter((thread) => !aboutWholeAsset(thread))
+		},
+		/**
+		 * @return {Array<object>} the threads that pass the list's filter and search, in Frame order
+		 */
+		listed() {
+			return filterComments(this.threads, this.filter)
 		},
 		/**
 		 * @return {Map<number, number>} Comment id → its number, as the list and the cards show it: counted among the Comments everyone sees, none for an Internal one (numbersOf, #409)

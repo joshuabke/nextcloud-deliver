@@ -890,6 +890,65 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('shows every Drawing on the Frame at once, the selected Comment\'s on top, as the list\'s filter shows them, on a video and a still (#391)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-drawings-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/board.png`, { method: 'PUT', data: pixel })).status()).toBe(201)
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		try {
+			const assets = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets
+			const [video, still] = ['clip', 'board'].map((each) => assets.find((asset) => asset.name === each).versions[0].id)
+			const post = async (version, data) => (await (await api.post(`${ocs}/versions/${version}/comments?format=json`, { data })).json()).ocs.data
+			const shape = (tool, color) => [{ tool, color, points: [[0.2, 0.2], [0.6, 0.6]] }]
+			// Two on Frame 10, a Range around it, and a resolved one there too
+			await post(video, { inFrame: 10, body: 'red box', annotation: shape('box', '#ff0000') })
+			await post(video, { inFrame: 10, body: 'blue arrow', annotation: shape('arrow', '#0000ff') })
+			await post(video, { inFrame: 5, outFrame: 20, body: 'green range', annotation: shape('box', '#00ff00') })
+			const done = await post(video, { inFrame: 10, body: 'yellow done', annotation: shape('box', '#ffff00') })
+			expect((await api.put(`${ocs}/comments/${done.id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
+
+			const drawings = page.locator('.deliver-drawing__shapes')
+			const strokes = () => drawings.evaluateAll((all) => all.map((each) => [each.querySelector('path').getAttribute('stroke'), each.classList.contains('deliver-drawing__shapes--faded')]))
+			await page.goto(`/apps/deliver/versions/${video}`)
+			// Going to the blue one's Frame selects it: every Drawing there shows, in timeline order but the resolved one's, the blue one on top and the others stepped back
+			await page.locator('.deliver-comment').filter({ hasText: 'blue arrow' }).locator('.deliver-comment__anchor').click()
+			await expect.poll(strokes).toEqual([['#00ff00', true], ['#ff0000', true], ['#0000ff', false]])
+			await expect(drawings.first()).toHaveCSS('opacity', '0.45')
+			await expect(drawings.last()).toHaveCSS('opacity', '1')
+			// The list shows the resolved ones alone: so does the picture, but for the selected one
+			await page.locator('button.deliver-comments__show, .deliver-comments__show button').click()
+			await page.getByRole('menuitemradio', { name: 'Resolved', exact: true }).click()
+			await expect.poll(strokes).toEqual([['#ffff00', true], ['#0000ff', false]])
+			await page.locator('button.deliver-comments__show, .deliver-comments__show button').click()
+			await page.getByRole('menuitemradio', { name: 'All Comments' }).click()
+			await expect.poll(strokes).toEqual([['#00ff00', true], ['#ff0000', true], ['#0000ff', false]])
+			// Drawing a new one, the picture is the person's own
+			await page.getByRole('button', { name: 'Draw on the picture' }).click()
+			await expect(drawings).toHaveCount(0)
+
+			// A still has every Comment on its one Frame: those the list shows draw at once, and Show the drawing puts one on top
+			await post(still, { inFrame: 0, body: 'still red', annotation: shape('box', '#ff0000') })
+			await post(still, { inFrame: 0, body: 'still blue', annotation: shape('arrow', '#0000ff') })
+			const old = await post(still, { inFrame: 0, body: 'still done', annotation: shape('box', '#ffff00') })
+			expect((await api.put(`${ocs}/comments/${old.id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
+			await page.goto(`/apps/deliver/versions/${still}`)
+			await expect(page.locator('.deliver-still')).toBeVisible()
+			await expect.poll(strokes).toEqual([['#ff0000', false], ['#0000ff', false]])
+			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Show the drawing' }).click()
+			await expect.poll(strokes).toEqual([['#0000ff', true], ['#ff0000', false]])
+		} finally {
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('a Comment about the whole Asset stands at the top of the list without a circle, from a desktop and from a Reviewer on a phone (#398)', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
