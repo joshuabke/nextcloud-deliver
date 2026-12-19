@@ -323,7 +323,7 @@
 	color: var(--vp-c-text-1);
 }
 
-/* Active page: blue left bar; active / reading sub-chapter: yellow Drawing marker */
+/* Active page (non-hash link): blue left bar; active / reading sub-chapter (#hash link): yellow Drawing marker */
 .VPSidebarItem.is-active > .item {
 	background-color: var(--vp-c-brand-soft);
 	box-shadow: inset 2px 0 0 var(--vp-c-brand-3);
@@ -339,20 +339,28 @@
 	font-weight: 600;
 }
 
-.VPSidebarItem.level-2.is-active > .item,
-.VPSidebarItem.level-2.is-reading > .item,
-.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1.is-active > .item,
-.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1.is-reading > .item,
-.VPSidebarItem.level-1.is-reading > .item {
+/* Hash sub-chapters are styled solely via .is-reading so only one section is ever highlighted */
+.VPSidebarItem.is-active:not(.is-reading):has(> .item > .link[href*="#"]) > .item {
+	background-color: transparent;
+	box-shadow: none;
+}
+
+.VPSidebarItem.is-active:not(.is-reading):has(> .item > .link[href*="#"]) > .item .link > .text {
+	color: var(--vp-c-text-3);
+	font-weight: 400;
+}
+
+.VPSidebarItem.level-1.is-active:not(.is-reading):has(> .item > .link[href*="#"]) > .item .link > .text {
+	color: var(--vp-c-text-2);
+	font-weight: 500;
+}
+
+.VPSidebarItem.is-reading > .item {
 	background-color: var(--vp-c-bg-soft);
 	box-shadow: inset 2px 0 0 var(--deliver-mark);
 }
 
-.VPSidebarItem.level-2.is-active > .item .text,
-.VPSidebarItem.level-2.is-reading > .item .text,
-.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1.is-active > .item .text,
-.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1.is-reading > .item .text,
-.VPSidebarItem.level-1.is-reading > .item .text {
+.VPSidebarItem.is-reading > .item .link > .text {
 	color: var(--vp-c-text-1);
 	font-weight: 500;
 }
