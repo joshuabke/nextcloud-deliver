@@ -48,20 +48,3 @@ export function groupItems(items) {
 	}
 	return groups
 }
-
-/**
- * Entries seldom wanted, under one entry of the menu that shows them in its
- * place (#310); one alone stays in the menu as it is, where folding it would
- * only cost a step
- *
- * @param {{label: string, icon?: string, group?: string, key?: string}} entry - the entry they go under, with the group it stands in
- * @param {Array<object|false>} children - the entries, false where one is not offered
- * @return {object[]} that entry with them, the one entry in its group, or none
- */
-export function fold(entry, children) {
-	const kept = children.filter(Boolean)
-	if (kept.length > 1) {
-		return [{ ...entry, items: kept }]
-	}
-	return kept.map((item) => ({ ...item, group: entry.group }))
-}

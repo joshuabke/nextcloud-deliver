@@ -3509,7 +3509,18 @@ test.describe('Menus on a phone', () => {
 	 * @param {import('@playwright/test').Locator} menu - a menu or a sheet
 	 * @return {Promise<string[]>} the labels of its entries, in their order
 	 */
-	const labels = (menu) => menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => item.textContent.trim()))
+	const labels = (menu) => menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => {
+		// Without the line under a label, which describes the entry (#310)
+		const copy = item.cloneNode(true)
+		copy.querySelectorAll('[class$=__description]').forEach((line) => line.remove())
+		return copy.textContent.trim()
+	}))
+
+	/**
+	 * @param {string[]} entries - labels of an Asset's menu
+	 * @return {string[]} the same without the entry that is there only once the Project has a Review Link, which other tests here make
+	 */
+	const withoutLinks = (entries) => entries.filter((label) => label !== 'Add to a Review Link…')
 
 	/**
 	 * @param {import('@playwright/test').Page} page - any page
@@ -3790,7 +3801,9 @@ test.describe('Menus on a phone', () => {
 		const menu = page.getByRole('menu')
 		await expect(menu).toHaveClass(/deliver-context-menu/)
 		await expect(page.getByRole('dialog')).toHaveCount(0)
-		expect(await labels(menu)).toEqual(['Open', 'Upload a new Version', 'Add Captions…', 'Print Review Record', 'Set a Due Date', 'Manage Versions', 'Move to Project…', 'Download', 'Rename…', 'Show in Files', 'Select', 'Remove from Project', 'Delete'])
+		// In groups: open, review and share, Versions and media, the file, then what removes it (#310)
+		expect(withoutLinks(await labels(menu))).toEqual(['Open', 'New Review Link', 'Set a Due Date', 'Print Review Record', 'Upload a new Version', 'Manage Versions', 'Add Captions…', 'Download', 'Rename…', 'Show in Files', 'Move to Project…', 'Select', 'Remove from Project', 'Delete'])
+		await expect(menu.getByRole('separator')).toHaveCount(4)
 		// A click on the other row closes the menu and neither ticks nor opens the row (#298)
 		await card(page, 'other').locator('.deliver-card__name').click()
 		await expect(menu).toHaveCount(0)
@@ -3850,7 +3863,7 @@ test.describe('Menus on a phone', () => {
 			await expect(sheet.locator('.deliver-menu-sheet__still')).toContainText('1')
 			await expect(sheet.locator('.deliver-menu-sheet__line')).toContainText('V1')
 			// The same entries as on a desktop, in groups, Delete last in red; Rename and the Due Date are in the head (#342)
-			expect(await labels(sheet)).toEqual((await desktopLabels()).filter((label) => !['Rename…', 'Set a Due Date'].includes(label)))
+			expect(withoutLinks(await labels(sheet))).toEqual(withoutLinks(await desktopLabels()).filter((label) => !['Rename…', 'Set a Due Date'].includes(label)))
 			expect(await sheet.getByRole('group').count()).toBeGreaterThan(2)
 			const remove = sheet.getByRole('menuitem', { name: 'Delete', exact: true })
 			expect(await remove.evaluate((element) => getComputedStyle(element).color)).toBe(await page.evaluate(() => {
@@ -4689,6 +4702,95 @@ test.describe('Menus on a phone', () => {
 		expect(desktopRow.height).toBeLessThan(48)
 		expect(desktopRow.fontSize).toBe(desktopRow.bodyFontSize)
 		await desktop.close()
+	})
+
+	test('an Asset\'s menu makes a Review Link for it alone and adds it to another, and says what Remove and Delete do to the files (#310)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const assets = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		const [other, long] = ['other.webm', NAME].map((name) => assets.find((asset) => asset.versions[0].name === name).id)
+		const links = async () => (await (await api.get(`${ocs}/projects/${projectId}/links?format=json`)).json()).ocs.data.links
+		const before = (await links()).map((link) => link.id)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			const menu = page.getByRole('menu')
+			const open = async (name) => {
+				await page.getByRole('button', { name: new RegExp(`^Actions for ${name}`) }).click()
+				await expect(menu).toBeVisible()
+			}
+
+			// Remove and Delete say what becomes of the files, apart from the rest by a line
+			await open('other')
+			await expect(menu.getByRole('menuitem', { name: 'Remove from Project' })).toHaveAccessibleDescription('Deletes the Comments, keeps the files')
+			await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).toHaveAccessibleDescription('Moves the files to the trash; restore from Deleted Assets')
+
+			// A new link shows this Asset alone, its settings open at once
+			await menu.getByRole('menuitem', { name: 'New Review Link' }).click()
+			const settings = page.getByRole('dialog', { name: /^other/ })
+			await expect(settings).toBeVisible()
+			await expect(settings.getByText('What the link shows')).toBeVisible()
+			const made = (await links()).find((link) => !before.includes(link.id))
+			expect(made.assetIds).toEqual([other])
+			await settings.getByRole('button', { name: 'Close' }).click()
+			await expect(settings).toHaveCount(0)
+			// The navigation lists it
+			await expect(page.locator('.app-navigation').getByText(/^other/).first()).toBeVisible()
+
+			// Added to another Asset from that one's menu: the links it is not on come first, and the way back leads out again
+			await open('the-final-mix')
+			await menu.getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+			await expect(menu).toHaveAccessibleName('Add to a Review Link')
+			await expect(menu.getByRole('menuitem').nth(1)).toHaveText(/^other/)
+			await menu.getByRole('menuitem', { name: 'Back' }).click()
+			await expect(menu.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+			await menu.getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+			await menu.getByRole('menuitem', { name: /^other/ }).click()
+			await expect(menu).toHaveCount(0)
+			await expect(page.getByText(/^Added to "other/)).toBeVisible()
+			await expect.poll(async () => (await links()).find((link) => link.id === made.id).assetIds.toSorted()).toEqual([other, long].toSorted())
+
+			// A link that shows the Asset already, picked or as the whole Project, cannot take it and says why
+			await open('other')
+			await menu.getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+			const onIt = menu.getByRole('menuitem', { name: '2 Assets' })
+			await expect(onIt).toHaveAttribute('aria-disabled', 'true')
+			await expect(onIt).toHaveAccessibleDescription('Shows this Asset already')
+			for (const whole of await menu.getByRole('menuitem', { name: 'Whole Project' }).all()) {
+				await expect(whole).toHaveAccessibleDescription('Shows the whole Project')
+			}
+			// Escape leads back first, then closes
+			await page.keyboard.press('Escape')
+			await expect(menu.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+			await page.keyboard.press('Escape')
+			await expect(menu).toHaveCount(0)
+		} finally {
+			await desktop.close()
+		}
+
+		// On a phone the sheet shows the links in its place, with the way back on top
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const small = watched(await phone.newPage())
+		try {
+			await login(small)
+			await small.goto(`/apps/deliver/projects/${projectId}`)
+			await small.getByRole('button', { name: /^Actions for other/ }).tap()
+			const sheet = small.getByRole('dialog', { name: /^other/ })
+			await sheetReady(sheet)
+			await sheet.getByRole('menuitem', { name: 'Add to a Review Link…' }).tap()
+			await expect(sheet.locator('.deliver-menu-sheet__title')).toHaveText('Add to a Review Link')
+			await expect(sheet.getByRole('menuitem', { name: '2 Assets' })).toHaveAttribute('aria-disabled', 'true')
+			await sheet.getByRole('menuitem', { name: 'Back' }).tap()
+			await expect(sheet.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+		} finally {
+			await phone.close()
+			for (const link of (await links()).filter((each) => !before.includes(each.id))) {
+				await api.delete(`${ocs}/links/${link.id}?format=json`)
+			}
+			await api.dispose()
+		}
 	})
 })
 

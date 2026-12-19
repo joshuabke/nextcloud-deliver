@@ -454,7 +454,6 @@ OC.L10N.register(
 		"Proxies": "Proxies",
 		"Proxies need https. Please open Deliver over https.": "Proxies brauchen https. Bitte öffnen Sie Deliver über https.",
 		"Proxy": "Proxy",
-		"Proxy and Captions": "Proxy und Untertitel",
 		"Proxy bitrate threshold in Mbit/s": "Proxy-Bitratengrenze in Mbit/s",
 		"Proxy resolution: short side in pixels": "Proxy-Auflösung: kurze Seite in Pixeln",
 		"Pull the Comments up": "Kommentare hochziehen",

@@ -6,7 +6,7 @@ import moreIcon from '@mdi/svg/svg/chevron-right.svg?raw'
 import commentIcon from '@mdi/svg/svg/comment-outline.svg?raw'
 import renameIcon from '@mdi/svg/svg/pencil-outline.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDateTime from '@nextcloud/vue/components/NcDateTime'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -54,6 +54,13 @@ const back = { label: t('deliver', 'Back'), icon: backIcon, key: 'deliver-menu-b
 const groups = computed(() => submenu.value ? [[back], ...groupItems(submenu.value.items)] : groupItems(props.items))
 /** The entries in the order the keys walk them, as shown */
 const shownItems = computed(() => groups.value.flat())
+/** Ids for the lines under labels, which describe an entry without being its name */
+const uid = useId()
+/**
+ * @param {object} item - an entry with a line under its label
+ * @return {string} the id of that line
+ */
+const descriptionId = (item) => uid + '-' + shownItems.value.indexOf(item)
 const shownTitle = computed(() => submenu.value ? submenu.value.label.replace(/\s*…$/, '') : props.title)
 
 /**
@@ -325,8 +332,17 @@ function swallowClick() {
 async function place() {
 	await nextTick()
 	const { width, height } = menu.value.getBoundingClientRect()
-	left.value = Math.max(8, Math.min(props.x, window.innerWidth - width - 8))
-	top.value = Math.max(8, Math.min(props.y, window.innerHeight - height - 8))
+	const { innerWidth, innerHeight } = window
+	// Right of and below the point, else left of it
+	let x = props.x + width + 8 <= innerWidth ? props.x : Math.max(8, props.x - width)
+	let y = props.y
+	if (y + height + 8 > innerHeight) {
+		// Moved up, it goes left of the point too where there is room, so that the ⋯ it opened below stays clear to close it
+		y = Math.max(8, innerHeight - height - 8)
+		x = props.x - width - 4 >= 8 ? props.x - width - 4 : x
+	}
+	left.value = x
+	top.value = y
 	menu.value.querySelector('[role^=menuitem]')?.focus()
 }
 
@@ -493,12 +509,17 @@ function close() {
 						:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
 						:aria-disabled="item.disabled || undefined"
 						:aria-haspopup="item.items ? 'menu' : undefined"
+						:aria-describedby="item.description ? descriptionId(item) : undefined"
 						@click="onEntry($event, item)">
 						<PersonAvatar v-if="item.author" :author="item.author" :size="24" />
 						<NcIconSvgWrapper v-else-if="item.icon" :svg="item.icon" :size="24" />
 						<span class="deliver-sheet__label">
 							{{ item.label }}
-							<span v-if="item.description" class="deliver-menu-sheet__description">{{ item.description }}</span>
+							<span
+								v-if="item.description"
+								:id="descriptionId(item)"
+								class="deliver-menu-sheet__description"
+								aria-hidden="true">{{ item.description }}</span>
 						</span>
 						<NcIconSvgWrapper v-if="item.checked" :svg="checkIcon" :size="24" />
 						<NcIconSvgWrapper v-else-if="item.items" :svg="moreIcon" :size="24" />
@@ -533,11 +554,16 @@ function close() {
 						:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
 						:aria-disabled="item.disabled || undefined"
 						:aria-haspopup="item.items ? 'menu' : undefined"
+						:aria-describedby="item.description ? descriptionId(item) : undefined"
 						@click="item.href ? emit('close') : ($event.preventDefault(), item.disabled || choose(item))">
 						<NcIconSvgWrapper :svg="item.checked ? checkIcon : item.icon" :size="20" />
 						<span class="deliver-context-menu__label">
 							{{ item.label }}
-							<span v-if="item.description" class="deliver-context-menu__description">{{ item.description }}</span>
+							<span
+								v-if="item.description"
+								:id="descriptionId(item)"
+								class="deliver-context-menu__description"
+								aria-hidden="true">{{ item.description }}</span>
 						</span>
 						<NcIconSvgWrapper v-if="item.items" :svg="moreIcon" :size="20" />
 					</a>
@@ -768,7 +794,10 @@ function close() {
 .deliver-context-menu {
 	position: fixed;
 	z-index: 10000;
+	/* As wide as its entries wherever it opens: near the right edge it would shrink and be measured too narrow to move left of the point */
+	width: max-content;
 	min-width: 220px;
+	max-width: calc(100vw - 16px);
 	padding: 4px;
 	border-radius: var(--border-radius-large);
 	background: var(--color-main-background);

@@ -26,7 +26,6 @@ import pausedIcon from '@mdi/svg/svg/link-variant-off.svg?raw'
 import newLinkIcon from '@mdi/svg/svg/link-variant-plus.svg?raw'
 import searchIcon from '@mdi/svg/svg/magnify.svg?raw'
 import proxyIcon from '@mdi/svg/svg/movie-cog-outline.svg?raw'
-import mediaIcon from '@mdi/svg/svg/movie-open-cog-outline.svg?raw'
 import uploadProxyIcon from '@mdi/svg/svg/movie-open-plus-outline.svg?raw'
 import removeProxyIcon from '@mdi/svg/svg/movie-open-remove-outline.svg?raw'
 import openIcon from '@mdi/svg/svg/open-in-app.svg?raw'
@@ -76,7 +75,7 @@ import { n, t } from '../lib/l10n.js'
 import { linkChoices, withAsset } from '../lib/linkChoices.js'
 import { gridStyle, mediaFit } from '../lib/listView.js'
 import { acceptFor, mediaKind, stackKind } from '../lib/media.js'
-import { fold, versionHead } from '../lib/menu.js'
+import { versionHead } from '../lib/menu.js'
 import { matchOriginal } from '../lib/original.js'
 import { cannotConvert, inspect } from '../lib/proxy.js'
 import { offer } from '../lib/proxyPlan.js'
@@ -794,12 +793,9 @@ function assetItems(asset) {
 		asset.manages && { label: t('deliver', 'Manage Versions'), icon: stackIcon, group: 'media', action: () => { managing.value = asset.id } },
 		asset.manages && newest.processingFailed && { label: t('deliver', 'Process again'), icon: retryIcon, group: 'media', action: () => processAgain([asset]) },
 		...missingEntries(asset).map((item) => ({ ...item, group: 'media' })),
-		// Seldom wanted: under one entry where there are several
-		...fold({ label: t('deliver', 'Proxy and Captions'), icon: mediaIcon, group: 'media', key: 'proxy-and-captions' }, [
-			asset.manages && newest.takesProxy && newest.url && !uploads.proxies[newest.id] && { label: t('deliver', 'Upload Proxy…'), icon: uploadProxyIcon, action: () => pickProxy(newest) },
-			asset.manages && newest.proxyHandedIn && !uploads.proxies[newest.id] && { label: t('deliver', 'Remove Proxy'), icon: removeProxyIcon, action: () => dropHandedIn(newest) },
-			asset.manages && asset.filesWrite && newest.url && newest.mimeType?.startsWith('video/') && { label: t('deliver', 'Add Captions…'), icon: captionsIcon, action: () => { captionsFor.value = newest } },
-		]),
+		asset.manages && newest.takesProxy && newest.url && !uploads.proxies[newest.id] && { label: t('deliver', 'Upload Proxy…'), icon: uploadProxyIcon, group: 'media', action: () => pickProxy(newest) },
+		asset.manages && newest.proxyHandedIn && !uploads.proxies[newest.id] && { label: t('deliver', 'Remove Proxy'), icon: removeProxyIcon, group: 'media', action: () => dropHandedIn(newest) },
+		asset.manages && asset.filesWrite && newest.url && newest.mimeType?.startsWith('video/') && { label: t('deliver', 'Add Captions…'), icon: captionsIcon, group: 'media', action: () => { captionsFor.value = newest } },
 		...(newest.url ? fileItems(newest.url, newest.name, newest.fileId, asset.manages && asset.filesWrite) : []),
 		{
 			label: t('deliver', 'Show in Files'),
