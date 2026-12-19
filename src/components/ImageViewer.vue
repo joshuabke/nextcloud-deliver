@@ -3,11 +3,12 @@ import commentIcon from '@mdi/svg/svg/comment-plus-outline.svg?raw'
 import fullscreenExitIcon from '@mdi/svg/svg/fullscreen-exit.svg?raw'
 import fullscreenIcon from '@mdi/svg/svg/fullscreen.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import DrawingLayer from './DrawingLayer.vue'
 import DrawToolbar from './DrawToolbar.vue'
+import ZoomPill from './ZoomPill.vue'
 import { useFullscreen } from '../composables/fullscreen.js'
 import { useGestures } from '../composables/gestures.js'
 import { COLORS, drawingsShown } from '../lib/drawing.js'
@@ -40,15 +41,16 @@ const root = ref(null)
 const picture = ref({ width: 0, height: 0 })
 const isMobile = useIsMobile()
 const { fullscreen, filling, toggle: toggleFullscreen, exit: leaveFullscreen } = useFullscreen(root)
-/** On a phone: tap for fullscreen, two fingers to zoom, a swipe to the next Asset (story 104) */
-const { zoom, reset: resetZoom, listeners: gestures } = useGestures({
+const stage = useTemplateRef('stage')
+/** On a phone: tap for fullscreen, two fingers to zoom, a swipe to the next Asset (story 104); on a desktop Ctrl and the wheel zoom and a drag pans (story 207) */
+const { zoom, panning, reset: resetZoom, step: stepZoom, listeners: gestures } = useGestures({
 	tap: () => {
 		if (isMobile.value) {
 			toggleFullscreen()
 		}
 	},
 	swipe: (step) => emit('swipe', step),
-}, computed(() => !props.drawing))
+}, computed(() => !props.drawing), { stage })
 const tool = ref('pen')
 const color = ref(COLORS[0])
 const store = useCommentsStore()
@@ -79,7 +81,7 @@ function onLoad(event) {
 }
 
 /**
- * C comments on the still, as it does on a Frame; F goes in and out of fullscreen; Esc ends drawing, the strokes kept, as Done does
+ * C comments on the still, as it does on a Frame; F goes in and out of fullscreen; + and − zoom, 0 and T fit (story 207); Esc ends drawing, the strokes kept, as Done does
  *
  * @param {KeyboardEvent} event - the keystroke
  */
@@ -87,6 +89,9 @@ function onKey(event) {
 	const action = actionFor(event)
 	const actions = {
 		fullscreen: toggleFullscreen,
+		zoomIn: () => stepZoom(1),
+		zoomOut: () => stepZoom(-1),
+		zoomFit: resetZoom,
 		...(props.canComment ? { comment } : {}),
 		...(props.drawing ? { clearRange: () => emit('update:drawing', false) } : {}),
 	}
@@ -115,15 +120,17 @@ onBeforeUnmount(() => {
 
 <template>
 	<div ref="root" class="deliver-still" :class="{ 'deliver-still--filling': filling }">
-		<div class="deliver-still__stage" v-on="gestures">
+		<div ref="stage" class="deliver-still__stage" v-on="gestures">
 			<div
 				class="deliver-still__zoom"
+				:class="{ 'deliver-still__zoom--pannable': zoom.scale > 1 && !drawing, 'deliver-still__zoom--panning': panning }"
 				:style="zoom.scale > 1 ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` } : null">
 				<img
 					v-if="version.url"
 					class="deliver-still__picture"
 					:src="version.url"
 					:alt="version.name"
+					draggable="false"
 					@load="onLoad">
 				<DrawingLayer
 					v-model:draft="draft"
@@ -134,6 +141,12 @@ onBeforeUnmount(() => {
 					:tool="tool"
 					:color="color" />
 			</div>
+			<ZoomPill
+				v-if="zoom.scale > 1 && !drawing"
+				:scale="zoom.scale"
+				@zoomIn="stepZoom(1)"
+				@zoomOut="stepZoom(-1)"
+				@fit="resetZoom" />
 			<div v-if="watermark" class="deliver-still__watermark" :style="{ backgroundImage: watermarkTile(watermark) }" />
 			<DrawToolbar
 				v-if="drawing"
@@ -191,6 +204,15 @@ onBeforeUnmount(() => {
 .deliver-still__zoom {
 	position: absolute;
 	inset: 0;
+}
+
+/* Zoomed in, the mouse grabs the picture to move it (story 207) */
+.deliver-still__zoom--pannable {
+	cursor: grab;
+}
+
+.deliver-still__zoom--panning {
+	cursor: grabbing;
 }
 
 /* Fullscreen without the browser's help: the viewer covers the window */

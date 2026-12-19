@@ -269,9 +269,13 @@ describe('shortcutGroups', () => {
 		expect(keys('project')).toEqual(['/', '?'])
 	})
 
-	it('names 0 and T for the whole Waveform', () => {
-		const whole = shortcutGroups('review').flatMap((group) => group.items).find((item) => item.label === 'The whole Waveform')
+	it('names 0 and T for a fitted picture and the whole Waveform, and the wheel for the picture alone', () => {
+		const items = (view) => shortcutGroups(view).flatMap((group) => group.items)
+		const whole = items('review').find((item) => item.label === 'Fit the picture, or show the whole Waveform')
 		expect(whole.keys).toEqual(['0', 'T'])
+		expect(items('review').find((item) => item.keys.includes('Mod+Wheel')).label).toBe('Zoom the picture at the pointer, then drag it')
+		// Compare's pictures do not zoom: there Ctrl and the wheel are the lanes' own
+		expect(items('compare').some((item) => item.keys.includes('Mod+Wheel'))).toBe(false)
 	})
 
 	it('lists only keys that actionFor knows', () => {
@@ -282,8 +286,8 @@ describe('shortcutGroups', () => {
 		}
 		for (const view of ['review', 'compare', 'projects']) {
 			for (const combo of keys(view)) {
-				// 1, 2 and Tab are the A/B switch's own (src/lib/compare.js)
-				if (!['1', '2', 'Tab'].includes(combo)) {
+				// 1, 2 and Tab are the A/B switch's own (src/lib/compare.js), Ctrl and the wheel the picture's (src/composables/gestures.js)
+				if (!['1', '2', 'Tab', 'Mod+Wheel'].includes(combo)) {
 					expect(actionFor(event(combo)), combo).not.toBeNull()
 				}
 			}
@@ -298,6 +302,7 @@ describe('keyCaps', () => {
 		expect(keyCaps('Alt+ArrowLeft', true)).toEqual(['⌥', '←'])
 		expect(keyCaps('+', false)).toEqual(['+'])
 		expect(keyCaps('-', false)).toEqual(['−'])
+		expect(keyCaps('Mod+Wheel', true)).toEqual(['⌘', 'Wheel'])
 	})
 })
 
