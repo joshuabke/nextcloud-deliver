@@ -35,7 +35,7 @@ import audioIcon from '@mdi/svg/svg/waveform.svg?raw'
 import { getCurrentUser } from '@nextcloud/auth'
 import { generateRemoteUrl, generateUrl } from '@nextcloud/router'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
@@ -58,6 +58,7 @@ import ProjectSettingsDialog from '../components/ProjectSettingsDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
 import VersionStack from '../components/VersionStack.vue'
 import { assignAsset, deleteAsset, disableAsset, enableFile, errorMessage, regenerateVersion, removeProxy, renameFile, stackVersion, updateAsset } from '../api.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
 import { confirmOtherDate, confirmRemoval, confirmUnarchive } from '../confirm.js'
@@ -108,6 +109,17 @@ const captionsFor = ref(null)
 /** The Asset a new Version is picked for */
 const stackOn = ref(null)
 const project = computed(() => store.details[props.id])
+const searchBox = ref(null)
+// / puts the cursor into the search, on a phone opening its row first (#391)
+useHotkeys({
+	search: () => {
+		if (!project.value?.assets.length) {
+			return false
+		}
+		searchOpen.value = true
+		nextTick(() => searchBox.value?.$el?.querySelector('input')?.focus())
+	},
+})
 /** The Asset whose Version Stack is being managed; managing is the Project view's, not the Review view's */
 const managing = ref(null)
 const managed = computed(() => project.value?.assets.find((asset) => asset.id === managing.value) ?? null)
@@ -975,6 +987,7 @@ function dropped(event) {
 				</NcButton>
 				<NcTextField
 					v-else-if="project.assets.length"
+					ref="searchBox"
 					v-model="query"
 					class="deliver-project__search"
 					:label="t('deliver', 'Find an Asset')"
@@ -1014,6 +1027,7 @@ function dropped(event) {
 			</NcNoteCard>
 			<NcTextField
 				v-if="isMobile && (searchOpen || query !== '')"
+				ref="searchBox"
 				v-model="query"
 				:label="t('deliver', 'Find an Asset')"
 				type="search"

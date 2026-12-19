@@ -85,14 +85,20 @@ function onLoad(event) {
 }
 
 /**
- * C comments on the still, as it does on a Frame
+ * C comments on the still, as it does on a Frame; F goes in and out of fullscreen
  *
  * @param {KeyboardEvent} event - the keystroke
  */
 function onKey(event) {
-	if (actionFor(event) === 'comment' && props.canComment) {
+	const action = actionFor(event)
+	const actions = {
+		fullscreen: toggleFullscreen,
+		...(props.canComment ? { comment } : {}),
+	}
+	const run = action === null ? null : actions[action]
+	if (run) {
 		event.preventDefault()
-		comment()
+		run()
 	}
 }
 

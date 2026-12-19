@@ -1,7 +1,9 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { threadOf } from '../lib/commentLink.js'
+import { redoPile } from '../lib/drawing.js'
 import { derivedPending, isStill } from '../lib/media.js'
 import { useCommentsStore } from '../store/comments.js'
+import { useHotkeys } from './hotkeys.js'
 import { landscape, sheet } from './panel.js'
 
 /** How long to wait before asking again while derived media is being made */
@@ -75,6 +77,12 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		drawing.value = false
 		draft.value = []
 		player.value?.clearRange?.()
+	})
+
+	/** The strokes Undo or Ctrl+Z took back, for Redo or Shift+Ctrl+Z, the last on top */
+	let undone = []
+	watch(draft, (now, before) => {
+		undone = drawing.value ? redoPile(before ?? [], now ?? [], undone) : []
 	})
 
 	/** Drawing stops the picture and fixes the Frame the Comment goes to */
@@ -325,6 +333,61 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		drawing.value = false
 		draft.value = []
 	}
+
+	/**
+	 * Shift+↑ and Shift+↓: the Comment above or below the selected one in the list, as a click on it jumps
+	 *
+	 * @param {number} by - -1 up, 1 down
+	 * @return {boolean} whether there was one
+	 */
+	function stepComment(by) {
+		const id = panel.value?.neighbour(by) ?? null
+		const thread = store.threads.find((each) => each.id === id)
+		if (!thread) {
+			return false
+		}
+		jump(thread)
+		return true
+	}
+
+	// The keys of the Review view beside the player's own (#391)
+	useHotkeys({
+		draw: () => {
+			if (!version.value || version.value.audioOnly || store.canComment !== true) {
+				return false
+			}
+			if (!drawing.value) {
+				openPanel?.()
+			}
+			draw()
+		},
+		undo: () => {
+			if (!drawing.value || draft.value.length === 0) {
+				return false
+			}
+			draft.value = draft.value.slice(0, -1)
+		},
+		redo: () => {
+			if (!drawing.value || undone.length === 0) {
+				return false
+			}
+			draft.value = [...draft.value, undone[undone.length - 1]]
+		},
+		reply: () => {
+			const thread = store.threads.find((each) => each.id === store.selected)
+			if (!thread || store.canComment !== true) {
+				return false
+			}
+			reply(thread)
+		},
+		previousComment: () => stepComment(-1),
+		nextComment: () => stepComment(1),
+		search: () => {
+			openPanel?.()
+			sheet.aside.value = true
+			nextTick(() => panel.value?.search())
+		},
+	})
 
 	let recheck = null
 	// A refresh brings a new derived object, so this asks again for as long as the server is at it
