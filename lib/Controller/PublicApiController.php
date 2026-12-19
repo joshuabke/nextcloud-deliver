@@ -505,6 +505,8 @@ class PublicApiController extends PublicShareController {
 		return $this->projects->describeVersion($version, $this->projects->settingsOf($version), $url, $media)
 			// Asked for as a download, so the link's activity notes it (story 124)
 			+ ['downloadUrl' => $download ? $original . '?download=1' : null]
+			// A still shows as a picture, not in the player (story 95)
+			+ ['mimeType' => $link->originalFile($version)?->getMimetype()]
 			// Where the server cuts a Frame out of the original itself, `__frame__` standing for it (story 192)
 			+ ['frameUrl' => $download && $this->stills->offered($version, $link->originalFile($version))
 				? $this->urls->linkToRoute('deliver.PublicApi.frame', ['token' => $this->getToken(), 'versionId' => $version->getId(), 'frame' => '__frame__'])
