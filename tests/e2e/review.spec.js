@@ -8160,6 +8160,8 @@ test.describe('Keyboard shortcuts', () => {
 		await expect(dialog).toHaveCount(0)
 		await page.keyboard.press('Escape')
 		await expect(page.getByRole('dialog')).toHaveCount(0)
+		// The dialog gives the focus back to its button a tick later (focus-trap's delayReturnFocus); / waits for it, or the focus lands there between keys
+		await expect(page.getByRole('button', { name: 'Project settings' })).toBeFocused()
 		await page.keyboard.press('/')
 		await expect(page.getByRole('searchbox', { name: 'Find an Asset' })).toBeFocused()
 		// Typed there, / is a character
