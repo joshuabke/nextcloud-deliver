@@ -202,6 +202,10 @@ _Avoid_: Sprite, scrubber, filmstrip
 A tiny rendition of a video Version only for hover previews on the timeline and the Asset card, and the Asset card's still where Nextcloud renders none.
 _Avoid_: preview video, hover video, thumbnail video
 
+**Poster Frame**:
+The picture of one Frame of a video Version, picked in the player by a Member with Manage and taken by their browser, that stands for the Version on its card, in lists, on its Project's tile and on Review Links in place of Nextcloud's preview. Kept in app data apart from the derived media, so making those again keeps it; it goes when its file is written again, as it shows what was there.
+_Avoid_: Thumbnail (that is the Thumbnail Strip's), cover, still (that is a picture Asset)
+
 **Waveform**:
 Precomputed audio peaks of a Version at a fixed rate (50 a second, ADR 0021), drawn in the timeline; the primary visual for audio-only Assets.
 _Avoid_: Peaks, audio graph
@@ -258,6 +262,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Proxy, Thumbnail Strip, Waveform | Proxy, Vorschauleiste, Wellenform |
 | Proxy bitrate threshold | Proxy-Bitratengrenze |
 | Scrub Proxy | Scrub-Proxy |
+| Poster Frame | Vorschaubild |
 | Loudness | Lautheit |
 | Processing | Verarbeitung (on cards „Wird verarbeitet“) |
 | Missing | Fehlt |

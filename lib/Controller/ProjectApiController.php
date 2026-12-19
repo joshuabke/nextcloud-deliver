@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Deliver\Controller;
 
 use OCA\Deliver\Service\FileOperations;
+use OCA\Deliver\Service\InvalidRequestException;
 use OCA\Deliver\Service\ProjectMembers;
 use OCA\Deliver\Service\ProjectService;
 use OCP\AppFramework\Http;
@@ -191,6 +192,23 @@ class ProjectApiController extends OCSController {
 	#[NoAdminRequired]
 	public function removeCaptions(int $id, string $language): Response {
 		return $this->guard(fn () => $this->service->removeCaptions((string)$this->userId, $id, $language));
+	}
+
+	/** @param mixed $frame the Frame the picture in the form field `file` shows (#391), a whole number as a form sends it */
+	#[NoAdminRequired]
+	public function poster(int $id, mixed $frame = null): Response {
+		return $this->guard(function () use ($id, $frame) {
+			// A form sends text, which PHP would read as 0 for "" or "abc": only digits are a Frame
+			if (!is_int($frame) && !(is_string($frame) && preg_match('/^\d+$/', $frame) === 1)) {
+				throw new InvalidRequestException('The Frame is a whole number from 0');
+			}
+			return $this->service->setPoster((string)$this->userId, $id, $this->request->getUploadedFile('file'), (int)$frame);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function removePoster(int $id): Response {
+		return $this->guard(fn () => $this->service->removePoster((string)$this->userId, $id));
 	}
 
 	#[NoAdminRequired]

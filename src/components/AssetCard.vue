@@ -138,6 +138,7 @@ const status = computed(() => {
 					v-if="!audio && newest.state === 'ready'"
 					:fileId="newest.fileId"
 					:scrubUrl="newest.scrubUrl"
+					:posterUrl="newest.posterUrl"
 					:fit="list ? 'contain' : fit" />
 				<span v-if="!list" class="deliver-card__version">{{ t('deliver', 'V{number}', { number: newest.number }) }}</span>
 				<span
