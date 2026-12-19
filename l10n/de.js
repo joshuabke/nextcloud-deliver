@@ -692,6 +692,7 @@ OC.L10N.register(
 		"With attachments": "Mit Anhängen",
 		"With this link you are \"%s\" again in the review, on any device. Keep it to yourself: whoever opens it comments as you.": "Mit diesem Link bist du im Review auf jedem Gerät wieder „%s“. Behalte ihn für dich: Wer ihn öffnet, kommentiert in deinem Namen.",
 		"With this link you are \"%s\" in the review, on any device. Keep it to yourself: whoever opens it comments as you.": "Mit diesem Link bist du im Review auf jedem Gerät „%s“. Behalte ihn für dich: Wer ihn öffnet, kommentiert in deinem Namen.",
+		"Without Internal Comments": "Ohne interne Kommentare",
 		"Without a folder it collects files from anywhere, added in the Files sidebar; there is nowhere to upload to.": "Ohne Ordner sammelt es Dateien von überall, hinzugefügt in der Seitenleiste von Dateien; hochladen lässt sich dann nirgendwohin.",
 		"Write a Reply": "Antwort schreiben",
 		"Write an internal Reply": "Interne Antwort schreiben",

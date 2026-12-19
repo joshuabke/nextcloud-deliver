@@ -314,7 +314,7 @@ Issues #48 and #13. Who can open a file still decides which Assets they see; wha
 
 ### Internal Comments (#402)
 
-196. As a Member, I want a switch "Internal" in the Comment field, off for every new Comment, that keeps a Comment and its Replies among the Members, marked with a lock and "Internal" in the list, on its card at the bar and in a search hit, without a number of its own (Comments are numbered among those everyone sees, so a Member's #4 is the Reviewer's #4, #409), and that Reviewers on a Review Link never see, nor count, nor reach by its id, nor hear of by mail, so that we can talk about a cut beside the client's feedback without the client reading it (decided 2026-12-16, Joshua). A Reply takes it from its Comment; a Reviewer writes none and cannot reply in such a thread, which they never see. A Member previewing the link sees it as Reviewers do, without them. Exports, which only Members make, include them.
+196. As a Member, I want a switch "Internal" in the Comment field, off for every new Comment, that keeps a Comment and its Replies among the Members, marked with a lock and "Internal" in the list, on its card at the bar and in a search hit, without a number of its own (Comments are numbered among those everyone sees, so a Member's #4 is the Reviewer's #4, #409), and that Reviewers on a Review Link never see, nor count, nor reach by its id, nor hear of by mail, so that we can talk about a cut beside the client's feedback without the client reading it (decided 2026-12-16, Joshua). A Reply takes it from its Comment; a Reviewer writes none and cannot reply in such a thread, which they never see. A Member previewing the link sees it as Reviewers do, without them. Exports, which only Members make, include them, unless the Member switches on "Without Internal Comments" in the Export menu, which leaves them out of every format with their Replies (decided 2026-12-19, Joshua, #425).
 
 ### Review Record (#87)
 
@@ -446,7 +446,7 @@ One versioned REST surface under the app, used by the app page, the Files sideba
   - REAPER's Region/Marker Manager CSV, Ranges as regions.
   - Ableton Live imports no markers and opens only sets its own version wrote: the Member uploads a Live Set and gets it back with the Comments as locators, in beats at the set's tempo.
   - The CSV above doubles as Nuendo's CSV marker import. Pyramix has no documented marker import; the WAV is the one to try there.
-- All per Version, embedded start timecode by default, zero-based switch, unresolved-only toggle.
+- All per Version, embedded start timecode by default, zero-based switch, unresolved-only toggle, and a toggle that leaves Internal Comments out (story 196).
 
 ### Notifications
 
