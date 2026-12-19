@@ -87,13 +87,19 @@ export function isTyping(target) {
 
 /**
  * A dialog over the page, a menu or a list to pick from has the arrows, Space
- * and Escape for itself: the player behind them does not hear them.
+ * and Escape for itself: the player behind them does not hear them, also
+ * while the focus is still outside an open dialog, as after a key opened it.
  *
  * @param {EventTarget|null} target - the event's target
  * @return {boolean} whether the keystroke belongs to a dialog, a menu or a list box
  */
 export function isElsewhere(target) {
-	return Boolean(/** @type {HTMLElement|null} */ (target)?.closest?.('[aria-modal="true"], [role="menu"], [role="listbox"]'))
+	const element = /** @type {HTMLElement|null} */ (target)
+	if (element?.closest?.('[aria-modal="true"], [role="menu"], [role="listbox"]')) {
+		return true
+	}
+	const dialogs = element?.ownerDocument?.querySelectorAll?.('[aria-modal="true"]') ?? []
+	return [...dialogs].some((dialog) => dialog.getClientRects().length > 0)
 }
 
 /**

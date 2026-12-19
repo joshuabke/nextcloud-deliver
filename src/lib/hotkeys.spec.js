@@ -151,6 +151,14 @@ describe('hotkeys', () => {
 		expect(actionFor(key({ key: 'ArrowUp', target: { tagName: 'BUTTON', closest: () => null } }))).toBe('volumeUp')
 	})
 
+	it('leaves the keys alone while a dialog is open, wherever the focus is', () => {
+		const page = (dialogs) => ({ tagName: 'BODY', closest: () => null, ownerDocument: { querySelectorAll: () => dialogs } })
+		expect(actionFor(key({ key: 'l', target: page([{ getClientRects: () => [{}] }]) }))).toBeNull()
+		// One hidden away is not open
+		expect(actionFor(key({ key: 'l', target: page([{ getClientRects: () => [] }]) }))).toBe('shuttleForward')
+		expect(actionFor(key({ key: 'l', target: page([]) }))).toBe('shuttleForward')
+	})
+
 	it('ignores keys while an input method composes', () => {
 		expect(actionFor(key({ key: 'c', isComposing: true }))).toBeNull()
 	})

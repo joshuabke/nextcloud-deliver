@@ -383,6 +383,9 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		previousComment: () => stepComment(-1),
 		nextComment: () => stepComment(1),
 		search: () => {
+			if (!panel.value) {
+				return false
+			}
 			openPanel?.()
 			sheet.aside.value = true
 			nextTick(() => panel.value?.search())

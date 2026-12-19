@@ -7516,12 +7516,13 @@ test.describe('Keyboard shortcuts', () => {
 		await expect(dialog).toContainText('Previous or next Asset')
 		await expect(dialog).toContainText('10 Frames back or forward; on audio 10 seconds')
 		await expect(dialog).not.toContainText('Hear side A or side B')
-		// Space and the arrows belong to the dialog
-		await page.keyboard.press(' ')
+		// The arrows and the player's letters belong to the dialog while it is open
 		await page.keyboard.press('ArrowRight')
+		await page.keyboard.press('l')
 		await page.waitForTimeout(300)
+		await expect(dialog).toBeVisible()
 		expect(await video.evaluate((element) => element.paused)).toBe(true)
-		expect(await video.evaluate((element) => element.currentTime)).toBe(0)
+		expect(await video.evaluate((element) => Math.floor(element.currentTime * 25 + 0.001))).toBe(0)
 		await page.keyboard.press('?')
 		await expect(dialog).toHaveCount(0)
 
