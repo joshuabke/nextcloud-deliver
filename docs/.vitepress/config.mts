@@ -20,30 +20,84 @@ const offSite = ['adr/', 'mockups/', 'spec-v2.md', 'manual.md']
 const version = fs.readFileSync(path.join(repoRoot, 'appinfo/info.xml'), 'utf8')
 	.match(/<version>(\d+\.\d+)/)![1]
 
-// The sidebar of Running Deliver: one page, an entry per section of it
-const adminItems = [...fs.readFileSync(path.join(srcDir, 'admin.md'), 'utf8').matchAll(/^## (.+)$/gm)]
-	.map(([, text]) => ({ text, link: '/admin#' + slugify(text) }))
+// Read a Markdown file, following a single top-level <!--@include: ...--> if present
+function readMarkdown(relToSrc: string): string {
+	const full = path.join(srcDir, relToSrc)
+	const raw = fs.readFileSync(full, 'utf8')
+	const included = includedFiles(raw)
+	if (included.length === 1) {
+		return fs.readFileSync(path.resolve(path.dirname(full), included[0]), 'utf8')
+	}
+	return raw
+}
 
-const guide = [
-	{ text: 'Getting started', link: '/guide/' },
-	{ text: 'Reviewing & exporting', link: '/guide/reviewing' },
-	{ text: 'Deliver and Files', link: '/guide/files' },
-	{ text: 'Review Links', link: '/guide/review-links' },
-	{ text: 'Reviewing audio', link: '/guide/audio' },
-	{ text: 'Comparing Versions', link: '/guide/compare' },
-	{ text: 'Guides', link: '/guide/guides' },
-	{ text: 'Internal Comments', link: '/guide/internal-comments' },
-	{ text: 'Captions', link: '/guide/captions' },
-	{ text: 'On a phone', link: '/guide/phone' },
-	{ text: 'Deleting and archiving', link: '/guide/deleting' },
-	{ text: 'FAQ', link: '/guide/faq' },
+// Extract ## headings from a page as sidebar sub-chapters
+function sectionsOf(relToSrc: string, pageLink: string, level: 2 | 3 = 2): DefaultTheme.SidebarItem[] {
+	const re = level === 2 ? /^## (.+)$/gm : /^### (.+)$/gm
+	return [...readMarkdown(relToSrc).matchAll(re)]
+		.map(([, text]) => ({ text, link: pageLink + '#' + slugify(text) }))
+}
+
+// Build a collapsible sidebar page item with its ## headings as sub-chapters
+function pageItem(text: string, link: string, relToSrc: string): DefaultTheme.SidebarItem {
+	const items = sectionsOf(relToSrc, link)
+	return items.length ? { text, link, collapsed: true, items } : { text, link }
+}
+
+// The sidebar of Running Deliver: one page, with each ## section and collapsible ### sub-chapters where present
+function adminSidebar(): DefaultTheme.SidebarItem[] {
+	const lines = readMarkdown('admin.md').split(/\r?\n/)
+	const items: DefaultTheme.SidebarItem[] = []
+	for (const line of lines) {
+		const h2 = line.match(/^## (.+)$/)
+		if (h2) {
+			items.push({ text: h2[1], link: '/admin#' + slugify(h2[1]) })
+			continue
+		}
+		const h3 = line.match(/^### (.+)$/)
+		if (h3 && items.length) {
+			const parent = items[items.length - 1]
+			parent.collapsed = true
+			parent.items ??= []
+			parent.items.push({ text: h3[1], link: '/admin#' + slugify(h3[1]) })
+		}
+	}
+	return items
+}
+
+// Glossary has ## Language (containing ### groups) and ## German: expose the meaningful sections directly
+function glossaryItem(): DefaultTheme.SidebarItem {
+	const text = readMarkdown('reference/glossary.md')
+	const items = [...text.matchAll(/^(?:### (.+)|## (German))$/gm)]
+		.map((m) => {
+			const heading = m[1] ?? m[2]
+			return { text: heading, link: '/reference/glossary#' + slugify(heading) }
+		})
+	return { text: 'Glossary', link: '/reference/glossary', collapsed: true, items }
+}
+
+const adminItems = adminSidebar()
+
+const guide: DefaultTheme.SidebarItem[] = [
+	pageItem('Getting started', '/guide/', 'guide/index.md'),
+	pageItem('Reviewing & exporting', '/guide/reviewing', 'guide/reviewing.md'),
+	pageItem('Deliver and Files', '/guide/files', 'guide/files.md'),
+	pageItem('Review Links', '/guide/review-links', 'guide/review-links.md'),
+	pageItem('Reviewing audio', '/guide/audio', 'guide/audio.md'),
+	pageItem('Comparing Versions', '/guide/compare', 'guide/compare.md'),
+	pageItem('Guides', '/guide/guides', 'guide/guides.md'),
+	pageItem('Internal Comments', '/guide/internal-comments', 'guide/internal-comments.md'),
+	pageItem('Captions', '/guide/captions', 'guide/captions.md'),
+	pageItem('On a phone', '/guide/phone', 'guide/phone.md'),
+	pageItem('Deleting and archiving', '/guide/deleting', 'guide/deleting.md'),
+	pageItem('FAQ', '/guide/faq', 'guide/faq.md'),
 ]
 
-const reference = [
+const reference: DefaultTheme.SidebarItem[] = [
 	{ text: 'API', link: '/api' },
-	{ text: 'Glossary', link: '/reference/glossary' },
+	glossaryItem(),
 	{ text: 'Changelog', link: '/reference/changelog' },
-	{ text: 'Development', link: '/development' },
+	pageItem('Development', '/development', 'development.md'),
 	{ text: 'Security', link: '/reference/security' },
 ]
 
@@ -91,6 +145,9 @@ export default defineConfig({
 
 	themeConfig: {
 		logo: '/logo.svg',
+		// Chapters live as collapsible sub-items in the left sidebar instead of a second right-hand outline
+		aside: false,
+		outline: false,
 		// A page in one language mostly has no counterpart in the other: the language menu leads to its home
 		i18nRouting: false,
 		search: {
@@ -118,7 +175,6 @@ export default defineConfig({
 			pattern: ({ filePath, frontmatter }) => 'https://github.com/joshuabke/nextcloud-deliver/edit/main/' + (frontmatter.editSource ?? 'docs/' + filePath),
 			text: 'Edit this page on GitHub',
 		},
-		outline: { level: [2, 3], label: 'On this page' },
 		lastUpdated: { text: 'Last updated', formatOptions: { dateStyle: 'medium' } },
 		nav: [
 			{ text: 'Guide', link: '/guide/', activeMatch: '^/guide/' },
@@ -128,14 +184,14 @@ export default defineConfig({
 		],
 		sidebar: {
 			'/de/': [
-				{ text: 'Einführung', link: '/de/' },
-				{ text: 'Deliver verwenden', items: [{ text: 'Erste Schritte', link: '/de/guide/' }] },
+				pageItem('Einführung', '/de/', 'de/index.md'),
+				{ text: 'Deliver verwenden', items: [pageItem('Erste Schritte', '/de/guide/', 'de/guide/index.md')] },
 				{ text: englishOnly('Handbuch'), items: guide.slice(1) },
 				{ text: englishOnly('Deliver betreiben'), items: adminItems },
 				{ text: englishOnly('Referenz'), items: reference },
 			],
 			'/': [
-				{ text: 'Introduction', link: '/' },
+				pageItem('Introduction', '/', 'index.md'),
 				{ text: 'Using Deliver', items: guide },
 				{ text: 'Running Deliver', items: adminItems },
 				{ text: 'Reference', items: reference },
@@ -161,7 +217,6 @@ export default defineConfig({
 					pattern: ({ filePath, frontmatter }) => 'https://github.com/joshuabke/nextcloud-deliver/edit/main/' + (frontmatter.editSource ?? 'docs/' + filePath),
 					text: 'Diese Seite auf GitHub bearbeiten',
 				},
-				outline: { level: [2, 3], label: 'Auf dieser Seite' },
 				lastUpdated: { text: 'Zuletzt aktualisiert', formatOptions: { dateStyle: 'medium' } },
 				docFooter: { prev: 'Vorherige Seite', next: 'Nächste Seite' },
 				darkModeSwitchLabel: 'Darstellung',
@@ -183,7 +238,7 @@ export default defineConfig({
 
 // The anchors VitePress gives headings
 function slugify(text: string): string {
-	return text.normalize('NFKD').replace(/[̀-ͯ]/g, '')
+	return text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
 		.replace(/[\s~\x60!@#$%^&*()\-_+=[\]{}|\\;:"'“”‘’<>,.?/]+/g, '-')
 		.replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '')
 		.replace(/^(\d)/, '_$1').toLowerCase()

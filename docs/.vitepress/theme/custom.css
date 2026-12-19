@@ -26,7 +26,7 @@
 	--vp-custom-block-note-border: var(--vp-c-divider);
 	--vp-custom-block-note-text: var(--vp-c-text-2);
 
-	--vp-sidebar-width: 264px;
+	--vp-sidebar-width: 280px;
 }
 
 .dark {
@@ -64,8 +64,8 @@
 }
 
 /* Text column and headings */
-.VPDoc.has-aside .content-container {
-	max-width: 720px;
+.VPDoc .content-container {
+	max-width: 780px;
 }
 
 .vp-doc h1 {
@@ -267,6 +267,21 @@
 	margin-left: -10px;
 }
 
+.VPSidebarItem.level-0.is-link > .items {
+	margin-left: 10px;
+	margin-top: 2px;
+	margin-bottom: 4px;
+	padding-left: 12px;
+	border-left: 1px solid var(--vp-c-divider);
+}
+
+.VPSidebarItem.level-1 > .items {
+	margin-left: 10px;
+	margin-top: 2px;
+	margin-bottom: 6px;
+	padding-left: 12px;
+}
+
 .VPSidebarItem.level-1 > .item,
 .VPSidebarItem.level-0.is-link > .item {
 	padding: 0 10px;
@@ -282,6 +297,33 @@
 	background-color: var(--vp-c-bg-soft);
 }
 
+/* Sub-chapters inside collapsible pages */
+.VPSidebarItem.level-2 > .item,
+.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1 > .item {
+	padding: 0 8px;
+	border-radius: 6px;
+}
+
+.VPSidebarItem.level-2 .text,
+.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1 .text {
+	padding: 3px 0;
+	font-size: 13px;
+	line-height: 19px;
+	font-weight: 400;
+	color: var(--vp-c-text-3);
+}
+
+.VPSidebarItem.level-2 > .item:hover,
+.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1 > .item:hover {
+	background-color: var(--vp-c-bg-soft);
+}
+
+.VPSidebarItem.level-2 > .item:hover .text,
+.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1 > .item:hover .text {
+	color: var(--vp-c-text-1);
+}
+
+/* Active page: blue left bar; active / reading sub-chapter: yellow Drawing marker */
 .VPSidebarItem.is-active > .item {
 	background-color: var(--vp-c-brand-soft);
 	box-shadow: inset 2px 0 0 var(--vp-c-brand-3);
@@ -297,20 +339,33 @@
 	font-weight: 600;
 }
 
-/* Outline: the yellow of Drawings marks where you are */
-.VPDocAsideOutline .outline-marker {
-	background-color: var(--deliver-mark);
+.VPSidebarItem.level-2.is-active > .item,
+.VPSidebarItem.level-2.is-reading > .item,
+.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1.is-active > .item,
+.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1.is-reading > .item,
+.VPSidebarItem.level-1.is-reading > .item {
+	background-color: var(--vp-c-bg-soft);
+	box-shadow: inset 2px 0 0 var(--deliver-mark);
 }
 
-.VPDocAsideOutline .outline-title {
-	font-size: 12px;
-	letter-spacing: 0.1em;
-	text-transform: uppercase;
-	color: var(--vp-c-text-3);
-}
-
-.VPDocOutlineItem .outline-link.active {
+.VPSidebarItem.level-2.is-active > .item .text,
+.VPSidebarItem.level-2.is-reading > .item .text,
+.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1.is-active > .item .text,
+.VPSidebarItem.level-0.is-link .VPSidebarItem.level-1.is-reading > .item .text,
+.VPSidebarItem.level-1.is-reading > .item .text {
 	color: var(--vp-c-text-1);
+	font-weight: 500;
+}
+
+/* Keep the collapse chevron compact inside padded items */
+.VPSidebarItem .caret {
+	width: 26px;
+	height: 28px;
+	margin-right: -4px;
+}
+
+.VPSidebarItem .caret-icon {
+	font-size: 15px;
 }
 
 /* Nav: the page's section bright, the rest muted */
