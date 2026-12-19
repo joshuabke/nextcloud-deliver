@@ -7803,19 +7803,30 @@ test.describe('Skipping ten seconds', () => {
 		await page.getByRole('button', { name: /^Play \(/ }).click()
 		await expect.poll(time).toBeGreaterThan(1)
 		await page.locator('.deliver-review__title').click()
-		const beforeForward = await time()
-		await page.keyboard.press('Shift+ArrowRight')
-		await page.waitForTimeout(300)
-		// 0.4 s ahead and the 0.3 s it played on, not ten seconds
-		expect(await time()).toBeGreaterThan(beforeForward + 0.5)
-		expect(await time()).toBeLessThan(beforeForward + 3)
-		expect(await video.evaluate((element) => element.paused)).toBe(false)
-		const beforeBack = await time()
-		await page.keyboard.press('Shift+ArrowLeft')
-		await page.waitForTimeout(300)
-		expect(await time()).toBeLessThan(beforeBack)
-		expect(await time()).toBeGreaterThan(beforeBack - 3)
-		expect(await video.evaluate((element) => element.paused)).toBe(false)
+		// Where the video stood as the key went down and where its seek landed, read in the page: no race against the clock
+		const arm = () => video.evaluate((element) => {
+			window.deliverJump = new Promise((resolve) => {
+				let at = null
+				const onKey = (event) => {
+					if (event.key.startsWith('Arrow')) {
+						at = element.currentTime
+						window.removeEventListener('keydown', onKey, true)
+					}
+				}
+				window.addEventListener('keydown', onKey, true)
+				element.addEventListener('seeked', () => resolve({ at, landed: element.currentTime }), { once: true })
+			})
+		})
+		for (const [key, by] of [['Shift+ArrowRight', 0.4], ['Shift+ArrowLeft', -0.4]]) {
+			await arm()
+			await page.keyboard.press(key)
+			const { at, landed } = await page.evaluate(() => window.deliverJump)
+			// Ten Frames at 25 fps from the Frame it played, to that Frame's middle: 0.4 s give or take half a Frame, not ten seconds
+			expect(Math.abs(landed - at - by)).toBeLessThan(0.05)
+			// and it plays on from there
+			await expect.poll(time).toBeGreaterThan(landed + 0.1)
+			expect(await video.evaluate((element) => element.paused)).toBe(false)
+		}
 		await page.keyboard.press('k')
 	})
 
