@@ -1720,6 +1720,7 @@ test.describe('Review view', () => {
 			const linkItem = page.locator('.app-navigation li').filter({ has: page.locator('ul li', { hasText: zoeName }) }).first()
 			await linkItem.locator('.app-navigation-entry__name').first().click()
 			const settings = page.getByRole('dialog').first()
+			await settings.getByRole('tab', { name: /^Reviewers/ }).click()
 			await settings.locator('.deliver-link__reviewer').filter({ hasText: zoeName }).getByRole('button', { name: `Take ${zoeName} off this link` }).click()
 			await page.getByRole('button', { name: 'Take off' }).click()
 			await expect.poll(zoeLinks).toEqual([theirs.token])
@@ -3807,26 +3808,47 @@ test.describe('Menus on a phone', () => {
 		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
 		await expect(create).toBeFocused()
 
-		// A Review Link's settings, and its Activity as a sheet on top, which Escape closes alone
+		// A Review Link's settings, its Reviewers and its Activity on tabs of one sheet
 		await navigation.locator('.app-navigation-entry').filter({ hasText: 'Whole Project' }).first().tap()
 		await sheetReady(link)
-		// Named once, on top; copying first and deleting last as rows; on/off as switches, what it shows as radios
-		await expect(link.locator('.deliver-link__head')).toHaveCount(0)
-		const rows = link.locator('.deliver-sheet__item')
+		await expect(link.getByRole('tab')).toHaveText(['Settings', /^Reviewers/, 'Activity'])
+		// Named once, on top; on its Settings copying first and deleting last as rows; on/off as switches, what it shows as radios
+		const rows = link.getByRole('tabpanel').locator('.deliver-sheet__item')
 		await expect(rows.first()).toHaveText('Copy link')
 		await expect(rows.last()).toHaveText('Delete link')
 		await expect(link.getByRole('checkbox')).toHaveCount(0)
 		await expect(link.getByRole('radio')).toHaveCount(2)
-		const activity = link.locator('.deliver-sheet__footer').getByRole('button', { name: 'Activity' })
-		await activity.tap()
-		await sheetReady(sheet('Activity'))
-		await expect(page.locator('.deliver-sheet')).toHaveCount(2)
-		await page.keyboard.press('Escape')
-		await expect(sheet('Activity')).toHaveCount(0)
-		await expect(activity).toBeFocused()
+		await expect(link.locator('.deliver-sheet__footer')).toHaveCount(0)
+		// Inviting at the foot of the Reviewers; the Activity in the sheet itself, no sheet on top
+		await link.getByRole('tab', { name: /^Reviewers/ }).tap()
+		await expect(link.locator('.deliver-sheet__footer').getByRole('button')).toHaveText(['Invite a Reviewer'])
+		await link.getByRole('tab', { name: 'Activity' }).tap()
+		await expect(link.getByRole('tabpanel')).toContainText('Nobody has opened the link yet.')
+		await expect(page.locator('.deliver-sheet')).toHaveCount(1)
 		await page.keyboard.press('Escape')
 		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
 		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
+
+		// Share in the Review view: the links on the Asset as a sheet, and a link's own sheet on top of it, which Escape closes alone
+		await page.goto(`/apps/deliver/versions/${otherVersion}`)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		await page.getByRole('menuitem', { name: 'Share' }).tap()
+		const links = sheet(/^Review Links on/)
+		await sheetReady(links)
+		const whole = links.getByRole('button', { name: /^Whole Project/ }).first()
+		await whole.tap()
+		const onTop = page.locator('.deliver-sheet').getByRole('dialog').last()
+		await sheetReady(onTop)
+		await expect(page.locator('.deliver-sheet')).toHaveCount(2)
+		await expect(onTop.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true')
+		await page.keyboard.press('Escape')
+		await expect(page.locator('.deliver-sheet')).toHaveCount(1)
+		await expect(links).toBeVisible()
+		await expect(whole).toBeFocused()
+		await page.keyboard.press('Escape')
+		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Open navigation' }).tap()
 
 		// A form: the sheet stands on a phone's keyboard, the field one writes in and Invite above it, and Invite saves
 		await page.locator('.app-navigation').getByRole('button', { name: 'Invite a Reviewer' }).tap()
@@ -5027,6 +5049,143 @@ test.describe('Menus on a phone', () => {
 			for (const link of (await links()).filter((each) => !before.includes(each.id))) {
 				await api.delete(`${ocs}/links/${link.id}?format=json`)
 			}
+			await api.dispose()
+		}
+	})
+	test('Share in the Review view lists the Asset\'s Review Links in short, adds it to another, and opens each with its Settings, Reviewers and Activity on tabs (#391)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const links = async () => (await (await api.get(`${ocs}/projects/${projectId}/links?format=json`)).json()).ocs.data.links
+		const before = (await links()).map((link) => link.id)
+		const assets = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		const [other, long] = ['other.webm', NAME].map((name) => assets.find((asset) => asset.versions[0].name === name).id)
+		const run = randomBytes(3).toString('hex')
+		const make = async (assetIds, label) => {
+			const made = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`, { data: { assetIds } })).json()).ocs.data
+			expect((await api.put(`${ocs}/links/${made.id}?format=json`, { data: { label } })).ok()).toBe(true)
+			return made
+		}
+		await make([other], `Here ${run}`)
+		const elsewhere = await make([long], `Elsewhere ${run}`)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/versions/${otherVersion}`)
+			await page.getByRole('button', { name: 'Share', exact: true }).click()
+			const list = page.getByRole('dialog', { name: /^Review Links on other/ })
+			// One row a link: its title, whether it is live, what it shows, and copying it beside
+			const here = list.getByRole('button', { name: new RegExp(`^Here ${run}`) })
+			await expect(here).toContainText('Live · Only this Asset')
+			await expect(list.locator('.deliver-links__row').filter({ hasText: `Here ${run}` }).getByRole('button', { name: 'Copy link' })).toBeVisible()
+			// A link of the Project that shows other Assets picked takes this one with a click
+			const there = list.getByRole('button', { name: new RegExp(`^Elsewhere ${run}`) })
+			await expect(there).toHaveCount(0)
+			await list.getByRole('button', { name: `Add to "Elsewhere ${run}"` }).click()
+			await expect(page.getByText(`Added to "Elsewhere ${run}"`)).toBeVisible()
+			await expect(there).toContainText('Live · 2 Assets')
+			await expect.poll(async () => (await links()).find((link) => link.id === elsewhere.id).assetIds.toSorted()).toEqual([other, long].toSorted())
+
+			// A click opens the link in the dialog of the Project's navigation: Settings, Reviewers and Activity on tabs
+			await here.click()
+			const dialog = page.getByRole('dialog', { name: `Here ${run}` })
+			const [settings, reviewers, activity] = ['Settings', /^Reviewers/, 'Activity'].map((name) => dialog.getByRole('tab', { name }))
+			await expect(dialog.getByRole('tablist', { name: 'Review Link' }).getByRole('tab')).toHaveCount(3)
+			await expect(settings).toHaveAttribute('aria-selected', 'true')
+			await expect(dialog.getByRole('switch', { name: 'Link is live' })).toBeChecked()
+			// What it shows, with the Project's Assets to pick from, as in the navigation
+			await expect(dialog.getByText('What the link shows')).toBeVisible()
+			await expect(dialog.getByRole('radio', { name: 'Only the Assets picked here' })).toBeChecked()
+			await expect(dialog.getByRole('button', { name: 'Copy link' })).toBeVisible()
+			await expect(dialog.getByRole('button', { name: 'Delete link' })).toBeVisible()
+			// The arrows move between the tabs, and the Reviewers tab counts them once they have come
+			// The dialog takes the focus onto its first tab; the arrows there leave the video under it where it is
+			await expect(settings).toBeFocused()
+			const time = await page.locator('.deliver-player__timecode').textContent()
+			await page.keyboard.press('ArrowRight')
+			await expect(reviewers).toBeFocused()
+			await expect(page.locator('.deliver-player__timecode')).toHaveText(time)
+			await expect(reviewers).toHaveAttribute('aria-selected', 'true')
+			await expect(reviewers).toHaveText(/^Reviewers\s*0$/)
+			await expect(dialog.getByRole('tabpanel')).toContainText('No Reviewers yet.')
+			await expect(dialog.getByRole('button', { name: 'Delete link' })).toHaveCount(0)
+			// Invited from the foot of the tab, and counted
+			await dialog.getByRole('button', { name: 'Invite a Reviewer' }).click()
+			await dialog.getByRole('combobox', { name: 'Name' }).fill(`Ada ${run}`)
+			await dialog.getByRole('button', { name: 'Invite', exact: true }).click()
+			await expect(dialog.locator('.deliver-link__reviewer')).toHaveCount(1)
+			await expect(dialog.locator('.deliver-link__reviewer')).toContainText(`Ada ${run}`)
+			await expect(reviewers).toHaveText(/^Reviewers\s*1$/)
+			await reviewers.focus()
+			await page.keyboard.press('End')
+			await expect(activity).toBeFocused()
+			await expect(dialog.getByRole('tabpanel')).toContainText('Nobody has opened the link yet.')
+			await page.keyboard.press('Home')
+			await expect(settings).toBeFocused()
+			// Escape closes the link alone; the list counts its Reviewer now
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+			await expect(list).toBeVisible()
+			await expect(here).toContainText('Live · Only this Asset · 1 Reviewer')
+
+			// A new link shows the Asset alone, its dialog open at once
+			await list.getByRole('button', { name: 'Create Review Link' }).click()
+			const made = page.getByRole('dialog', { name: /^other/ })
+			await expect(made.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true')
+			await expect.poll(async () => (await links()).filter((link) => !before.includes(link.id)).map((link) => link.assetIds)).toContainEqual([other])
+			await made.getByRole('button', { name: 'Close' }).click()
+			await expect(made).toHaveCount(0)
+
+			// Deleted from its dialog, a link leaves the list
+			await here.click()
+			await dialog.getByRole('button', { name: 'Delete link' }).click()
+			await page.getByRole('dialog', { name: 'Delete this link?' }).getByRole('button', { name: 'Delete link' }).click()
+			await expect(dialog).toHaveCount(0)
+			await expect(here).toHaveCount(0)
+			await expect(list).toBeVisible()
+		} finally {
+			await desktop.close()
+			for (const link of (await links()).filter((each) => !before.includes(each.id))) {
+				await api.delete(`${ocs}/links/${link.id}?format=json`)
+			}
+			await api.dispose()
+		}
+	})
+
+	test('the Files sidebar lists a file\'s Review Links and opens each in the link\'s dialog (#391)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const assets = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		const other = assets.find((asset) => asset.versions[0].name === 'other.webm').id
+		const label = 'Sidebar ' + randomBytes(3).toString('hex')
+		const link = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`, { data: { assetIds: [other] } })).json()).ocs.data
+		expect((await api.put(`${ocs}/links/${link.id}?format=json`, { data: { label } })).ok()).toBe(true)
+		const file = await fileId(api, `/remote.php/dav/files/${USER}/${folder}/other.webm`)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/files/files/${file}?dir=/${folder}&opendetails=true`)
+			const sidebar = page.locator('#app-sidebar-vue')
+			await sidebar.getByRole('tab', { name: 'Deliver' }).click()
+			const row = sidebar.getByRole('button', { name: new RegExp(`^${label}`) })
+			await expect(row).toContainText('Live · Only this Asset')
+			await row.click()
+			const dialog = page.getByRole('dialog', { name: label })
+			await expect(dialog.getByRole('tab')).toHaveCount(3)
+			// The focus goes into the dialog, out of the sidebar
+			await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+			// What it shows, with the Project's Assets read there
+			await expect(dialog.getByRole('radio', { name: 'Only the Assets picked here' })).toBeChecked()
+			await expect(dialog.getByRole('checkbox', { name: /^other/ })).toBeChecked()
+			await dialog.getByRole('tab', { name: 'Activity' }).click()
+			await expect(dialog.getByRole('tabpanel')).toContainText('Nobody has opened the link yet.')
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+			await expect(row).toBeVisible()
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/links/${link.id}?format=json`)
 			await api.dispose()
 		}
 	})

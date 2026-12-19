@@ -29,7 +29,9 @@ async function onKey(event, index) {
 	if (next === null) {
 		return
 	}
+	// The tabs' own: in the Review view the arrows would step the video under the dialog too
 	event.preventDefault()
+	event.stopPropagation()
 	value.value = props.tabs[next].id
 	await nextTick()
 	buttons.value[next]?.focus()

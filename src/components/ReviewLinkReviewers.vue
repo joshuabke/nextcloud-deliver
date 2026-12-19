@@ -77,7 +77,7 @@ function startInvite() {
 	inviting.value = true
 }
 
-defineExpose({ startInvite, inviting, busy })
+defineExpose({ startInvite, inviting })
 
 /** Invites a Reviewer by name and gets their Personal Link, mailed to them when asked (story 53) */
 function invite() {
