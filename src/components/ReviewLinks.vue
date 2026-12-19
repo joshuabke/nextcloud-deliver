@@ -9,13 +9,13 @@ import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import ReviewLinkDialog from './ReviewLinkDialog.vue'
-import { createReviewLink, getProject, linkApi, listReviewLinks } from '../api.js'
+import { createReviewLink, errorMessage, getProject, linkApi, listReviewLinks } from '../api.js'
 import { copyLink } from '../clipboard.js'
-import { useBusy } from '../composables/busy.js'
 import { t } from '../lib/l10n.js'
 import { linkChoices, withAsset } from '../lib/linkChoices.js'
 import { linkFacts } from '../lib/linkSummary.js'
 import { linkTitle } from '../lib/linkTitle.js'
+import { nodeRuns } from '../lib/nodeRuns.js'
 
 // The Review Links that show a Project or one of its Assets, in a short list, in the Files sidebar and in the Review view's Share;
 // each opens in the same dialog as in the Project's navigation (story 206)
@@ -36,13 +36,22 @@ const all = ref([])
 /** The Project's Reviewers, for inviting on a link */
 const reviewers = ref([])
 const canMail = ref(false)
-/** The Project's Assets, read here when none were given */
-const readAssets = ref([])
+/** The Project's Assets, read here when none were given, once a link opens; null until then */
+const readAssets = ref(null)
 /** The link whose dialog is open, by id, so that it follows each change */
 const openId = ref(null)
-/** Whether something in the open dialog changed the link */
-const touched = ref(false)
-const { busy, error, run } = useBusy()
+const busy = ref(false)
+const error = ref(null)
+/** What comes for the node the Files sidebar showed before changes nothing here */
+const runs = nodeRuns({
+	busy: (on) => {
+		busy.value = on
+	},
+	error: (message) => {
+		error.value = message
+	},
+	message: errorMessage,
+})
 
 /**
  * @param {object} link - a Review Link
@@ -55,7 +64,7 @@ const links = computed(() => props.assetId === null ? all.value : linkChoices(al
 /** The links that do not show the Asset yet, to add it to (#310) */
 const others = computed(() => props.assetId === null ? [] : linkChoices(all.value, props.assetId).filter((choice) => choice.adds).map((choice) => choice.link))
 const open = computed(() => all.value.find((link) => link.id === openId.value) ?? null)
-const assetsOf = computed(() => props.assets ?? readAssets.value)
+const assetsOf = computed(() => props.assets ?? readAssets.value ?? [])
 
 /**
  * @param {object} link - a Review Link
@@ -69,37 +78,58 @@ const iconOf = (link) => !link.live ? pausedIcon : link.assetIds === null ? proj
  */
 const addLabel = (link) => t('deliver', 'Add to "{link}"', { link: link.title })
 
-/** Reads the Project's links again, and its Assets where none were given */
-async function load() {
-	const [projectId, assetId] = [props.projectId, props.assetId]
-	const [found, project] = await Promise.all([
-		listReviewLinks(projectId),
-		props.assets === null ? getProject(projectId).catch(() => null) : null,
-	])
-	// The sidebar may have moved on to another node meanwhile
-	if (props.projectId === projectId && props.assetId === assetId) {
+/**
+ * Reads the Project's links again
+ *
+ * @param {() => boolean} current - whether the list is still about the same node
+ */
+async function load(current) {
+	const found = await listReviewLinks(props.projectId)
+	if (current()) {
 		all.value = found.links.map(titled)
 		reviewers.value = found.reviewers
 		canMail.value = found.canMail
-		if (project) {
-			readAssets.value = project.assets
-		}
 	}
 }
 
 watch(() => [props.projectId, props.assetId], () => {
+	runs.moveOn()
 	all.value = []
+	reviewers.value = []
+	canMail.value = false
+	readAssets.value = null
 	openId.value = null
-	run(load)
+	runs.run(load)
 }, { immediate: true })
+
+/**
+ * Opens a link's dialog; where no Assets were given, the Project's are read for what it shows,
+ * once a link opens rather than with every file the Files sidebar shows
+ *
+ * @param {number} id - the link
+ */
+function openLink(id) {
+	openId.value = id
+	if (props.assets === null && readAssets.value === null) {
+		readAssets.value = []
+		runs.run(async (current) => {
+			const project = await getProject(props.projectId).catch(() => null)
+			if (current() && project) {
+				readAssets.value = project.assets
+			}
+		})
+	}
+}
 
 /** A new link, live, on the Asset alone or on the whole Project, its dialog open at once (stories 45, 120) */
 function addLink() {
-	return run(async () => {
+	return runs.run(async (current) => {
 		const created = await createReviewLink(props.projectId, props.assetId === null ? null : [props.assetId])
-		await load()
-		openId.value = created.id
 		emit('changed')
+		await load(current)
+		if (current()) {
+			openLink(created.id)
+		}
 	})
 }
 
@@ -109,10 +139,13 @@ function addLink() {
  * @param {object} link - one of the links that do not show it
  */
 function addTo(link) {
-	return run(async () => {
-		replace(await linkApi(link).update({ assetIds: withAsset(link, props.assetId) }))
+	return runs.run(async (current) => {
+		const updated = await linkApi(link).update({ assetIds: withAsset(link, props.assetId) })
 		showSuccess(t('deliver', 'Added to "{link}"', { link: link.title }))
 		emit('changed')
+		if (current()) {
+			replace(updated)
+		}
 	})
 }
 
@@ -121,7 +154,6 @@ function addTo(link) {
  */
 function replace(updated) {
 	all.value = all.value.map((each) => each.id === updated.id ? titled({ ...each, ...updated }) : each)
-	touched.value = true
 }
 
 /** A link deleted from its dialog leaves the list */
@@ -131,14 +163,11 @@ function drop() {
 	emit('changed')
 }
 
-/** Its Reviewers may have changed in the dialog too, so the list reads them again */
+/** Its settings or Reviewers may have changed in the dialog, so the list and whoever keeps the Project's links read them again */
 function close() {
 	openId.value = null
-	run(load)
-	if (touched.value) {
-		touched.value = false
-		emit('changed')
-	}
+	emit('changed')
+	runs.run(load)
 }
 </script>
 
@@ -149,7 +178,7 @@ function close() {
 		</p>
 		<ul v-if="links.length > 0" class="deliver-links__list">
 			<li v-for="link in links" :key="link.id" class="deliver-links__row">
-				<button type="button" class="deliver-links__open" @click="openId = link.id">
+				<button type="button" class="deliver-links__open" @click="openLink(link.id)">
 					<NcIconSvgWrapper :svg="iconOf(link)" />
 					<span class="deliver-links__text">
 						<span class="deliver-links__title">{{ link.title }}</span>

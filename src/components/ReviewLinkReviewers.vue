@@ -15,6 +15,7 @@ import { copyLink } from '../clipboard.js'
 import { useBusy } from '../composables/busy.js'
 import { confirmTakeOff } from '../confirm.js'
 import { t } from '../lib/l10n.js'
+import { linkState } from '../lib/linkSummary.js'
 import { linkTitle } from '../lib/linkTitle.js'
 import { reviewerWithAddress } from '../lib/people.js'
 
@@ -102,7 +103,11 @@ function invite() {
 
 <template>
 	<div class="deliver-link-reviewers" :class="{ 'deliver-link-reviewers--sheet': inSheet }">
-		<p v-if="!link.review" class="deliver-link-reviewers__hint">
+		<!-- Why the Personal Links cannot be copied now -->
+		<p v-if="linkState(link) === 'expired'" class="deliver-link-reviewers__hint">
+			{{ t('deliver', 'Expired: the link shows nothing until you change or remove its expiry date.') }}
+		</p>
+		<p v-else-if="linkState(link) === 'paused'" class="deliver-link-reviewers__hint">
 			{{ t('deliver', 'Paused: the link shows nothing until you switch it on again.') }}
 		</p>
 		<p v-if="reviewers?.length === 0" class="deliver-link-reviewers__hint">
