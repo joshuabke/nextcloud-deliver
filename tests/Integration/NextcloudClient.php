@@ -54,14 +54,14 @@ class NextcloudClient {
 	 *
 	 * @return array{status: int, data: mixed}
 	 */
-	public function upload(string $path, string $name, string $content): array {
+	public function upload(string $path, string $name, string $content, array $fields = []): array {
 		$ch = $this->handle();
 		curl_setopt_array($ch, [
 			CURLOPT_URL => $this->baseUrl . '/ocs/v2.php/apps/deliver/api/v1' . $path . '?format=json',
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_USERPWD => $this->user . ':' . $this->password,
 			CURLOPT_HTTPHEADER => ['OCS-APIREQUEST: true', 'Accept: application/json'],
-			CURLOPT_POSTFIELDS => ['file' => new \CURLStringFile($content, $name)],
+			CURLOPT_POSTFIELDS => ['file' => new \CURLStringFile($content, $name)] + $fields,
 		]);
 		$decoded = json_decode((string)curl_exec($ch), true);
 		return ['status' => (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE), 'data' => $decoded['ocs']['data'] ?? $decoded];

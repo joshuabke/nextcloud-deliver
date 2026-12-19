@@ -69,6 +69,55 @@ export function keeps(points, point, step = 0.003) {
  */
 export function drawingsAt(comments, frame) {
 	return comments.filter((comment) => comment.annotation?.length
+		&& comment.inFrame !== null
 		&& comment.inFrame <= frame
 		&& frame <= (comment.outFrame ?? comment.inFrame))
+}
+
+/**
+ * What Redo can bring back after a change of the strokes drawn so far: the
+ * Undo button or Ctrl+Z took the last one, which goes onto the pile; Redo
+ * put the top of the pile back; anything else, a new stroke, empties it.
+ *
+ * @param {object[]} before - the strokes before the change
+ * @param {object[]} now - the strokes after it
+ * @param {object[]} undone - the strokes taken back so far, the last on top
+ * @return {object[]} the pile after the change
+ */
+export function redoPile(before, now, undone) {
+	const starts = (longer, shorter) => shorter.every((shape, index) => shape === longer[index])
+	if (now.length === before.length - 1 && starts(before, now)) {
+		return [...undone, before[before.length - 1]]
+	}
+	if (now.length === before.length + 1 && starts(now, before) && now[now.length - 1] === undone[undone.length - 1]) {
+		return undone.slice(0, -1)
+	}
+	return []
+}
+
+/**
+ * Every Drawing on the Frame at once, as the Comment list shows them: what
+ * its filter or search hides stays off the picture, and so does a resolved
+ * Comment's, its point taken care of, unless the list shows the resolved
+ * ones alone. The selected Comment's Drawing always shows, on top; beside it
+ * the others step back, so it reads first. A still has every Comment on
+ * Frame 0, so this keeps it from a tangle of old strokes.
+ *
+ * @param {Array<object>} comments - top-level Comments
+ * @param {number} frame - where the player stands; 0 on a still
+ * @param {object} [options] - what the Comment list shows
+ * @param {?Array<object>} [options.listed] - the Comments the list shows, or null for all of them
+ * @param {?number} [options.selected] - the id of the Comment selected in the list
+ * @param {boolean} [options.resolved] - whether the list shows the resolved Comments alone
+ * @return {Array<{id: number, shapes: Array<object>, faded: boolean}>} the Drawings to show, the selected one last
+ */
+export function drawingsShown(comments, frame, { listed = null, selected = null, resolved = false } = {}) {
+	const inList = listed === null ? null : new Set(listed.map((comment) => comment.id))
+	const shown = drawingsAt(comments, frame).filter((comment) => comment.id === selected
+		|| ((inList === null || inList.has(comment.id)) && (!comment.resolved || resolved)))
+	const picked = shown.some((comment) => comment.id === selected)
+	return [
+		...shown.filter((comment) => comment.id !== selected),
+		...shown.filter((comment) => comment.id === selected),
+	].map((comment) => ({ id: comment.id, shapes: comment.annotation, faded: picked && comment.id !== selected }))
 }

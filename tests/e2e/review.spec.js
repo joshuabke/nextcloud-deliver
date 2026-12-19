@@ -890,6 +890,268 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('shows every Drawing on the Frame at once, the selected Comment\'s on top, as the list\'s filter shows them, on a video and a still (#391)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-drawings-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/board.png`, { method: 'PUT', data: pixel })).status()).toBe(201)
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		try {
+			const assets = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets
+			const [video, still] = ['clip', 'board'].map((each) => assets.find((asset) => asset.name === each).versions[0].id)
+			const post = async (version, data) => (await (await api.post(`${ocs}/versions/${version}/comments?format=json`, { data })).json()).ocs.data
+			const shape = (tool, color) => [{ tool, color, points: [[0.2, 0.2], [0.6, 0.6]] }]
+			// Two on Frame 10, a Range around it, and a resolved one there too
+			await post(video, { inFrame: 10, body: 'red box', annotation: shape('box', '#ff0000') })
+			await post(video, { inFrame: 10, body: 'blue arrow', annotation: shape('arrow', '#0000ff') })
+			await post(video, { inFrame: 5, outFrame: 20, body: 'green range', annotation: shape('box', '#00ff00') })
+			const done = await post(video, { inFrame: 10, body: 'yellow done', annotation: shape('box', '#ffff00') })
+			expect((await api.put(`${ocs}/comments/${done.id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
+
+			const drawings = page.locator('.deliver-drawing__shapes')
+			const strokes = () => drawings.evaluateAll((all) => all.map((each) => [each.querySelector('path').getAttribute('stroke'), each.classList.contains('deliver-drawing__shapes--faded')]))
+			await page.goto(`/apps/deliver/versions/${video}`)
+			// Going to the blue one's Frame selects it: every Drawing there shows, in timeline order but the resolved one's, the blue one on top and the others stepped back
+			await page.locator('.deliver-comment').filter({ hasText: 'blue arrow' }).locator('.deliver-comment__anchor').click()
+			await expect.poll(strokes).toEqual([['#00ff00', true], ['#ff0000', true], ['#0000ff', false]])
+			await expect(drawings.first()).toHaveCSS('opacity', '0.45')
+			await expect(drawings.last()).toHaveCSS('opacity', '1')
+			// The list shows the resolved ones alone: so does the picture, but for the selected one
+			await page.locator('button.deliver-comments__show, .deliver-comments__show button').click()
+			await page.getByRole('menuitemradio', { name: 'Resolved', exact: true }).click()
+			await expect.poll(strokes).toEqual([['#ffff00', true], ['#0000ff', false]])
+			await page.locator('button.deliver-comments__show, .deliver-comments__show button').click()
+			await page.getByRole('menuitemradio', { name: 'All Comments' }).click()
+			await expect.poll(strokes).toEqual([['#00ff00', true], ['#ff0000', true], ['#0000ff', false]])
+			// Drawing a new one, the picture is the person's own
+			await page.getByRole('button', { name: 'Draw on the picture' }).click()
+			await expect(drawings).toHaveCount(0)
+
+			// A still has every Comment on its one Frame: those the list shows draw at once, and Show the drawing puts one on top
+			await post(still, { inFrame: 0, body: 'still red', annotation: shape('box', '#ff0000') })
+			await post(still, { inFrame: 0, body: 'still blue', annotation: shape('arrow', '#0000ff') })
+			const old = await post(still, { inFrame: 0, body: 'still done', annotation: shape('box', '#ffff00') })
+			expect((await api.put(`${ocs}/comments/${old.id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
+			await page.goto(`/apps/deliver/versions/${still}`)
+			await expect(page.locator('.deliver-still')).toBeVisible()
+			await expect.poll(strokes).toEqual([['#ff0000', false], ['#0000ff', false]])
+			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Show the drawing' }).click()
+			await expect.poll(strokes).toEqual([['#0000ff', true], ['#ff0000', false]])
+			// Resolving the selected one lets go of it: its Drawing leaves, and the open one is no longer stepped back
+			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Mark as resolved' }).click()
+			await expect.poll(strokes).toEqual([['#0000ff', false]])
+			// Resolving another leaves the selection where it was: the button's click is not a click on the Comment
+			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Show the drawing' }).click()
+			await page.locator('.deliver-comment').filter({ hasText: 'still blue' }).getByRole('button', { name: 'Mark as resolved' }).click()
+			await expect(page.locator('.deliver-comment').filter({ hasText: 'still blue' })).toHaveClass(/deliver-comment--resolved/)
+			await expect.poll(strokes).toEqual([['#ff0000', false]])
+			await expect(page.locator('.deliver-comment').filter({ hasText: 'still red' })).toHaveClass(/deliver-comment--selected/)
+		} finally {
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
+	test('zooms a video and a still with + and −, 0 and T, Ctrl and the wheel at the pointer and the buttons over the picture, drags it once zoomed without playing, draws on it zoomed, and fits again on the next Asset and on a Review Link (story 207)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-zoom-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/a-clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/b-clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/c-board.png`, { method: 'PUT', data: pixel })).status()).toBe(201)
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const contexts = []
+		try {
+			const assets = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets
+			const [first, still] = ['a-clip', 'c-board'].map((each) => assets.find((asset) => asset.name === each).versions[0].id)
+			await page.goto(`/apps/deliver/versions/${first}`)
+			const video = page.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await page.locator('.deliver-review__title').click()
+			const zoom = page.locator('.deliver-player__zoom')
+			const pill = page.getByRole('group', { name: 'Zoom' })
+			const scale = async () => (await zoomOf(zoom)).scale
+
+			// + and − step through the zoom, the flash and the buttons over the picture say how far; 0 and T fit it again
+			await page.keyboard.press('+')
+			await expect(page.locator('.deliver-player__flash')).toHaveText('Zoom 150 %')
+			await expect(pill.locator('.deliver-zoom__fit')).toHaveText('150 %')
+			for (const expected of [2, 3, 4, 4]) {
+				await page.keyboard.press('+')
+				await expect.poll(scale).toBeCloseTo(expected)
+			}
+			await expect(pill.getByRole('button', { name: 'Zoom in (+)' })).toBeDisabled()
+			await page.keyboard.press('-')
+			await expect.poll(scale).toBeCloseTo(3)
+			await page.keyboard.press('0')
+			await expect.poll(scale).toBe(1)
+			await expect(page.locator('.deliver-player__flash')).toHaveText('Zoom 100 %')
+			await expect(pill).toHaveCount(0)
+			await page.keyboard.press('+')
+			await page.keyboard.press('+')
+			await expect.poll(scale).toBeCloseTo(2)
+			await page.keyboard.press('t')
+			await expect.poll(scale).toBe(1)
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// The buttons over the picture zoom too and play nothing
+			await page.keyboard.press('+')
+			await pill.getByRole('button', { name: 'Zoom in (+)' }).click()
+			await expect.poll(scale).toBeCloseTo(2)
+			await pill.getByRole('button', { name: 'Zoom out (−)' }).click()
+			await expect.poll(scale).toBeCloseTo(1.5)
+			await expect(pill.getByRole('button', { name: '150 %, fit (0)' })).toHaveAttribute('title', 'Fit (0)')
+			await pill.getByRole('button', { name: '150 %, fit (0)' }).click()
+			await expect.poll(scale).toBe(1)
+			await expect(pill).toHaveCount(0)
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// Ctrl and the wheel zoom around the pointer: the point under it stays; the wheel alone zooms nothing
+			const stage = await page.locator('.deliver-player__stage').boundingBox()
+			const at = { x: stage.x + stage.width * 0.75, y: stage.y + stage.height * 0.25 }
+			await page.mouse.move(at.x, at.y)
+			await page.mouse.wheel(0, -100)
+			await page.waitForTimeout(200)
+			expect(await scale()).toBe(1)
+			await page.keyboard.down('Control')
+			await page.mouse.wheel(0, -100)
+			await page.keyboard.up('Control')
+			await expect.poll(scale).toBeGreaterThan(1.1)
+			const wheeled = await zoomOf(zoom)
+			const point = { x: stage.width * 0.25, y: -stage.height * 0.25 }
+			expect(wheeled.x).toBeCloseTo(point.x - point.x * wheeled.scale, 0)
+			expect(wheeled.y).toBeCloseTo(point.y - point.y * wheeled.scale, 0)
+			await page.keyboard.down('Control')
+			for (let turn = 0; turn < 12; turn++) {
+				await page.mouse.wheel(0, 100)
+			}
+			await page.keyboard.up('Control')
+			await expect.poll(() => zoomOf(zoom)).toEqual({ scale: 1, x: 0, y: 0 })
+
+			// Zoomed, the mouse grabs the picture and drags it within its frame; letting go plays nothing, a click without moving still does
+			await page.keyboard.press('+')
+			await page.keyboard.press('+')
+			await expect(video).toHaveCSS('cursor', 'grab')
+			const middle = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 }
+			await page.mouse.move(middle.x, middle.y)
+			await page.mouse.down()
+			await page.mouse.move(middle.x - 30, middle.y - 15, { steps: 3 })
+			await page.mouse.move(middle.x - 60, middle.y - 30, { steps: 3 })
+			await expect(video).toHaveCSS('cursor', 'grabbing')
+			await page.mouse.up()
+			expect(await zoomOf(zoom)).toEqual({ scale: 2, x: -60, y: -30 })
+			await page.waitForTimeout(DOUBLE_TAP_MS)
+			await expect(video).toHaveJSProperty('paused', true)
+			// Dragged all across, the picture stops at its edge
+			await page.mouse.move(stage.x + stage.width - 2, middle.y)
+			await page.mouse.down()
+			await page.mouse.move(stage.x + 2, middle.y, { steps: 6 })
+			await page.mouse.up()
+			expect((await zoomOf(zoom)).x).toBeCloseTo(-stage.width / 2, 0)
+			await expect(video).toHaveJSProperty('paused', true)
+			await page.mouse.click(middle.x, middle.y)
+			await expect(video).toHaveJSProperty('paused', false)
+			await page.keyboard.press('k')
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// A press at the picture's foot let go 3 px further on the controls, short of a pan, ends there: the mouse moving over the picture after it moves nothing
+			const before = await zoomOf(zoom)
+			await page.mouse.move(middle.x, stage.y + stage.height - 1)
+			await page.mouse.down()
+			await page.mouse.move(middle.x, stage.y + stage.height + 2)
+			await page.mouse.up()
+			await page.mouse.move(middle.x + 80, middle.y - 40, { steps: 5 })
+			await page.mouse.move(middle.x - 80, middle.y + 40, { steps: 5 })
+			expect(await zoomOf(zoom)).toEqual(before)
+			await page.mouse.click(middle.x, middle.y)
+			await expect(video).toHaveJSProperty('paused', false)
+			await page.keyboard.press('k')
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// A smaller stage keeps the zoomed picture within it
+			await page.setViewportSize({ width: 1100, height: 680 })
+			await expect.poll(async () => (await page.locator('.deliver-player__stage').boundingBox()).width).toBeLessThan(stage.width)
+			const smaller = await page.locator('.deliver-player__stage').boundingBox()
+			await expect.poll(async () => (await zoomOf(zoom)).x).toBeCloseTo(-smaller.width / 2, 0)
+			await page.setViewportSize({ width: 1280, height: 720 })
+			await expect.poll(async () => (await page.locator('.deliver-player__stage').boundingBox()).width).toBeCloseTo(stage.width, 0)
+
+			// The next Asset opens fitted
+			await page.locator('.deliver-review__title').click()
+			await page.keyboard.press(']')
+			await expect(page).toHaveURL(new RegExp(`/versions/(?!${first}\\b)\\d+`))
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect.poll(scale).toBe(1)
+			await expect(pill).toHaveCount(0)
+
+			// Drawing on the zoomed picture puts the stroke where the pen is, and pans nothing
+			await page.keyboard.press('+')
+			await page.keyboard.press('+')
+			await page.keyboard.press('p')
+			await expect(pill).toHaveCount(0)
+			await expect(page.locator('.deliver-drawing--editing')).toHaveCSS('cursor', 'crosshair')
+			await page.mouse.move(middle.x - 20, middle.y + 10)
+			await page.mouse.down()
+			await page.mouse.move(middle.x + 20, middle.y + 10, { steps: 8 })
+			await page.mouse.up()
+			const stroke = await page.locator('.deliver-drawing path').boundingBox()
+			// Its box takes in the line's width, 4 px zoomed to 8
+			expect(Math.abs(stroke.x + stroke.width / 2 - middle.x)).toBeLessThan(1)
+			expect(Math.abs(stroke.y + stroke.height / 2 - (middle.y + 10))).toBeLessThan(1)
+			expect(Math.abs(stroke.width - 48)).toBeLessThan(2)
+			expect(await zoomOf(zoom)).toEqual({ scale: 2, x: 0, y: 0 })
+			await page.keyboard.press('Control+z')
+			await page.keyboard.press('Escape')
+
+			// A still zooms the same way, on a Review Link too
+			const link = (await (await api.post(`${ocs}/projects/${id}/links?format=json`)).json()).ocs.data
+			const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+			contexts.push(visitor)
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${still}`)
+			const picture = reviewer.locator('.deliver-still__zoom')
+			const shown = await reviewer.locator('.deliver-still__stage').boundingBox()
+			const centre = { x: shown.x + shown.width / 2, y: shown.y + shown.height / 2 }
+			await reviewer.mouse.click(centre.x, centre.y)
+			await reviewer.keyboard.press('+')
+			await expect.poll(async () => (await zoomOf(picture)).scale).toBeCloseTo(1.5)
+			await expect(reviewer.getByRole('group', { name: 'Zoom' }).locator('.deliver-zoom__fit')).toHaveText('150 %')
+			await reviewer.keyboard.press('+')
+			await expect(picture).toHaveCSS('cursor', 'grab')
+			await reviewer.mouse.move(centre.x, centre.y)
+			await reviewer.mouse.down()
+			await reviewer.mouse.move(centre.x + 40, centre.y + 20, { steps: 4 })
+			await reviewer.mouse.up()
+			expect(await zoomOf(picture)).toEqual({ scale: 2, x: 40, y: 20 })
+			await reviewer.keyboard.press('0')
+			await expect.poll(() => zoomOf(picture)).toEqual({ scale: 1, x: 0, y: 0 })
+			await reviewer.mouse.move(shown.x + shown.width * 0.25, centre.y)
+			await reviewer.keyboard.down('Control')
+			await reviewer.mouse.wheel(0, -100)
+			await reviewer.keyboard.up('Control')
+			await expect.poll(async () => (await zoomOf(picture)).scale).toBeGreaterThan(1.1)
+			expect((await zoomOf(picture)).x).toBeGreaterThan(0)
+			await reviewer.keyboard.press('t')
+			await expect.poll(() => zoomOf(picture)).toEqual({ scale: 1, x: 0, y: 0 })
+			await expect(reviewer.getByRole('group', { name: 'Zoom' })).toHaveCount(0)
+		} finally {
+			await Promise.all(contexts.map((each) => each.close()))
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('a Comment about the whole Asset stands at the top of the list without a circle, from a desktop and from a Reviewer on a phone (#398)', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
@@ -1290,6 +1552,18 @@ test.describe('Review view', () => {
 			await posted.getByRole('button', { name: 'Cancel' }).click()
 			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`, { data: { inFrame: 40, body: 'for the client' } })
 
+			// An export carries it, unless the Export menu leaves Internal Comments out (#425)
+			await page.getByRole('button', { name: 'Export' }).click()
+			const csv = page.getByRole('menuitem', { name: 'CSV', exact: true })
+			const exported = async () => (await page.request.get(await csv.getAttribute('href'))).text()
+			expect(await exported()).toContain('our cut is better')
+			await page.getByRole('menuitemcheckbox', { name: 'Without Internal Comments' }).click()
+			await expect(csv).toHaveAttribute('href', /excludeInternal=1/)
+			const without = await exported()
+			expect(without).not.toContain('our cut is better')
+			expect(without).toContain('for the client')
+			await page.keyboard.press('Escape')
+
 			visitor = await browser.newContext({ baseURL: BROWSER_URL })
 			const reviewer = await visitor.newPage()
 			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
@@ -1345,6 +1619,7 @@ test.describe('Review view', () => {
 			await page.goto(`/apps/deliver/projects/${projectId}`)
 			await page.getByRole('button', { name: 'Project settings' }).click()
 			const dialog = page.getByRole('dialog')
+			await dialog.getByRole('tab', { name: 'Members' }).click()
 			const mate = dialog.locator('.deliver-members__row', { hasText: 'Mara Mate' })
 			const level = mate.getByLabel('Access level of Mara Mate')
 			// Read access in Files gives Comment, and no Approve
@@ -1381,6 +1656,66 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('the Project settings keep General, Members and Branding on tabs, reached by the keyboard too', async () => {
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		const dialog = page.getByRole('dialog', { name: /^Settings of/ })
+		const tabs = dialog.getByRole('tablist', { name: 'Project settings' }).getByRole('tab')
+		const [general, members, branding] = [dialog.getByRole('tab', { name: 'General' }), dialog.getByRole('tab', { name: /^Members/ }), dialog.getByRole('tab', { name: 'Branding' })]
+		try {
+			// General first, with the Project's actions at its foot; the other panels hidden
+			await expect(tabs).toHaveCount(3)
+			await expect(general).toHaveAttribute('aria-selected', 'true')
+			await expect(dialog.getByRole('tabpanel')).toHaveCount(1)
+			await expect(dialog.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', await general.getAttribute('id'))
+			await expect(dialog.getByText('Mute notifications')).toBeVisible()
+			await expect(dialog.getByRole('button', { name: 'Delete Project' })).toBeVisible()
+			// The Members tab counts them once they have come
+			await expect(members).toHaveText(/^Members\s*\d+$/)
+			const rows = dialog.locator('.deliver-members__row')
+			expect(Number((await members.textContent()).match(/\d+/)[0])).toBe(await rows.count())
+			await expect(rows.first()).toBeHidden()
+
+			// Only the chosen tab takes Tab; the arrows move between them and choose
+			await expect(general).toHaveAttribute('tabindex', '0')
+			await expect(members).toHaveAttribute('tabindex', '-1')
+			await general.focus()
+			await page.keyboard.press('ArrowRight')
+			await expect(members).toBeFocused()
+			await expect(members).toHaveAttribute('aria-selected', 'true')
+			await expect(general).toHaveAttribute('aria-selected', 'false')
+			const panel = dialog.getByRole('tabpanel')
+			await expect(panel).toHaveAttribute('id', await members.getAttribute('aria-controls'))
+			// The Members at once, nothing to scroll past
+			await expect(panel.getByLabel('Someone newly given access in Files starts with')).toBeInViewport()
+			await expect(panel.locator('.deliver-members__row').first()).toBeInViewport()
+			await expect(dialog.getByRole('button', { name: 'Delete Project' })).toHaveCount(0)
+			await expect(dialog.getByText('Mute notifications')).toBeHidden()
+
+			await page.keyboard.press('End')
+			await expect(branding).toBeFocused()
+			await expect(dialog.getByRole('tabpanel').getByRole('button', { name: 'Edit the look…' })).toBeVisible()
+			// Round from the end to the start, and back
+			await page.keyboard.press('ArrowRight')
+			await expect(general).toBeFocused()
+			await expect(general).toHaveAttribute('aria-selected', 'true')
+			await page.keyboard.press('ArrowLeft')
+			await expect(branding).toHaveAttribute('aria-selected', 'true')
+			await page.keyboard.press('Home')
+			await expect(general).toBeFocused()
+			// Tab leaves the row for the chosen panel
+			await page.keyboard.press('Tab')
+			await expect(dialog.getByRole('tabpanel')).toBeFocused()
+
+			// A click chooses too, and the dialog stays on that tab
+			await branding.click()
+			await expect(branding).toHaveAttribute('aria-selected', 'true')
+			await expect(dialog.locator('[data-test=branding-summary]')).toBeVisible()
+		} finally {
+			await page.keyboard.press('Escape').catch(() => {})
+		}
+	})
+
 	test('a Manager edits the look of the Project\'s Review Links beside the page, and the Review Link wears it (story 199)', async ({ playwright }) => {
 		const owner = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const api = `/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}`
@@ -1396,6 +1731,7 @@ test.describe('Review view', () => {
 		try {
 			await page.goto(`/apps/deliver/projects/${projectId}`)
 			await page.getByRole('button', { name: 'Project settings' }).click()
+			await page.getByRole('tab', { name: 'Branding' }).click()
 			await page.getByRole('button', { name: 'Edit the look…' }).click()
 			const editor = page.getByRole('dialog', { name: 'Look of the Review Links' })
 			const preview = editor.locator('[data-test=branding-preview] .deliver-landing')
@@ -1578,6 +1914,7 @@ test.describe('Review view', () => {
 			const linkItem = page.locator('.app-navigation li').filter({ has: page.locator('ul li', { hasText: zoeName }) }).first()
 			await linkItem.locator('.app-navigation-entry__name').first().click()
 			const settings = page.getByRole('dialog').first()
+			await settings.getByRole('tab', { name: /^Reviewers/ }).click()
 			await settings.locator('.deliver-link__reviewer').filter({ hasText: zoeName }).getByRole('button', { name: `Take ${zoeName} off this link` }).click()
 			await page.getByRole('button', { name: 'Take off' }).click()
 			await expect.poll(zoeLinks).toEqual([theirs.token])
@@ -2340,6 +2677,58 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('a Manager makes the Frame under the playhead the Poster Frame, which the Asset card shows until it is reset (#391)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-poster-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const { id } = (await created.json()).ocs.data
+		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()
+		const version = project.ocs.data.assets[0].versions[0].id
+		const poster = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}?format=json`)).json()).ocs.data.versions[0].poster
+		try {
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			// Nothing to reset yet: one button beside the Frame download, no menu
+			await expect(page.getByRole('button', { name: 'Poster Frame', exact: true })).toHaveCount(0)
+			await page.locator('.deliver-review__title').click()
+			for (let i = 0; i < 12; i++) {
+				await page.keyboard.press('ArrowRight')
+			}
+			await expect(page.locator('.deliver-player__timecode')).toContainText('00:00:00:12')
+			await page.getByRole('button', { name: 'Make the Frame the Poster Frame' }).click()
+			await expect(page.getByText('The Frame is the Poster Frame now', { exact: true })).toBeVisible()
+			await expect.poll(async () => (await poster())?.frame).toBe(12)
+			const taken = await api.get((await poster()).url)
+			expect([taken.status(), taken.headers()['content-type']]).toEqual([200, 'image/jpeg'])
+
+			// The card shows it in place of Nextcloud's preview, the picture at the clip's own size, as it is below 960 pixels
+			await page.goto(`/apps/deliver/projects/${id}`)
+			const still = page.locator('.deliver-card__still img')
+			await expect(still).toHaveAttribute('src', /\/media\/poster\?v=\d+$/)
+			await expect.poll(() => still.evaluate((element) => element.complete && element.naturalWidth)).toBe(320)
+
+			// Reset, Nextcloud's preview stands for the Version again
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await page.getByRole('button', { name: 'Poster Frame', exact: true }).click()
+			await expect(page.getByRole('menuitem', { name: 'Make the Frame the Poster Frame' })).toBeVisible()
+			await page.getByRole('menuitem', { name: 'Reset the Poster Frame' }).click()
+			await expect(page.getByText('The Poster Frame is reset', { exact: true })).toBeVisible()
+			expect(await poster()).toBeNull()
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(page.locator('.deliver-card')).toHaveCount(1)
+			await expect(page.locator('.deliver-card__still img[src*="/media/poster"]')).toHaveCount(0)
+		} finally {
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/deleted-projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('the Frame downloads at the original\'s size while the Proxy plays: cut by the server, else read from the original by this browser, else from the Proxy (story 192)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const admin = await playwright.request.newContext({ baseURL: URL, httpCredentials: { username: ADMIN, password: ADMIN_PASSWORD, send: 'always' }, extraHTTPHeaders: ocsHeaders })
@@ -2773,7 +3162,7 @@ test.describe('Review view', () => {
 		await page.locator('.deliver-compare__offset').fill('0')
 	})
 
-	test('Shift+arrows skip ten seconds in Compare, both sides together', async ({ playwright }) => {
+	test('Shift+arrows jump ten Frames in Compare, both sides together (#391)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
 		await api.dispose()
@@ -2785,13 +3174,106 @@ test.describe('Review view', () => {
 		const bar = await page.locator('.deliver-compare__timeline').boundingBox()
 		await page.mouse.click(bar.x + bar.width * 0.5, bar.y + bar.height / 2)
 		await page.locator('.deliver-layout__bar h2').click()
-		// Ten seconds are more than the 4 s clip: they land on its last Frame, and back on the first
+		// Ten Frames on video, as Frame.io does, from the middle of the 4 s clip
+		await expect(page.locator('.deliver-compare__timecode')).toContainText('00:00:02:00')
 		await page.keyboard.press('Shift+ArrowRight')
-		await expect(page.locator('.deliver-compare__timecode')).toContainText('00:00:03:24')
+		await expect(page.locator('.deliver-compare__timecode')).toContainText('00:00:02:10')
 		await page.keyboard.press('Shift+ArrowLeft')
-		await expect(page.locator('.deliver-compare__timecode')).toContainText('00:00:00:00')
+		await page.keyboard.press('Shift+ArrowLeft')
+		await expect(page.locator('.deliver-compare__timecode')).toContainText('00:00:01:15')
 		const times = await videos.evaluateAll((all) => all.map((video) => video.currentTime))
 		expect(times[1]).toBeCloseTo(times[0], 3)
+	})
+
+	test('J and L shuttle in Compare, Home and End, M and the arrows set the sound, R, A, W and X (#391)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
+		await api.dispose()
+		const stack = project.ocs.data.assets.find((each) => each.versions.length >= 2).versions
+		await page.goto(`/apps/deliver/compare/${stack[1].id}/${stack[0].id}`)
+		const videos = page.locator('.deliver-compare video')
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		await page.locator('.deliver-compare__offset').fill('0')
+		await page.locator('.deliver-layout__bar h2').click()
+		const paused = () => videos.evaluateAll((all) => all.map((video) => video.paused))
+		const rates = () => videos.evaluateAll((all) => all.map((video) => video.playbackRate))
+		const timecode = page.locator('.deliver-compare__timecode')
+
+		// L plays both sides, again at twice the speed; K stops them
+		await page.keyboard.press('l')
+		await expect.poll(paused).toEqual([false, false])
+		await page.keyboard.press('l')
+		await expect.poll(rates).toEqual([2, 2])
+		await page.keyboard.press('k')
+		await expect.poll(paused).toEqual([true, true])
+		// J walks backwards from the end, both sides together
+		await page.keyboard.press('End')
+		await expect(timecode).toContainText('00:00:03:24')
+		await page.keyboard.press('j')
+		await expect(timecode).not.toContainText('00:00:03:')
+		await page.keyboard.press('k')
+		await expect.poll(paused).toEqual([true, true])
+		const times = await videos.evaluateAll((all) => all.map((video) => video.currentTime))
+		expect(times[1]).toBeCloseTo(times[0], 2)
+		await page.keyboard.press('Home')
+		await expect(timecode).toContainText('00:00:00:00')
+		// End while J runs ends the backwards walk: both stand on the last Frame
+		await page.keyboard.press('End')
+		await page.keyboard.press('j')
+		await expect(timecode).not.toContainText('00:00:03:24')
+		await page.keyboard.press('End')
+		await page.waitForTimeout(600)
+		await expect(timecode).toContainText('00:00:03:24')
+		await expect.poll(paused).toEqual([true, true])
+		await page.keyboard.press('Home')
+
+		// M mutes both sides at once and brings them back; the arrows turn both down and up
+		const level = () => videos.first().evaluate((video) => video.deliverOut ? video.deliverOut.gain.value : (video.muted ? 0 : video.volume))
+		await page.keyboard.press('m')
+		await expect.poll(level).toBe(0)
+		await expect(page.locator('.deliver-compare__flash')).toHaveText('Muted')
+		await page.keyboard.press('m')
+		await expect.poll(level).toBe(1)
+		await page.keyboard.press('ArrowDown')
+		await expect.poll(level).toBeCloseTo(0.9, 5)
+		await page.keyboard.press('ArrowUp')
+		await expect.poll(level).toBe(1)
+
+		// R loops, A alternates, which loops too
+		const loop = page.getByRole('button', { name: 'Loop', exact: true })
+		await page.keyboard.press('r')
+		await expect(loop).toHaveAttribute('aria-pressed', 'true')
+		await page.keyboard.press('r')
+		await expect(loop).toHaveAttribute('aria-pressed', 'false')
+		const alternate = page.getByRole('button', { name: 'Alternate A/B', exact: true })
+		if (await alternate.count()) {
+			await page.keyboard.press('a')
+			await expect(alternate).toHaveAttribute('aria-pressed', 'true')
+			await expect(loop).toHaveAttribute('aria-pressed', 'true')
+			await page.keyboard.press('a')
+			await expect(alternate).toHaveAttribute('aria-pressed', 'false')
+			await page.keyboard.press('r')
+		}
+
+		// W wipes and goes back side by side, X swaps the sides
+		await page.keyboard.press('w')
+		await expect(page.locator('.deliver-compare__stage--wipe')).toBeVisible()
+		await page.keyboard.press('w')
+		await expect(page.locator('.deliver-compare__stage--side')).toBeVisible()
+		await page.keyboard.press('x')
+		await expect(page).toHaveURL(new RegExp(`/compare/${stack[0].id}/${stack[1].id}$`))
+
+		// X while J runs: the swapped pair stands still where it was
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		await page.keyboard.press('End')
+		await page.keyboard.press('j')
+		await expect(timecode).not.toContainText('00:00:03:24')
+		await page.keyboard.press('x')
+		await expect(page).toHaveURL(new RegExp(`/compare/${stack[1].id}/${stack[0].id}$`))
+		await page.waitForTimeout(300)
+		const stood = await timecode.textContent()
+		await page.waitForTimeout(500)
+		await expect(timecode).toHaveText(stood)
 	})
 
 	test('a Review Link opens as a list and remembers the cards for itself', async ({ playwright }) => {
@@ -3509,7 +3991,18 @@ test.describe('Menus on a phone', () => {
 	 * @param {import('@playwright/test').Locator} menu - a menu or a sheet
 	 * @return {Promise<string[]>} the labels of its entries, in their order
 	 */
-	const labels = (menu) => menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => item.textContent.trim()))
+	const labels = (menu) => menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => {
+		// Without the line under a label, which describes the entry (#310)
+		const copy = item.cloneNode(true)
+		copy.querySelectorAll('[class$=__description]').forEach((line) => line.remove())
+		return copy.textContent.trim()
+	}))
+
+	/**
+	 * @param {string[]} entries - labels of an Asset's menu
+	 * @return {string[]} the same without the entry that is there only once the Project has a Review Link, which other tests here make
+	 */
+	const withoutLinks = (entries) => entries.filter((label) => label !== 'Add to a Review Link…')
 
 	/**
 	 * @param {import('@playwright/test').Page} page - any page
@@ -3606,8 +4099,6 @@ test.describe('Menus on a phone', () => {
 		const [text, knob] = [await mute.locator('.checkbox-radio-switch__text').boundingBox(), await mute.locator('.checkbox-radio-switch__icon').boundingBox()]
 		expect(text.x + text.width).toBeLessThanOrEqual(knob.x)
 		// Every on/off setting a switch, the Members' Share and Approve too
-		await expect(settings.getByRole('checkbox')).toHaveCount(0)
-		await expect(settings.locator('.deliver-members__row').first().getByRole('switch', { name: 'Share' })).toBeVisible()
 		// The phone's own pickers, side by side, and a pick saves
 		const [rate, shown] = [settings.getByLabel('Default frame rate'), settings.getByLabel('Show time as')]
 		expect(await rate.evaluate((element) => element.tagName)).toBe('SELECT')
@@ -3625,6 +4116,13 @@ test.describe('Menus on a phone', () => {
 		await expect(settings.locator('.notecard--error')).toBeVisible()
 		await expect(rate).toHaveValue(`${before.num}/${before.den}`)
 		await page.unroute(projectUrl)
+		await expect(settings.getByRole('checkbox')).toHaveCount(0)
+		// The Members on a tab of their own, Share and Approve switches too; the Project's actions stay with General
+		await settings.getByRole('tab', { name: /^Members/ }).tap()
+		await expect(settings.getByRole('checkbox')).toHaveCount(0)
+		await expect(settings.locator('.deliver-members__row').first().getByRole('switch', { name: 'Share' })).toBeVisible()
+		await expect(settings.locator('.deliver-sheet__footer')).toHaveCount(0)
+		await settings.getByRole('tab', { name: 'General' }).tap()
 		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
 		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
 		// Taken in: the focus goes back from where the confirmation took it
@@ -3649,26 +4147,47 @@ test.describe('Menus on a phone', () => {
 		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
 		await expect(create).toBeFocused()
 
-		// A Review Link's settings, and its Activity as a sheet on top, which Escape closes alone
+		// A Review Link's settings, its Reviewers and its Activity on tabs of one sheet
 		await navigation.locator('.app-navigation-entry').filter({ hasText: 'Whole Project' }).first().tap()
 		await sheetReady(link)
-		// Named once, on top; copying first and deleting last as rows; on/off as switches, what it shows as radios
-		await expect(link.locator('.deliver-link__head')).toHaveCount(0)
-		const rows = link.locator('.deliver-sheet__item')
+		await expect(link.getByRole('tab')).toHaveText(['Settings', /^Reviewers/, 'Activity'])
+		// Named once, on top; on its Settings copying first and deleting last as rows; on/off as switches, what it shows as radios
+		const rows = link.getByRole('tabpanel').locator('.deliver-sheet__item')
 		await expect(rows.first()).toHaveText('Copy link')
 		await expect(rows.last()).toHaveText('Delete link')
 		await expect(link.getByRole('checkbox')).toHaveCount(0)
 		await expect(link.getByRole('radio')).toHaveCount(2)
-		const activity = link.locator('.deliver-sheet__footer').getByRole('button', { name: 'Activity' })
-		await activity.tap()
-		await sheetReady(sheet('Activity'))
-		await expect(page.locator('.deliver-sheet')).toHaveCount(2)
-		await page.keyboard.press('Escape')
-		await expect(sheet('Activity')).toHaveCount(0)
-		await expect(activity).toBeFocused()
+		await expect(link.locator('.deliver-sheet__footer')).toHaveCount(0)
+		// Inviting at the foot of the Reviewers; the Activity in the sheet itself, no sheet on top
+		await link.getByRole('tab', { name: /^Reviewers/ }).tap()
+		await expect(link.locator('.deliver-sheet__footer').getByRole('button')).toHaveText(['Invite a Reviewer'])
+		await link.getByRole('tab', { name: 'Activity' }).tap()
+		await expect(link.getByRole('tabpanel')).toContainText('Nobody has opened the link yet.')
+		await expect(page.locator('.deliver-sheet')).toHaveCount(1)
 		await page.keyboard.press('Escape')
 		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
 		await expect(navigation).not.toHaveClass(/app-navigation--closed/)
+
+		// Share in the Review view: the links on the Asset as a sheet, and a link's own sheet on top of it, which Escape closes alone
+		await page.goto(`/apps/deliver/versions/${otherVersion}`)
+		await page.getByRole('button', { name: 'More', exact: true }).tap()
+		await page.getByRole('menuitem', { name: 'Share' }).tap()
+		const links = sheet(/^Review Links on/)
+		await sheetReady(links)
+		const whole = links.getByRole('button', { name: /^Whole Project/ }).first()
+		await whole.tap()
+		const onTop = page.locator('.deliver-sheet').getByRole('dialog').last()
+		await sheetReady(onTop)
+		await expect(page.locator('.deliver-sheet')).toHaveCount(2)
+		await expect(onTop.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true')
+		await page.keyboard.press('Escape')
+		await expect(page.locator('.deliver-sheet')).toHaveCount(1)
+		await expect(links).toBeVisible()
+		await expect(whole).toBeFocused()
+		await page.keyboard.press('Escape')
+		await expect(page.locator('.deliver-sheet')).toHaveCount(0)
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Open navigation' }).tap()
 
 		// A form: the sheet stands on a phone's keyboard, the field one writes in and Invite above it, and Invite saves
 		await page.locator('.app-navigation').getByRole('button', { name: 'Invite a Reviewer' }).tap()
@@ -3790,7 +4309,9 @@ test.describe('Menus on a phone', () => {
 		const menu = page.getByRole('menu')
 		await expect(menu).toHaveClass(/deliver-context-menu/)
 		await expect(page.getByRole('dialog')).toHaveCount(0)
-		expect(await labels(menu)).toEqual(['Open', 'Upload a new Version', 'Add Captions…', 'Print Review Record', 'Set a Due Date', 'Manage Versions', 'Move to Project…', 'Download', 'Rename…', 'Show in Files', 'Select', 'Remove from Project', 'Delete'])
+		// In groups: open, review and share, Versions and media, the file, then what removes it (#310)
+		expect(withoutLinks(await labels(menu))).toEqual(['Open', 'New Review Link', 'Set a Due Date', 'Print Review Record', 'Upload a new Version', 'Manage Versions', 'Add Captions…', 'Download', 'Rename…', 'Show in Files', 'Move to Project…', 'Select', 'Remove from Project', 'Delete'])
+		await expect(menu.getByRole('separator')).toHaveCount(4)
 		// A click on the other row closes the menu and neither ticks nor opens the row (#298)
 		await card(page, 'other').locator('.deliver-card__name').click()
 		await expect(menu).toHaveCount(0)
@@ -3850,7 +4371,7 @@ test.describe('Menus on a phone', () => {
 			await expect(sheet.locator('.deliver-menu-sheet__still')).toContainText('1')
 			await expect(sheet.locator('.deliver-menu-sheet__line')).toContainText('V1')
 			// The same entries as on a desktop, in groups, Delete last in red; Rename and the Due Date are in the head (#342)
-			expect(await labels(sheet)).toEqual((await desktopLabels()).filter((label) => !['Rename…', 'Set a Due Date'].includes(label)))
+			expect(withoutLinks(await labels(sheet))).toEqual(withoutLinks(await desktopLabels()).filter((label) => !['Rename…', 'Set a Due Date'].includes(label)))
 			expect(await sheet.getByRole('group').count()).toBeGreaterThan(2)
 			const remove = sheet.getByRole('menuitem', { name: 'Delete', exact: true })
 			expect(await remove.evaluate((element) => getComputedStyle(element).color)).toBe(await page.evaluate(() => {
@@ -4689,6 +5210,323 @@ test.describe('Menus on a phone', () => {
 		expect(desktopRow.height).toBeLessThan(48)
 		expect(desktopRow.fontSize).toBe(desktopRow.bodyFontSize)
 		await desktop.close()
+	})
+
+	test('a menu taller than the window scrolls, its last entries in reach, beside the ⋯ that opened it (#310)', async () => {
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 420 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: /^Actions for other/ }).click()
+			const menu = page.getByRole('menu')
+			await expect(menu).toBeInViewport({ ratio: 1 })
+			expect(await menu.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+			const remove = menu.getByRole('menuitem', { name: 'Delete', exact: true })
+			await remove.scrollIntoViewIfNeeded()
+			await expect(remove).toBeInViewport({ ratio: 1 })
+			await page.keyboard.press('Escape')
+			await expect(menu).toHaveCount(0)
+		} finally {
+			await desktop.close()
+		}
+	})
+
+	test('Review Links read while an Asset\'s menu is open show in it without opening it again (#310)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const link = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`, { data: { assetIds: null } })).json()).ocs.data
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			// The links come late, after the menu is open
+			let release
+			const held = new Promise((resolve) => {
+				release = resolve
+			})
+			await page.route(/\/projects\/\d+\/links/, async (route) => {
+				await held
+				await route.continue()
+			})
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: /^Actions for other/ }).click()
+			const menu = page.getByRole('menu')
+			await expect(menu.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+			await expect(menu.getByRole('menuitem', { name: 'Add to a Review Link…' })).toHaveCount(0)
+			release()
+			await expect(menu.getByRole('menuitem', { name: 'Add to a Review Link…' })).toBeVisible()
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/links/${link.id}?format=json`)
+			await api.dispose()
+		}
+	})
+
+	test('an Archived Project asks for no Review Links, and out of the archive its links are there again without a reload (#310)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-unarchive-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			const made = (await (await api.post(`${ocs}/projects/${id}/links?format=json`, { data: { assetIds: null } })).json()).ocs.data
+			expect((await api.put(`${ocs}/links/${made.id}?format=json`, { data: { label: 'For the client' } })).ok()).toBe(true)
+			expect((await api.post(`${ocs}/projects/${id}/archive?format=json`, { data: { trashFiles: false } })).ok()).toBe(true)
+			await login(page)
+			const refused = []
+			page.on('response', (response) => {
+				if (/\/projects\/\d+\/links/.test(response.url()) && !response.ok()) {
+					refused.push(response.status())
+				}
+			})
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(page.getByRole('button', { name: 'Unarchive' })).toBeVisible()
+			await expect(card(page, 'clip')).toBeVisible()
+			expect(refused).toEqual([])
+			await page.getByRole('button', { name: 'Unarchive' }).click()
+			await page.getByRole('dialog', { name: 'Unarchive Project?' }).getByRole('button', { name: 'Unarchive' }).click()
+			await expect(page.getByRole('button', { name: 'Unarchive' })).toHaveCount(0)
+			await expect(page.locator('.app-navigation').getByText('For the client')).toBeVisible()
+			await page.getByRole('button', { name: /^Actions for clip/ }).click()
+			await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Add to a Review Link…' })).toBeVisible()
+			expect(refused).toEqual([])
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
+	test('an Asset\'s menu makes a Review Link for it alone and adds it to another, and says what Remove and Delete do to the files (#310)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const assets = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		const [other, long] = ['other.webm', NAME].map((name) => assets.find((asset) => asset.versions[0].name === name).id)
+		const links = async () => (await (await api.get(`${ocs}/projects/${projectId}/links?format=json`)).json()).ocs.data.links
+		const before = (await links()).map((link) => link.id)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			const menu = page.getByRole('menu')
+			const open = async (name) => {
+				await page.getByRole('button', { name: new RegExp(`^Actions for ${name}`) }).click()
+				await expect(menu).toBeVisible()
+			}
+
+			// Remove and Delete say what becomes of the files, apart from the rest by a line
+			await open('other')
+			await expect(menu.getByRole('menuitem', { name: 'Remove from Project' })).toHaveAccessibleDescription('Deletes the Comments, keeps the files')
+			await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).toHaveAccessibleDescription('Moves the files to the trash; restore from Deleted Assets')
+
+			// A new link shows this Asset alone, its settings open at once
+			await menu.getByRole('menuitem', { name: 'New Review Link' }).click()
+			const settings = page.getByRole('dialog', { name: /^other/ })
+			await expect(settings).toBeVisible()
+			await expect(settings.getByText('What the link shows')).toBeVisible()
+			const made = (await links()).find((link) => !before.includes(link.id))
+			expect(made.assetIds).toEqual([other])
+			await settings.getByRole('button', { name: 'Close' }).click()
+			await expect(settings).toHaveCount(0)
+			// The navigation lists it
+			await expect(page.locator('.app-navigation').getByText(/^other/).first()).toBeVisible()
+
+			// Added to another Asset from that one's menu: the links it is not on come first, and the way back leads out again
+			await open('the-final-mix')
+			await menu.getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+			await expect(menu).toHaveAccessibleName('Add to a Review Link')
+			await expect(menu.getByRole('menuitem').nth(1)).toHaveText(/^other/)
+			await menu.getByRole('menuitem', { name: 'Back' }).click()
+			await expect(menu.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+			await menu.getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+			await menu.getByRole('menuitem', { name: /^other/ }).click()
+			await expect(menu).toHaveCount(0)
+			await expect(page.getByText(/^Added to "other/)).toBeVisible()
+			await expect.poll(async () => (await links()).find((link) => link.id === made.id).assetIds.toSorted()).toEqual([other, long].toSorted())
+
+			// A link that shows the Asset already, picked or as the whole Project, cannot take it and says why
+			await open('other')
+			await menu.getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+			const onIt = menu.getByRole('menuitem', { name: '2 Assets' })
+			await expect(onIt).toHaveAttribute('aria-disabled', 'true')
+			await expect(onIt).toHaveAccessibleDescription('Shows this Asset already')
+			for (const whole of await menu.getByRole('menuitem', { name: 'Whole Project' }).all()) {
+				await expect(whole).toHaveAccessibleDescription('Shows the whole Project')
+			}
+			// Escape leads back first, then closes
+			await page.keyboard.press('Escape')
+			await expect(menu.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+			await page.keyboard.press('Escape')
+			await expect(menu).toHaveCount(0)
+		} finally {
+			await desktop.close()
+		}
+
+		// On a phone the sheet shows the links in its place, with the way back on top
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const small = watched(await phone.newPage())
+		try {
+			await login(small)
+			await small.goto(`/apps/deliver/projects/${projectId}`)
+			await small.getByRole('button', { name: /^Actions for other/ }).tap()
+			const sheet = small.getByRole('dialog', { name: /^other/ })
+			await sheetReady(sheet)
+			await sheet.getByRole('menuitem', { name: 'Add to a Review Link…' }).tap()
+			await expect(sheet.locator('.deliver-menu-sheet__title')).toHaveText('Add to a Review Link')
+			await expect(sheet.getByRole('menuitem', { name: '2 Assets' })).toHaveAttribute('aria-disabled', 'true')
+			await sheet.getByRole('menuitem', { name: 'Back' }).tap()
+			await expect(sheet.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+		} finally {
+			await phone.close()
+			for (const link of (await links()).filter((each) => !before.includes(each.id))) {
+				await api.delete(`${ocs}/links/${link.id}?format=json`)
+			}
+			await api.dispose()
+		}
+	})
+	test('Share in the Review view lists the Asset\'s Review Links in short, adds it to another, and opens each with its Settings, Reviewers and Activity on tabs (#391)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const links = async () => (await (await api.get(`${ocs}/projects/${projectId}/links?format=json`)).json()).ocs.data.links
+		const before = (await links()).map((link) => link.id)
+		const assets = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		const [other, long] = ['other.webm', NAME].map((name) => assets.find((asset) => asset.versions[0].name === name).id)
+		const run = randomBytes(3).toString('hex')
+		const make = async (assetIds, label) => {
+			const made = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`, { data: { assetIds } })).json()).ocs.data
+			expect((await api.put(`${ocs}/links/${made.id}?format=json`, { data: { label } })).ok()).toBe(true)
+			return made
+		}
+		await make([other], `Here ${run}`)
+		const elsewhere = await make([long], `Elsewhere ${run}`)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/versions/${otherVersion}`)
+			await page.getByRole('button', { name: 'Share', exact: true }).click()
+			const list = page.getByRole('dialog', { name: /^Review Links on other/ })
+			// One row a link: its title, whether it is live, what it shows, and copying it beside
+			const here = list.getByRole('button', { name: new RegExp(`^Here ${run}`) })
+			await expect(here).toContainText('Live · Only this Asset')
+			await expect(list.locator('.deliver-links__row').filter({ hasText: `Here ${run}` }).getByRole('button', { name: 'Copy link' })).toBeVisible()
+			// A link of the Project that shows other Assets picked takes this one with a click
+			const there = list.getByRole('button', { name: new RegExp(`^Elsewhere ${run}`) })
+			await expect(there).toHaveCount(0)
+			await list.getByRole('button', { name: `Add to "Elsewhere ${run}"` }).click()
+			await expect(page.getByText(`Added to "Elsewhere ${run}"`)).toBeVisible()
+			await expect(there).toContainText('Live · 2 Assets')
+			await expect.poll(async () => (await links()).find((link) => link.id === elsewhere.id).assetIds.toSorted()).toEqual([other, long].toSorted())
+
+			// A click opens the link in the dialog of the Project's navigation: Settings, Reviewers and Activity on tabs
+			await here.click()
+			const dialog = page.getByRole('dialog', { name: `Here ${run}` })
+			const [settings, reviewers, activity] = ['Settings', /^Reviewers/, 'Activity'].map((name) => dialog.getByRole('tab', { name }))
+			await expect(dialog.getByRole('tablist', { name: 'Review Link' }).getByRole('tab')).toHaveCount(3)
+			await expect(settings).toHaveAttribute('aria-selected', 'true')
+			await expect(dialog.getByRole('switch', { name: 'Link is live' })).toBeChecked()
+			// What it shows, with the Project's Assets to pick from, as in the navigation
+			await expect(dialog.getByText('What the link shows')).toBeVisible()
+			await expect(dialog.getByRole('radio', { name: 'Only the Assets picked here' })).toBeChecked()
+			await expect(dialog.getByRole('button', { name: 'Copy link' })).toBeVisible()
+			await expect(dialog.getByRole('button', { name: 'Delete link' })).toBeVisible()
+			// The arrows move between the tabs, and the Reviewers tab counts them once they have come
+			// The dialog takes the focus onto its first tab; the arrows there leave the video under it where it is
+			await expect(settings).toBeFocused()
+			const time = await page.locator('.deliver-player__timecode').textContent()
+			await page.keyboard.press('ArrowRight')
+			await expect(reviewers).toBeFocused()
+			await expect(page.locator('.deliver-player__timecode')).toHaveText(time)
+			await expect(reviewers).toHaveAttribute('aria-selected', 'true')
+			await expect(reviewers).toHaveText(/^Reviewers\s*0$/)
+			await expect(dialog.getByRole('tabpanel')).toContainText('No Reviewers yet.')
+			await expect(dialog.getByRole('button', { name: 'Delete link' })).toHaveCount(0)
+			// Invited from the foot of the tab, and counted
+			await dialog.getByRole('button', { name: 'Invite a Reviewer' }).click()
+			await dialog.getByRole('combobox', { name: 'Name' }).fill(`Ada ${run}`)
+			await dialog.getByRole('button', { name: 'Invite', exact: true }).click()
+			await expect(dialog.locator('.deliver-link__reviewer')).toHaveCount(1)
+			await expect(dialog.locator('.deliver-link__reviewer')).toContainText(`Ada ${run}`)
+			await expect(reviewers).toHaveText(/^Reviewers\s*1$/)
+			await reviewers.focus()
+			await page.keyboard.press('End')
+			await expect(activity).toBeFocused()
+			await expect(dialog.getByRole('tabpanel')).toContainText('Nobody has opened the link yet.')
+			await page.keyboard.press('Home')
+			await expect(settings).toBeFocused()
+			// Escape closes the link alone; the list counts its Reviewer now
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+			await expect(list).toBeVisible()
+			await expect(here).toContainText('Live · Only this Asset · 1 Reviewer')
+
+			// A new link shows the Asset alone, its dialog open at once
+			await list.getByRole('button', { name: 'Create Review Link' }).click()
+			const made = page.getByRole('dialog', { name: /^other/ })
+			await expect(made.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true')
+			await expect.poll(async () => (await links()).filter((link) => !before.includes(link.id)).map((link) => link.assetIds)).toContainEqual([other])
+			await made.getByRole('button', { name: 'Close' }).click()
+			await expect(made).toHaveCount(0)
+
+			// Deleted from its dialog, a link leaves the list
+			await here.click()
+			await dialog.getByRole('button', { name: 'Delete link' }).click()
+			await page.getByRole('dialog', { name: 'Delete this link?' }).getByRole('button', { name: 'Delete link' }).click()
+			await expect(dialog).toHaveCount(0)
+			await expect(here).toHaveCount(0)
+			await expect(list).toBeVisible()
+		} finally {
+			await desktop.close()
+			for (const link of (await links()).filter((each) => !before.includes(each.id))) {
+				await api.delete(`${ocs}/links/${link.id}?format=json`)
+			}
+			await api.dispose()
+		}
+	})
+
+	test('the Files sidebar lists a file\'s Review Links and opens each in the link\'s dialog (#391)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const assets = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		const other = assets.find((asset) => asset.versions[0].name === 'other.webm').id
+		const label = 'Sidebar ' + randomBytes(3).toString('hex')
+		const link = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`, { data: { assetIds: [other] } })).json()).ocs.data
+		expect((await api.put(`${ocs}/links/${link.id}?format=json`, { data: { label } })).ok()).toBe(true)
+		const file = await fileId(api, `/remote.php/dav/files/${USER}/${folder}/other.webm`)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/files/files/${file}?dir=/${folder}&opendetails=true`)
+			const sidebar = page.locator('#app-sidebar-vue')
+			await sidebar.getByRole('tab', { name: 'Deliver' }).click()
+			const row = sidebar.getByRole('button', { name: new RegExp(`^${label}`) })
+			await expect(row).toContainText('Live · Only this Asset')
+			await row.click()
+			const dialog = page.getByRole('dialog', { name: label })
+			await expect(dialog.getByRole('tab')).toHaveCount(3)
+			// The focus goes into the dialog, out of the sidebar
+			await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+			// What it shows, with the Project's Assets read there
+			await expect(dialog.getByRole('radio', { name: 'Only the Assets picked here' })).toBeChecked()
+			await expect(dialog.getByRole('checkbox', { name: /^other/ })).toBeChecked()
+			await dialog.getByRole('tab', { name: 'Activity' }).click()
+			await expect(dialog.getByRole('tabpanel')).toContainText('Nobody has opened the link yet.')
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+			await expect(row).toBeVisible()
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/links/${link.id}?format=json`)
+			await api.dispose()
+		}
 	})
 })
 
@@ -6379,6 +7217,33 @@ test.describe('Audio review', () => {
 		expect((await api.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${id}?format=json`)).ok()).toBe(true)
 		await api.dispose()
 	})
+
+	test('+ and − step through the Waveform\'s zoom, 0 shows it whole, Shift+arrows keep ten seconds on audio (#391)', async () => {
+		await page.goto(`/apps/deliver/versions/${versionId}`)
+		await expect(page.locator('.deliver-wave canvas')).toBeVisible()
+		const audio = page.locator('video.deliver-player__video')
+		await expect(audio).toHaveJSProperty('readyState', 4)
+		await page.getByRole('button', { name: '1 min' }).click()
+		await page.locator('.deliver-review__title').click()
+		const pressed = (name) => expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+		await page.keyboard.press('+')
+		await pressed('15 s')
+		await page.keyboard.press('+')
+		await pressed('15 s')
+		await page.keyboard.press('-')
+		await pressed('1 min')
+		await page.keyboard.press('-')
+		await pressed('5 min')
+		await page.keyboard.press('0')
+		await pressed('Whole')
+		await page.getByRole('button', { name: '1 min' }).click()
+		await page.locator('.deliver-review__title').click()
+
+		const time = () => audio.evaluate((element) => element.currentTime)
+		const before = await time()
+		await page.keyboard.press('Shift+ArrowRight')
+		await expect.poll(time).toBeCloseTo(before + 10, 0)
+	})
 })
 
 /**
@@ -7045,6 +7910,34 @@ test.describe('Comparing sound', () => {
 		}
 	})
 
+	test('a double click on a video Compare\'s Waveforms skips ten seconds, not ten Frames; 1 and 2 switch nothing behind the shortcuts (#391)', async () => {
+		await page.goto(`/apps/deliver/compare/${cut[1].id}/${cut[0].id}`)
+		const videos = page.locator('.deliver-compare video')
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		const side = page.getByRole('radio', { name: /^V2/ })
+		await expect(page.getByRole('radio', { name: /^V1/ })).toHaveAttribute('aria-checked', 'true')
+		await page.locator('.deliver-layout__bar h2').click()
+		await page.keyboard.press('?')
+		await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
+		await page.keyboard.press('2')
+		await page.waitForTimeout(300)
+		await expect(side).toHaveAttribute('aria-checked', 'false')
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+
+		await page.getByRole('button', { name: 'Waveforms' }).click()
+		const canvas = page.locator('.deliver-compare__lanes canvas')
+		await expect(canvas).toBeVisible()
+		const box = await canvas.boundingBox()
+		const time = () => videos.first().evaluate((video) => video.currentTime)
+		const duration = await videos.first().evaluate((video) => video.duration)
+		const before = await time()
+		await canvas.dblclick({ position: { x: box.width * 0.9, y: box.height * 0.6 } })
+		// Ten Frames would be 0.4 s
+		await expect.poll(time).toBeGreaterThan(Math.min(before + 9, duration - 0.5))
+		await page.waitForTimeout(DOUBLE_TAP_MS + 50)
+	})
+
 	test('a video Compare shows both Waveforms under the pictures when asked, and the pictures stay', async () => {
 		await page.goto(`/apps/deliver/compare/${cut[1].id}/${cut[0].id}`)
 		const videos = page.locator('.deliver-compare video')
@@ -7237,7 +8130,7 @@ test.describe('Skipping ten seconds', () => {
 		await api.dispose()
 	})
 
-	test('the buttons and Shift+arrows jump ten seconds and keep the playback state', async () => {
+	test('the buttons jump ten seconds, Shift+arrows ten Frames, and both keep the playback state', async () => {
 		await page.goto(`/apps/deliver/versions/${versionId}`)
 		const video = page.locator('video.deliver-player__video')
 		await expect(video).toHaveJSProperty('readyState', 4)
@@ -7249,19 +8142,45 @@ test.describe('Skipping ten seconds', () => {
 		await page.getByRole('button', { name: /^Back 10 seconds/ }).click()
 		await expect.poll(time).toBeCloseTo(0, 0)
 
-		await page.getByRole('button', { name: /^Play \(/ }).click()
-		await expect.poll(time).toBeGreaterThan(0.1)
+		// On video Shift and the arrows jump ten Frames, as Frame.io does (#391)
 		await page.locator('.deliver-review__title').click()
-		const beforeForward = await time()
+		const frame = () => video.evaluate((element) => Math.floor(element.currentTime * 25 + 0.001))
 		await page.keyboard.press('Shift+ArrowRight')
-		await page.waitForTimeout(300)
-		expect(await time()).toBeGreaterThan(beforeForward + 9.5)
-		expect(await video.evaluate((element) => element.paused)).toBe(false)
-		const beforeBack = await time()
+		await expect.poll(frame).toBe(10)
+		await page.keyboard.press('Shift+ArrowRight')
+		await expect.poll(frame).toBe(20)
 		await page.keyboard.press('Shift+ArrowLeft')
-		await page.waitForTimeout(300)
-		expect(await time()).toBeLessThan(beforeBack - 9)
-		expect(await video.evaluate((element) => element.paused)).toBe(false)
+		await expect.poll(frame).toBe(10)
+		expect(await video.evaluate((element) => element.paused)).toBe(true)
+
+		await page.getByRole('button', { name: /^Play \(/ }).click()
+		await expect.poll(time).toBeGreaterThan(1)
+		await page.locator('.deliver-review__title').click()
+		// Where the video stood as the key went down and where its seek landed, read in the page: no race against the clock
+		const arm = () => video.evaluate((element) => {
+			window.deliverJump = new Promise((resolve) => {
+				let at = null
+				const onKey = (event) => {
+					if (event.key.startsWith('Arrow')) {
+						at = element.currentTime
+						window.removeEventListener('keydown', onKey, true)
+					}
+				}
+				window.addEventListener('keydown', onKey, true)
+				element.addEventListener('seeked', () => resolve({ at, landed: element.currentTime }), { once: true })
+			})
+		})
+		for (const [key, by] of [['Shift+ArrowRight', 0.4], ['Shift+ArrowLeft', -0.4]]) {
+			await arm()
+			await page.keyboard.press(key)
+			const { at, landed } = await page.evaluate(() => window.deliverJump)
+			// Ten Frames at 25 fps from the Frame it played, to that Frame's middle: 0.4 s give or take half a Frame, not ten seconds
+			expect(Math.abs(landed - at - by)).toBeLessThan(0.05)
+			// and it plays on from there
+			await expect.poll(time).toBeGreaterThan(landed + 0.1)
+			expect(await video.evaluate((element) => element.paused)).toBe(false)
+		}
+		await page.keyboard.press('k')
 	})
 
 	test('a finger held on the bar opens a zoomed section above it and seeks through it; a quick drag stays the bar\'s (#273)', async () => {
@@ -7338,6 +8257,241 @@ test.describe('Skipping ten seconds', () => {
 		await touch('touchEnd')
 		await expect.poll(paused).toBe(false)
 		await phone.close()
+	})
+})
+
+test.describe('Keyboard shortcuts', () => {
+	test.describe.configure({ mode: 'default' })
+	let browser
+	let context
+	let page
+	let folder
+	let projectId
+	let longId
+	let clipId
+
+	test.beforeAll(async ({ playwright }) => {
+		await testUser(playwright)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		folder = 'deliver-e2e-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${folder}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/a-long.webm`, { method: 'PUT', data: readFileSync(LONG) })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/b-clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		projectId = (await created.json()).ocs.data.id
+		const assets = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		longId = assets.find((asset) => asset.name === 'a-long').versions[0].id
+		clipId = assets.find((asset) => asset.name === 'b-clip').versions[0].id
+		for (const [inFrame, body] of [[25, 'first look'], [250, 'second look']]) {
+			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${longId}/comments?format=json`, { data: { inFrame, body } })
+		}
+		await api.dispose()
+		browser = await chromium.connectOverCDP(CDP)
+		context = await browser.newContext({ baseURL: BROWSER_URL })
+		page = await context.newPage()
+		await login(page)
+	})
+
+	test.afterAll(async ({ playwright }) => {
+		await context?.close()
+		await browser?.close()
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)
+		await api.fetch(`/remote.php/dav/files/${USER}/${folder}`, { method: 'DELETE' })
+		await api.dispose()
+	})
+
+	/**
+	 * @return {Promise<object>} the Review view of the long clip, loaded, with the focus on the page
+	 */
+	async function openLong() {
+		await page.goto(`/apps/deliver/versions/${longId}`)
+		const video = page.locator('video.deliver-player__video')
+		await expect(video).toHaveJSProperty('readyState', 4)
+		await page.locator('.deliver-review__title').click()
+		return video
+	}
+
+	test('? shows the shortcuts of the view, and ?, Escape or the button close and open them; the player hears no key meanwhile', async () => {
+		const video = await openLong()
+		const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+		await page.keyboard.press('?')
+		await expect(dialog).toBeVisible()
+		await expect(dialog).toContainText('Comments and Drawings')
+		await expect(dialog).toContainText('Previous or next Asset')
+		await expect(dialog).toContainText('10 Frames back or forward; on audio 10 seconds')
+		await expect(dialog.locator('.deliver-shortcuts__row').filter({ hasText: 'The whole Waveform' }).locator('kbd')).toHaveText(['0', 'T'])
+		await expect(dialog).not.toContainText('Hear side A or side B')
+		// The arrows and the player's letters belong to the dialog while it is open
+		await page.keyboard.press('ArrowRight')
+		await page.keyboard.press('l')
+		await page.waitForTimeout(300)
+		await expect(dialog).toBeVisible()
+		expect(await video.evaluate((element) => element.paused)).toBe(true)
+		expect(await video.evaluate((element) => Math.floor(element.currentTime * 25 + 0.001))).toBe(0)
+		await page.keyboard.press('?')
+		await expect(dialog).toHaveCount(0)
+
+		await page.getByRole('button', { name: 'Keyboard shortcuts (?)' }).click()
+		await expect(dialog).toBeVisible()
+		await page.keyboard.press('Escape')
+		await expect(dialog).toHaveCount(0)
+
+		// The Project shows only what applies there, and / puts the cursor into its search
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await expect(page.getByText('a-long').first()).toBeVisible()
+		await page.keyboard.press('?')
+		await expect(dialog).toContainText('Navigation')
+		await expect(dialog).not.toContainText('Playback')
+		await page.keyboard.press('?')
+		await expect(dialog).toHaveCount(0)
+		// Behind another dialog ? opens nothing
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		await expect(page.getByRole('dialog').first()).toBeVisible()
+		await page.keyboard.press('?')
+		await page.waitForTimeout(300)
+		await expect(dialog).toHaveCount(0)
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('dialog')).toHaveCount(0)
+		// The dialog gives the focus back to its button a tick later (focus-trap's delayReturnFocus); / waits for it, or the focus lands there between keys
+		await expect(page.getByRole('button', { name: 'Project settings' })).toBeFocused()
+		await page.keyboard.press('/')
+		await expect(page.getByRole('searchbox', { name: 'Find an Asset' })).toBeFocused()
+		// Typed there, / is a character
+		await page.keyboard.type('a/')
+		await expect(page.getByRole('searchbox', { name: 'Find an Asset' })).toHaveValue('a/')
+	})
+
+	test('Home, End, M, ↑, ↓, R and F act on the player', async () => {
+		const video = await openLong()
+		const frame = () => video.evaluate((element) => Math.floor(element.currentTime * 25 + 0.001))
+		await page.keyboard.press('End')
+		await expect.poll(frame).toBe(749)
+		await page.keyboard.press('Home')
+		await expect.poll(frame).toBe(0)
+
+		await page.keyboard.press('m')
+		await expect(video).toHaveJSProperty('muted', true)
+		await expect(page.locator('.deliver-player__flash')).toHaveText('Muted')
+		await page.keyboard.press('m')
+		await expect(video).toHaveJSProperty('muted', false)
+		await page.keyboard.press('ArrowDown')
+		await page.keyboard.press('ArrowDown')
+		await expect.poll(() => video.evaluate((element) => element.volume)).toBeCloseTo(0.8, 5)
+		await expect(page.locator('.deliver-player__flash')).toHaveText('Volume 80 %')
+		await page.keyboard.press('ArrowUp')
+		await page.keyboard.press('ArrowUp')
+		await expect.poll(() => video.evaluate((element) => element.volume)).toBe(1)
+
+		const loop = page.getByRole('button', { name: 'Loop', exact: true })
+		await page.keyboard.press('r')
+		await expect(loop).toHaveAttribute('aria-pressed', 'true')
+		await page.keyboard.press('r')
+		await expect(loop).toHaveAttribute('aria-pressed', 'false')
+
+		await page.keyboard.press('f')
+		await expect(page.locator('.deliver-player--fullscreen')).toBeVisible()
+		await page.keyboard.press('f')
+		await expect(page.locator('.deliver-player--fullscreen')).toHaveCount(0)
+	})
+
+	test('P draws, Ctrl+Z and Shift+Ctrl+Z take back and bring back a stroke', async () => {
+		await openLong()
+		await page.keyboard.press('p')
+		const bar = page.locator('.deliver-drawbar')
+		await expect(bar).toBeVisible()
+		const undo = bar.getByRole('button', { name: 'Undo' })
+		await expect(undo).toBeDisabled()
+		const box = await page.locator('.deliver-player__video').boundingBox()
+		await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5)
+		await page.mouse.down()
+		await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6, { steps: 8 })
+		await page.mouse.up()
+		await expect(undo).toBeEnabled()
+		await page.keyboard.press('Control+z')
+		await expect(undo).toBeDisabled()
+		await page.keyboard.press('Control+Shift+z')
+		await expect(undo).toBeEnabled()
+		// The toolbar's Undo can be taken back too
+		await undo.click()
+		await expect(undo).toBeDisabled()
+		await page.keyboard.press('Control+Shift+z')
+		await expect(undo).toBeEnabled()
+		// Esc ends drawing as Done does, the strokes kept for the Comment
+		await page.keyboard.press('Escape')
+		await expect(bar).toHaveCount(0)
+		await page.keyboard.press('p')
+		await expect(bar).toBeVisible()
+		await expect(undo).toBeEnabled()
+		await page.keyboard.press('p')
+		await expect(bar).toHaveCount(0)
+	})
+
+	test('on a Review Link P draws only once the Reviewer gave a name, as C comments', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
+		await api.dispose()
+		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+		const reviewer = await visitor.newPage()
+		await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${longId}`)
+		await expect(reviewer.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+		await expect(reviewer.locator('.deliver-comments__gate')).toBeVisible()
+		await reviewer.locator('.deliver-layout__title').click()
+		const bar = reviewer.locator('.deliver-drawbar')
+		await reviewer.keyboard.press('p')
+		await reviewer.waitForTimeout(300)
+		await expect(bar).toHaveCount(0)
+		// Shift+R answers nothing either
+		await reviewer.keyboard.press('Shift+ArrowDown')
+		await reviewer.keyboard.press('Shift+R')
+		await reviewer.waitForTimeout(300)
+		await expect(reviewer.locator('.deliver-comment__reply-form')).toHaveCount(0)
+
+		await reviewer.locator('#deliver-reviewer-name').fill('Mara')
+		await reviewer.getByRole('button', { name: 'Start reviewing' }).click()
+		await expect(reviewer.locator('.deliver-comments__gate')).toHaveCount(0)
+		await reviewer.locator('.deliver-layout__title').click()
+		await reviewer.keyboard.press('p')
+		await expect(bar).toBeVisible()
+		await reviewer.keyboard.press('Escape')
+		await expect(bar).toHaveCount(0)
+		await visitor.close()
+	})
+
+	test('Shift+↓ and Shift+↑ walk the Comment list, Shift+R replies, [ and ] step through the Assets', async () => {
+		const video = await openLong()
+		const frame = () => video.evaluate((element) => Math.floor(element.currentTime * 25 + 0.001))
+		const selected = page.locator('.deliver-comment--selected')
+		await page.keyboard.press('Shift+ArrowDown')
+		await expect(selected).toContainText('first look')
+		await expect.poll(frame).toBe(25)
+		await page.keyboard.press('Shift+ArrowDown')
+		await expect(selected).toContainText('second look')
+		await expect.poll(frame).toBe(250)
+		await page.keyboard.press('Shift+ArrowUp')
+		await expect(selected).toContainText('first look')
+		await expect.poll(frame).toBe(25)
+
+		await page.keyboard.press('Shift+R')
+		await expect(page.locator('.deliver-comment__reply-form')).toBeVisible()
+		await page.locator('.deliver-review__title').click()
+
+		// ] and [, also as AltGr+9 and AltGr+8 type them on a German keyboard, and Alt with Page Up or Down
+		const title = page.locator('.deliver-review__title')
+		await page.keyboard.press(']')
+		await expect(title).toContainText('b-clip')
+		await expect(page).toHaveURL(new RegExp(`/versions/${clipId}$`))
+		await page.keyboard.press('Control+Alt+[')
+		await expect(title).toContainText('a-long')
+		await page.keyboard.press('Alt+PageDown')
+		await expect(title).toContainText('b-clip')
+		await page.keyboard.press('Alt+PageUp')
+		await expect(title).toContainText('a-long')
+
+		// / opens the Comment search
+		await page.keyboard.press('/')
+		await expect(page.locator('.deliver-comments__search')).toBeFocused()
 	})
 })
 
@@ -8398,6 +9552,18 @@ function comparePicture(on, references) {
 		}
 		return { type: picture.type, size: mine.size, apart }
 	}, references)
+}
+
+/**
+ * @param {import('@playwright/test').Locator} zoomed - the element the zoom transforms
+ * @return {Promise<{scale: number, x: number, y: number}>} its zoom, offsets in px rounded to tenths
+ */
+function zoomOf(zoomed) {
+	return zoomed.evaluate((element) => {
+		const transform = getComputedStyle(element).transform
+		const matrix = transform === 'none' ? new DOMMatrix() : new DOMMatrix(transform)
+		return { scale: Math.round(matrix.a * 1000) / 1000, x: Math.round(matrix.e * 10) / 10 || 0, y: Math.round(matrix.f * 10) / 10 || 0 }
+	})
 }
 
 /**

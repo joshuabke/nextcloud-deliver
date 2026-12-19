@@ -2,16 +2,24 @@
 # Opens the release PR: from the newest main, the next version from the squashed
 # PR titles since the last tag (or $1), in info.xml and package.json, and its
 # section in CHANGELOG.md, on a branch release-<version>. Merging it releases.
-# It works in a worktree of its own, so the checkout it runs from stays as it is.
+# It works in a worktree of its own, so the checkout it runs from stays as it is, and hands over to
+# that worktree's copy of this script, so a checkout of any age releases with the newest main's steps.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-cliff=$PWD/node_modules/.bin/git-cliff
-[ -x "$cliff" ] || npm ci --ignore-scripts --silent
+if [ -z "${RELEASE_WORKTREE:-}" ]; then
+	cd "$(dirname "$0")/.."
+	cliff=$PWD/node_modules/.bin/git-cliff
+	[ -x "$cliff" ] || npm ci --ignore-scripts --silent
 
-git fetch --quiet --tags origin main
-work=$(mktemp -d)
+	git fetch --quiet --tags origin main
+	work=$(mktemp -d)
+	trap 'git worktree remove --force "$work"' EXIT
+	git worktree add --quiet --detach "$work" origin/main
+	# The copy takes over the cleanup; these two variables are its whole interface, so keep them
+	exec env RELEASE_WORKTREE="$work" RELEASE_CLIFF="$cliff" "$work/dev/release.sh" "$@"
+fi
+work=$RELEASE_WORKTREE
+cliff=$RELEASE_CLIFF
 trap 'git worktree remove --force "$work"' EXIT
-git worktree add --quiet --detach "$work" origin/main
 cd "$work"
 
 version=${1:-$("$cliff" --bumped-version 2>/dev/null)}

@@ -1,7 +1,15 @@
 <script setup>
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcContent from '@nextcloud/vue/components/NcContent'
+import ShortcutsDialog from './components/ShortcutsDialog.vue'
 import UploadsPanel from './components/UploadsPanel.vue'
+import { viewOf } from './lib/hotkeys.js'
+
+const route = useRoute()
+/** The Keyboard shortcuts show what applies to the view open */
+const view = computed(() => viewOf(route.path))
 </script>
 
 <template>
@@ -14,5 +22,6 @@ import UploadsPanel from './components/UploadsPanel.vue'
 		<Teleport to="body">
 			<UploadsPanel />
 		</Teleport>
+		<ShortcutsDialog :view="view" />
 	</NcContent>
 </template>

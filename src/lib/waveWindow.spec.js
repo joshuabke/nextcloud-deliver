@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barGrid, bars, barsShown, canvasPixels, CIRCLE, circleAt, circleLook, circlesOf, clampSpan, DEFAULT_SPAN, dragged, easeOut, GLIDE_MS, glided, glideStart, isWhole, laneBands, loudestOf, MOTION_PER_PITCH, overviewWindow, pinchSpan, pixelPlace, readSpan, retarget, secondsAt, shiftPixels, spreadSpan, steadied, stepAt, stepsFor, wheelSeek, wheelZoom, windowAt, writeSpan, xAt } from './waveWindow.js'
+import { barGrid, bars, barsShown, canvasPixels, CIRCLE, circleAt, circleLook, circlesOf, clampSpan, DEFAULT_SPAN, dragged, easeOut, GLIDE_MS, glided, glideStart, isWhole, laneBands, loudestOf, MOTION_PER_PITCH, overviewWindow, pinchSpan, pixelPlace, readSpan, retarget, secondsAt, shiftPixels, spreadSpan, steadied, stepAt, stepsFor, wheelSeek, wheelZoom, windowAt, writeSpan, xAt, zoomStep } from './waveWindow.js'
 
 describe('the window of the scrolling Waveform', () => {
 	it('centres the playhead, the wave left empty before the start and after the end', () => {
@@ -381,5 +381,32 @@ describe('the time drawn while playing', () => {
 		// a seek of 0.2 s during playback shows at once, as does one of 0.1 s
 		expect(steadied({ seconds: 10, time: 0 }, 10.2, 16, true, 1)).toBe(10.2)
 		expect(steadied({ seconds: 10, time: 0 }, 9.9, 16, true, 1)).toBe(9.9)
+	})
+})
+
+describe('zoomStep', () => {
+	it('steps in and out through the zoom steps with + and − (#391)', () => {
+		// A ten-minute piece: 15 s, 1 min, 5 min and the whole
+		expect(zoomStep(60, 600, -1)).toBe(15)
+		expect(zoomStep(15, 600, -1)).toBe(15)
+		expect(zoomStep(60, 600, 1)).toBe(300)
+		expect(zoomStep(300, 600, 1)).toBe(600)
+		expect(zoomStep(600, 600, 1)).toBe(600)
+		expect(zoomStep(Infinity, 600, -1)).toBe(300)
+	})
+
+	it('goes to the nearest step from a free zoom between them', () => {
+		expect(zoomStep(100, 600, -1)).toBe(60)
+		expect(zoomStep(100, 600, 1)).toBe(300)
+	})
+
+	it('shows the whole piece with 0', () => {
+		expect(zoomStep(15, 600, 0)).toBe(600)
+		expect(zoomStep(15, 40, 0)).toBe(40)
+	})
+
+	it('has only the steps a short piece has', () => {
+		expect(zoomStep(40, 40, -1)).toBe(15)
+		expect(zoomStep(15, 40, 1)).toBe(40)
 	})
 })

@@ -203,7 +203,7 @@ function saveReply() {
 					:aria-label="comment.resolved ? t('deliver', 'Mark as unresolved') : t('deliver', 'Mark as resolved')"
 					:title="comment.resolved ? t('deliver', 'Mark as unresolved') : t('deliver', 'Mark as resolved')"
 					:class="{ 'deliver-comment__resolve--done': comment.resolved }"
-					@click="run(() => store.setResolved(comment.id, !comment.resolved))">
+					@click.stop="run(() => store.setResolved(comment.id, !comment.resolved))">
 					<template #icon>
 						<NcIconSvgWrapper :svg="comment.resolved ? resolvedIcon : openIcon" :size="18" />
 					</template>
@@ -274,7 +274,7 @@ function saveReply() {
 					:name="t('deliver', 'With a drawing')" />
 			</button>
 
-			<!-- A still has no Frame to jump to; its Drawing shows on request -->
+			<!-- A still has no Frame to jump to: this selects the Comment, so its Drawing lies on top of the others -->
 			<button
 				v-if="!isReply && clock.still && comment.annotation?.length"
 				type="button"
