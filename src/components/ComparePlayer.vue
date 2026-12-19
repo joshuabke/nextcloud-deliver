@@ -34,7 +34,7 @@ import { t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
 import { isStill } from '../lib/media.js'
 import { aboutWholeAsset } from '../lib/merge.js'
-import { keySkipFrames } from '../lib/skip.js'
+import { keySkipFrames, SKIP_SECONDS, skipFrames } from '../lib/skip.js'
 import { formatAt, fpsValue, frameToTime, timeToFrame } from '../lib/timecode.js'
 import { fetchWaveform } from '../lib/waveform.js'
 import { overviewWindow, readSpan, writeSpan, zoomStep } from '../lib/waveWindow.js'
@@ -213,6 +213,11 @@ watch(audio, () => {
  * join it, they stand some 20 ms apart (measured), started after, in step.
  */
 function play() {
+	// A seek, a loop's next pass or the end while J runs backwards plays forwards from there, at 1×
+	if (reverse !== null) {
+		stopReverse()
+		speed.value = 1
+	}
 	playing.value = true
 	const joining = !mixing.value
 	const waiting = startMix(elements(), heardIndex)
@@ -501,8 +506,45 @@ function startWipe(event) {
  *
  * @param {number} direction - -1 back, 1 forward
  */
-function skipBy(direction) {
+function skipByKey(direction) {
 	seekPlaying(frame.value + keySkipFrames(direction, props.a.audioOnly === true, fpsValue(props.a.fps)))
+}
+
+/**
+ * A double tap or double click on the lanes skips ten seconds on both sides together, as on the one Waveform (story 104)
+ *
+ * @param {number} direction - -1 back, 1 forward
+ */
+function skipBy(direction) {
+	seekPlaying(frame.value + skipFrames(direction * SKIP_SECONDS, fpsValue(props.a.fps)))
+}
+
+/** What a key did, shown for a moment over the player, as in the Review view */
+const flash = ref(null)
+let flashTimer = null
+
+/**
+ * @param {string} text - what to show
+ */
+function showFlash(text) {
+	clearTimeout(flashTimer)
+	flash.value = text
+	flashTimer = setTimeout(() => {
+		flash.value = null
+	}, 600)
+}
+
+/**
+ * ↑ and ↓ turn both sides up and down; up brings back the sound of a muted pair
+ *
+ * @param {number} direction - 1 up, -1 down
+ */
+function turnVolume(direction) {
+	volume.value = nextVolume(volume.value, direction)
+	if (direction > 0) {
+		muted.value = false
+	}
+	showFlash(t('deliver', 'Volume {percent} %', { percent: Math.round(volume.value * 100) }))
 }
 
 /**
@@ -593,24 +635,21 @@ function onKey(event) {
 		playPause: () => (playing.value ? pause() : play()),
 		stepForward: () => step(1),
 		stepBack: () => step(-1),
-		skipForward: () => skipBy(1),
-		skipBack: () => skipBy(-1),
+		skipForward: () => skipByKey(1),
+		skipBack: () => skipByKey(-1),
 		shuttleForward: () => shuttle(1),
 		shuttleBack: () => shuttle(-1),
 		start: () => seekPlaying(0),
 		end: () => seekPlaying(lastFrame.value),
 		mute: () => {
 			muted.value = !muted.value
+			showFlash(muted.value ? t('deliver', 'Muted') : t('deliver', 'Sound on'))
 		},
-		volumeUp: () => {
-			volume.value = nextVolume(volume.value, 1)
-			muted.value = false
-		},
-		volumeDown: () => {
-			volume.value = nextVolume(volume.value, -1)
-		},
+		volumeUp: () => turnVolume(1),
+		volumeDown: () => turnVolume(-1),
 		loop: () => {
 			loop.value = !loop.value
+			showFlash(loop.value ? t('deliver', 'Loop on') : t('deliver', 'Loop off'))
 		},
 		alternate: toggleAlternate,
 		markIn,
@@ -634,6 +673,8 @@ watch(offset, () => {
 })
 // Each id on its own: a getter of both would give a new pair on every reload of the same Versions, and lose the Range (#410)
 watch([() => props.a.id, () => props.b.id], async ([a, b]) => {
+	stopReverse()
+	speed.value = 1
 	playing.value = false
 	clearRange()
 	// The server knows A's length already; its media element confirms it once it loads
@@ -661,6 +702,7 @@ onBeforeUnmount(() => {
 	window.removeEventListener('keydown', onKey)
 	cancelAnimationFrame(loopRequest)
 	stopReverse()
+	clearTimeout(flashTimer)
 })
 </script>
 
@@ -672,6 +714,7 @@ onBeforeUnmount(() => {
 		:class="{ 'deliver-compare--audio': audioView, 'deliver-compare--lanes': lanesShown, 'deliver-compare--mobile': isMobile, 'deliver-compare--fullscreen': fullscreen, 'deliver-compare--filling': filling }"
 		tabindex="-1"
 		@mousedown="takeFocus">
+		<span v-if="flash" class="deliver-compare__flash">{{ flash }}</span>
 		<div
 			v-show="!audioView"
 			ref="stage"
@@ -1022,6 +1065,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .deliver-compare {
+	position: relative;
 	container: deliver-compare / inline-size;
 	display: flex;
 	flex-direction: column;
@@ -1040,6 +1084,22 @@ onBeforeUnmount(() => {
 	inset: 0;
 	padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 	z-index: 10000;
+}
+
+/* What M, the arrows up and down and R did, for a moment over the middle, as the Review view's player shows it */
+.deliver-compare__flash {
+	position: absolute;
+	top: 40%;
+	left: 50%;
+	z-index: 3;
+	padding: 6px 14px;
+	border-radius: var(--border-radius-pill);
+	background: rgba(0, 0, 0, 0.6);
+	color: #fff;
+	font-size: 15px;
+	font-weight: bold;
+	transform: translate(-50%, -50%);
+	pointer-events: none;
 }
 
 .deliver-compare__stage {

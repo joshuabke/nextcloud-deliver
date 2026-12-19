@@ -92,6 +92,16 @@ describe('compare', () => {
 		expect(key('3', player)).toBeNull()
 	})
 
+	it('leaves 1, 2 and Tab alone while a dialog, a menu or a list box is open, or an input method composes (#391)', () => {
+		const player = { tagName: 'DIV' }
+		const inMenu = { tagName: 'BUTTON', closest: (wanted) => wanted.includes('[role="menu"]') ? {} : null }
+		const behindDialog = { tagName: 'BODY', closest: () => null, ownerDocument: { querySelectorAll: () => [{ getClientRects: () => [{}] }] } }
+		expect(switchKey({ key: '1', target: inMenu }, player)).toBeNull()
+		expect(switchKey({ key: '2', target: behindDialog }, player)).toBeNull()
+		expect(switchKey({ key: '2', target: player, isComposing: true }, player)).toBeNull()
+		expect(switchKey({ key: '2', target: { tagName: 'BODY', closest: () => null, ownerDocument: { querySelectorAll: () => [] } } }, player)).toBe('b')
+	})
+
 	it('plays the other side on every pass while alternating, the same one otherwise', () => {
 		expect(nextPass('a', true)).toBe('b')
 		expect(nextPass('b', true)).toBe('a')

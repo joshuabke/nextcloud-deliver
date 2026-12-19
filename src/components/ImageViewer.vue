@@ -85,7 +85,7 @@ function onLoad(event) {
 }
 
 /**
- * C comments on the still, as it does on a Frame; F goes in and out of fullscreen
+ * C comments on the still, as it does on a Frame; F goes in and out of fullscreen; Esc ends drawing, the strokes kept, as Done does
  *
  * @param {KeyboardEvent} event - the keystroke
  */
@@ -94,6 +94,7 @@ function onKey(event) {
 	const actions = {
 		fullscreen: toggleFullscreen,
 		...(props.canComment ? { comment } : {}),
+		...(props.drawing ? { clearRange: () => emit('update:drawing', false) } : {}),
 	}
 	const run = action === null ? null : actions[action]
 	if (run) {

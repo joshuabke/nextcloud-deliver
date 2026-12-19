@@ -1,6 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { threadOf } from '../lib/commentLink.js'
 import { redoPile } from '../lib/drawing.js'
+import { mayWrite } from '../lib/hotkeys.js'
 import { derivedPending, isStill } from '../lib/media.js'
 import { useCommentsStore } from '../store/comments.js'
 import { useHotkeys } from './hotkeys.js'
@@ -83,6 +84,12 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 	let undone = []
 	watch(draft, (now, before) => {
 		undone = drawing.value ? redoPile(before ?? [], now ?? [], undone) : []
+	})
+	// What was taken back while drawing comes back only in the same go
+	watch(drawing, (now) => {
+		if (!now) {
+			undone = []
+		}
 	})
 
 	/** Drawing stops the picture and fixes the Frame the Comment goes to */
@@ -353,7 +360,7 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 	// The keys of the Review view beside the player's own (#391)
 	useHotkeys({
 		draw: () => {
-			if (!version.value || version.value.audioOnly || store.canComment !== true) {
+			if (!mayWrite(version.value, store.canComment, store.me) || version.value.audioOnly) {
 				return false
 			}
 			if (!drawing.value) {
@@ -375,7 +382,7 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		},
 		reply: () => {
 			const thread = store.threads.find((each) => each.id === store.selected)
-			if (!thread || store.canComment !== true) {
+			if (!thread || !mayWrite(version.value, store.canComment, store.me)) {
 				return false
 			}
 			reply(thread)

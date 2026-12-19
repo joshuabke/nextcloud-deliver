@@ -2828,11 +2828,21 @@ test.describe('Review view', () => {
 		expect(times[1]).toBeCloseTo(times[0], 2)
 		await page.keyboard.press('Home')
 		await expect(timecode).toContainText('00:00:00:00')
+		// End while J runs ends the backwards walk: both stand on the last Frame
+		await page.keyboard.press('End')
+		await page.keyboard.press('j')
+		await expect(timecode).not.toContainText('00:00:03:24')
+		await page.keyboard.press('End')
+		await page.waitForTimeout(600)
+		await expect(timecode).toContainText('00:00:03:24')
+		await expect.poll(paused).toEqual([true, true])
+		await page.keyboard.press('Home')
 
 		// M mutes both sides at once and brings them back; the arrows turn both down and up
 		const level = () => videos.first().evaluate((video) => video.deliverOut ? video.deliverOut.gain.value : (video.muted ? 0 : video.volume))
 		await page.keyboard.press('m')
 		await expect.poll(level).toBe(0)
+		await expect(page.locator('.deliver-compare__flash')).toHaveText('Muted')
 		await page.keyboard.press('m')
 		await expect.poll(level).toBe(1)
 		await page.keyboard.press('ArrowDown')
@@ -2863,6 +2873,18 @@ test.describe('Review view', () => {
 		await expect(page.locator('.deliver-compare__stage--side')).toBeVisible()
 		await page.keyboard.press('x')
 		await expect(page).toHaveURL(new RegExp(`/compare/${stack[0].id}/${stack[1].id}$`))
+
+		// X while J runs: the swapped pair stands still where it was
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		await page.keyboard.press('End')
+		await page.keyboard.press('j')
+		await expect(timecode).not.toContainText('00:00:03:24')
+		await page.keyboard.press('x')
+		await expect(page).toHaveURL(new RegExp(`/compare/${stack[1].id}/${stack[0].id}$`))
+		await page.waitForTimeout(300)
+		const stood = await timecode.textContent()
+		await page.waitForTimeout(500)
+		await expect(timecode).toHaveText(stood)
 	})
 
 	test('a Review Link opens as a list and remembers the cards for itself', async ({ playwright }) => {
@@ -7143,6 +7165,34 @@ test.describe('Comparing sound', () => {
 		}
 	})
 
+	test('a double click on a video Compare\'s Waveforms skips ten seconds, not ten Frames; 1 and 2 switch nothing behind the shortcuts (#391)', async () => {
+		await page.goto(`/apps/deliver/compare/${cut[1].id}/${cut[0].id}`)
+		const videos = page.locator('.deliver-compare video')
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		const side = page.getByRole('radio', { name: /^V2/ })
+		await expect(page.getByRole('radio', { name: /^V1/ })).toHaveAttribute('aria-checked', 'true')
+		await page.locator('.deliver-layout__bar h2').click()
+		await page.keyboard.press('?')
+		await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
+		await page.keyboard.press('2')
+		await page.waitForTimeout(300)
+		await expect(side).toHaveAttribute('aria-checked', 'false')
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+
+		await page.getByRole('button', { name: 'Waveforms' }).click()
+		const canvas = page.locator('.deliver-compare__lanes canvas')
+		await expect(canvas).toBeVisible()
+		const box = await canvas.boundingBox()
+		const time = () => videos.first().evaluate((video) => video.currentTime)
+		const duration = await videos.first().evaluate((video) => video.duration)
+		const before = await time()
+		await canvas.dblclick({ position: { x: box.width * 0.9, y: box.height * 0.6 } })
+		// Ten Frames would be 0.4 s
+		await expect.poll(time).toBeGreaterThan(Math.min(before + 9, duration - 0.5))
+		await page.waitForTimeout(DOUBLE_TAP_MS + 50)
+	})
+
 	test('a video Compare shows both Waveforms under the pictures when asked, and the pictures stay', async () => {
 		await page.goto(`/apps/deliver/compare/${cut[1].id}/${cut[0].id}`)
 		const videos = page.locator('.deliver-compare video')
@@ -7515,6 +7565,7 @@ test.describe('Keyboard shortcuts', () => {
 		await expect(dialog).toContainText('Comments and Drawings')
 		await expect(dialog).toContainText('Previous or next Asset')
 		await expect(dialog).toContainText('10 Frames back or forward; on audio 10 seconds')
+		await expect(dialog.locator('.deliver-shortcuts__row').filter({ hasText: 'The whole Waveform' }).locator('kbd')).toHaveText(['0', 'T'])
 		await expect(dialog).not.toContainText('Hear side A or side B')
 		// The arrows and the player's letters belong to the dialog while it is open
 		await page.keyboard.press('ArrowRight')
@@ -7538,6 +7589,15 @@ test.describe('Keyboard shortcuts', () => {
 		await expect(dialog).toContainText('Navigation')
 		await expect(dialog).not.toContainText('Playback')
 		await page.keyboard.press('?')
+		await expect(dialog).toHaveCount(0)
+		// Behind another dialog ? opens nothing
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		await expect(page.getByRole('dialog').first()).toBeVisible()
+		await page.keyboard.press('?')
+		await page.waitForTimeout(300)
+		await expect(dialog).toHaveCount(0)
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('dialog')).toHaveCount(0)
 		await page.keyboard.press('/')
 		await expect(page.getByRole('searchbox', { name: 'Find an Asset' })).toBeFocused()
 		// Typed there, / is a character
@@ -7600,8 +7660,45 @@ test.describe('Keyboard shortcuts', () => {
 		await expect(undo).toBeDisabled()
 		await page.keyboard.press('Control+Shift+z')
 		await expect(undo).toBeEnabled()
+		// Esc ends drawing as Done does, the strokes kept for the Comment
+		await page.keyboard.press('Escape')
+		await expect(bar).toHaveCount(0)
+		await page.keyboard.press('p')
+		await expect(bar).toBeVisible()
+		await expect(undo).toBeEnabled()
 		await page.keyboard.press('p')
 		await expect(bar).toHaveCount(0)
+	})
+
+	test('on a Review Link P draws only once the Reviewer gave a name, as C comments', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
+		await api.dispose()
+		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+		const reviewer = await visitor.newPage()
+		await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${longId}`)
+		await expect(reviewer.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+		await expect(reviewer.locator('.deliver-comments__gate')).toBeVisible()
+		await reviewer.locator('.deliver-layout__title').click()
+		const bar = reviewer.locator('.deliver-drawbar')
+		await reviewer.keyboard.press('p')
+		await reviewer.waitForTimeout(300)
+		await expect(bar).toHaveCount(0)
+		// Shift+R answers nothing either
+		await reviewer.keyboard.press('Shift+ArrowDown')
+		await reviewer.keyboard.press('Shift+R')
+		await reviewer.waitForTimeout(300)
+		await expect(reviewer.locator('.deliver-comment__reply-form')).toHaveCount(0)
+
+		await reviewer.locator('#deliver-reviewer-name').fill('Mara')
+		await reviewer.getByRole('button', { name: 'Start reviewing' }).click()
+		await expect(reviewer.locator('.deliver-comments__gate')).toHaveCount(0)
+		await reviewer.locator('.deliver-layout__title').click()
+		await reviewer.keyboard.press('p')
+		await expect(bar).toBeVisible()
+		await reviewer.keyboard.press('Escape')
+		await expect(bar).toHaveCount(0)
+		await visitor.close()
 	})
 
 	test('Shift+↓ and Shift+↑ walk the Comment list, Shift+R replies, [ and ] step through the Assets', async () => {

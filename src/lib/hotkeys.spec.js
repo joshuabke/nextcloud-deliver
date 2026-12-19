@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { actionFor, closesDialog, isHelpKey, keyCaps, neighbourOf, nextShuttle, nextVolume, shortcutGroups, viewOf } from './hotkeys.js'
+import { actionFor, closesDialog, isHelpKey, keyCaps, mayWrite, neighbourOf, nextShuttle, nextVolume, shortcutGroups, togglesHelp, viewOf } from './hotkeys.js'
 
 const key = (init) => ({ ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, isComposing: false, repeat: false, target: { tagName: 'BODY' }, ...init })
 
@@ -174,6 +174,32 @@ describe('isHelpKey', () => {
 	})
 })
 
+describe('togglesHelp', () => {
+	const behindDialog = { tagName: 'BODY', closest: () => null, ownerDocument: { querySelectorAll: () => [{ getClientRects: () => [{}] }] } }
+
+	it('opens nothing behind another dialog or a menu, and always closes its own', () => {
+		expect(togglesHelp(key({ key: '?' }), false)).toBe(true)
+		expect(togglesHelp(key({ key: '?', target: behindDialog }), false)).toBe(false)
+		expect(togglesHelp(key({ key: '?', target: { tagName: 'BUTTON', closest: () => ({}) } }), false)).toBe(false)
+		// Its own dialog is open: ? closes it from inside
+		expect(togglesHelp(key({ key: '?', target: behindDialog }), true)).toBe(true)
+	})
+})
+
+describe('mayWrite', () => {
+	it('lets P and Shift+R act only where C does', () => {
+		const version = { id: 1 }
+		expect(mayWrite(version, true, { type: 'user' })).toBe(true)
+		expect(mayWrite(version, true, { type: 'reviewer' })).toBe(true)
+		// A Review Link that takes Comments, before the Reviewer gave a name
+		expect(mayWrite(version, true, { type: 'unnamed' })).toBe(false)
+		expect(mayWrite(version, false, { type: 'user' })).toBe(false)
+		expect(mayWrite(version, null, { type: 'user' })).toBe(false)
+		// The landing page of a Review Link shows no Version
+		expect(mayWrite(null, true, { type: 'reviewer' })).toBe(false)
+	})
+})
+
 describe('nextVolume', () => {
 	it('turns the sound up and down by a tenth, from silence to full', () => {
 		expect(nextVolume(1, 1)).toBe(1)
@@ -241,6 +267,11 @@ describe('shortcutGroups', () => {
 		expect(keys('compare')).not.toContain('Shift+S')
 		expect(keys('compare')).not.toContain('/')
 		expect(keys('project')).toEqual(['/', '?'])
+	})
+
+	it('names 0 and T for the whole Waveform', () => {
+		const whole = shortcutGroups('review').flatMap((group) => group.items).find((item) => item.label === 'The whole Waveform')
+		expect(whole.keys).toEqual(['0', 'T'])
 	})
 
 	it('lists only keys that actionFor knows', () => {

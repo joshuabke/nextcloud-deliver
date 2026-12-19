@@ -175,6 +175,31 @@ export function isHelpKey(event) {
 	return event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat && !event.isComposing && !isTyping(event.target)
 }
 
+/**
+ * P and Shift+R write, so they act only where C does: with a Version on
+ * screen, for someone who may comment, and on a Review Link only once the
+ * Reviewer gave a name (story 54)
+ *
+ * @param {?object} version - the Version on screen, none on a Review Link's landing page
+ * @param {?boolean} canComment - whether the comments store lets this person comment
+ * @param {?{type: string}} me - who they are, as the comments store has it
+ * @return {boolean} whether a key may start a Drawing or a Reply
+ */
+export function mayWrite(version, canComment, me) {
+	return Boolean(version) && canComment === true && me?.type !== 'unnamed'
+}
+
+/**
+ * ? opens the Keyboard shortcuts unless another dialog, a menu or a list box is open; it always closes them
+ *
+ * @param {KeyboardEvent} event - the keystroke
+ * @param {boolean} open - whether the Keyboard shortcuts are open
+ * @return {boolean} whether to open or close them
+ */
+export function togglesHelp(event, open) {
+	return isHelpKey(event) && (open || !isElsewhere(event.target))
+}
+
 /** How far ↑ and ↓ turn the sound up or down */
 export const VOLUME_STEP = 0.1
 
@@ -264,7 +289,7 @@ export function shortcutGroups(view) {
 				{ keys: ['R'], label: t('deliver', 'Loop on or off') },
 				{ keys: ['F'], label: t('deliver', 'Fullscreen on or off') },
 				{ keys: ['+', '-'], label: t('deliver', 'Zoom the Waveform in or out') },
-				{ keys: ['0'], label: t('deliver', 'The whole Waveform') },
+				{ keys: ['0', 'T'], label: t('deliver', 'The whole Waveform') },
 			],
 		},
 		{

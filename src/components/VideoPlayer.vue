@@ -919,7 +919,8 @@ function onKey(event) {
 		fullscreen: toggleFullscreen,
 		markIn,
 		markOut,
-		clearRange,
+		// Esc ends drawing first, the strokes kept, as Done does; then it clears the Range
+		clearRange: props.drawing ? () => emit('update:drawing', false) : clearRange,
 		...(props.canComment ? { comment } : {}),
 		...(audio ? {} : { guides: toggleGuides }),
 		...(framePicture.value ? { downloadFrame } : {}),
