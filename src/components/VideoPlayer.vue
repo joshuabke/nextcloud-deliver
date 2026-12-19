@@ -39,7 +39,7 @@ import { useGuides } from '../composables/guides.js'
 import { useLongPress } from '../composables/longpress.js'
 import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
-import { COLORS, drawingsAt } from '../lib/drawing.js'
+import { COLORS, drawingsShown } from '../lib/drawing.js'
 import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf, posterOf, showFrame } from '../lib/frameImage.js'
 import { TAP_SLOP } from '../lib/gestures.js'
 import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
@@ -219,10 +219,10 @@ const picture = ref({ width: 0, height: 0 })
 const framePicture = computed(() => props.canDownload && !props.version.audioOnly && picture.value.width > 0)
 /** The Frame can become the Poster Frame (#391): a Manager, and a picture loaded, so neither sound nor a Version not read yet offers it */
 const posterPicture = computed(() => props.canSetPoster && !props.version.audioOnly && picture.value.width > 0)
-/** Drawings of the Comments on this Frame, while the picture stands still */
+/** Drawings of the Comments on this Frame the list shows, all at once, while the picture stands still */
 const shownDrawings = computed(() => playing.value || props.drawing
 	? []
-	: drawingsAt(props.comments, frame.value).map((comment) => comment.annotation))
+	: drawingsShown(props.comments, frame.value, { listed: store.listed, selected: store.selected, resolved: store.filter.show === 'resolved' }))
 
 const position = computed(() => formatAt(frame.value, props.clock))
 const duration = computed(() => formatLength(durationFrames.value, props.clock))
@@ -1052,12 +1052,13 @@ const rangeTimes = computed(() => range.value && {
 
 /**
  * What steps aside, in this order, while the desktop's row of controls has no room for all of it, so that nothing runs
- * into the time display (#415): the Guides button, then the Range's times go on two lines, the Frame download button
- * and the Poster Frame's go, the buttons that skip ten seconds, and last the Range's times, leaving its ✕ with them in the tooltip. Their keys
- * still work. CSS cannot tell whether the row overflows, and what fits depends on the menus in it and the time display's
+ * into the time display (#415): first the Poster Frame's button, seldom needed (#391), then the Guides button, then the
+ * Range's times go on two lines, the Frame download button goes, the buttons that skip ten seconds, and last the Range's
+ * times, leaving its ✕ with them in the tooltip. Their keys still work; the Poster Frame's button, which has none, is back
+ * on a wider window. CSS cannot tell whether the row overflows, and what fits depends on the menus in it and the time display's
  * format; the row is tried from nothing hidden on whenever its width or what it holds changes.
  */
-const SQUEEZE = ['no-guides', 'stacked-range', 'no-frame-download', 'no-skip', 'short-range'].map((step) => 'deliver-player__controls--' + step)
+const SQUEEZE = ['no-poster', 'no-guides', 'stacked-range', 'no-frame-download', 'no-skip', 'short-range'].map((step) => 'deliver-player__controls--' + step)
 const controls = useTemplateRef('controls')
 /** Tries the row from nothing hidden on, one step more while it overflows */
 function fitControls() {
@@ -2258,8 +2259,8 @@ onBeforeUnmount(() => controlsResized.disconnect())
 
 /* What steps aside on a desktop while the row has no room for it (fitControls) */
 .deliver-player__controls--no-guides .deliver-player__guides,
+.deliver-player__controls--no-poster .deliver-player__poster,
 .deliver-player__controls--no-frame-download .deliver-player__frame-download,
-.deliver-player__controls--no-frame-download .deliver-player__poster,
 .deliver-player__controls--no-skip .deliver-player__skip,
 .deliver-player__controls--short-range .deliver-player__chip-times {
 	display: none;

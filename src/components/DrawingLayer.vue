@@ -9,7 +9,7 @@ const props = defineProps({
 	/** The picture's own size, to find where it sits in the stage */
 	pictureWidth: { type: Number, default: 0 },
 	pictureHeight: { type: Number, default: 0 },
-	/** Finished drawings to show: lists of shapes */
+	/** Finished drawings to show, as drawingsShown has them: their shapes, and whether they step back for the selected one */
 	shown: { type: Array, default: () => [] },
 	/** Whether the pointer draws */
 	editing: { type: Boolean, default: false },
@@ -23,11 +23,15 @@ const size = ref({ width: 0, height: 0 })
 const current = ref(null)
 
 const box = computed(() => containedBox(props.pictureWidth, props.pictureHeight, size.value.width, size.value.height))
-const paths = computed(() => [
-	...props.shown.flat(),
-	...draft.value,
-	...(current.value ? [current.value] : []),
-].map((shape) => ({ d: shapePath(shape, box.value.width, box.value.height), color: shape.color })))
+/** One group per drawing, so a faded one fades as a whole where its strokes cross; the one being made on top */
+const groups = computed(() => [
+	...props.shown,
+	{ id: 'draft', shapes: [...draft.value, ...(current.value ? [current.value] : [])], faded: false },
+].filter((group) => group.shapes.length).map((group) => ({
+	key: group.id,
+	faded: group.faded,
+	paths: group.shapes.map((shape) => ({ d: shapePath(shape, box.value.width, box.value.height), color: shape.color })),
+})))
 
 let observer = null
 onMounted(() => {
@@ -113,20 +117,26 @@ function end() {
 		@pointerup="end"
 		@pointercancel="end">
 		<svg
-			v-if="paths.length"
+			v-if="groups.length"
 			:width="size.width"
 			:height="size.height"
 			aria-hidden="true">
 			<g :transform="`translate(${box.left} ${box.top})`">
-				<path
-					v-for="(path, index) in paths"
-					:key="index"
-					:d="path.d"
-					:stroke="path.color"
-					fill="none"
-					stroke-width="4"
-					stroke-linecap="round"
-					stroke-linejoin="round" />
+				<g
+					v-for="group in groups"
+					:key="group.key"
+					class="deliver-drawing__shapes"
+					:class="{ 'deliver-drawing__shapes--faded': group.faded }">
+					<path
+						v-for="(path, index) in group.paths"
+						:key="index"
+						:d="path.d"
+						:stroke="path.color"
+						fill="none"
+						stroke-width="4"
+						stroke-linecap="round"
+						stroke-linejoin="round" />
+				</g>
 			</g>
 		</svg>
 	</div>
@@ -148,5 +158,10 @@ function end() {
 .deliver-drawing svg {
 	display: block;
 	filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6));
+}
+
+/* Beside the selected Comment's drawing the others step back, still plain to see */
+.deliver-drawing__shapes--faded {
+	opacity: 0.45;
 }
 </style>

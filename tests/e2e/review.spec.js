@@ -890,6 +890,74 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('shows every Drawing on the Frame at once, the selected Comment\'s on top, as the list\'s filter shows them, on a video and a still (#391)', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-drawings-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/board.png`, { method: 'PUT', data: pixel })).status()).toBe(201)
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		try {
+			const assets = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets
+			const [video, still] = ['clip', 'board'].map((each) => assets.find((asset) => asset.name === each).versions[0].id)
+			const post = async (version, data) => (await (await api.post(`${ocs}/versions/${version}/comments?format=json`, { data })).json()).ocs.data
+			const shape = (tool, color) => [{ tool, color, points: [[0.2, 0.2], [0.6, 0.6]] }]
+			// Two on Frame 10, a Range around it, and a resolved one there too
+			await post(video, { inFrame: 10, body: 'red box', annotation: shape('box', '#ff0000') })
+			await post(video, { inFrame: 10, body: 'blue arrow', annotation: shape('arrow', '#0000ff') })
+			await post(video, { inFrame: 5, outFrame: 20, body: 'green range', annotation: shape('box', '#00ff00') })
+			const done = await post(video, { inFrame: 10, body: 'yellow done', annotation: shape('box', '#ffff00') })
+			expect((await api.put(`${ocs}/comments/${done.id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
+
+			const drawings = page.locator('.deliver-drawing__shapes')
+			const strokes = () => drawings.evaluateAll((all) => all.map((each) => [each.querySelector('path').getAttribute('stroke'), each.classList.contains('deliver-drawing__shapes--faded')]))
+			await page.goto(`/apps/deliver/versions/${video}`)
+			// Going to the blue one's Frame selects it: every Drawing there shows, in timeline order but the resolved one's, the blue one on top and the others stepped back
+			await page.locator('.deliver-comment').filter({ hasText: 'blue arrow' }).locator('.deliver-comment__anchor').click()
+			await expect.poll(strokes).toEqual([['#00ff00', true], ['#ff0000', true], ['#0000ff', false]])
+			await expect(drawings.first()).toHaveCSS('opacity', '0.45')
+			await expect(drawings.last()).toHaveCSS('opacity', '1')
+			// The list shows the resolved ones alone: so does the picture, but for the selected one
+			await page.locator('button.deliver-comments__show, .deliver-comments__show button').click()
+			await page.getByRole('menuitemradio', { name: 'Resolved', exact: true }).click()
+			await expect.poll(strokes).toEqual([['#ffff00', true], ['#0000ff', false]])
+			await page.locator('button.deliver-comments__show, .deliver-comments__show button').click()
+			await page.getByRole('menuitemradio', { name: 'All Comments' }).click()
+			await expect.poll(strokes).toEqual([['#00ff00', true], ['#ff0000', true], ['#0000ff', false]])
+			// Drawing a new one, the picture is the person's own
+			await page.getByRole('button', { name: 'Draw on the picture' }).click()
+			await expect(drawings).toHaveCount(0)
+
+			// A still has every Comment on its one Frame: those the list shows draw at once, and Show the drawing puts one on top
+			await post(still, { inFrame: 0, body: 'still red', annotation: shape('box', '#ff0000') })
+			await post(still, { inFrame: 0, body: 'still blue', annotation: shape('arrow', '#0000ff') })
+			const old = await post(still, { inFrame: 0, body: 'still done', annotation: shape('box', '#ffff00') })
+			expect((await api.put(`${ocs}/comments/${old.id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
+			await page.goto(`/apps/deliver/versions/${still}`)
+			await expect(page.locator('.deliver-still')).toBeVisible()
+			await expect.poll(strokes).toEqual([['#ff0000', false], ['#0000ff', false]])
+			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Show the drawing' }).click()
+			await expect.poll(strokes).toEqual([['#0000ff', true], ['#ff0000', false]])
+			// Resolving the selected one lets go of it: its Drawing leaves, and the open one is no longer stepped back
+			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Mark as resolved' }).click()
+			await expect.poll(strokes).toEqual([['#0000ff', false]])
+			// Resolving another leaves the selection where it was: the button's click is not a click on the Comment
+			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Show the drawing' }).click()
+			await page.locator('.deliver-comment').filter({ hasText: 'still blue' }).getByRole('button', { name: 'Mark as resolved' }).click()
+			await expect(page.locator('.deliver-comment').filter({ hasText: 'still blue' })).toHaveClass(/deliver-comment--resolved/)
+			await expect.poll(strokes).toEqual([['#ff0000', false]])
+			await expect(page.locator('.deliver-comment').filter({ hasText: 'still red' })).toHaveClass(/deliver-comment--selected/)
+		} finally {
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('a Comment about the whole Asset stands at the top of the list without a circle, from a desktop and from a Reviewer on a phone (#398)', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
@@ -1290,6 +1358,18 @@ test.describe('Review view', () => {
 			await posted.getByRole('button', { name: 'Cancel' }).click()
 			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`, { data: { inFrame: 40, body: 'for the client' } })
 
+			// An export carries it, unless the Export menu leaves Internal Comments out (#425)
+			await page.getByRole('button', { name: 'Export' }).click()
+			const csv = page.getByRole('menuitem', { name: 'CSV', exact: true })
+			const exported = async () => (await page.request.get(await csv.getAttribute('href'))).text()
+			expect(await exported()).toContain('our cut is better')
+			await page.getByRole('menuitemcheckbox', { name: 'Without Internal Comments' }).click()
+			await expect(csv).toHaveAttribute('href', /excludeInternal=1/)
+			const without = await exported()
+			expect(without).not.toContain('our cut is better')
+			expect(without).toContain('for the client')
+			await page.keyboard.press('Escape')
+
 			visitor = await browser.newContext({ baseURL: BROWSER_URL })
 			const reviewer = await visitor.newPage()
 			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
@@ -1345,6 +1425,7 @@ test.describe('Review view', () => {
 			await page.goto(`/apps/deliver/projects/${projectId}`)
 			await page.getByRole('button', { name: 'Project settings' }).click()
 			const dialog = page.getByRole('dialog')
+			await dialog.getByRole('tab', { name: 'Members' }).click()
 			const mate = dialog.locator('.deliver-members__row', { hasText: 'Mara Mate' })
 			const level = mate.getByLabel('Access level of Mara Mate')
 			// Read access in Files gives Comment, and no Approve
@@ -1381,6 +1462,66 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('the Project settings keep General, Members and Branding on tabs, reached by the keyboard too', async () => {
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		const dialog = page.getByRole('dialog', { name: /^Settings of/ })
+		const tabs = dialog.getByRole('tablist', { name: 'Project settings' }).getByRole('tab')
+		const [general, members, branding] = [dialog.getByRole('tab', { name: 'General' }), dialog.getByRole('tab', { name: /^Members/ }), dialog.getByRole('tab', { name: 'Branding' })]
+		try {
+			// General first, with the Project's actions at its foot; the other panels hidden
+			await expect(tabs).toHaveCount(3)
+			await expect(general).toHaveAttribute('aria-selected', 'true')
+			await expect(dialog.getByRole('tabpanel')).toHaveCount(1)
+			await expect(dialog.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', await general.getAttribute('id'))
+			await expect(dialog.getByText('Mute notifications')).toBeVisible()
+			await expect(dialog.getByRole('button', { name: 'Delete Project' })).toBeVisible()
+			// The Members tab counts them once they have come
+			await expect(members).toHaveText(/^Members\s*\d+$/)
+			const rows = dialog.locator('.deliver-members__row')
+			expect(Number((await members.textContent()).match(/\d+/)[0])).toBe(await rows.count())
+			await expect(rows.first()).toBeHidden()
+
+			// Only the chosen tab takes Tab; the arrows move between them and choose
+			await expect(general).toHaveAttribute('tabindex', '0')
+			await expect(members).toHaveAttribute('tabindex', '-1')
+			await general.focus()
+			await page.keyboard.press('ArrowRight')
+			await expect(members).toBeFocused()
+			await expect(members).toHaveAttribute('aria-selected', 'true')
+			await expect(general).toHaveAttribute('aria-selected', 'false')
+			const panel = dialog.getByRole('tabpanel')
+			await expect(panel).toHaveAttribute('id', await members.getAttribute('aria-controls'))
+			// The Members at once, nothing to scroll past
+			await expect(panel.getByLabel('Someone newly given access in Files starts with')).toBeInViewport()
+			await expect(panel.locator('.deliver-members__row').first()).toBeInViewport()
+			await expect(dialog.getByRole('button', { name: 'Delete Project' })).toHaveCount(0)
+			await expect(dialog.getByText('Mute notifications')).toBeHidden()
+
+			await page.keyboard.press('End')
+			await expect(branding).toBeFocused()
+			await expect(dialog.getByRole('tabpanel').getByRole('button', { name: 'Edit the look…' })).toBeVisible()
+			// Round from the end to the start, and back
+			await page.keyboard.press('ArrowRight')
+			await expect(general).toBeFocused()
+			await expect(general).toHaveAttribute('aria-selected', 'true')
+			await page.keyboard.press('ArrowLeft')
+			await expect(branding).toHaveAttribute('aria-selected', 'true')
+			await page.keyboard.press('Home')
+			await expect(general).toBeFocused()
+			// Tab leaves the row for the chosen panel
+			await page.keyboard.press('Tab')
+			await expect(dialog.getByRole('tabpanel')).toBeFocused()
+
+			// A click chooses too, and the dialog stays on that tab
+			await branding.click()
+			await expect(branding).toHaveAttribute('aria-selected', 'true')
+			await expect(dialog.locator('[data-test=branding-summary]')).toBeVisible()
+		} finally {
+			await page.keyboard.press('Escape').catch(() => {})
+		}
+	})
+
 	test('a Manager edits the look of the Project\'s Review Links beside the page, and the Review Link wears it (story 199)', async ({ playwright }) => {
 		const owner = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const api = `/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}`
@@ -1396,6 +1537,7 @@ test.describe('Review view', () => {
 		try {
 			await page.goto(`/apps/deliver/projects/${projectId}`)
 			await page.getByRole('button', { name: 'Project settings' }).click()
+			await page.getByRole('tab', { name: 'Branding' }).click()
 			await page.getByRole('button', { name: 'Edit the look…' }).click()
 			const editor = page.getByRole('dialog', { name: 'Look of the Review Links' })
 			const preview = editor.locator('[data-test=branding-preview] .deliver-landing')
@@ -3561,7 +3703,18 @@ test.describe('Menus on a phone', () => {
 	 * @param {import('@playwright/test').Locator} menu - a menu or a sheet
 	 * @return {Promise<string[]>} the labels of its entries, in their order
 	 */
-	const labels = (menu) => menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => item.textContent.trim()))
+	const labels = (menu) => menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => {
+		// Without the line under a label, which describes the entry (#310)
+		const copy = item.cloneNode(true)
+		copy.querySelectorAll('[class$=__description]').forEach((line) => line.remove())
+		return copy.textContent.trim()
+	}))
+
+	/**
+	 * @param {string[]} entries - labels of an Asset's menu
+	 * @return {string[]} the same without the entry that is there only once the Project has a Review Link, which other tests here make
+	 */
+	const withoutLinks = (entries) => entries.filter((label) => label !== 'Add to a Review Link…')
 
 	/**
 	 * @param {import('@playwright/test').Page} page - any page
@@ -3658,8 +3811,6 @@ test.describe('Menus on a phone', () => {
 		const [text, knob] = [await mute.locator('.checkbox-radio-switch__text').boundingBox(), await mute.locator('.checkbox-radio-switch__icon').boundingBox()]
 		expect(text.x + text.width).toBeLessThanOrEqual(knob.x)
 		// Every on/off setting a switch, the Members' Share and Approve too
-		await expect(settings.getByRole('checkbox')).toHaveCount(0)
-		await expect(settings.locator('.deliver-members__row').first().getByRole('switch', { name: 'Share' })).toBeVisible()
 		// The phone's own pickers, side by side, and a pick saves
 		const [rate, shown] = [settings.getByLabel('Default frame rate'), settings.getByLabel('Show time as')]
 		expect(await rate.evaluate((element) => element.tagName)).toBe('SELECT')
@@ -3677,6 +3828,13 @@ test.describe('Menus on a phone', () => {
 		await expect(settings.locator('.notecard--error')).toBeVisible()
 		await expect(rate).toHaveValue(`${before.num}/${before.den}`)
 		await page.unroute(projectUrl)
+		await expect(settings.getByRole('checkbox')).toHaveCount(0)
+		// The Members on a tab of their own, Share and Approve switches too; the Project's actions stay with General
+		await settings.getByRole('tab', { name: /^Members/ }).tap()
+		await expect(settings.getByRole('checkbox')).toHaveCount(0)
+		await expect(settings.locator('.deliver-members__row').first().getByRole('switch', { name: 'Share' })).toBeVisible()
+		await expect(settings.locator('.deliver-sheet__footer')).toHaveCount(0)
+		await settings.getByRole('tab', { name: 'General' }).tap()
 		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
 		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
 		// Taken in: the focus goes back from where the confirmation took it
@@ -3842,7 +4000,9 @@ test.describe('Menus on a phone', () => {
 		const menu = page.getByRole('menu')
 		await expect(menu).toHaveClass(/deliver-context-menu/)
 		await expect(page.getByRole('dialog')).toHaveCount(0)
-		expect(await labels(menu)).toEqual(['Open', 'Upload a new Version', 'Add Captions…', 'Print Review Record', 'Set a Due Date', 'Manage Versions', 'Move to Project…', 'Download', 'Rename…', 'Show in Files', 'Select', 'Remove from Project', 'Delete'])
+		// In groups: open, review and share, Versions and media, the file, then what removes it (#310)
+		expect(withoutLinks(await labels(menu))).toEqual(['Open', 'New Review Link', 'Set a Due Date', 'Print Review Record', 'Upload a new Version', 'Manage Versions', 'Add Captions…', 'Download', 'Rename…', 'Show in Files', 'Move to Project…', 'Select', 'Remove from Project', 'Delete'])
+		await expect(menu.getByRole('separator')).toHaveCount(4)
 		// A click on the other row closes the menu and neither ticks nor opens the row (#298)
 		await card(page, 'other').locator('.deliver-card__name').click()
 		await expect(menu).toHaveCount(0)
@@ -3902,7 +4062,7 @@ test.describe('Menus on a phone', () => {
 			await expect(sheet.locator('.deliver-menu-sheet__still')).toContainText('1')
 			await expect(sheet.locator('.deliver-menu-sheet__line')).toContainText('V1')
 			// The same entries as on a desktop, in groups, Delete last in red; Rename and the Due Date are in the head (#342)
-			expect(await labels(sheet)).toEqual((await desktopLabels()).filter((label) => !['Rename…', 'Set a Due Date'].includes(label)))
+			expect(withoutLinks(await labels(sheet))).toEqual(withoutLinks(await desktopLabels()).filter((label) => !['Rename…', 'Set a Due Date'].includes(label)))
 			expect(await sheet.getByRole('group').count()).toBeGreaterThan(2)
 			const remove = sheet.getByRole('menuitem', { name: 'Delete', exact: true })
 			expect(await remove.evaluate((element) => getComputedStyle(element).color)).toBe(await page.evaluate(() => {
@@ -4741,6 +4901,186 @@ test.describe('Menus on a phone', () => {
 		expect(desktopRow.height).toBeLessThan(48)
 		expect(desktopRow.fontSize).toBe(desktopRow.bodyFontSize)
 		await desktop.close()
+	})
+
+	test('a menu taller than the window scrolls, its last entries in reach, beside the ⋯ that opened it (#310)', async () => {
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 420 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: /^Actions for other/ }).click()
+			const menu = page.getByRole('menu')
+			await expect(menu).toBeInViewport({ ratio: 1 })
+			expect(await menu.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+			const remove = menu.getByRole('menuitem', { name: 'Delete', exact: true })
+			await remove.scrollIntoViewIfNeeded()
+			await expect(remove).toBeInViewport({ ratio: 1 })
+			await page.keyboard.press('Escape')
+			await expect(menu).toHaveCount(0)
+		} finally {
+			await desktop.close()
+		}
+	})
+
+	test('Review Links read while an Asset\'s menu is open show in it without opening it again (#310)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const link = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`, { data: { assetIds: null } })).json()).ocs.data
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			// The links come late, after the menu is open
+			let release
+			const held = new Promise((resolve) => {
+				release = resolve
+			})
+			await page.route(/\/projects\/\d+\/links/, async (route) => {
+				await held
+				await route.continue()
+			})
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: /^Actions for other/ }).click()
+			const menu = page.getByRole('menu')
+			await expect(menu.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+			await expect(menu.getByRole('menuitem', { name: 'Add to a Review Link…' })).toHaveCount(0)
+			release()
+			await expect(menu.getByRole('menuitem', { name: 'Add to a Review Link…' })).toBeVisible()
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/links/${link.id}?format=json`)
+			await api.dispose()
+		}
+	})
+
+	test('an Archived Project asks for no Review Links, and out of the archive its links are there again without a reload (#310)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-unarchive-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			const made = (await (await api.post(`${ocs}/projects/${id}/links?format=json`, { data: { assetIds: null } })).json()).ocs.data
+			expect((await api.put(`${ocs}/links/${made.id}?format=json`, { data: { label: 'For the client' } })).ok()).toBe(true)
+			expect((await api.post(`${ocs}/projects/${id}/archive?format=json`, { data: { trashFiles: false } })).ok()).toBe(true)
+			await login(page)
+			const refused = []
+			page.on('response', (response) => {
+				if (/\/projects\/\d+\/links/.test(response.url()) && !response.ok()) {
+					refused.push(response.status())
+				}
+			})
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(page.getByRole('button', { name: 'Unarchive' })).toBeVisible()
+			await expect(card(page, 'clip')).toBeVisible()
+			expect(refused).toEqual([])
+			await page.getByRole('button', { name: 'Unarchive' }).click()
+			await page.getByRole('dialog', { name: 'Unarchive Project?' }).getByRole('button', { name: 'Unarchive' }).click()
+			await expect(page.getByRole('button', { name: 'Unarchive' })).toHaveCount(0)
+			await expect(page.locator('.app-navigation').getByText('For the client')).toBeVisible()
+			await page.getByRole('button', { name: /^Actions for clip/ }).click()
+			await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Add to a Review Link…' })).toBeVisible()
+			expect(refused).toEqual([])
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
+	test('an Asset\'s menu makes a Review Link for it alone and adds it to another, and says what Remove and Delete do to the files (#310)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const assets = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		const [other, long] = ['other.webm', NAME].map((name) => assets.find((asset) => asset.versions[0].name === name).id)
+		const links = async () => (await (await api.get(`${ocs}/projects/${projectId}/links?format=json`)).json()).ocs.data.links
+		const before = (await links()).map((link) => link.id)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			const menu = page.getByRole('menu')
+			const open = async (name) => {
+				await page.getByRole('button', { name: new RegExp(`^Actions for ${name}`) }).click()
+				await expect(menu).toBeVisible()
+			}
+
+			// Remove and Delete say what becomes of the files, apart from the rest by a line
+			await open('other')
+			await expect(menu.getByRole('menuitem', { name: 'Remove from Project' })).toHaveAccessibleDescription('Deletes the Comments, keeps the files')
+			await expect(menu.getByRole('menuitem', { name: 'Delete', exact: true })).toHaveAccessibleDescription('Moves the files to the trash; restore from Deleted Assets')
+
+			// A new link shows this Asset alone, its settings open at once
+			await menu.getByRole('menuitem', { name: 'New Review Link' }).click()
+			const settings = page.getByRole('dialog', { name: /^other/ })
+			await expect(settings).toBeVisible()
+			await expect(settings.getByText('What the link shows')).toBeVisible()
+			const made = (await links()).find((link) => !before.includes(link.id))
+			expect(made.assetIds).toEqual([other])
+			await settings.getByRole('button', { name: 'Close' }).click()
+			await expect(settings).toHaveCount(0)
+			// The navigation lists it
+			await expect(page.locator('.app-navigation').getByText(/^other/).first()).toBeVisible()
+
+			// Added to another Asset from that one's menu: the links it is not on come first, and the way back leads out again
+			await open('the-final-mix')
+			await menu.getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+			await expect(menu).toHaveAccessibleName('Add to a Review Link')
+			await expect(menu.getByRole('menuitem').nth(1)).toHaveText(/^other/)
+			await menu.getByRole('menuitem', { name: 'Back' }).click()
+			await expect(menu.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+			await menu.getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+			await menu.getByRole('menuitem', { name: /^other/ }).click()
+			await expect(menu).toHaveCount(0)
+			await expect(page.getByText(/^Added to "other/)).toBeVisible()
+			await expect.poll(async () => (await links()).find((link) => link.id === made.id).assetIds.toSorted()).toEqual([other, long].toSorted())
+
+			// A link that shows the Asset already, picked or as the whole Project, cannot take it and says why
+			await open('other')
+			await menu.getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+			const onIt = menu.getByRole('menuitem', { name: '2 Assets' })
+			await expect(onIt).toHaveAttribute('aria-disabled', 'true')
+			await expect(onIt).toHaveAccessibleDescription('Shows this Asset already')
+			for (const whole of await menu.getByRole('menuitem', { name: 'Whole Project' }).all()) {
+				await expect(whole).toHaveAccessibleDescription('Shows the whole Project')
+			}
+			// Escape leads back first, then closes
+			await page.keyboard.press('Escape')
+			await expect(menu.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+			await page.keyboard.press('Escape')
+			await expect(menu).toHaveCount(0)
+		} finally {
+			await desktop.close()
+		}
+
+		// On a phone the sheet shows the links in its place, with the way back on top
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: UPRIGHT })
+		const small = watched(await phone.newPage())
+		try {
+			await login(small)
+			await small.goto(`/apps/deliver/projects/${projectId}`)
+			await small.getByRole('button', { name: /^Actions for other/ }).tap()
+			const sheet = small.getByRole('dialog', { name: /^other/ })
+			await sheetReady(sheet)
+			await sheet.getByRole('menuitem', { name: 'Add to a Review Link…' }).tap()
+			await expect(sheet.locator('.deliver-menu-sheet__title')).toHaveText('Add to a Review Link')
+			await expect(sheet.getByRole('menuitem', { name: '2 Assets' })).toHaveAttribute('aria-disabled', 'true')
+			await sheet.getByRole('menuitem', { name: 'Back' }).tap()
+			await expect(sheet.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+		} finally {
+			await phone.close()
+			for (const link of (await links()).filter((each) => !before.includes(each.id))) {
+				await api.delete(`${ocs}/links/${link.id}?format=json`)
+			}
+			await api.dispose()
+		}
 	})
 })
 

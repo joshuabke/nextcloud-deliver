@@ -81,7 +81,7 @@ A state on a top-level Comment meaning the editor considers it handled. Replies 
 _Avoid_: Done, closed, completed
 
 **Drawing**:
-Pen strokes, arrows and boxes on the Frame a Comment anchors to, in coordinates across the picture; shown whenever the player stands still on that Comment.
+Pen strokes, arrows and boxes on the Frame a Comment anchors to, in coordinates across the picture; shown whenever the player stands still on that Comment, together with the other Drawings on that Frame the Comment list shows.
 _Avoid_: Annotation (in the UI), sketch, markup
 
 **Mention**:
