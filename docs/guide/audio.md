@@ -11,7 +11,7 @@ Audio Versions open on a zoomable **Waveform** (1 minute visible by default) tha
 | Play or pause | Click the wave, or <kbd>Space</kbd> / <kbd>K</kbd> | Tap the wave |
 | Scrub through time | Drag the wave sideways | Swipe the wave sideways |
 | Jump to a point | Click the Comment strip under the wave (dashed line previews position) | Drag along the overview bar below |
-| Skip ±10 seconds | Double-click left or right third of the wave | Double-tap left or right third of the wave |
+| Skip ±10 seconds | <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>Shift</kbd>+<kbd>→</kbd>, or double-click the left or right third of the wave | Double-tap left or right third of the wave |
 | Comment at a spot | Press <kbd>C</kbd> or click into the Comment field | Long-press the wave |
 
 - Dragging holds playback while you move and resumes when you let go (unless you stop at the very end).
@@ -21,7 +21,8 @@ Audio Versions open on a zoomable **Waveform** (1 minute visible by default) tha
 ## Zooming
 
 - **Stage buttons:** Pick **15 s**, **1 min**, **5 min**, or **Whole** at the top of the stage.
-- **Mouse / touch:** Use <kbd>Ctrl</kbd> + scroll wheel, trackpad pinch, or two-finger pinch on a phone or tablet.
+- **Keyboard:** <kbd>+</kbd> / <kbd>-</kbd> zoom in / out, <kbd>0</kbd> or <kbd>T</kbd> shows the whole Waveform.
+- **Mouse / touch:** Use <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + scroll wheel, trackpad pinch, or two-finger pinch on a phone or tablet.
 - **Overview bar:** Shows the entire track with a bracket for the visible window; drag the playhead across it to scroll live.
 - Your zoom level is remembered in your browser for the next audio Version.
 

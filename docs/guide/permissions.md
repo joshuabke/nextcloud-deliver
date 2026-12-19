@@ -24,10 +24,20 @@ You never maintain a separate user list for a Project:
 A Member with **Manage** can raise or lower any person's or group's rights per Project:
 
 1. Open the Project and click the gear icon (**Project settings**).
-2. Scroll to **Members**.
-3. Pick an **Access level** and toggle **Share** or **Approve** for any person or group.
+2. Choose the **Members** tab (it shows how many there are).
+3. Pick an **Access level** and toggle **Share** or **Approve** for any person or group; **Search Members** narrows a long list.
 
-![Project members and access levels](../screenshots/guide/access-levels.png "Project members and access levels")
+![Members tab of the Project settings](../screenshots/guide/access-levels.png "Members tab of the Project settings")
+
+The Project settings have three tabs:
+
+| Tab | What's in it |
+| --- | --- |
+| **General** | Name, Mute notifications, Auto Intake, frame rate, time display, Comments on older Versions, file locks; **Delete Project**, **Archive Project** and **Open in Files** at the foot |
+| **Members** | Who starts with what, and every Member's Access level, Share and Approve |
+| **Branding** | How the Project's [Review Links](./review-links.md#branding) look |
+
+Members without **Manage** see no tabs, only **Mute notifications** and **Open in Files**.
 
 | Level / Switch | Default from Files | What it allows |
 | --- | --- | --- |

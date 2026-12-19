@@ -6,20 +6,68 @@ Play video and audio frame by frame, leave frame-accurate feedback with Drawings
 
 ## Keyboard shortcuts
 
-Shortcuts work whenever the cursor is not in a text field.
+Shortcuts work whenever the cursor is not in a text field. They follow Frame.io's. Press <kbd>?</kbd> (or the keyboard button above the Comment list) to see the ones for the view you are in.
+
+![Keyboard shortcuts dialog](../screenshots/guide/shortcuts-dialog.png "Press ? for every shortcut")
+
+**Playback**
 
 | Key | Action |
 | --- | --- |
 | <kbd>Space</kbd> / <kbd>K</kbd> | Play or pause |
-| <kbd>J</kbd> / <kbd>L</kbd> | Shuttle backward / forward |
-| <kbd>←</kbd> / <kbd>,</kbd> and <kbd>→</kbd> / <kbd>.</kbd> | Step one Frame back / forward |
-| <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>Shift</kbd>+<kbd>→</kbd> | Skip 10 seconds back / forward |
+| <kbd>J</kbd> / <kbd>L</kbd> | Play backwards / forwards, faster with every press |
+| <kbd>←</kbd> / <kbd>→</kbd> (or <kbd>,</kbd> / <kbd>.</kbd>) | One Frame back / forward |
+| <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>Shift</kbd>+<kbd>→</kbd> | 10 Frames back / forward (10 seconds on audio) |
+| <kbd>Home</kbd> / <kbd>End</kbd> | To the start / end |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Volume up / down |
+| <kbd>M</kbd> | Mute or sound on |
+| <kbd>R</kbd> | Loop on or off |
+| <kbd>F</kbd> | Fullscreen on or off |
+| <kbd>+</kbd> / <kbd>-</kbd> | Zoom the picture (on audio: the Waveform) in / out |
+| <kbd>0</kbd> / <kbd>T</kbd> | Fit the picture, or show the whole Waveform |
+
+**Comments and Drawings**
+
+| Key | Action |
+| --- | --- |
 | <kbd>C</kbd> | Comment on the current Frame |
-| <kbd>I</kbd> / <kbd>O</kbd> | Set start (in) / end (out) of a Range |
-| <kbd>Esc</kbd> | Clear the current Range |
-| <kbd>G</kbd> | Show or hide aspect ratio [Guides](./guides.md) |
-| <kbd>Alt</kbd>+arrow (<kbd>Option</kbd>+arrow on macOS) | Slide the active Guide |
-| <kbd>Shift</kbd>+<kbd>S</kbd> | Download the current Frame as a PNG |
+| <kbd>I</kbd> / <kbd>O</kbd> | Start / end of a Range |
+| <kbd>Esc</kbd> | Clear the Range, stop drawing or close a card |
+| <kbd>P</kbd> | Draw on the picture |
+| <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Shift</kbd>+<kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>⌘</kbd> on a Mac) | Undo / redo a stroke while drawing |
+| <kbd>Shift</kbd>+<kbd>R</kbd> | Reply to the selected Comment |
+| <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>Shift</kbd>+<kbd>↓</kbd> | Previous / next Comment in the list |
+
+**Guides, Frames and navigation**
+
+| Key | Action |
+| --- | --- |
+| <kbd>G</kbd> | Show or hide [Guides](./guides.md) |
+| <kbd>Alt</kbd>+arrows (<kbd>Option</kbd> on a Mac) | Move the Guide's frame |
+| <kbd>Shift</kbd>+<kbd>S</kbd> | Download the Frame as PNG |
+| <kbd>[</kbd> / <kbd>]</kbd> (or <kbd>Alt</kbd>+<kbd>PgUp</kbd> / <kbd>Alt</kbd>+<kbd>PgDn</kbd>) | Previous / next Asset |
+| <kbd>/</kbd> | Search |
+| <kbd>?</kbd> | Show or hide all shortcuts |
+
+Compare has a few keys of its own: see [Comparing Versions](./compare.md#keyboard-shortcuts).
+
+## Zoom and pan
+
+On a desktop, look closer at any video or still, in Deliver and on Review Links:
+
+| Do this | To |
+| --- | --- |
+| <kbd>+</kbd> / <kbd>-</kbd> | Step through 100, 150, 200, 300 and 400 % |
+| <kbd>0</kbd> or <kbd>T</kbd> | Fit the picture again |
+| <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + scroll wheel (or trackpad pinch) | Zoom smoothly around the pointer |
+| Drag the zoomed picture | Move it around (a click without moving still plays or pauses) |
+| Zoom bar in the picture's top corner | **−** / **+**, click the percentage to fit |
+
+![Zoomed picture with the zoom bar](../screenshots/guide/zoom-pan.png "Zoomed in to 200 %, with the zoom bar top right")
+
+- Drawings land exactly where you draw, also when zoomed in.
+- On a phone, pinch to zoom.
+- Compare does not zoom the picture.
 
 ## Leaving Comments and Drawings
 
@@ -31,7 +79,14 @@ Shortcuts work whenever the cursor is not in a text field.
 
 ![Drawing on a Frame](../screenshots/guide/anim-drawing.gif "Drawing directly on a Frame")
 
-Working with existing feedback:
+### Every Drawing on the Frame
+
+- The picture shows the Drawings of **every Comment on the current Frame** (or on a Range around it) together; on a still, those of every Comment.
+- Select a Comment: its Drawing lies on top, the others step back to 45 % opacity.
+- The picture follows the Comment list: what its filter or search hides stays off. Drawings of resolved Comments show only when selected, or with the list's **Resolved** filter.
+
+### Working with existing feedback
+
 
 - **Reply & React:** Reply under any Comment or add a quick Reaction emoji.
 - **Resolve:** Members with **Manage** click **Mark as resolved** once a Comment is handled.
@@ -55,12 +110,27 @@ When you have download permission, press <kbd>Shift</kbd>+<kbd>S</kbd> or click 
 - Deliver saves the Frame at **full original resolution** — cut by server `ffmpeg` on local, unencrypted storage, or read directly from a browser-playable original.
 - Only when neither the server nor the browser can read the original does Deliver fall back to the size of the Proxy currently playing.
 
+## Choosing the Poster Frame
+
+A video that opens on black, a slate or a fade shows exactly that on its card. Members with **Manage** pick a better picture:
+
+1. Step to the Frame you want.
+2. Click the Poster Frame button next to **Download the Frame as PNG** (on a phone: the **⋯** menu) and choose **Make the Frame the Poster Frame**.
+3. To go back to Nextcloud's own preview, choose **Reset the Poster Frame** there.
+
+- Shows on Asset cards, in the list view, the Version Stack, on the Project tile and on Review Links.
+- Works without ffmpeg on the server: the browser takes the picture.
+- Writing the file again drops the Poster Frame; making derived media again keeps it.
+
 ## Exporting markers to your edit
 
 Members with **Manage** can export a Version's Comments as timeline markers:
 
 1. Click **Export** in the Review view.
-2. Optional: tick **Unresolved only** and/or **Timecode from 00:00:00:00**.
+2. Optional: tick any of the switches:
+   - **Unresolved only**
+   - **Timecode from 00:00:00:00**
+   - **Without Internal Comments** (off by default)
 3. Pick your target format:
 
 ![Export menu](../screenshots/guide/export-menu.png "Export menu for video editing software")
@@ -77,7 +147,7 @@ Members with **Manage** can export a Version's Comments as timeline markers:
 | Audio | **Ableton Live** | Upload a `.als` Live Set; Deliver returns it with Comments as locators |
 
 > [!NOTE]
-> Comments marked **About the whole Asset** have no Frame and are skipped by marker exports. Export includes [Internal Comments](./internal-comments.md) because exports are for Members only.
+> Comments marked **About the whole Asset** have no Frame and are skipped by marker exports. Exports include [Internal Comments](./internal-comments.md), as they are for Members only; tick **Without Internal Comments** for a file you pass on.
 
 ## Printing a Review Record
 

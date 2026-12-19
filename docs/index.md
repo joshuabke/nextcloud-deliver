@@ -8,7 +8,7 @@ titleTemplate: Documentation
 const features = [
   {
     title: 'Video review, Comments & Drawings',
-    text: 'Review videos frame by frame. Leave Comments on an exact Frame, a Range, or the whole Asset — with freehand Drawings, Replies, Reactions, Mentions, Attachments, and Internal Comments hidden from clients.',
+    text: 'Review videos frame by frame, zoom in and drag on a desktop, and use keyboard shortcuts like Frame.io\'s (press ? for all of them). Leave Comments on an exact Frame, a Range, or the whole Asset — with freehand Drawings (every one on the Frame at once), Replies, Reactions, Mentions, Attachments, and Internal Comments hidden from clients.',
     image: 'guide/anim-drawing.gif',
     caption: 'Drawing directly on a video Frame',
     link: '/guide/reviewing',
@@ -39,8 +39,8 @@ const features = [
     linkText: 'Comparing Versions',
   },
   {
-    title: 'Aspect ratio Guides & Frame PNGs',
-    text: 'Check how a video frames for cinema, social or vertical screens with sliding Guides (2.39:1 to 9:16), safe margins, and full-size Frame PNG downloads.',
+    title: 'Aspect ratio Guides, Frame PNGs & Poster Frames',
+    text: 'Check how a video frames for cinema, social or vertical screens with sliding Guides (2.39:1 to 9:16), safe margins, full-size Frame PNG downloads, and any Frame as the video\'s Poster Frame.',
     image: 'guide/anim-guides.gif',
     caption: 'Sliding a 9:16 Guide with safe margins',
     link: '/guide/guides',
@@ -56,7 +56,7 @@ const features = [
   },
   {
     title: 'Review Links & live Branding',
-    text: 'Share Projects or selected Assets with clients who have no Nextcloud account — with password, expiry, Watermark, download control, activity log, and your own Branding edited live.',
+    text: 'Share Projects or selected Assets with clients who have no Nextcloud account — with password, expiry, Watermark, download control, activity log, and your own Branding edited live. One dialog with Settings, Reviewers and Activity, from the navigation, an Asset\'s menu, the Review view or Files.',
     image: 'guide/anim-branding.gif',
     caption: 'Review Link in three different Brandings',
     link: '/guide/review-links',
@@ -64,7 +64,7 @@ const features = [
   },
   {
     title: 'Back into the edit',
-    text: 'Export Comments as markers for DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV or CSV — or print a Review Record with a picture of every Frame.',
+    text: 'Export Comments as markers for DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV or CSV, with or without Internal Comments — or print a Review Record with a picture of every Frame.',
     image: 'guide/export-menu.png',
     caption: 'Marker export formats for editing software',
     link: '/guide/reviewing#exporting-markers-to-your-edit',
@@ -72,7 +72,7 @@ const features = [
   },
   {
     title: 'Works on your Files',
-    text: 'Deliver reviews the media in your Nextcloud right where it lives — without copying or moving files. Files with Comments are locked automatically so nothing overwrites them by accident.',
+    text: 'Deliver reviews the media in your Nextcloud right where it lives — without copying or moving files. Files with Comments are locked automatically so nothing overwrites them by accident, and the Files sidebar shares them on Review Links.',
     image: 'guide/files-sidebar.png',
     caption: 'Deliver tab in Nextcloud Files',
     link: '/guide/files',

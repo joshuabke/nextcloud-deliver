@@ -38,6 +38,7 @@ Open an Asset to enter the Review view:
 2. Press <kbd>C</kbd> to comment on the current Frame, or <kbd>I</kbd> and <kbd>O</kbd> to mark a **Range**.
 3. Click the pencil icon (**Draw on the picture**) to draw directly on the Frame.
 4. Type `@` to mention a team Member, or switch on **Internal** for Comments clients should not see.
+5. Press <kbd>?</kbd> for every keyboard shortcut; <kbd>+</kbd> and <kbd>-</kbd> zoom into the picture.
 
 See [Reviewing & exporting](./reviewing.md) for all shortcuts, filters and Drawings.
 
@@ -47,10 +48,10 @@ See [Reviewing & exporting](./reviewing.md) for all shortcuts, filters and Drawi
 
 Clients review in their browser — no Nextcloud account needed:
 
-1. Click **+** (**Create Review Link**) next to **Links** in the Project navigation, or open **Share** inside the Review view and click **Create Review Link**.
-2. Choose whether to share the whole Project or only selected Assets.
+1. Click **+** (**Create Review Link**) next to **Links** in the Project navigation, **New Review Link** in an Asset's **⋯** menu, or **Share** → **Create Review Link** in the Review view.
+2. On the **Settings** tab, choose whether to share the whole Project or only selected Assets.
 3. Optional: set a **Password**, **Expiry date**, **Watermark** or download toggle.
-4. Copy the link — or use **Invite a Reviewer** to send one person their own **Personal Link** by email.
+4. Click **Copy link** — or open the **Reviewers** tab and **Invite a Reviewer** to send one person their own **Personal Link** by email.
 
 See [Review Links](./review-links.md) for Branding, permissions and activity tracking.
 
@@ -59,7 +60,7 @@ See [Review Links](./review-links.md) for Branding, permissions and activity tra
 ## 5. Approve and export to your edit
 
 1. **Approve:** Members with **Approve** — and Reviewers on a link that allows comments — open **Approve** and choose **Approve this Version** or **Request changes**.
-2. **Export markers:** Click **Export** in the Review view to download markers for DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV or CSV.
+2. **Export markers:** Click **Export** in the Review view to download markers for DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV or CSV (tick **Without Internal Comments** for a file you pass on).
 3. **Print or save PDF:** Click **Print Review Record** for a printable summary with a still of every commented Frame.
 4. **Wrap up:** Set a **Due Date** for automatic reminders while an Asset is in review, and [archive the Project](./deleting.md#archived-projects) once it is done.
 
@@ -69,7 +70,7 @@ See [Review Links](./review-links.md) for Branding, permissions and activity tra
 
 | What you want to do | Read |
 | --- | --- |
-| Learn shortcuts, Drawings, Approvals and NLE exports | [Reviewing & exporting](./reviewing.md) |
+| Learn shortcuts, zoom, Drawings, Poster Frames, Approvals and NLE exports | [Reviewing & exporting](./reviewing.md) |
 | Understand file locks and browser Proxies | [Deliver and Files](./files.md) |
 | Manage team Access levels, Share and Approve rights | [Permissions & team access](./permissions.md) |
 | Customize client links, Branding and email Digests | [Review Links](./review-links.md) |

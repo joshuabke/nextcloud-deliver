@@ -13,11 +13,21 @@ Share a Project — or selected Assets — with clients outside Nextcloud. Revie
 
 You need the **Share** switch in the Project (available where Files allows resharing; see [Permissions and team access](./permissions.md)).
 
-1. Click **+** (**Create Review Link**) next to **Links** in the Project navigation — or click **Create Review Link** under **Share** in the Review view or the **Deliver** tab of the Files sidebar.
-2. Under **What the link shows**, pick the whole Project (grows automatically as Assets join) or select specific Assets.
-3. Optional: add a **Description for Reviewers**, set a **Password** or **Expiry date**, adjust permissions below, and copy the URL.
+Every Review Link opens the same dialog with three tabs: **Settings**, **Reviewers** (with their count) and **Activity**. Reach it from wherever you are:
 
-![Review Link settings](../screenshots/guide/link-settings.png "Review Link settings")
+| Where | Create a link | Open an existing link |
+| --- | --- | --- |
+| Project navigation | **+** (**Create Review Link**) next to **Links** | Click the link |
+| An Asset's **⋯** menu | **New Review Link** (shows that Asset alone) | **Add to a Review Link…** picks a link the Asset is not on yet |
+| Review view | **Share** → **Create Review Link** | **Share** lists the links in short rows; click one, or **Add** the Asset to it |
+| **Deliver** tab of the Files sidebar | **Create Review Link** | Same short list, with **Add** for links that don't show the file yet |
+
+1. Create the link: it opens straight on **Settings**.
+2. Under **What the link shows**, keep the whole Project (grows automatically as Assets join) or pick specific Assets.
+3. Optional: add a **Description for Reviewers**, set a **Password** or **Expiry date** and adjust the permissions below.
+4. Click **Copy link** at the foot of the dialog.
+
+![Review Link settings](../screenshots/guide/link-settings.png "One dialog for every Review Link: Settings, Reviewers and Activity")
 
 - **Layout:** A link with one Asset opens directly in the player; a link with multiple Assets opens a grid (folders first, matching Files).
 - **Pause, expire or delete:** Toggle **Link is live** to pause/resume a link without losing its Reviewers; an expired link stays closed until you extend or clear the date. Deleting a link never removes Comments.
@@ -44,23 +54,24 @@ Configure these switches per Review Link:
 
 Give one person their own dedicated Review Link and **Personal Link** in one step:
 
-1. Click **+** (**Invite a Reviewer**) next to **Reviewers** in the Project navigation, or invite directly from an existing link.
+1. Click **+** (**Invite a Reviewer**) next to **Reviewers** in the Project navigation, or open a link's **Reviewers** tab and click **Invite a Reviewer**.
 2. Enter their name (with autocomplete from your address books) and optional email, then pick the whole Project or specific Assets.
 3. Send the invitation email with a custom message, or copy their Personal Link manually.
 
-![Invite a Reviewer dialog](../screenshots/guide/invite-reviewer.png "Invite a Reviewer")
+![Reviewers tab of a Review Link](../screenshots/guide/invite-reviewer.png "Inviting a Reviewer on the Reviewers tab")
 
 How Reviewers and Personal Links work:
 
 - **Self-registration:** Anyone opening a shared Review Link enters their name once (cannot match a Member's name). With an email address, Deliver mails them their **Personal Link**; without one, they can bookmark it. Logged-in Nextcloud users who are not Project Members join as Reviewers with their display name prefilled.
 - **One Reviewer per email:** One email address represents one Reviewer per Project across all its links. Inviting an address the Project already knows adds the new link to the same Reviewer.
+- **Reviewers tab:** Lists everyone on the link with **Copy Personal Link**, their rights on this link, and a button to take them off it.
 - **Per-link overrides:** Set individual rights for a Reviewer on any link (**From the Review Link**, **Yes**, or **No**) for commenting, older Versions, and Watermark. Individual overrides win over the link's settings.
 - **Revoking & Contacts:** Click **New Personal Links** to invalidate a Reviewer's old Personal Links while keeping their Comments. Click **Save to Contacts** to store a self-registered Reviewer in Nextcloud Contacts.
 - **Reviewer menu (avatar):** Lets Reviewers change their email notifications, switch EN/DE, copy their Personal Link, update their name/email (unless on multiple links), or end their session on a shared computer.
 
 ## Activity log
 
-Open **Activity** on any Review Link to see who opened it, which Versions they watched, what they downloaded, and when.
+Open a Review Link's **Activity** tab to see who opened it, which Versions they watched, what they downloaded, and when.
 
 ![Review Link activity log](../screenshots/guide/link-activity.png "Review Link activity log")
 
@@ -68,7 +79,7 @@ Open **Activity** on any Review Link to see who opened it, which Versions they w
 
 Members with **Manage** can customize how every Review Link of a Project looks (never affects the internal Deliver view for Members):
 
-1. Open **Project settings** → **Review Links** → **Edit the look…**.
+1. Open **Project settings** → **Branding** tab → **Edit the look…**.
 2. Edit live alongside a preview of the Review Link page:
    - **Appearance:** Light or dark
    - **Accent colour**

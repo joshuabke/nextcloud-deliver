@@ -15,6 +15,15 @@ What happens to your media files, Comments, Approvals and Review Links when you 
 
 *\*Default retention is 30 days; admins can configure 1–365 days.*
 
+In an Asset's **⋯** menu, the last group spells out the difference:
+
+| Entry | Line under it |
+| --- | --- |
+| **Remove from Project** *(or **Remove from Deliver**)* | *Deletes the Comments, keeps the files* |
+| **Delete** | *Moves the files to the trash; restore from Deleted Assets* |
+
+The same two entries, with the same lines, act on all ticked Assets in the selection menu.
+
 ## Deleting files in Nextcloud Files
 
 - **In the Files trash:** The Version becomes **Missing**, while its Comments stay intact. Restoring the file in Files brings the Version right back.

@@ -25,7 +25,14 @@ Deliver **locks** any file that has Comments or Approvals so nothing outside Del
 - **Turning locks off:** A Member with **Manage** can disable file locking in **Project settings**.
 - **If overwritten anyway:** Without a lock, existing Comments stay attached, are marked as made before the overwrite, and Project Members are notified.
 
-![Locked file in Nextcloud Files sidebar](../screenshots/guide/files-sidebar.png "Locked file in the Files sidebar")
+![Deliver tab in the Files sidebar](../screenshots/guide/files-sidebar.png "The Deliver tab in the Files sidebar, with the file's Review Links")
+
+## The Deliver tab in Files
+
+Open a file's or folder's sidebar in Files and pick the **Deliver** tab:
+
+- **Project:** which Project holds the file, or **Make this folder a Project** for a folder.
+- **Review Links:** the Project's links in short rows (live, paused or expired, what it shows, Reviewers, **Copy link**). Click a row for the [Review Link dialog](./review-links.md#creating-and-managing-links), **Create Review Link** for a new one, or **Add** the file to an existing link.
 
 ## Browser processing without ffmpeg
 
@@ -48,11 +55,25 @@ When the server has no ffmpeg, your browser generates playback media over **HTTP
 
 If you already rendered a Proxy in your editing software, a Member with **Manage** can upload it instead of waiting for Deliver or the browser to make one.
 
-1. Open the Asset card's menu (**⋯**) and click **Upload Proxy…**.
+1. Open the Asset card's menu (**⋯**) and click **Upload Proxy…** (under the Versions and media group).
 2. Pick your rendered MP4 file. Without ffmpeg on the server, keep the tab open a moment longer so your browser can generate the Thumbnail Strip, Waveform and Scrub Proxy from it.
 3. To remove it later, click **Remove Proxy** in the same menu (**Regenerate derived media** or overwriting the file drops it too).
 
-![Asset menu](../screenshots/guide/asset-menu.png "Asset menu")
+## The Asset menu
+
+Each Asset's **⋯** menu (a sheet on a phone) is grouped, with a line between groups:
+
+| Group | Entries |
+| --- | --- |
+| Open | **Open**, **Compare with the Version before** |
+| Review and share | **New Review Link**, **Add to a Review Link…**, **Set a Due Date**, **Print Review Record** |
+| Versions and media | **Upload a new Version**, **Manage Versions**, **Upload Proxy…** / **Remove Proxy**, **Add Captions…**, making missing derived media |
+| File | **Download**, **Rename…**, **Move to Project…**, **Select**, **Show in Files** |
+| Remove or delete | **Remove from Project** — *Deletes the Comments, keeps the files*; **Delete** — *Moves the files to the trash; restore from Deleted Assets* |
+
+Entries show only where they apply and you have the rights. See [Deleting and archiving](./deleting.md) for what Remove and Delete do.
+
+![Asset menu](../screenshots/guide/asset-menu.png "The grouped Asset menu")
 
 **Requirements for custom Proxies:**
 

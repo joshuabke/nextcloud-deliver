@@ -38,6 +38,7 @@ Ein **Projekt** bündelt die Assets, die Sie gemeinsam prüfen. Zwei Wege führe
 2. <kbd>C</kbd> kommentiert den aktuellen Frame, <kbd>I</kbd> und <kbd>O</kbd> setzen einen **Bereich**.
 3. Über das Stift-Symbol (**Aufs Bild zeichnen**) markieren Sie Stellen direkt im Bild.
 4. Mit `@` erwähnen Sie Mitglieder; mit **Intern** bleibt ein Kommentar für Kunden unsichtbar.
+5. <kbd>?</kbd> zeigt alle **Tastaturkürzel**; mit <kbd>+</kbd> und <kbd>-</kbd> zoomen Sie ins Bild.
 
 Alle Tastaturkürzel, Zeichnungen und Export-Formate stehen unter [Reviewing & exporting](../../guide/reviewing.md) (Englisch).
 
@@ -47,10 +48,10 @@ Alle Tastaturkürzel, Zeichnungen und Export-Formate stehen unter [Reviewing & e
 
 Kunden prüfen im Browser — ganz ohne Nextcloud-Konto:
 
-1. Klicken Sie in der Projektnavigation auf **+** (**Review-Link erstellen**) neben **Links**, oder öffnen Sie in der Review-Ansicht **Teilen** und klicken Sie auf **Review-Link erstellen**.
-2. Wählen Sie das ganze Projekt oder einzelne Assets aus.
+1. Klicken Sie in der Projektnavigation auf **+** (**Review-Link erstellen**) neben **Links**, im Menü (**⋯**) eines Assets auf **Neuer Review-Link**, oder in der Review-Ansicht auf **Teilen** → **Review-Link erstellen**.
+2. Wählen Sie im Tab **Einstellungen** das ganze Projekt oder einzelne Assets aus.
 3. Optional: **Passwort**, **Ablaufdatum**, **Wasserzeichen** oder Download-Erlaubnis setzen.
-4. Link kopieren — oder über **Reviewer einladen** einer Person direkt ihren eigenen **Persönlichen Link** per E-Mail senden.
+4. **Link kopieren** — oder im Tab **Reviewer** über **Reviewer einladen** einer Person direkt ihren eigenen **Persönlichen Link** per E-Mail senden.
 
 Mehr zu Branding, Rechten und Aktivitätsprotokoll unter [Review Links](../../guide/review-links.md) (Englisch).
 
@@ -59,7 +60,7 @@ Mehr zu Branding, Rechten und Aktivitätsprotokoll unter [Review Links](../../gu
 ## 5. Abnehmen und zurück in den Schnitt
 
 1. **Abnehmen:** Mitglieder mit **Abnehmen** sowie Reviewer auf einem Link mit Kommentarrecht öffnen **Abnehmen** und wählen **Diese Version abnehmen** oder **Änderungen anfordern**.
-2. **Marker exportieren:** Klicken Sie in der Review-Ansicht auf **Exportieren**, um Kommentare als Marker für DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV oder CSV herunterzuladen.
+2. **Marker exportieren:** Klicken Sie in der Review-Ansicht auf **Exportieren**, um Kommentare als Marker für DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV oder CSV herunterzuladen (mit **Ohne interne Kommentare** für Dateien, die Sie weitergeben).
 3. **Drucken oder als PDF sichern:** Über **Review-Protokoll drucken** erhalten Sie eine Übersicht mit Standbild zu jedem kommentierten Frame.
 4. **Abschließen:** Ein **Fälligkeitsdatum** erinnert automatisch vor dem Termin; fertige Projekte lassen sich [archivieren](../../guide/deleting.md#archived-projects) (Englisch).
 
@@ -69,7 +70,7 @@ Mehr zu Branding, Rechten und Aktivitätsprotokoll unter [Review Links](../../gu
 
 | Thema | Seite |
 | --- | --- |
-| Tastaturkürzel, Zeichnungen, Abnahmen & Export | [Reviewing & exporting](../../guide/reviewing.md) |
+| Tastaturkürzel, Zoom, Zeichnungen, Vorschaubild, Abnahmen & Export | [Reviewing & exporting](../../guide/reviewing.md) |
 | Dateisperren & Browser-Proxies | [Deliver and Files](../../guide/files.md) |
 | Berechtigungen, Zugriffsstufen & Team-Zugriff | [Permissions & team access](../../guide/permissions.md) |
 | Review-Links, Branding & Sammelmails | [Review Links](../../guide/review-links.md) |

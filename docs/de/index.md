@@ -8,7 +8,7 @@ titleTemplate: Dokumentation
 const features = [
   {
     title: 'Video-Review, Kommentare & Zeichnungen',
-    text: 'Prüfen Sie Videos Frame für Frame. Kommentieren Sie auf einen exakten Frame, einen Bereich oder das ganze Asset — mit Zeichnungen direkt im Bild, Antworten, Reaktionen, Erwähnungen, Anhängen und internen Kommentaren nur fürs Team.',
+    text: 'Prüfen Sie Videos Frame für Frame, zoomen und verschieben Sie das Bild am Desktop und nutzen Sie Tastaturkürzel wie bei Frame.io (? zeigt alle). Kommentieren Sie auf einen exakten Frame, einen Bereich oder das ganze Asset — mit Zeichnungen direkt im Bild (alle eines Frames zugleich), Antworten, Reaktionen, Erwähnungen, Anhängen und internen Kommentaren nur fürs Team.',
     image: 'guide/anim-drawing.gif',
     caption: 'Direkt auf einen Video-Frame zeichnen',
     link: '/guide/reviewing',
@@ -39,8 +39,8 @@ const features = [
     linkText: 'Comparing Versions (Englisch)',
   },
   {
-    title: 'Formatrahmen & Einzelbild-PNG',
-    text: 'Prüfen Sie den Bildausschnitt für Kino, Social Media oder Hochformat mit verschiebbaren Formatrahmen (2.39:1 bis 9:16), Safe Areas und PNG-Export einzelner Frames in voller Größe.',
+    title: 'Formatrahmen, Einzelbild-PNG & Vorschaubild',
+    text: 'Prüfen Sie den Bildausschnitt für Kino, Social Media oder Hochformat mit verschiebbaren Formatrahmen (2.39:1 bis 9:16), Safe Areas, PNG-Export einzelner Frames in voller Größe und jedem Frame als Vorschaubild des Videos.',
     image: 'guide/anim-guides.gif',
     caption: '9:16-Formatrahmen mit Safe Areas verschieben',
     link: '/guide/guides',
@@ -56,7 +56,7 @@ const features = [
   },
   {
     title: 'Review-Links & Live-Branding',
-    text: 'Teilen Sie Projekte mit Kunden ganz ohne Nextcloud-Konto — mit Passwort, Ablaufdatum, Wasserzeichen, Download-Schalter, Aktivitätsprotokoll und eigenem Branding live bearbeitet.',
+    text: 'Teilen Sie Projekte mit Kunden ganz ohne Nextcloud-Konto — mit Passwort, Ablaufdatum, Wasserzeichen, Download-Schalter, Aktivitätsprotokoll und eigenem Branding live bearbeitet. Ein Dialog mit Einstellungen, Reviewern und Aktivität, aus der Navigation, dem Asset-Menü, der Review-Ansicht oder Dateien.',
     image: 'guide/anim-branding.gif',
     caption: 'Review-Link in drei verschiedenen Brandings',
     link: '/guide/review-links',
@@ -64,7 +64,7 @@ const features = [
   },
   {
     title: 'Zurück in den Schnitt',
-    text: 'Exportieren Sie Kommentare als Marker für DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV oder CSV — oder drucken Sie das Review-Protokoll mit Standbild je Frame.',
+    text: 'Exportieren Sie Kommentare als Marker für DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV oder CSV, mit oder ohne interne Kommentare — oder drucken Sie das Review-Protokoll mit Standbild je Frame.',
     image: 'guide/export-menu.png',
     caption: 'Marker-Export für Schnitt- und Audiosoftware',
     link: '/guide/reviewing#exporting-markers-to-your-edit',
@@ -72,7 +72,7 @@ const features = [
   },
   {
     title: 'Arbeitet direkt mit Ihren Dateien',
-    text: 'Deliver prüft Medien in Ihrer Nextcloud genau dort, wo sie liegen — ohne Kopieren oder Verschieben. Dateien mit Kommentaren werden automatisch gesperrt, damit sie nicht versehentlich überschrieben werden.',
+    text: 'Deliver prüft Medien in Ihrer Nextcloud genau dort, wo sie liegen — ohne Kopieren oder Verschieben. Dateien mit Kommentaren werden automatisch gesperrt, damit sie nicht versehentlich überschrieben werden; die Seitenleiste in Dateien teilt sie per Review-Link.',
     image: 'guide/files-sidebar.png',
     caption: 'Deliver-Tab in Nextcloud Dateien',
     link: '/guide/files',
