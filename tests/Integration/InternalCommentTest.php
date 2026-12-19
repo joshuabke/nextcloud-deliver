@@ -74,6 +74,31 @@ class InternalCommentTest extends TestCase {
 		self::assertStringContainsString('the client must not read this', $csv['body']);
 	}
 
+	public function testAnExportLeavesInternalCommentsOutWhenAsked(): void {
+		$internal = $this->memberComments(['inFrame' => 4, 'body' => 'the client must not read this', 'internal' => true]);
+		$this->memberComments(['inFrame' => 0, 'body' => 'nor this reply', 'parentId' => $internal['id']]);
+		$this->memberComments(['inFrame' => null, 'body' => 'nor this about the whole cut', 'internal' => true]);
+		$open = $this->memberComments(['inFrame' => 8, 'body' => 'for everyone']);
+		$this->memberComments(['inFrame' => 8, 'body' => 'a reply for everyone', 'parentId' => $open['id']]);
+		$this->memberComments(['inFrame' => null, 'body' => 'fine overall']);
+
+		$export = "/index.php/apps/deliver/versions/{$this->versionId}/export";
+		foreach (['csv', 'edl', 'fcpxml', 'fcpx', 'reaper', 'midi'] as $format) {
+			$with = $this->nc->request('GET', "$export/$format");
+			self::assertSame(200, $with['status'], $format);
+			self::assertStringContainsString('the client must not read this', $with['body'], "$format carries them by default");
+			$without = $this->nc->request('GET', "$export/$format?excludeInternal=1");
+			self::assertSame(200, $without['status'], $format);
+			foreach (['the client must not read this', 'nor this reply', 'nor this about the whole cut'] as $hidden) {
+				self::assertStringNotContainsString($hidden, $without['body'], "$format without Internal Comments");
+			}
+			self::assertStringContainsString('for everyone', $without['body'], $format);
+			self::assertStringContainsString('a reply for everyone', $without['body'], $format);
+		}
+		$csv = array_map(static fn (string $line) => str_getcsv($line, ',', '"', ''), explode("\n", trim($this->nc->request('GET', "$export/csv?excludeInternal=1")['body'])));
+		self::assertSame(['fine overall', 'for everyone'], array_column(array_slice($csv, 1), 5), 'the CSV keeps the open one about the whole Asset');
+	}
+
 	public function testAnInternalCommentAboutTheWholeAssetStaysAmongTheMembers(): void {
 		$internal = $this->memberComments(['inFrame' => null, 'body' => 'overall too long for the client', 'internal' => true]);
 		self::assertSame([null, true], [$internal['inFrame'], $internal['internal']]);

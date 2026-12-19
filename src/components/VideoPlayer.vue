@@ -11,6 +11,7 @@ import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import skipForwardIcon from '@mdi/svg/svg/fast-forward-10.svg?raw'
 import fullscreenExitIcon from '@mdi/svg/svg/fullscreen-exit.svg?raw'
 import fullscreenIcon from '@mdi/svg/svg/fullscreen.svg?raw'
+import posterIcon from '@mdi/svg/svg/image-outline.svg?raw'
 import pauseIcon from '@mdi/svg/svg/pause.svg?raw'
 import playIcon from '@mdi/svg/svg/play.svg?raw'
 import loopIcon from '@mdi/svg/svg/repeat.svg?raw'
@@ -32,27 +33,28 @@ import DrawingLayer from './DrawingLayer.vue'
 import DrawToolbar from './DrawToolbar.vue'
 import GuidesLayer from './GuidesLayer.vue'
 import WaveformStage from './WaveformStage.vue'
+import ZoomPill from './ZoomPill.vue'
 import { useFullscreen } from '../composables/fullscreen.js'
 import { useGestures } from '../composables/gestures.js'
 import { useGuides } from '../composables/guides.js'
 import { useLongPress } from '../composables/longpress.js'
 import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
-import { COLORS, drawingsAt } from '../lib/drawing.js'
-import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf } from '../lib/frameImage.js'
-import { TAP_SLOP } from '../lib/gestures.js'
+import { COLORS, drawingsShown } from '../lib/drawing.js'
+import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf, posterOf, showFrame } from '../lib/frameImage.js'
+import { TAP_SLOP, zoomPercent } from '../lib/gestures.js'
 import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
-import { actionFor } from '../lib/hotkeys.js'
+import { actionFor, nextShuttle, nextVolume } from '../lib/hotkeys.js'
 import { n, t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
 import { loupeFrame, loupePart, openLoupe } from '../lib/loupe.js'
 import { hoverSource } from '../lib/media.js'
 import { stripTile } from '../lib/reviewRecord.js'
-import { SKIP_SECONDS, skipFrames } from '../lib/skip.js'
+import { keySkipFrames, SKIP_SECONDS, skipFrames } from '../lib/skip.js'
 import { formatAt, formatLength, fpsValue, frameToTime, modesFor, stepOf, timeToFrame } from '../lib/timecode.js'
 import { watermarkTile } from '../lib/watermark.js'
 import { fetchWaveform, overview, waveformPoints } from '../lib/waveform.js'
-import { circleLook, circlesOf, isWhole, overviewWindow, readSpan } from '../lib/waveWindow.js'
+import { circleLook, circlesOf, isWhole, overviewWindow, readSpan, writeSpan, zoomStep } from '../lib/waveWindow.js'
 import { useCommentsStore } from '../store/comments.js'
 
 /** The drawing being made for the next Comment */
@@ -78,9 +80,11 @@ const props = defineProps({
 	commentButton: { type: Boolean, default: false },
 	/** Whether the person may take the file home: the Frame under the playhead then downloads as a picture too (#396) */
 	canDownload: { type: Boolean, default: false },
+	/** Whether the person manages the Version, so the menu offers the Frame as its Poster Frame (#391) */
+	canSetPoster: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['comment', 'jump', 'reply', 'swipe', 'seeked', 'closeComposer', 'update:mode', 'update:drawing'])
+const emit = defineEmits(['comment', 'jump', 'reply', 'swipe', 'seeked', 'closeComposer', 'update:mode', 'update:drawing', 'poster', 'resetPoster'])
 
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2]
 
@@ -89,6 +93,8 @@ const store = useCommentsStore()
 const root = ref(null)
 const video = ref(null)
 const muted = ref(false)
+/** ↑ and ↓ turn it up and down, from 0 to 1 */
+const volume = ref(1)
 /** On a phone the bar is shorter and the picture answers to fingers */
 const isMobile = useIsMobile()
 const { fullscreen, filling, toggle: toggleFullscreen, exit: leaveFullscreen } = useFullscreen(root)
@@ -214,10 +220,12 @@ const color = ref(COLORS[0])
 const picture = ref({ width: 0, height: 0 })
 /** The Frame under the playhead downloads as a picture (#396): where the person may download, once the element shows it has one, so not for audio, read or not */
 const framePicture = computed(() => props.canDownload && !props.version.audioOnly && picture.value.width > 0)
-/** Drawings of the Comments on this Frame, while the picture stands still */
+/** The Frame can become the Poster Frame (#391): a Manager, and a picture loaded, so neither sound nor a Version not read yet offers it */
+const posterPicture = computed(() => props.canSetPoster && !props.version.audioOnly && picture.value.width > 0)
+/** Drawings of the Comments on this Frame the list shows, all at once, while the picture stands still */
 const shownDrawings = computed(() => playing.value || props.drawing
 	? []
-	: drawingsAt(props.comments, frame.value).map((comment) => comment.annotation))
+	: drawingsShown(props.comments, frame.value, { listed: store.listed, selected: store.selected, resolved: store.filter.show === 'resolved' }))
 
 const position = computed(() => formatAt(frame.value, props.clock))
 const duration = computed(() => formatLength(durationFrames.value, props.clock))
@@ -257,8 +265,10 @@ function skipTap(side) {
 	showFlash(side < 0 ? t('deliver', '−{seconds} s', { seconds: SKIP_SECONDS }) : t('deliver', '+{seconds} s', { seconds: SKIP_SECONDS }), side)
 }
 
-/** Touch on the picture (story 104); drawing takes the fingers for itself */
-const { zoom, touched, reset: resetZoom, release: releaseFinger, listeners: gestures } = useGestures({
+/** The stage, for the zoom keys */
+const stage = useTemplateRef('stage')
+/** Touch on the picture (story 104), and on a desktop Ctrl and the wheel and a drag once zoomed (story 207); drawing takes the pointer for itself */
+const { zoom, touched, panning, reset: resetZoom, step: stepZoom, release: releaseFinger, listeners: gestures } = useGestures({
 	// On a phone a tap goes in and out of fullscreen, as in the Frame.io app
 	tap: () => {
 		if (isMobile.value) {
@@ -284,7 +294,7 @@ const { zoom, touched, reset: resetZoom, release: releaseFinger, listeners: gest
 		}
 	},
 	swipe: (step) => emit('swipe', step),
-}, computed(() => !props.drawing))
+}, computed(() => !props.drawing), { stage, zoomable: computed(() => !props.version.audioOnly) })
 
 watch(() => props.version.id, async (id) => {
 	pause()
@@ -807,9 +817,8 @@ function shuttle(direction) {
 	if (!video.value) {
 		return
 	}
-	const same = Math.sign(speed.value) === direction && playing.value
-	const next = same ? Math.min(Math.abs(speed.value) * 2, 4) : 1
-	speed.value = next * direction
+	speed.value = nextShuttle(speed.value, direction, playing.value)
+	const next = Math.abs(speed.value)
 	if (direction > 0) {
 		play()
 		return
@@ -843,6 +852,65 @@ function setSpeed(rate) {
 }
 
 /**
+ * Shift+← and Shift+→: ten Frames on a picture, as Frame.io does, ten seconds on audio (#391); the playback state stays
+ *
+ * @param {number} direction - -1 back, 1 forward
+ */
+function skipByKey(direction) {
+	seekTo(frameNow() + keySkipFrames(direction, props.version.audioOnly === true, fpsValue(fps.value)))
+}
+
+/**
+ * ↑ and ↓; turning it up brings back the sound of a muted player
+ *
+ * @param {number} direction - 1 up, -1 down
+ */
+function turnVolume(direction) {
+	volume.value = nextVolume(volume.value, direction)
+	if (direction > 0) {
+		muted.value = false
+	}
+	showFlash(t('deliver', 'Volume {percent} %', { percent: Math.round(volume.value * 100) }))
+}
+
+/** M */
+function toggleMute() {
+	muted.value = !muted.value
+	showFlash(muted.value ? t('deliver', 'Muted') : t('deliver', 'Sound on'))
+}
+
+/** R */
+function toggleLoop() {
+	loop.value = !loop.value
+	showFlash(loop.value ? t('deliver', 'Loop on') : t('deliver', 'Loop off'))
+}
+
+/**
+ * + and − step through the scrolling Waveform's zoom steps, 0 shows the whole piece; the browser remembers it as for the buttons
+ *
+ * @param {number} direction - -1 in, 1 out, 0 the whole piece
+ */
+function zoomWave(direction) {
+	const seconds = durationFrames.value / fpsValue(fps.value)
+	span.value = zoomStep(span.value, seconds, direction)
+	writeSpan(span.value, seconds)
+}
+
+/**
+ * + and − zoom the picture through its steps, 0 and T fit it again, as the zoom's buttons over the picture do; the zoom shows for a moment (story 207)
+ *
+ * @param {number} direction - 1 in, -1 out, 0 to fit
+ */
+function zoomPicture(direction) {
+	if (direction === 0) {
+		resetZoom()
+	} else {
+		stepZoom(direction)
+	}
+	showFlash(t('deliver', 'Zoom {percent} %', { percent: zoomPercent(zoom.value.scale) }))
+}
+
+/**
  * @param {KeyboardEvent} event - the keystroke
  */
 function onKey(event) {
@@ -855,26 +923,38 @@ function onKey(event) {
 		}
 		return
 	}
-	if (action === null || (action === 'comment' && !props.canComment) || (action === 'guides' && props.version.audioOnly) || (action === 'downloadFrame' && !framePicture.value)) {
-		return
-	}
-	event.preventDefault()
+	const audio = props.version.audioOnly === true
 	const actions = {
 		playPause,
 		stepForward: () => step(1),
 		stepBack: () => step(-1),
-		skipForward: () => skip(1),
-		skipBack: () => skip(-1),
+		skipForward: () => skipByKey(1),
+		skipBack: () => skipByKey(-1),
 		shuttleForward: () => shuttle(1),
 		shuttleBack: () => shuttle(-1),
+		start: () => seekTo(0),
+		end: () => seekTo(lastFrame.value),
+		mute: toggleMute,
+		volumeUp: () => turnVolume(1),
+		volumeDown: () => turnVolume(-1),
+		loop: toggleLoop,
+		fullscreen: toggleFullscreen,
 		markIn,
 		markOut,
-		comment,
-		clearRange,
-		guides: toggleGuides,
-		downloadFrame,
+		// Esc ends drawing first, the strokes kept, as Done does; then it clears the Range
+		clearRange: props.drawing ? () => emit('update:drawing', false) : clearRange,
+		...(props.canComment ? { comment } : {}),
+		...(audio ? {} : { guides: toggleGuides }),
+		...(framePicture.value ? { downloadFrame } : {}),
+		// On audio + and − zoom the scrolling Waveform, on a picture the picture
+		...(scrolling.value ? { zoomIn: () => zoomWave(-1), zoomOut: () => zoomWave(1), zoomFit: () => zoomWave(0) } : {}),
+		...(audio ? {} : { zoomIn: () => zoomPicture(1), zoomOut: () => zoomPicture(-1), zoomFit: () => zoomPicture(0) }),
 	}
-	actions[action]()
+	const run = action === null ? null : actions[action]
+	if (run) {
+		event.preventDefault()
+		run()
+	}
 }
 
 /** Where the Frame's picture comes from (story 192): the original where it can, else what plays */
@@ -889,15 +969,8 @@ const frameSources = computed(() => ({ frameUrl: props.version.frameUrl ?? null,
  * within a Frame, where it may already show the next one.
  */
 async function downloadFrame() {
-	const element = video.value
+	const element = await settle()
 	if (!element) {
-		return
-	}
-	pause()
-	const shown = new Promise((resolve) => element.addEventListener('seeked', resolve, { once: true }))
-	seekTo(frame.value)
-	await shown
-	if (!element.videoWidth) {
 		return
 	}
 	const at = frame.value
@@ -921,6 +994,35 @@ async function downloadFrame() {
 	link.download = frameFileName(props.version.name, at, props.clock)
 	link.click()
 	URL.revokeObjectURL(link.href)
+}
+
+/**
+ * Stops playback and waits until the element shows the Frame under the
+ * playhead, seeking to its middle as a step does
+ *
+ * @return {Promise<?HTMLVideoElement>} the element, or null where it has no picture
+ */
+async function settle() {
+	const element = video.value
+	if (!element) {
+		return null
+	}
+	pause()
+	return await showFrame(element, frameToTime(frame.value, fps.value)) && element.videoWidth ? element : null
+}
+
+/** The Frame under the playhead, as what plays shows it, becomes the Version's Poster Frame (#391); the view hands it in */
+async function takePoster() {
+	const element = await settle()
+	if (!element) {
+		return
+	}
+	const at = frame.value
+	try {
+		emit('poster', { frame: at, picture: await posterOf(element) })
+	} catch {
+		emit('poster', { frame: at, picture: null })
+	}
 }
 
 /** C, or the Comment button: the Range if one is set, else the current Frame; the picture or the sound stops, audio too, and fullscreen ends, so the field shows */
@@ -1025,12 +1127,13 @@ const rangeTimes = computed(() => range.value && {
 
 /**
  * What steps aside, in this order, while the desktop's row of controls has no room for all of it, so that nothing runs
- * into the time display (#415): the Guides button, then the Range's times go on two lines, the Frame download button
- * goes, the buttons that skip ten seconds, and last the Range's times, leaving its ✕ with them in the tooltip. Their keys
- * still work. CSS cannot tell whether the row overflows, and what fits depends on the menus in it and the time display's
+ * into the time display (#415): first the Poster Frame's button, seldom needed (#391), then the Guides button, then the
+ * Range's times go on two lines, the Frame download button goes, the buttons that skip ten seconds, and last the Range's
+ * times, leaving its ✕ with them in the tooltip. Their keys still work; the Poster Frame's button, which has none, is back
+ * on a wider window. CSS cannot tell whether the row overflows, and what fits depends on the menus in it and the time display's
  * format; the row is tried from nothing hidden on whenever its width or what it holds changes.
  */
-const SQUEEZE = ['no-guides', 'stacked-range', 'no-frame-download', 'no-skip', 'short-range'].map((step) => 'deliver-player__controls--' + step)
+const SQUEEZE = ['no-poster', 'no-guides', 'stacked-range', 'no-frame-download', 'no-skip', 'short-range'].map((step) => 'deliver-player__controls--' + step)
 const controls = useTemplateRef('controls')
 /** Tries the row from nothing hidden on, one step more while it overflows */
 function fitControls() {
@@ -1067,6 +1170,8 @@ watch(() => [
 	original.value && proxy.value && currentSource.value.label,
 	currentSource.value.resolution,
 	framePicture.value,
+	posterPicture.value,
+	Boolean(props.version.poster),
 ].join(), fitControls, { flush: 'post' })
 onBeforeUnmount(() => controlsResized.disconnect())
 </script>
@@ -1076,10 +1181,11 @@ onBeforeUnmount(() => controlsResized.disconnect())
 		ref="root"
 		class="deliver-player"
 		:class="{ 'deliver-player--fullscreen': fullscreen, 'deliver-player--filling': filling, 'deliver-player--mobile': isMobile }">
-		<div class="deliver-player__stage" v-on="gestures">
-			<!-- Two fingers zoom the picture and its drawings together -->
+		<div ref="stage" class="deliver-player__stage" v-on="gestures">
+			<!-- Two fingers, or Ctrl and the wheel, zoom the picture and its drawings together; once zoomed the mouse drags it -->
 			<div
 				class="deliver-player__zoom"
+				:class="{ 'deliver-player__zoom--pannable': zoom.scale > 1 && !drawing, 'deliver-player__zoom--panning': panning }"
 				:style="zoom.scale > 1 ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` } : null">
 				<video
 					v-if="source"
@@ -1087,6 +1193,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					class="deliver-player__video"
 					:src="source"
 					:muted="muted"
+					:volume="volume"
 					:loop="loopsWhole"
 					playsinline
 					preload="metadata"
@@ -1150,6 +1257,12 @@ onBeforeUnmount(() => controlsResized.disconnect())
 				:class="`deliver-player__flash--${flash.side < 0 ? 'left' : flash.side > 0 ? 'right' : 'middle'}`">
 				{{ flash.text }}
 			</div>
+			<ZoomPill
+				v-if="zoom.scale > 1 && !drawing"
+				:scale="zoom.scale"
+				@zoomIn="stepZoom(1)"
+				@zoomOut="stepZoom(-1)"
+				@fit="resetZoom" />
 			<div v-if="watermark" class="deliver-player__watermark" :style="{ backgroundImage: watermarkTile(watermark) }" />
 			<DrawToolbar
 				v-if="drawing"
@@ -1418,6 +1531,22 @@ onBeforeUnmount(() => controlsResized.disconnect())
 						</template>
 						{{ t('deliver', 'Download the Frame as PNG') }}
 					</NcActionButton>
+					<NcActionButton
+						v-if="posterPicture"
+						:disabled="!source"
+						closeAfterClick
+						@click="takePoster">
+						<template #icon>
+							<NcIconSvgWrapper :svg="posterIcon" />
+						</template>
+						{{ t('deliver', 'Make the Frame the Poster Frame') }}
+					</NcActionButton>
+					<NcActionButton
+						v-if="canSetPoster && version.poster"
+						closeAfterClick
+						@click="emit('resetPoster')">
+						{{ t('deliver', 'Reset the Poster Frame') }}
+					</NcActionButton>
 					<NcActionSeparator />
 					<NcActionButton :modelValue="loop" type="checkbox" @click="loop = !loop">
 						{{ loopLabel }}
@@ -1516,8 +1645,8 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					variant="tertiary"
 					class="deliver-player__skip"
 					:disabled="!source"
-					:aria-label="t('deliver', 'Back 10 seconds (Shift+←)')"
-					:title="t('deliver', 'Back 10 seconds (Shift+←)')"
+					:aria-label="version.audioOnly ? t('deliver', 'Back 10 seconds (Shift+←)') : t('deliver', 'Back 10 seconds')"
+					:title="version.audioOnly ? t('deliver', 'Back 10 seconds (Shift+←)') : t('deliver', 'Back 10 seconds')"
 					@click="skip(-1)">
 					<template #icon>
 						<NcIconSvgWrapper :svg="skipBackIcon" />
@@ -1537,8 +1666,8 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					variant="tertiary"
 					class="deliver-player__skip"
 					:disabled="!source"
-					:aria-label="t('deliver', 'Forward 10 seconds (Shift+→)')"
-					:title="t('deliver', 'Forward 10 seconds (Shift+→)')"
+					:aria-label="version.audioOnly ? t('deliver', 'Forward 10 seconds (Shift+→)') : t('deliver', 'Forward 10 seconds')"
+					:title="version.audioOnly ? t('deliver', 'Forward 10 seconds (Shift+→)') : t('deliver', 'Forward 10 seconds')"
 					@click="skip(1)">
 					<template #icon>
 						<NcIconSvgWrapper :svg="skipForwardIcon" />
@@ -1706,6 +1835,30 @@ onBeforeUnmount(() => controlsResized.disconnect())
 						<NcIconSvgWrapper :svg="frameIcon" />
 					</template>
 				</NcButton>
+				<!-- One button without a Poster Frame, a menu to reset it with one (#391); with nothing to show, only the reset -->
+				<NcActions
+					v-if="posterPicture || (canSetPoster && version.poster)"
+					variant="tertiary"
+					class="deliver-player__poster"
+					:container="fullscreen && !filling ? root : 'body'"
+					:aria-label="t('deliver', 'Poster Frame')">
+					<template #icon>
+						<NcIconSvgWrapper :svg="posterIcon" />
+					</template>
+					<NcActionButton
+						v-if="posterPicture"
+						:disabled="!source"
+						closeAfterClick
+						@click="takePoster">
+						<template #icon>
+							<NcIconSvgWrapper :svg="posterIcon" />
+						</template>
+						{{ t('deliver', 'Make the Frame the Poster Frame') }}
+					</NcActionButton>
+					<NcActionButton v-if="version.poster" closeAfterClick @click="emit('resetPoster')">
+						{{ t('deliver', 'Reset the Poster Frame') }}
+					</NcActionButton>
+				</NcActions>
 				<NcButton
 					variant="tertiary"
 					:aria-label="fullscreen ? t('deliver', 'Leave fullscreen') : t('deliver', 'Fullscreen')"
@@ -1785,6 +1938,17 @@ onBeforeUnmount(() => controlsResized.disconnect())
 	height: 100%;
 	object-fit: contain;
 	cursor: pointer;
+}
+
+/* Zoomed in, the mouse grabs the picture to move it (story 207) */
+.deliver-player__zoom--pannable,
+.deliver-player__zoom--pannable .deliver-player__video {
+	cursor: grab;
+}
+
+.deliver-player__zoom--panning,
+.deliver-player__zoom--panning .deliver-player__video {
+	cursor: grabbing;
 }
 
 .deliver-player__still {
@@ -2189,6 +2353,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 
 /* What steps aside on a desktop while the row has no room for it (fitControls) */
 .deliver-player__controls--no-guides .deliver-player__guides,
+.deliver-player__controls--no-poster .deliver-player__poster,
 .deliver-player__controls--no-frame-download .deliver-player__frame-download,
 .deliver-player__controls--no-skip .deliver-player__skip,
 .deliver-player__controls--short-range .deliver-player__chip-times {

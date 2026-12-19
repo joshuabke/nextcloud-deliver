@@ -22,9 +22,11 @@ import LinkLanding from '../components/LinkLanding.vue'
 import NameText from '../components/NameText.vue'
 import ReviewerMenu from '../components/ReviewerMenu.vue'
 import ReviewLayout from '../components/ReviewLayout.vue'
+import ShortcutsDialog from '../components/ShortcutsDialog.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
 import { claimReviewer, errorMessage, getPublicContext, listPublicAssets } from '../api.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { listOutOfSight, usePanelOpen } from '../composables/panel.js'
 import { useReview } from '../composables/review.js'
 import { commentOf, withoutComment } from '../lib/commentLink.js'
@@ -155,6 +157,12 @@ function step(by) {
 		current.value = next.newestId
 	}
 }
+
+// [ and ], or Alt+Page Up and Alt+Page Down, as the arrows beside the Asset's name
+useHotkeys({
+	previousAsset: () => current.value !== null && step(-1),
+	nextAsset: () => current.value !== null && step(1),
+})
 
 /**
  * The Reviewer names themselves once. This browser remembers them from now
@@ -331,6 +339,7 @@ async function claim({ name, email, mail }) {
 					@left="letGo" />
 			</template>
 		</ReviewLayout>
+		<ShortcutsDialog :view="current === null ? 'landing' : 'review'" />
 	</div>
 </template>
 

@@ -12,9 +12,9 @@ English | [Deutsch](README_de.md)
 ## What it does
 
 - 📂 **Works on your Files**: Deliver reviews the files in your Nextcloud where they are, without copying or moving them. Without ffmpeg on the server, upload through Deliver so that derived media is made.
-- 🎥 **Video Review**: show your clients your edits in a player made for feedback, with Guides for other aspect ratios that slide across the picture, and any Frame as a PNG at full size
+- 🎥 **Video Review**: show your clients your videos in a player made for feedback, with Guides for other aspect ratios that slide across the picture, zoom and drag on a desktop, any Frame as a PNG at full size or as the video's Poster Frame, and keyboard shortcuts like Frame.io's, listed by `?`
 - 🎧 **Audio Review** with a zoomable Waveform for easy navigation
-- 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings, Replies, Reactions, Mentions and Attachments; Internal Comments only Members see, a link to each Comment, filters and sorting
+- 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings (every one on the Frame at once), Replies, Reactions, Mentions and Attachments; Internal Comments only Members see, which an export can leave out, a link to each Comment, filters and sorting
 - 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range, with the Loudness of both in LUFS and true peak
 - ✅ **Approvals** with Due Dates and reminders
 - ⚡ **Auto-Transcode**: Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.

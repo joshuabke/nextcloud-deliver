@@ -39,6 +39,25 @@ export function stepsFor(duration) {
 }
 
 /**
+ * + and − step through the zoom steps, 0 shows the whole piece
+ *
+ * @param {number} span - the seconds across the stage now, free between the steps or not
+ * @param {number} duration - the length of the piece
+ * @param {number} direction - -1 in (+), 1 out (−), 0 the whole piece
+ * @return {number} the next step's span: the nearest narrower or wider one, the first or the whole at either end
+ */
+export function zoomStep(span, duration, direction) {
+	const steps = stepsFor(duration)
+	if (direction === 0) {
+		return duration
+	}
+	const shown = clampSpan(span, duration)
+	return direction < 0
+		? [...steps].reverse().find((step) => step < shown - 0.5) ?? steps[0]
+		: steps.find((step) => step > shown + 0.5) ?? steps[steps.length - 1]
+}
+
+/**
  * @param {number} seconds - where the playhead stands
  * @param {number} span - the seconds across the stage
  * @param {number} duration - the length of the piece

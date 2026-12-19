@@ -19,6 +19,7 @@ use OCA\Deliver\Service\CommentService;
 use OCA\Deliver\Service\DerivedMedia;
 use OCA\Deliver\Service\FrameStill;
 use OCA\Deliver\Service\InvalidRequestException;
+use OCA\Deliver\Service\Posters;
 use OCA\Deliver\Service\ProjectService;
 use OCA\Deliver\Service\ReviewerMail;
 use OCA\Deliver\Service\ReviewerService;
@@ -75,6 +76,7 @@ class PublicApiController extends PublicShareController {
 		private ApprovalMapper $approvalRows,
 		private Branding $branding,
 		private FrameStill $stills,
+		private Posters $posters,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct($appName, $request, $session);
@@ -167,6 +169,8 @@ class PublicApiController extends PublicShareController {
 					'approvals' => $approvalCounts[$newest->getId()],
 					// Scrubbed through on hover, and a frame of it where Nextcloud renders no still (no ffmpeg), also on links without downloads (#169)
 					'scrubUrl' => $newest->getScrubState() === DerivedMedia::STATE_READY ? $this->mediaUrl($newest, 'scrub') : null,
+					// The Poster Frame a Member picked, in place of Nextcloud's preview (#391)
+					'posterUrl' => Posters::url($newest, $this->mediaUrl($newest, '__kind__')),
 					'downloadUrl' => $download ? $original . '?download=1' : null,
 				];
 			}
@@ -233,7 +237,11 @@ class PublicApiController extends PublicShareController {
 			$version = $this->links->version($link, $versionId);
 			if ($kind !== 'original') {
 				// Not generated (yet) is a 404 as well; the player falls back to the original
-				$file = str_starts_with($kind, 'captions-') ? $this->captions->file($version->getId(), substr($kind, 9)) : $this->media->file($version, $kind);
+				$file = match (true) {
+					str_starts_with($kind, 'captions-') => $this->captions->file($version->getId(), substr($kind, 9)),
+					$kind === 'poster' => $this->posters->file($version),
+					default => $this->media->file($version, $kind),
+				};
 				return RangeFileResponse::ofSimpleFile($file, $this->request->getHeader('Range'));
 			}
 			$file = $link->originalFile($version);
@@ -280,18 +288,20 @@ class PublicApiController extends PublicShareController {
 
 	/**
 	 * The still of a file behind the link, as Nextcloud renders it, for the
-	 * grid; a Review Link has no share of Nextcloud's to ask for it.
+	 * grid; a Review Link has no share of Nextcloud's to ask for it. As
+	 * Nextcloud's own preview, `a` keeps the whole picture, else it is cut square.
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
-	public function preview(int $fileId, int $x = 64, int $y = 64): Response {
+	public function preview(int $fileId, int $x = 64, int $y = 64, bool $a = false): Response {
 		try {
 			$link = $this->link();
 			$file = $link->originalFile($this->links->versionForFile($link, $fileId));
 			if ($file === null) {
 				return new Response(Http::STATUS_NOT_FOUND);
 			}
-			return new FileDisplayResponse($this->previews->getPreview($file, min($x, 1024), min($y, 1024), true));
+			$still = $this->previews->getPreview($file, min($x, 1024), min($y, 1024), !$a);
+			return new FileDisplayResponse($still, Http::STATUS_OK, ['Content-Type' => $still->getMimeType()]);
 		} catch (NotFoundException|\InvalidArgumentException) {
 			return new Response(Http::STATUS_NOT_FOUND);
 		}
@@ -497,6 +507,8 @@ class PublicApiController extends PublicShareController {
 		return $this->projects->describeVersion($version, $this->projects->settingsOf($version), $url, $media)
 			// Asked for as a download, so the link's activity notes it (story 124)
 			+ ['downloadUrl' => $download ? $original . '?download=1' : null]
+			// A still shows as a picture, not in the player (story 95)
+			+ ['mimeType' => $link->originalFile($version)?->getMimetype()]
 			// Where the server cuts a Frame out of the original itself, `__frame__` standing for it (story 192)
 			+ ['frameUrl' => $download && $this->stills->offered($version, $link->originalFile($version))
 				? $this->urls->linkToRoute('deliver.PublicApi.frame', ['token' => $this->getToken(), 'versionId' => $version->getId(), 'frame' => '__frame__'])
