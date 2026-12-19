@@ -63,7 +63,8 @@ class Posters {
 		// Named by its type, so that it is served as the picture it is
 		$this->folder($version->getId(), true)->newFile('poster.' . $extension, $bytes);
 		$version->setPosterFrame($frame);
-		$version->setPosterAt($this->time->getTime());
+		// Later than the one before even within its second, so the URL is new and a browser loads the new picture
+		$version->setPosterAt(max($this->time->getTime(), ($version->getPosterAt() ?? 0) + 1));
 		$this->versions->update($version);
 	}
 

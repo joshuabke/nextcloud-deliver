@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { frameAtProxySize, frameFileName, frameUrlOf, frameWays, posterSize } from './frameImage.js'
+import { describe, expect, it, vi } from 'vitest'
+import { frameAtProxySize, frameFileName, frameUrlOf, frameWays, posterSize, showFrame } from './frameImage.js'
 
 const clock = { fps: { num: 25, den: 1 }, mode: 'frames', startFrame: 0, dropFrame: false }
 
@@ -68,5 +68,80 @@ describe('posterSize', () => {
 
 	it('never makes a side vanish', () => {
 		expect(posterSize(10000, 1)).toEqual({ width: 960, height: 1 })
+	})
+})
+
+/** A media element as far as showFrame reads it: seeks end a tick later, unless it has no data */
+class FakeElement extends EventTarget {
+	constructor(readyState, currentTime = 0, { ends = true, after = 4 } = {}) {
+		super()
+		this.readyState = readyState
+		this.after = after
+		this.time = currentTime
+		this.seeking = false
+		this.seeks = 0
+		this.ends = ends
+	}
+
+	get currentTime() {
+		return this.time
+	}
+
+	set currentTime(seconds) {
+		this.time = seconds
+		this.seeks++
+		this.seeking = true
+		if (this.ends) {
+			setTimeout(() => {
+				this.seeking = false
+				this.readyState = this.after
+				this.dispatchEvent(new Event('seeked'))
+			}, 0)
+		}
+	}
+}
+
+describe('showFrame', () => {
+	it('seeks and waits until the element shows the picture there', async () => {
+		const element = new FakeElement(4, 0)
+		expect(await showFrame(element, 0.5)).toBe(true)
+		expect([element.currentTime, element.seeks]).toEqual([0.5, 1])
+	})
+
+	it('does not seek an element without metadata, which would never end the seek (#391)', async () => {
+		const element = new FakeElement(0, 0, { ends: false })
+		expect(await showFrame(element, 0.5)).toBe(false)
+		expect(element.seeks).toBe(0)
+	})
+
+	it('waits for the picture where a seek left the element without it for the moment, as a step just did', async () => {
+		const element = new FakeElement(1, 0.5)
+		element.seeking = true
+		expect(await showFrame(element, 0.5)).toBe(true)
+		expect(element.seeks).toBe(1)
+	})
+
+	it('tells where the seek ended without the picture', async () => {
+		expect(await showFrame(new FakeElement(4, 0, { after: 1 }), 0.5)).toBe(false)
+	})
+
+	it('waits for no seek where the element stands at the time already', async () => {
+		const element = new FakeElement(4, 0.5, { ends: false })
+		expect(await showFrame(element, 0.5)).toBe(true)
+		expect(element.seeks).toBe(0)
+	})
+
+	it('gives up on a seek that does not end in time, and leaves no listener behind', async () => {
+		vi.useFakeTimers()
+		try {
+			const element = new FakeElement(4, 0, { ends: false })
+			const removed = vi.spyOn(element, 'removeEventListener')
+			const shown = showFrame(element, 0.5, 1000)
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(await shown).toBe(false)
+			expect(removed).toHaveBeenCalledWith('seeked', expect.any(Function))
+		} finally {
+			vi.useRealTimers()
+		}
 	})
 })

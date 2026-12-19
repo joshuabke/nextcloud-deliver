@@ -14,6 +14,7 @@ import NameText from './NameText.vue'
 import { useLongPress } from '../composables/longpress.js'
 import { n, t } from '../lib/l10n.js'
 import { previewUrl } from '../lib/preview.js'
+import { stillSource } from '../lib/still.js'
 
 const props = defineProps({
 	/** A Project with its activity, as the Project list has it */
@@ -33,8 +34,12 @@ const emit = defineEmits(['menu'])
 /** The menu opens from a button on every screen, by a right click, and by a long press on a phone (stories 109 and 129) */
 const { press, fromButton } = useLongPress((where) => emit('menu', where))
 
-/** Set when the server could not render the still; the icon stands in */
-const broken = ref(false)
+/** The stills that failed to load, by URL; once both have, the icon stands in */
+const failed = ref(new Set())
+/** The tile's Version's Poster Frame, else Nextcloud's preview of it, whichever loads (#391); null for the icon */
+const still = computed(() => props.project.activity.still
+	? stillSource([props.project.activity.poster, previewUrl(props.project.activity.still, 480)], failed.value)
+	: null)
 /** What is new for me, and what waits on someone */
 const badges = computed(() => {
 	const { unseenComments, changes } = props.project.activity
@@ -50,11 +55,11 @@ const badges = computed(() => {
 		<RouterLink class="deliver-card__link" :to="`/projects/${project.id}`">
 			<div class="deliver-card__still">
 				<img
-					v-if="project.activity.still && !broken"
-					:src="project.activity.poster ?? previewUrl(project.activity.still, 480)"
+					v-if="still"
+					:src="still"
 					:style="{ objectFit: list ? 'contain' : fit }"
 					alt=""
-					@error="broken = true">
+					@error="failed = new Set(failed).add(still)">
 				<NcIconSvgWrapper v-else :svg="project.none ? noProjectIcon : project.folderId ? folderProjectIcon : projectIcon" :size="list ? 32 : 48" />
 				<div v-if="badges.length && !list" class="deliver-project-card__badges">
 					<span

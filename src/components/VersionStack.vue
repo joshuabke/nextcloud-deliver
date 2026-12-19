@@ -16,6 +16,7 @@ import { regenerateVersion, unstackVersion, updateVersion } from '../api.js'
 import { useBusy } from '../composables/busy.js'
 import { t } from '../lib/l10n.js'
 import { previewUrl } from '../lib/preview.js'
+import { stillSource } from '../lib/still.js'
 import { useUploadsStore } from '../store/uploads.js'
 
 const props = defineProps({
@@ -32,6 +33,14 @@ const { busy, error, run: runBusy } = useBusy()
 /** A phone drops no files (Out of Scope); it uploads a new Version from the Asset's menu */
 const isMobile = useIsMobile()
 const dragging = ref(false)
+/** The stills that failed to load, by URL, so a Version falls back from its Poster Frame to Nextcloud's preview, and a new Poster Frame gets its try */
+const failed = ref(new Set())
+
+/**
+ * @param {object} version - one of the Stack
+ * @return {?string} its Poster Frame, else Nextcloud's preview, whichever loads (#391)
+ */
+const stillOf = (version) => stillSource([version.poster?.url, previewUrl(version.fileId)], failed.value)
 
 /**
  * @param {() => Promise<unknown>} action - a change to the Stack, which is reloaded after it
@@ -121,11 +130,11 @@ function drop(event) {
 				<div class="deliver-stack__row">
 					<button type="button" class="deliver-stack__open" @click="emit('open', version.id)">
 						<img
-							v-if="version.state === 'ready'"
+							v-if="version.state === 'ready' && stillOf(version)"
 							class="deliver-stack__still"
-							:src="version.poster?.url ?? previewUrl(version.fileId)"
+							:src="stillOf(version)"
 							alt=""
-							@error="$event.target.style.visibility = 'hidden'">
+							@error="failed = new Set(failed).add(stillOf(version))">
 						<span v-else class="deliver-stack__still" />
 						<span class="deliver-stack__text">
 							<strong>{{ t('deliver', 'Version {number}', { number: version.number }) }}</strong>

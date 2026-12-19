@@ -94,8 +94,7 @@ class PosterFrameTest extends TestCase {
 		$served = $this->nc->request('GET', $set['data']['poster']['url']);
 		self::assertSame([200, 'image/jpeg', $picture], [$served['status'], $served['headers']['content-type'], $served['body']]);
 
-		// A new one replaces it, under a new URL as soon as a second has passed
-		sleep(1);
+		// A new one replaces it, under a new URL even within the same second
 		$again = $this->give(base64_decode(self::PNG), 30, name: 'poster.jpg');
 		self::assertSame(200, $again['status'], json_encode($again['data']));
 		self::assertSame(30, $again['data']['poster']['frame']);
@@ -159,6 +158,9 @@ class PosterFrameTest extends TestCase {
 			'above 4096 pixels a side' => [self::jpeg(4097, 2), 12],
 			'a Frame before the first' => [self::jpeg(), -1],
 			'no Frame' => [self::jpeg(), null],
+			'an empty Frame' => [self::jpeg(), ''],
+			'a Frame of letters' => [self::jpeg(), 'abc'],
+			'half a Frame' => [self::jpeg(), '1.5'],
 		] as $why => [$picture, $frame]) {
 			self::assertSame(400, $this->give($picture, $frame)['status'], $why);
 		}
@@ -167,6 +169,20 @@ class PosterFrameTest extends TestCase {
 
 		$this->nc->put("{$this->root}/song.mp3", 'not really audio');
 		self::assertSame(400, $this->give(self::jpeg(), 0, versionId: $this->newest('song.mp3')['id'])['status'], 'only a video has one');
+	}
+
+	public function testAnArchivedProjectKeepsItsPosterFrameAsItIs(): void {
+		self::assertSame(200, $this->give(self::jpeg())['status']);
+		$url = (string)$this->poster()['url'];
+		self::assertSame(200, $this->nc->ocs('POST', "/projects/{$this->projectId}/archive", ['trashFiles' => false])['status']);
+		try {
+			self::assertSame(403, $this->give(self::jpeg(), 3)['status'], 'an Archived Project is only read');
+			self::assertSame(403, $this->nc->ocs('DELETE', "/versions/{$this->versionId}/poster")['status']);
+			self::assertSame([12, $url], [$this->poster()['frame'], $this->poster()['url']]);
+			self::assertSame(200, $this->nc->request('GET', $url)['status'], 'and still shows it');
+		} finally {
+			self::assertSame(200, $this->nc->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
+		}
 	}
 
 	public function testItOutlivesTheDerivedMediaButNotARewriteOfTheFile(): void {

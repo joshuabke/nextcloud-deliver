@@ -40,7 +40,7 @@ import { useLongPress } from '../composables/longpress.js'
 import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
 import { COLORS, drawingsAt } from '../lib/drawing.js'
-import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf, posterOf } from '../lib/frameImage.js'
+import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf, posterOf, showFrame } from '../lib/frameImage.js'
 import { TAP_SLOP } from '../lib/gestures.js'
 import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
 import { actionFor } from '../lib/hotkeys.js'
@@ -217,6 +217,8 @@ const color = ref(COLORS[0])
 const picture = ref({ width: 0, height: 0 })
 /** The Frame under the playhead downloads as a picture (#396): where the person may download, once the element shows it has one, so not for audio, read or not */
 const framePicture = computed(() => props.canDownload && !props.version.audioOnly && picture.value.width > 0)
+/** The Frame can become the Poster Frame (#391): a Manager, and a picture loaded, so neither sound nor a Version not read yet offers it */
+const posterPicture = computed(() => props.canSetPoster && !props.version.audioOnly && picture.value.width > 0)
 /** Drawings of the Comments on this Frame, while the picture stands still */
 const shownDrawings = computed(() => playing.value || props.drawing
 	? []
@@ -931,10 +933,7 @@ async function settle() {
 		return null
 	}
 	pause()
-	const shown = new Promise((resolve) => element.addEventListener('seeked', resolve, { once: true }))
-	seekTo(frame.value)
-	await shown
-	return element.videoWidth ? element : null
+	return await showFrame(element, frameToTime(frame.value, fps.value)) && element.videoWidth ? element : null
 }
 
 /** The Frame under the playhead, as what plays shows it, becomes the Version's Poster Frame (#391); the view hands it in */
@@ -1095,7 +1094,7 @@ watch(() => [
 	original.value && proxy.value && currentSource.value.label,
 	currentSource.value.resolution,
 	framePicture.value,
-	props.canSetPoster,
+	posterPicture.value,
 	Boolean(props.version.poster),
 ].join(), fitControls, { flush: 'post' })
 onBeforeUnmount(() => controlsResized.disconnect())
@@ -1449,7 +1448,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 						{{ t('deliver', 'Download the Frame as PNG') }}
 					</NcActionButton>
 					<NcActionButton
-						v-if="canSetPoster && !version.audioOnly"
+						v-if="posterPicture"
 						:disabled="!source"
 						closeAfterClick
 						@click="takePoster">
@@ -1752,9 +1751,9 @@ onBeforeUnmount(() => controlsResized.disconnect())
 						<NcIconSvgWrapper :svg="frameIcon" />
 					</template>
 				</NcButton>
-				<!-- One button without a Poster Frame, a menu to reset it with one (#391) -->
+				<!-- One button without a Poster Frame, a menu to reset it with one (#391); with nothing to show, only the reset -->
 				<NcActions
-					v-if="canSetPoster && !version.audioOnly"
+					v-if="posterPicture || (canSetPoster && version.poster)"
 					variant="tertiary"
 					class="deliver-player__poster"
 					:container="fullscreen && !filling ? root : 'body'"
@@ -1762,7 +1761,11 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					<template #icon>
 						<NcIconSvgWrapper :svg="posterIcon" />
 					</template>
-					<NcActionButton :disabled="!source" closeAfterClick @click="takePoster">
+					<NcActionButton
+						v-if="posterPicture"
+						:disabled="!source"
+						closeAfterClick
+						@click="takePoster">
 						<template #icon>
 							<NcIconSvgWrapper :svg="posterIcon" />
 						</template>

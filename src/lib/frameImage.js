@@ -127,6 +127,43 @@ export function frameFromFile(url, seconds) {
 	})
 }
 
+/** HTMLMediaElement.HAVE_NOTHING and HAVE_CURRENT_DATA: no metadata yet, and the picture at its position */
+const HAVE_NOTHING = 0
+const HAVE_CURRENT_DATA = 2
+
+/**
+ * Brings a paused media element to a time and waits until it shows the
+ * picture there. An element without metadata (not loaded yet, or a source it
+ * cannot play) never ends a seek, and one that shows the time already has
+ * nothing to seek to; neither is waited for, nor is a seek that does not end
+ * in time. While a seek runs the element may hold less than the picture, so
+ * only the end decides.
+ *
+ * @param {HTMLMediaElement} element - paused
+ * @param {number} seconds - where to show, the middle of a Frame
+ * @param {number} timeout - milliseconds to wait for the seek at most
+ * @return {Promise<boolean>} whether it shows the picture there
+ */
+export async function showFrame(element, seconds, timeout = 5000) {
+	if (element.readyState === HAVE_NOTHING) {
+		return false
+	}
+	if (!element.seeking && element.readyState >= HAVE_CURRENT_DATA && element.currentTime === seconds) {
+		return true
+	}
+	let timer
+	let onSeeked
+	const seeked = await new Promise((resolve) => {
+		onSeeked = () => resolve(true)
+		element.addEventListener('seeked', onSeeked, { once: true })
+		timer = setTimeout(() => resolve(false), timeout)
+		element.currentTime = seconds
+	})
+	clearTimeout(timer)
+	element.removeEventListener('seeked', onSeeked)
+	return seeked && element.readyState >= HAVE_CURRENT_DATA
+}
+
 /** A Poster Frame's longest side at most, as a card is far smaller (#391) */
 export const POSTER_SIDE = 960
 /** And at most this large, as the server takes no more */
