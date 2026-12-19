@@ -7,7 +7,7 @@ import internalIcon from '@mdi/svg/svg/lock-outline.svg?raw'
 import searchIcon from '@mdi/svg/svg/magnify.svg?raw'
 import attachmentIcon from '@mdi/svg/svg/paperclip.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, toRef, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -20,7 +20,7 @@ import CommentItem from './CommentItem.vue'
 import ContextMenu from './ContextMenu.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import SortMenu from './SortMenu.vue'
-import { COMMENT_SORTS, commenters, filterComments, filtering, filterName, loosen, NO_FILTER, offersPeople, pickShow, SHOW_LABELS, showTicked, sortComments } from '../lib/commentFilter.js'
+import { COMMENT_SORTS, commenters, filtering, filterName, loosen, NO_FILTER, offersPeople, pickShow, SHOW_LABELS, showTicked, sortComments } from '../lib/commentFilter.js'
 import { commentGroups, groupOf, readFolded, writeFolded } from '../lib/commentGroups.js'
 import { t } from '../lib/l10n.js'
 import { useCommentsStore } from '../store/comments.js'
@@ -48,8 +48,9 @@ const store = useCommentsStore()
 const isMobile = useIsMobile()
 /** The list's order: by Frame, newest first or by author (story 193) */
 const sort = ref('frame')
-/** Which Comments the list shows: by state, by who took part, with attachments or a Drawing, and the search's words, together */
-const filter = ref({ ...NO_FILTER })
+/** Which Comments the list shows: by state, by who took part, with attachments or a Drawing, and the search's words, together; the list opens with every Comment. In the store, as the picture shows the Drawings of those alone */
+store.filter = { ...NO_FILTER }
+const filter = toRef(store, 'filter')
 /** Who wrote a Comment or a Reply here; picking some shows only what they took part in */
 const people = computed(() => commenters(store.threads))
 /** Where more than one commented, or someone is picked, so the pick can be taken back on a Version only they commented on */
@@ -108,7 +109,7 @@ watch(() => store.me, (me) => {
 	}
 }, { immediate: true })
 
-const threads = computed(() => sortComments(filterComments(store.threads, filter.value), sort.value))
+const threads = computed(() => sortComments(store.listed, sort.value))
 
 /** Which of the list's two groups this browser keeps folded away, for every Version alike */
 const folded = ref(readFolded())
