@@ -243,11 +243,11 @@ const groups = computed(() => browsing.value
 	: groupByFolder(sortAssets(shown.value, sort.value)))
 /** The Asset cards on screen, which ticking and the select-all box act on */
 const onScreen = computed(() => groups.value.flatMap((group) => group.assets))
-/** The Assets my Review Links leave out, where I make links: Files does not let me share their files (ADR 0010) */
 /** Whether this Member manages the Project's Review Links: Share (ADR 0016, 0017) */
 const canShare = computed(() => project.value?.access?.share ?? false)
 /** The Project's Review Links as its navigation reads them, for "Add to a Review Link…" (#310) */
 const projectLinks = computed(() => store.links[props.id] ?? null)
+/** The Assets my Review Links leave out, where I make links: Files does not let me share their files (ADR 0010) */
 const offLinks = computed(() => project.value?.access?.share ? project.value.assets.filter((asset) => asset.offLinks).length : 0)
 // Ticked Assets a filter, a search or another folder takes off the screen are no longer ticked: the menu acts only on what is in sight
 watch(onScreen, (now) => {
@@ -407,6 +407,7 @@ async function rename(name) {
  * @param {object} file - a media file in the folder that is no Asset
  */
 function openFileMenu(event, file) {
+	menuFor = null
 	const canAdd = file.canAdd
 	const dir = projectDir(project.value.path) + (file.path ? '/' + file.path : '')
 	menu.value = {
@@ -561,6 +562,13 @@ function openMenu(event, asset) {
 		}
 	}
 }
+
+// Links read while an Asset's menu is open, as on a Project opened again from what was read before, show in it at once (#310)
+watch(projectLinks, () => {
+	if (menu.value && menuFor) {
+		menu.value.items = assetItems(menuFor).filter(Boolean)
+	}
+})
 
 /**
  * @param {object} asset - an Asset

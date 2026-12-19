@@ -35,13 +35,19 @@ export const useProjectsStore = defineStore('projects', {
 			this.details[id] = named(await getProject(id))
 		},
 		/**
-		 * Reads a Project's Review Links again; without Share there are none to read
+		 * Reads a Project's Review Links again, once the Project is read and only
+		 * with Share there (ADR 0016): without, as in an Archived Project, there
+		 * are none to read and the server would refuse
 		 *
 		 * @param {number} id - the Project, 0 for No Project
 		 */
 		async fetchLinks(id) {
 			const read = (linkReads.get(id) ?? 0) + 1
 			linkReads.set(id, read)
+			if (!this.details[id]?.access?.share) {
+				delete this.links[id]
+				return
+			}
 			const found = await listReviewLinks(id).catch(() => ({ links: [], reviewers: [], canMail: false }))
 			if (linkReads.get(id) === read) {
 				this.links[id] = { links: found.links.map((link) => ({ ...link, title: linkTitle(link) })), reviewers: found.reviewers, canMail: found.canMail }
@@ -121,6 +127,10 @@ export const useProjectsStore = defineStore('projects', {
 		 */
 		async readAgain(id) {
 			await Promise.all([this.fetchAll(), this.details[id] && this.fetch(id)])
+			// Out of the archive its links are there to manage again, in again they are not
+			if (this.details[id]) {
+				await this.fetchLinks(id)
+			}
 		},
 	},
 })

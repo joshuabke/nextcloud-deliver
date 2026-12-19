@@ -4704,6 +4704,97 @@ test.describe('Menus on a phone', () => {
 		await desktop.close()
 	})
 
+	test('a menu taller than the window scrolls, its last entries in reach, beside the ⋯ that opened it (#310)', async () => {
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 420 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: /^Actions for other/ }).click()
+			const menu = page.getByRole('menu')
+			await expect(menu).toBeInViewport({ ratio: 1 })
+			expect(await menu.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+			const remove = menu.getByRole('menuitem', { name: 'Delete', exact: true })
+			await remove.scrollIntoViewIfNeeded()
+			await expect(remove).toBeInViewport({ ratio: 1 })
+			await page.keyboard.press('Escape')
+			await expect(menu).toHaveCount(0)
+		} finally {
+			await desktop.close()
+		}
+	})
+
+	test('Review Links read while an Asset\'s menu is open show in it without opening it again (#310)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const link = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`, { data: { assetIds: null } })).json()).ocs.data
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			// The links come late, after the menu is open
+			let release
+			const held = new Promise((resolve) => {
+				release = resolve
+			})
+			await page.route(/\/projects\/\d+\/links/, async (route) => {
+				await held
+				await route.continue()
+			})
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: /^Actions for other/ }).click()
+			const menu = page.getByRole('menu')
+			await expect(menu.getByRole('menuitem', { name: 'New Review Link' })).toBeVisible()
+			await expect(menu.getByRole('menuitem', { name: 'Add to a Review Link…' })).toHaveCount(0)
+			release()
+			await expect(menu.getByRole('menuitem', { name: 'Add to a Review Link…' })).toBeVisible()
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/links/${link.id}?format=json`)
+			await api.dispose()
+		}
+	})
+
+	test('an Archived Project asks for no Review Links, and out of the archive its links are there again without a reload (#310)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-unarchive-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			const made = (await (await api.post(`${ocs}/projects/${id}/links?format=json`, { data: { assetIds: null } })).json()).ocs.data
+			expect((await api.put(`${ocs}/links/${made.id}?format=json`, { data: { label: 'For the client' } })).ok()).toBe(true)
+			expect((await api.post(`${ocs}/projects/${id}/archive?format=json`, { data: { trashFiles: false } })).ok()).toBe(true)
+			await login(page)
+			const refused = []
+			page.on('response', (response) => {
+				if (/\/projects\/\d+\/links/.test(response.url()) && !response.ok()) {
+					refused.push(response.status())
+				}
+			})
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(page.getByRole('button', { name: 'Unarchive' })).toBeVisible()
+			await expect(card(page, 'clip')).toBeVisible()
+			expect(refused).toEqual([])
+			await page.getByRole('button', { name: 'Unarchive' }).click()
+			await page.getByRole('dialog', { name: 'Unarchive Project?' }).getByRole('button', { name: 'Unarchive' }).click()
+			await expect(page.getByRole('button', { name: 'Unarchive' })).toHaveCount(0)
+			await expect(page.locator('.app-navigation').getByText('For the client')).toBeVisible()
+			await page.getByRole('button', { name: /^Actions for clip/ }).click()
+			await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Add to a Review Link…' })).toBeVisible()
+			expect(refused).toEqual([])
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('an Asset\'s menu makes a Review Link for it alone and adds it to another, and says what Remove and Delete do to the files (#310)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const ocs = '/ocs/v2.php/apps/deliver/api/v1'

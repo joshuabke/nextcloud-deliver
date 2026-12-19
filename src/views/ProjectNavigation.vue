@@ -95,7 +95,8 @@ function iconOf(link) {
 	return !link.live ? pausedIcon : link.assetIds === null ? projectWideIcon : pickedIcon
 }
 
-watch(() => props.id, (id) => {
+// Read once the Project says the Member has Share, and again when that changes, as out of the archive
+watch(() => [props.id, canShare.value], ([id]) => {
 	load(id)
 }, { immediate: true })
 

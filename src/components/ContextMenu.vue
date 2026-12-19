@@ -280,7 +280,7 @@ function onKey(event) {
 	if (!sheet && submenu.value && (event.key === 'Escape' || event.key === 'ArrowLeft')) {
 		event.preventDefault()
 		choose(back)
-	} else if (event.key === 'ArrowRight' && entry?.items) {
+	} else if (!sheet && event.key === 'ArrowRight' && entry?.items) {
 		event.preventDefault()
 		choose(entry)
 	} else if (event.key === 'Escape' || event.key === 'Tab') {
@@ -331,6 +331,10 @@ function swallowClick() {
 /** Keeps the menu inside the window, where it was opened, and puts the focus on its first entry */
 async function place() {
 	await nextTick()
+	// Closed meanwhile
+	if (!menu.value) {
+		return
+	}
 	const { width, height } = menu.value.getBoundingClientRect()
 	const { innerWidth, innerHeight } = window
 	// Right of and below the point, else left of it
@@ -798,6 +802,10 @@ function close() {
 	width: max-content;
 	min-width: 220px;
 	max-width: calc(100vw - 16px);
+	/* Taller than the window, as with many links in "Add to a Review Link…", it scrolls rather than leaving its last entries out of reach */
+	max-height: calc(100vh - 16px);
+	overflow-y: auto;
+	box-sizing: border-box;
 	padding: 4px;
 	border-radius: var(--border-radius-large);
 	background: var(--color-main-background);
