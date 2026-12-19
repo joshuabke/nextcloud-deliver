@@ -12,7 +12,7 @@
 ## Was es kann
 
 - 📂 **Arbeitet mit Ihren Dateien:** Deliver prüft die Dateien in Ihrer Nextcloud dort, wo sie liegen, ohne sie zu kopieren oder zu verschieben. Ohne ffmpeg auf dem Server laden Sie am besten über Deliver hoch, damit abgeleitete Medien erzeugt werden.
-- 🎥 **Video-Review:** Zeigen Sie Ihren Kunden Ihre Schnitte in einem Player für Feedback, mit Formatrahmen für andere Seitenverhältnisse, die sich über das Bild schieben lassen, und jedem Frame als PNG in voller Größe
+- 🎥 **Video-Review:** Zeigen Sie Ihren Kunden Ihre Videos in einem Player für Feedback, mit Formatrahmen für andere Seitenverhältnisse, die sich über das Bild schieben lassen, und jedem Frame als PNG in voller Größe
 - 🎧 **Audio-Review** mit einer zoombaren Wellenform zur einfachen Navigation
 - 🎯 **Kommentare auf einen Frame, einen Bereich oder zum ganzen Asset** mit Zeichnungen, Antworten, Reaktionen, Erwähnungen und Anhängen; interne Kommentare nur für Mitglieder, ein Link zu jedem Kommentar, Filter und Sortierung
 - 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`); zwei davon nebeneinander, per Wischen oder A/B vergleichen, auch einen Bereich in Schleife, mit der Lautheit beider in LUFS und True Peak

@@ -1,6 +1,6 @@
 # Comparing Versions
 
-Play two Versions in lockstep — **Side by side** or under a **Wipe** — switch sound seamlessly between A and B, and shift one cut by Frames if the head was trimmed.
+Play two Versions in lockstep — **Side by side** or under a **Wipe** — switch sound seamlessly between A and B, and shift one Version by Frames if the start was trimmed.
 
 ![Comparing two audio Versions](../screenshots/compare.png "Comparing two audio Versions")
 

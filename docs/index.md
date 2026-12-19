@@ -8,7 +8,7 @@ titleTemplate: Documentation
 const features = [
   {
     title: 'Video review, Comments & Drawings',
-    text: 'Review cuts frame by frame. Leave Comments on an exact Frame, a Range, or the whole Asset — with freehand Drawings, Replies, Reactions, Mentions, Attachments, and Internal Comments hidden from clients.',
+    text: 'Review videos frame by frame. Leave Comments on an exact Frame, a Range, or the whole Asset — with freehand Drawings, Replies, Reactions, Mentions, Attachments, and Internal Comments hidden from clients.',
     image: 'guide/anim-drawing.gif',
     caption: 'Drawing directly on a video Frame',
     link: '/guide/reviewing',
@@ -16,7 +16,7 @@ const features = [
   },
   {
     title: 'Video Versions & A/B Wipe Compare',
-    text: 'Stack new cuts automatically by filename or by hand. Compare two video Versions side by side or under a wipe, with a Frame offset for trimmed heads.',
+    text: 'Stack new Versions automatically by filename or by hand. Compare two video Versions side by side or under a wipe, with a Frame offset if the start was trimmed.',
     image: 'guide/anim-compare-wipe.gif',
     caption: 'Wipe comparison between v1 and v2',
     link: '/guide/compare',
@@ -40,7 +40,7 @@ const features = [
   },
   {
     title: 'Aspect ratio Guides & Frame PNGs',
-    text: 'Check how a cut frames for cinema, social or vertical screens with sliding Guides (2.39:1 to 9:16), safe margins, and full-size Frame PNG downloads.',
+    text: 'Check how a video frames for cinema, social or vertical screens with sliding Guides (2.39:1 to 9:16), safe margins, and full-size Frame PNG downloads.',
     image: 'guide/anim-guides.gif',
     caption: 'Sliding a 9:16 Guide with safe margins',
     link: '/guide/guides',
@@ -56,7 +56,7 @@ const features = [
   },
   {
     title: 'Review Links & live Branding',
-    text: 'Share cuts with clients who have no Nextcloud account — with password, expiry, Watermark, download control, activity log, and your own Branding edited live.',
+    text: 'Share Projects or selected Assets with clients who have no Nextcloud account — with password, expiry, Watermark, download control, activity log, and your own Branding edited live.',
     image: 'guide/anim-branding.gif',
     caption: 'Review Link in three different Brandings',
     link: '/guide/review-links',

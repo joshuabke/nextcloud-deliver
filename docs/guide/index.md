@@ -1,6 +1,6 @@
 # Getting started
 
-Deliver reviews the video, audio and stills in your Nextcloud right where they live in Files. Follow these five steps to take a cut from upload to client Approval and back into your editing software.
+Deliver reviews the video, audio and stills in your Nextcloud right where they live in Files. Follow these five steps to take media from upload to client Approval and back into your editing or audio software.
 
 Bold words match the Deliver interface (defined in the [glossary](../../CONTEXT.md)).
 
@@ -18,11 +18,11 @@ A **Project** groups the Assets you review together. Pick one of two ways to sta
 > [!TIP]
 > A **Folder Project** turns on **Auto Intake** by default: every media file already in that folder — or added later — becomes an Asset automatically.
 
-## 2. Add cuts and Versions
+## 2. Upload files and Versions
 
 1. Drag media files onto your Project in Deliver, or click **Upload**.
-2. To add a new cut of the same piece, either:
-   - Name files `…_v1`, `…_v2` so Deliver stacks them as **Versions** automatically, or
+2. To add a new **Version** of the same Asset, either:
+   - Name files `…_v1`, `…_v2` so Deliver stacks them as Versions automatically, or
    - Open an Asset's menu (**⋯**) and click **Upload a new Version**.
 
 ![Asset menu with Upload a new Version](../screenshots/guide/asset-menu.png "Asset menu")
@@ -61,7 +61,7 @@ See [Review Links](./review-links.md) for Branding, permissions and activity tra
 1. **Approve:** Members with **Approve** — and Reviewers on a link that allows comments — open **Approve** and choose **Approve this Version** or **Request changes**.
 2. **Export markers:** Click **Export** in the Review view to download markers for DaVinci Resolve, Premiere Pro, Final Cut Pro, REAPER, Ableton Live, MIDI, WAV or CSV.
 3. **Print or save PDF:** Click **Print Review Record** for a printable summary with a still of every commented Frame.
-4. **Wrap up:** Set a **Due Date** for automatic reminders while a cut is in review, and [archive the Project](./deleting.md#archived-projects) once it is done.
+4. **Wrap up:** Set a **Due Date** for automatic reminders while an Asset is in review, and [archive the Project](./deleting.md#archived-projects) once it is done.
 
 ![Marker export menu](../screenshots/guide/export-menu.png "Exporting Comments as timeline markers")
 

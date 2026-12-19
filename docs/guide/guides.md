@@ -1,6 +1,6 @@
 # Aspect ratio Guides
 
-Overlay another aspect ratio on your video to check how a cut frames for cinema, social or vertical screens.
+Overlay another aspect ratio on your video to check how it frames for cinema, social or vertical screens.
 
 ## Selecting an aspect ratio
 

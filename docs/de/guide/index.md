@@ -1,6 +1,6 @@
 # Erste Schritte
 
-Deliver prüft Video, Audio und Standbilder direkt dort, wo sie in Nextcloud Dateien liegen. Mit diesen fünf Schritten bringen Sie einen Schnitt vom Upload bis zur Kunden-Abnahme und zurück in Ihr Schnittprogramm.
+Deliver prüft Video, Audio und Standbilder direkt dort, wo sie in Nextcloud Dateien liegen. Mit diesen fünf Schritten bringen Sie Medien vom Upload bis zur Kunden-Abnahme und zurück in Ihre Schnitt- oder Audiosoftware.
 
 Fett gesetzte Begriffe entsprechen der Oberfläche von Deliver. Die weiterführenden Seiten sind auf Englisch.
 
@@ -18,11 +18,11 @@ Ein **Projekt** bündelt die Assets, die Sie gemeinsam prüfen. Zwei Wege führe
 > [!TIP]
 > Ein **Ordnerprojekt** aktiviert standardmäßig die **Automatische Aufnahme**: Jede Mediendatei in diesem Ordner — auch später hinzugefügte — wird automatisch zum Asset.
 
-## 2. Schnitte und Versionen hinzufügen
+## 2. Dateien und Versionen hochladen
 
 1. Ziehen Sie Mediendateien in Deliver auf Ihr Projekt, oder klicken Sie auf **Hochladen**.
-2. Für einen neuen Schnitt desselben Stücks haben Sie zwei Möglichkeiten:
-   - Dateien als `…_v1`, `…_v2` benennen — Deliver stapelt sie automatisch als **Versionen**.
+2. Für eine neue **Version** desselben Assets haben Sie zwei Möglichkeiten:
+   - Dateien als `…_v1`, `…_v2` benennen — Deliver stapelt sie automatisch als Versionen.
    - Im Menü (**⋯**) eines Assets **Neue Version hochladen** wählen.
 
 ![Asset-Menü mit neuer Version](../../screenshots/guide/asset-menu.png "Asset-Menü")

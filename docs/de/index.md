@@ -8,7 +8,7 @@ titleTemplate: Dokumentation
 const features = [
   {
     title: 'Video-Review, Kommentare & Zeichnungen',
-    text: 'Prüfen Sie Schnitte Frame für Frame. Kommentieren Sie auf einen exakten Frame, einen Bereich oder das ganze Asset — mit Zeichnungen direkt im Bild, Antworten, Reaktionen, Erwähnungen, Anhängen und internen Kommentaren nur fürs Team.',
+    text: 'Prüfen Sie Videos Frame für Frame. Kommentieren Sie auf einen exakten Frame, einen Bereich oder das ganze Asset — mit Zeichnungen direkt im Bild, Antworten, Reaktionen, Erwähnungen, Anhängen und internen Kommentaren nur fürs Team.',
     image: 'guide/anim-drawing.gif',
     caption: 'Direkt auf einen Video-Frame zeichnen',
     link: '/guide/reviewing',
@@ -16,7 +16,7 @@ const features = [
   },
   {
     title: 'Video-Versionen & A/B-Wischvergleich',
-    text: 'Neue Schnitte stapeln sich automatisch über den Dateinamen oder von Hand. Vergleichen Sie zwei Video-Versionen nebeneinander oder per Wischen, bei Bedarf mit Frame-Versatz.',
+    text: 'Neue Versionen stapeln sich automatisch über den Dateinamen oder von Hand. Vergleichen Sie zwei Video-Versionen nebeneinander oder per Wischen, bei Bedarf mit Frame-Versatz.',
     image: 'guide/anim-compare-wipe.gif',
     caption: 'Wisch-Vergleich zwischen Version 1 und 2',
     link: '/guide/compare',

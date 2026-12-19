@@ -1,6 +1,6 @@
 # Reviewing and exporting
 
-Play cuts frame by frame, leave frame-accurate feedback with Drawings and Approvals, and bring Comments straight back into your editing or audio software.
+Play video and audio frame by frame, leave frame-accurate feedback with Drawings and Approvals, and bring Comments straight back into your editing or audio software.
 
 ![Review view](../screenshots/review.png "Review view")
 

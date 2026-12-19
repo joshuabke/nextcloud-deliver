@@ -14,7 +14,7 @@ No. Media stays where it is in Nextcloud Files. Deliver modifies files only when
 
 ### Why can I not overwrite or rename a file in Files?
 
-Deliver locks any file that has Comments or Approvals so nothing outside Deliver overwrites a cut in review.
+Deliver locks any file that has Comments or Approvals so nothing outside Deliver overwrites a file in review.
 
 - Replacing, renaming and deleting still work inside Deliver.
 - The file owner can lift the lock in Files, or a Member with **Manage** can disable locking in Project settings.
