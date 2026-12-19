@@ -38,7 +38,7 @@ import { useGuides } from '../composables/guides.js'
 import { useLongPress } from '../composables/longpress.js'
 import { useRange } from '../composables/range.js'
 import { languageName, toWebVtt } from '../lib/captions.js'
-import { COLORS, drawingsAt } from '../lib/drawing.js'
+import { COLORS, drawingsShown } from '../lib/drawing.js'
 import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf } from '../lib/frameImage.js'
 import { TAP_SLOP } from '../lib/gestures.js'
 import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
@@ -216,10 +216,10 @@ const color = ref(COLORS[0])
 const picture = ref({ width: 0, height: 0 })
 /** The Frame under the playhead downloads as a picture (#396): where the person may download, once the element shows it has one, so not for audio, read or not */
 const framePicture = computed(() => props.canDownload && !props.version.audioOnly && picture.value.width > 0)
-/** Drawings of the Comments on this Frame, while the picture stands still */
+/** Drawings of the Comments on this Frame the list shows, all at once, while the picture stands still */
 const shownDrawings = computed(() => playing.value || props.drawing
 	? []
-	: drawingsAt(props.comments, frame.value).map((comment) => comment.annotation))
+	: drawingsShown(props.comments, frame.value, { listed: store.listed, selected: store.selected, resolved: store.filter.show === 'resolved' }))
 
 const position = computed(() => formatAt(frame.value, props.clock))
 const duration = computed(() => formatLength(durationFrames.value, props.clock))

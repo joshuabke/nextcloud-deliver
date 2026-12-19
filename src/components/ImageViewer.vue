@@ -10,10 +10,11 @@ import DrawingLayer from './DrawingLayer.vue'
 import DrawToolbar from './DrawToolbar.vue'
 import { useFullscreen } from '../composables/fullscreen.js'
 import { useGestures } from '../composables/gestures.js'
-import { COLORS } from '../lib/drawing.js'
+import { COLORS, drawingsShown } from '../lib/drawing.js'
 import { actionFor } from '../lib/hotkeys.js'
 import { t } from '../lib/l10n.js'
 import { watermarkTile } from '../lib/watermark.js'
+import { useCommentsStore } from '../store/comments.js'
 
 // The views hand it what they hand the VideoPlayer; the clock and its events mean nothing to a still
 defineOptions({ inheritAttrs: false })
@@ -24,7 +25,7 @@ const draft = defineModel('draft', { type: Array, default: () => [] })
 const props = defineProps({
 	/** A still: one Frame, no timeline (story 95) */
 	version: { type: Object, required: true },
-	/** The Comments; the one picked last shows its Drawing */
+	/** The Comments; the Drawings of those the list shows are on the picture, the selected one's first */
 	comments: { type: Array, default: () => [] },
 	canComment: { type: Boolean, default: false },
 	/** Whether the Comment list is out of sight, so the controls offer a button to comment, as C does; in fullscreen they always do */
@@ -50,30 +51,23 @@ const { zoom, reset: resetZoom, listeners: gestures } = useGestures({
 }, computed(() => !props.drawing))
 const tool = ref('pen')
 const color = ref(COLORS[0])
-/** The Comment whose Drawing shows; a still has no Frame to pick it by */
-const focused = ref(null)
+const store = useCommentsStore()
 
-const shownDrawings = computed(() => {
-	if (props.drawing) {
-		return []
-	}
-	const comment = props.comments.find((each) => each.id === focused.value)
-	return comment?.annotation?.length ? [comment.annotation] : []
-})
+/** Every Comment of a still is on its one Frame: the Drawings of those the list shows, all at once */
+const shownDrawings = computed(() => props.drawing
+	? []
+	: drawingsShown(props.comments, 0, { listed: store.listed, selected: store.selected, resolved: store.filter.show === 'resolved' }))
 
-watch(() => props.version.id, () => {
-	focused.value = null
-	resetZoom()
-})
+watch(() => props.version.id, () => resetZoom())
 
 /* No frame to expose: the Review view reads a missing one as Frame 0, the only one a still has */
 defineExpose({
 	pause: () => {},
 	/**
-	 * @param {{id: number}} comment - the Comment picked in the list
+	 * @param {{id: number}} comment - the Comment picked in the list: Show the drawing selects it, so its Drawing comes first
 	 */
 	show: (comment) => {
-		focused.value = comment.id
+		store.selected = comment.id
 	},
 })
 

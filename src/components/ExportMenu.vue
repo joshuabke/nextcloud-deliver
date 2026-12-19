@@ -38,12 +38,13 @@ const AUDIO_FORMATS = [
 
 const unresolvedOnly = ref(false)
 const zeroBased = ref(false)
+const excludeInternal = ref(false)
 const liveSetInput = ref(null)
 const formats = computed(() => props.still ? VIDEO_FORMATS.filter((format) => format.id === 'csv') : props.audioOnly ? AUDIO_FORMATS.filter((format) => format.id !== 'wav' || props.wavExport) : VIDEO_FORMATS)
 
 /** @return {URLSearchParams} the options every export takes, those switched on */
 function options() {
-	return new URLSearchParams(Object.entries({ unresolvedOnly: unresolvedOnly.value, zeroBased: zeroBased.value })
+	return new URLSearchParams(Object.entries({ unresolvedOnly: unresolvedOnly.value, zeroBased: zeroBased.value, excludeInternal: excludeInternal.value })
 		.filter(([, on]) => on)
 		.map(([name]) => [name, '1']))
 }
@@ -102,6 +103,9 @@ async function addLocators(event) {
 			</NcActionCheckbox>
 			<NcActionCheckbox v-model="zeroBased">
 				{{ t('deliver', 'Timecode from 00:00:00:00') }}
+			</NcActionCheckbox>
+			<NcActionCheckbox v-model="excludeInternal">
+				{{ t('deliver', 'Without Internal Comments') }}
 			</NcActionCheckbox>
 			<NcActionSeparator />
 			<NcActionLink
