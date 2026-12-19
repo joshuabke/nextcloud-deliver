@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { containedBox, drawingsAt, drawingsShown, keeps, shapePath } from './drawing.js'
+import { containedBox, drawingsAt, drawingsShown, keeps, redoPile, shapePath } from './drawing.js'
 
 describe('drawing', () => {
 	it('finds where a contained picture sits', () => {
@@ -92,5 +92,24 @@ describe('drawing', () => {
 			expect(shown(still, 0, { listed: [still[2]] })).toEqual([[9, false]])
 			expect(shown(still, 0, { listed: [still[1]], resolved: true, selected: 8 })).toEqual([[8, false]])
 		})
+	})
+})
+
+describe('redoPile', () => {
+	const [a, b, c, d] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }]
+
+	it('keeps what Undo took, the last on top', () => {
+		expect(redoPile([a, b, c], [a, b], [])).toEqual([c])
+		expect(redoPile([a, b], [a], [c])).toEqual([c, b])
+	})
+
+	it('gives it back to Redo, from the top', () => {
+		expect(redoPile([a], [a, b], [c, b])).toEqual([c])
+		expect(redoPile([a, b], [a, b, c], [c])).toEqual([])
+	})
+
+	it('forgets it all once something new is drawn or the strokes go', () => {
+		expect(redoPile([a, b], [a, b, d], [c])).toEqual([])
+		expect(redoPile([a, b], [], [c])).toEqual([])
 	})
 })

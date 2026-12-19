@@ -32,6 +32,7 @@ import UploadsButton from '../components/UploadsButton.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
 import { errorMessage, getVersion, listMembers, removePoster, renameFile, setPoster, updateAsset } from '../api.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { useLiveUpdates } from '../composables/live.js'
 import { useMissingWaveforms } from '../composables/missingWaveform.js'
 import { landscape, listOutOfSight, usePanelOpen } from '../composables/panel.js'
@@ -245,6 +246,12 @@ function step(by) {
 		router.push(`/versions/${asset.versions[0].id}`)
 	}
 }
+
+// [ and ], or Alt+Page Up and Alt+Page Down, as the arrows beside the Asset's name
+useHotkeys({
+	previousAsset: () => step(-1),
+	nextAsset: () => step(1),
+})
 
 /**
  * Where a file picked here, or in the Uploads dialog, goes: the next Version,

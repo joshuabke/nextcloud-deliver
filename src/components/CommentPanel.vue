@@ -19,9 +19,11 @@ import CommentComposer from './CommentComposer.vue'
 import CommentItem from './CommentItem.vue'
 import ContextMenu from './ContextMenu.vue'
 import PersonAvatar from './PersonAvatar.vue'
+import ShortcutsButton from './ShortcutsButton.vue'
 import SortMenu from './SortMenu.vue'
 import { COMMENT_SORTS, commenters, filtering, filterName, loosen, NO_FILTER, offersPeople, pickShow, SHOW_LABELS, showTicked, sortComments } from '../lib/commentFilter.js'
 import { commentGroups, groupOf, readFolded, writeFolded } from '../lib/commentGroups.js'
+import { neighbourOf } from '../lib/hotkeys.js'
 import { t } from '../lib/l10n.js'
 import { useCommentsStore } from '../store/comments.js'
 
@@ -187,7 +189,24 @@ async function reveal(id) {
 	setTimeout(() => item.classList.remove('deliver-comment--revealed'), 1200)
 }
 
-defineExpose({ focus: () => composer.value?.focus(), reveal })
+const searchField = ref(null)
+
+/** / opens the search, or puts the cursor back into it */
+async function search() {
+	searching.value = true
+	await nextTick()
+	searchField.value?.focus()
+}
+
+/**
+ * @param {number} by - -1 for the Comment above, 1 for the one below
+ * @return {?number} the Comment above or below the selected one in the list as shown, for Shift+↑ and Shift+↓
+ */
+function neighbour(by) {
+	return neighbourOf(groups.value.flatMap((group) => group.threads).map((thread) => thread.id), store.selected, by)
+}
+
+defineExpose({ focus: () => composer.value?.focus(), reveal, search, neighbour })
 
 /** Focuses the search field as it opens */
 const vFocus = { mounted: (element) => element.focus() }
@@ -343,9 +362,11 @@ function claim() {
 				</template>
 			</NcButton>
 			<slot name="tools" />
+			<ShortcutsButton v-if="!isMobile" />
 		</div>
 		<input
 			v-if="searching"
+			ref="searchField"
 			v-model="filter.query"
 			v-focus
 			class="deliver-comments__search"

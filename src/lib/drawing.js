@@ -75,6 +75,27 @@ export function drawingsAt(comments, frame) {
 }
 
 /**
+ * What Redo can bring back after a change of the strokes drawn so far: the
+ * Undo button or Ctrl+Z took the last one, which goes onto the pile; Redo
+ * put the top of the pile back; anything else, a new stroke, empties it.
+ *
+ * @param {object[]} before - the strokes before the change
+ * @param {object[]} now - the strokes after it
+ * @param {object[]} undone - the strokes taken back so far, the last on top
+ * @return {object[]} the pile after the change
+ */
+export function redoPile(before, now, undone) {
+	const starts = (longer, shorter) => shorter.every((shape, index) => shape === longer[index])
+	if (now.length === before.length - 1 && starts(before, now)) {
+		return [...undone, before[before.length - 1]]
+	}
+	if (now.length === before.length + 1 && starts(now, before) && now[now.length - 1] === undone[undone.length - 1]) {
+		return undone.slice(0, -1)
+	}
+	return []
+}
+
+/**
  * Every Drawing on the Frame at once, as the Comment list shows them: what
  * its filter or search hides stays off the picture, and so does a resolved
  * Comment's, its point taken care of, unless the list shows the resolved
