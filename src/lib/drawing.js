@@ -69,6 +69,7 @@ export function keeps(points, point, step = 0.003) {
  */
 export function drawingsAt(comments, frame) {
 	return comments.filter((comment) => comment.annotation?.length
+		&& comment.inFrame !== null
 		&& comment.inFrame <= frame
 		&& frame <= (comment.outFrame ?? comment.inFrame))
 }

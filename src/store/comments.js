@@ -216,8 +216,17 @@ export const useCommentsStore = defineStore('comments', {
 		async react(id, emoji, on) {
 			this.comments = mergeComments(this.comments, [await reactComment(id, emoji, on)], null)
 		},
+		/**
+		 * A Comment resolved lets go of the selection, so its Drawing leaves the picture and the open ones stand out again
+		 *
+		 * @param {number} id - the Comment
+		 * @param {boolean} resolved - whether it is resolved now
+		 */
 		async setResolved(id, resolved) {
 			this.comments = mergeComments(this.comments, [await resolveComment(id, resolved)], null)
+			if (resolved && this.selected === id) {
+				this.selected = null
+			}
 		},
 		/**
 		 * @param {string|null} status - approved, changes, or null to take my decision back

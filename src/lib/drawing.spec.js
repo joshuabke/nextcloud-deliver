@@ -26,8 +26,11 @@ describe('drawing', () => {
 			{ id: 1, inFrame: 10, outFrame: null, annotation: shapes },
 			{ id: 2, inFrame: 5, outFrame: 20, annotation: shapes },
 			{ id: 3, inFrame: 10, outFrame: null, annotation: null },
+			// About the whole Asset: no Frame, so on none, Frame 0 of a still neither
+			{ id: 4, inFrame: null, outFrame: null, annotation: shapes },
 		]
 		expect(drawingsAt(comments, 10).map((c) => c.id)).toEqual([1, 2])
+		expect(drawingsAt(comments, 0)).toEqual([])
 		expect(drawingsAt(comments, 11).map((c) => c.id)).toEqual([2])
 	})
 

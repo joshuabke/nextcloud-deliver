@@ -942,6 +942,15 @@ test.describe('Review view', () => {
 			await expect.poll(strokes).toEqual([['#ff0000', false], ['#0000ff', false]])
 			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Show the drawing' }).click()
 			await expect.poll(strokes).toEqual([['#0000ff', true], ['#ff0000', false]])
+			// Resolving the selected one lets go of it: its Drawing leaves, and the open one is no longer stepped back
+			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Mark as resolved' }).click()
+			await expect.poll(strokes).toEqual([['#0000ff', false]])
+			// Resolving another leaves the selection where it was: the button's click is not a click on the Comment
+			await page.locator('.deliver-comment').filter({ hasText: 'still red' }).getByRole('button', { name: 'Show the drawing' }).click()
+			await page.locator('.deliver-comment').filter({ hasText: 'still blue' }).getByRole('button', { name: 'Mark as resolved' }).click()
+			await expect(page.locator('.deliver-comment').filter({ hasText: 'still blue' })).toHaveClass(/deliver-comment--resolved/)
+			await expect.poll(strokes).toEqual([['#ff0000', false]])
+			await expect(page.locator('.deliver-comment').filter({ hasText: 'still red' })).toHaveClass(/deliver-comment--selected/)
 		} finally {
 			await api.delete(`${ocs}/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
