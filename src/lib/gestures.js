@@ -118,7 +118,7 @@ export function zoomAround(zoom, scale, point, width, height) {
  * @return {number} the scale wanted, not yet clamped
  */
 export function wheelScale(scale, deltaY, deltaMode) {
-	const pixels = deltaY * [1, 16, 800][deltaMode]
+	const pixels = deltaY * ([1, 16, 800][deltaMode] ?? 1)
 	return scale * Math.exp(-Math.max(-100, Math.min(100, pixels)) * 0.002)
 }
 

@@ -1064,10 +1064,32 @@ test.describe('Review view', () => {
 			await page.keyboard.press('k')
 			await expect(video).toHaveJSProperty('paused', true)
 
+			// A press at the picture's foot let go 3 px further on the controls, short of a pan, ends there: the mouse moving over the picture after it moves nothing
+			const before = await zoomOf(zoom)
+			await page.mouse.move(middle.x, stage.y + stage.height - 1)
+			await page.mouse.down()
+			await page.mouse.move(middle.x, stage.y + stage.height + 2)
+			await page.mouse.up()
+			await page.mouse.move(middle.x + 80, middle.y - 40, { steps: 5 })
+			await page.mouse.move(middle.x - 80, middle.y + 40, { steps: 5 })
+			expect(await zoomOf(zoom)).toEqual(before)
+			await page.mouse.click(middle.x, middle.y)
+			await expect(video).toHaveJSProperty('paused', false)
+			await page.keyboard.press('k')
+			await expect(video).toHaveJSProperty('paused', true)
+
+			// A smaller stage keeps the zoomed picture within it
+			await page.setViewportSize({ width: 1100, height: 680 })
+			await expect.poll(async () => (await page.locator('.deliver-player__stage').boundingBox()).width).toBeLessThan(stage.width)
+			const smaller = await page.locator('.deliver-player__stage').boundingBox()
+			await expect.poll(async () => (await zoomOf(zoom)).x).toBeCloseTo(-smaller.width / 2, 0)
+			await page.setViewportSize({ width: 1280, height: 720 })
+			await expect.poll(async () => (await page.locator('.deliver-player__stage').boundingBox()).width).toBeCloseTo(stage.width, 0)
+
 			// The next Asset opens fitted
 			await page.locator('.deliver-review__title').click()
 			await page.keyboard.press(']')
-			await expect(page).toHaveURL(/\/versions\/(?!${first}\b)\d+/)
+			await expect(page).toHaveURL(new RegExp(`/versions/(?!${first}\\b)\\d+`))
 			await expect(video).toHaveJSProperty('readyState', 4)
 			await expect.poll(scale).toBe(1)
 			await expect(pill).toHaveCount(0)

@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { clampZoom, DOUBLE_TAP_MS, HOLD_MS, PAN_SLOP, swipeStep, TAP_SLOP, tapSide, wheelScale, zoomAround, zoomStepOf } from '../lib/gestures.js'
 
 /** What a gesture without a handler does */
@@ -44,6 +44,7 @@ export function useGestures({ tap = noop, doubleTap = noop, holdStart = noop, ho
 	 *
 	 */
 	function reset() {
+		endDrag()
 		zoom.value = { scale: 1, x: 0, y: 0 }
 	}
 
@@ -53,6 +54,7 @@ export function useGestures({ tap = noop, doubleTap = noop, holdStart = noop, ho
 	 * @param {number} direction - 1 in, -1 out
 	 */
 	function step(direction) {
+		endDrag()
 		const box = stage.value?.getBoundingClientRect() ?? { width: 0, height: 0 }
 		zoom.value = zoomAround(zoom.value, zoomStepOf(zoom.value.scale, direction), { x: 0, y: 0 }, box.width, box.height)
 	}
@@ -67,6 +69,7 @@ export function useGestures({ tap = noop, doubleTap = noop, holdStart = noop, ho
 			return
 		}
 		event.preventDefault()
+		endDrag()
 		const box = event.currentTarget.getBoundingClientRect()
 		const point = { x: event.clientX - box.left - box.width / 2, y: event.clientY - box.top - box.height / 2 }
 		zoom.value = zoomAround(zoom.value, wheelScale(zoom.value.scale, event.deltaY, event.deltaMode), point, box.width, box.height)
@@ -78,16 +81,35 @@ export function useGestures({ tap = noop, doubleTap = noop, holdStart = noop, ho
 	 * @param {PointerEvent} event - the press
 	 */
 	function mouseDown(event) {
+		endDrag()
 		touched.value = false
 		if (event.button === 0 && enabled.value && zoomable.value && zoom.value.scale > 1) {
 			drag = { id: event.pointerId, x: event.clientX, y: event.clientY, zoom: { ...zoom.value } }
+			// Let go off the picture, before it captured the mouse, or the window losing the focus, the press ends all the same
+			window.addEventListener('pointerup', mouseUp)
+			window.addEventListener('pointercancel', mouseUp)
+			window.addEventListener('blur', endDrag)
 		}
+	}
+
+	/** A press ends without a click to drop: no pan, or one that stops short */
+	function endDrag() {
+		window.removeEventListener('pointerup', mouseUp)
+		window.removeEventListener('pointercancel', mouseUp)
+		window.removeEventListener('blur', endDrag)
+		panning.value = false
+		drag = null
 	}
 
 	/**
 	 * @param {PointerEvent} event - the mouse moves with its button down
 	 */
 	function mouseMove(event) {
+		// The button is up, drawing began or the zoom went back to Fit meanwhile: the press is over
+		if (!enabled.value || !zoomable.value || zoom.value.scale <= 1 || !(event.buttons & 1)) {
+			endDrag()
+			return
+		}
 		const dx = event.clientX - drag.x
 		const dy = event.clientY - drag.y
 		if (!panning.value) {
@@ -111,9 +133,38 @@ export function useGestures({ tap = noop, doubleTap = noop, holdStart = noop, ho
 		if (panning.value) {
 			touched.value = true
 		}
-		panning.value = false
-		drag = null
+		endDrag()
 	}
+
+	/**
+	 * @param {PointerEvent} event - the picture lost the mouse it had captured
+	 */
+	function lostCapture(event) {
+		if (drag?.id === event.pointerId) {
+			mouseUp()
+		}
+	}
+
+	/** A picture zoomed in a larger stage, as in fullscreen or beside a closed list, is kept within the smaller one */
+	let observer = null
+	watch(stage, (element) => {
+		observer?.disconnect()
+		observer = null
+		if (!element || typeof ResizeObserver === 'undefined') {
+			return
+		}
+		observer = new ResizeObserver(([entry]) => {
+			const { width, height } = entry.contentRect
+			if (zoom.value.scale > 1 && width > 0 && height > 0) {
+				zoom.value = clampZoom(zoom.value, width, height)
+			}
+		})
+		observer.observe(element)
+	}, { immediate: true })
+	onBeforeUnmount(() => {
+		observer?.disconnect()
+		endDrag()
+	})
 
 	/**
 	 * @param {PointerEvent} event - a finger comes down
@@ -164,9 +215,12 @@ export function useGestures({ tap = noop, doubleTap = noop, holdStart = noop, ho
 		pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
 		const box = event.currentTarget.getBoundingClientRect()
 		if (pinch && pointers.size === 2) {
-			const [a, b] = [...pointers.values()]
-			const scale = pinch.zoom.scale * Math.hypot(a.x - b.x, a.y - b.y) / pinch.distance
-			zoom.value = clampZoom({ ...pinch.zoom, scale }, box.width, box.height)
+			// Audio without its Waveform has no picture to zoom
+			if (zoomable.value) {
+				const [a, b] = [...pointers.values()]
+				const scale = pinch.zoom.scale * Math.hypot(a.x - b.x, a.y - b.y) / pinch.distance
+				zoom.value = clampZoom({ ...pinch.zoom, scale }, box.width, box.height)
+			}
 			return
 		}
 		if (!start) {
@@ -261,5 +315,5 @@ export function useGestures({ tap = noop, doubleTap = noop, holdStart = noop, ho
 		return true
 	}
 
-	return { zoom, touched, panning, reset, step, release, listeners: { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, wheel } }
+	return { zoom, touched, panning, reset, step, release, listeners: { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: lostCapture, wheel } }
 }
