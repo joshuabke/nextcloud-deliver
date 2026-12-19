@@ -1290,6 +1290,18 @@ test.describe('Review view', () => {
 			await posted.getByRole('button', { name: 'Cancel' }).click()
 			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`, { data: { inFrame: 40, body: 'for the client' } })
 
+			// An export carries it, unless the Export menu leaves Internal Comments out (#425)
+			await page.getByRole('button', { name: 'Export' }).click()
+			const csv = page.getByRole('menuitem', { name: 'CSV', exact: true })
+			const exported = async () => (await page.request.get(await csv.getAttribute('href'))).text()
+			expect(await exported()).toContain('our cut is better')
+			await page.getByRole('menuitemcheckbox', { name: 'Without Internal Comments' }).click()
+			await expect(csv).toHaveAttribute('href', /excludeInternal=1/)
+			const without = await exported()
+			expect(without).not.toContain('our cut is better')
+			expect(without).toContain('for the client')
+			await page.keyboard.press('Escape')
+
 			visitor = await browser.newContext({ baseURL: BROWSER_URL })
 			const reviewer = await visitor.newPage()
 			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${version}`)
