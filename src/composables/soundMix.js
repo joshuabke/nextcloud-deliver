@@ -17,7 +17,7 @@ const PATIENCE = 500
  * first one; until it runs, or where there is no Web Audio, the sides fall
  * back to muting the one not heard.
  *
- * @return {{mixing: import('vue').Ref<boolean>, start: (elements: HTMLMediaElement[], heard: () => number) => ?Promise<void>, hear: (elements: HTMLMediaElement[], heard: number) => void, together: (elements: HTMLMediaElement[], play: () => Promise<unknown>) => Promise<unknown>, late: {refused: boolean}}} whether the gains decide, what starts and switches them and has them start as one, and whether this page starts the sides within the gesture
+ * @return {{mixing: import('vue').Ref<boolean>, start: (elements: HTMLMediaElement[], heard: () => number) => ?Promise<void>, hear: (elements: HTMLMediaElement[], heard: number) => void, together: (elements: HTMLMediaElement[], play: () => Promise<unknown>) => Promise<unknown>, level: (value: number) => void, late: {refused: boolean}}} whether the gains decide, what starts and switches them, has them start as one and sets how loud both are, and whether this page starts the sides within the gesture
  */
 /** Whether this page's browser refused a play() once the context ran, outside the gesture: from then on, for the page, the sides start within it */
 const late = { refused: false }
@@ -34,6 +34,8 @@ export function useSoundMix() {
 	let starting = null
 	/** Each element's gain; an element joins a context once and for good */
 	const gains = new WeakMap()
+	/** The level of the way out, M and the arrows' (#391): both sides alike, so no level is applied to one of them (A1) */
+	let master = 1
 
 	/**
 	 * @param {HTMLMediaElement[]} elements - the sides, A first
@@ -48,6 +50,7 @@ export function useSoundMix() {
 				gains.set(element, gain)
 				// What is heard, readable from outside (browser tests)
 				element.deliverGain = gain
+				element.deliverOut = out
 			}
 		})
 		mixing.value = true
@@ -69,6 +72,7 @@ export function useSoundMix() {
 			if (!context) {
 				context = new Context()
 				out = context.createGain()
+				out.gain.value = master
 				out.connect(context.destination)
 			}
 		} catch {
@@ -155,10 +159,20 @@ export function useSoundMix() {
 		}
 	}
 
+	/**
+	 * @param {number} value - how loud both sides are heard, 0 to 1
+	 */
+	function level(value) {
+		master = value
+		if (out) {
+			out.gain.value = value
+		}
+	}
+
 	onBeforeUnmount(() => {
 		context?.close().catch(() => {})
 		context = null
 	})
 
-	return { mixing, start, hear, together, late }
+	return { mixing, start, hear, together, level, late }
 }

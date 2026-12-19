@@ -43,17 +43,17 @@ import { COLORS, drawingsShown } from '../lib/drawing.js'
 import { frameAtProxySize, frameFileName, frameFromFile, frameFromServer, frameWays, pictureOf, posterOf, showFrame } from '../lib/frameImage.js'
 import { TAP_SLOP } from '../lib/gestures.js'
 import { GUIDES, guidesShown, NUDGES } from '../lib/guides.js'
-import { actionFor } from '../lib/hotkeys.js'
+import { actionFor, nextShuttle, nextVolume } from '../lib/hotkeys.js'
 import { n, t } from '../lib/l10n.js'
 import { liveSeek } from '../lib/liveSeek.js'
 import { loupeFrame, loupePart, openLoupe } from '../lib/loupe.js'
 import { hoverSource } from '../lib/media.js'
 import { stripTile } from '../lib/reviewRecord.js'
-import { SKIP_SECONDS, skipFrames } from '../lib/skip.js'
+import { keySkipFrames, SKIP_SECONDS, skipFrames } from '../lib/skip.js'
 import { formatAt, formatLength, fpsValue, frameToTime, modesFor, stepOf, timeToFrame } from '../lib/timecode.js'
 import { watermarkTile } from '../lib/watermark.js'
 import { fetchWaveform, overview, waveformPoints } from '../lib/waveform.js'
-import { circleLook, circlesOf, isWhole, overviewWindow, readSpan } from '../lib/waveWindow.js'
+import { circleLook, circlesOf, isWhole, overviewWindow, readSpan, writeSpan, zoomStep } from '../lib/waveWindow.js'
 import { useCommentsStore } from '../store/comments.js'
 
 /** The drawing being made for the next Comment */
@@ -92,6 +92,8 @@ const store = useCommentsStore()
 const root = ref(null)
 const video = ref(null)
 const muted = ref(false)
+/** ↑ and ↓ turn it up and down, from 0 to 1 */
+const volume = ref(1)
 /** On a phone the bar is shorter and the picture answers to fingers */
 const isMobile = useIsMobile()
 const { fullscreen, filling, toggle: toggleFullscreen, exit: leaveFullscreen } = useFullscreen(root)
@@ -812,9 +814,8 @@ function shuttle(direction) {
 	if (!video.value) {
 		return
 	}
-	const same = Math.sign(speed.value) === direction && playing.value
-	const next = same ? Math.min(Math.abs(speed.value) * 2, 4) : 1
-	speed.value = next * direction
+	speed.value = nextShuttle(speed.value, direction, playing.value)
+	const next = Math.abs(speed.value)
 	if (direction > 0) {
 		play()
 		return
@@ -848,6 +849,51 @@ function setSpeed(rate) {
 }
 
 /**
+ * Shift+← and Shift+→: ten Frames on a picture, as Frame.io does, ten seconds on audio (#391); the playback state stays
+ *
+ * @param {number} direction - -1 back, 1 forward
+ */
+function skipByKey(direction) {
+	seekTo(frameNow() + keySkipFrames(direction, props.version.audioOnly === true, fpsValue(fps.value)))
+}
+
+/**
+ * ↑ and ↓; turning it up brings back the sound of a muted player
+ *
+ * @param {number} direction - 1 up, -1 down
+ */
+function turnVolume(direction) {
+	volume.value = nextVolume(volume.value, direction)
+	if (direction > 0) {
+		muted.value = false
+	}
+	showFlash(t('deliver', 'Volume {percent} %', { percent: Math.round(volume.value * 100) }))
+}
+
+/** M */
+function toggleMute() {
+	muted.value = !muted.value
+	showFlash(muted.value ? t('deliver', 'Muted') : t('deliver', 'Sound on'))
+}
+
+/** R */
+function toggleLoop() {
+	loop.value = !loop.value
+	showFlash(loop.value ? t('deliver', 'Loop on') : t('deliver', 'Loop off'))
+}
+
+/**
+ * + and − step through the scrolling Waveform's zoom steps, 0 shows the whole piece; the browser remembers it as for the buttons
+ *
+ * @param {number} direction - -1 in, 1 out, 0 the whole piece
+ */
+function zoomWave(direction) {
+	const seconds = durationFrames.value / fpsValue(fps.value)
+	span.value = zoomStep(span.value, seconds, direction)
+	writeSpan(span.value, seconds)
+}
+
+/**
  * @param {KeyboardEvent} event - the keystroke
  */
 function onKey(event) {
@@ -860,26 +906,36 @@ function onKey(event) {
 		}
 		return
 	}
-	if (action === null || (action === 'comment' && !props.canComment) || (action === 'guides' && props.version.audioOnly) || (action === 'downloadFrame' && !framePicture.value)) {
-		return
-	}
-	event.preventDefault()
+	const audio = props.version.audioOnly === true
 	const actions = {
 		playPause,
 		stepForward: () => step(1),
 		stepBack: () => step(-1),
-		skipForward: () => skip(1),
-		skipBack: () => skip(-1),
+		skipForward: () => skipByKey(1),
+		skipBack: () => skipByKey(-1),
 		shuttleForward: () => shuttle(1),
 		shuttleBack: () => shuttle(-1),
+		start: () => seekTo(0),
+		end: () => seekTo(lastFrame.value),
+		mute: toggleMute,
+		volumeUp: () => turnVolume(1),
+		volumeDown: () => turnVolume(-1),
+		loop: toggleLoop,
+		fullscreen: toggleFullscreen,
 		markIn,
 		markOut,
-		comment,
-		clearRange,
-		guides: toggleGuides,
-		downloadFrame,
+		// Esc ends drawing first, the strokes kept, as Done does; then it clears the Range
+		clearRange: props.drawing ? () => emit('update:drawing', false) : clearRange,
+		...(props.canComment ? { comment } : {}),
+		...(audio ? {} : { guides: toggleGuides }),
+		...(framePicture.value ? { downloadFrame } : {}),
+		...(scrolling.value ? { zoomIn: () => zoomWave(-1), zoomOut: () => zoomWave(1), zoomFit: () => zoomWave(0) } : {}),
 	}
-	actions[action]()
+	const run = action === null ? null : actions[action]
+	if (run) {
+		event.preventDefault()
+		run()
+	}
 }
 
 /** Where the Frame's picture comes from (story 192): the original where it can, else what plays */
@@ -1117,6 +1173,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					class="deliver-player__video"
 					:src="source"
 					:muted="muted"
+					:volume="volume"
 					:loop="loopsWhole"
 					playsinline
 					preload="metadata"
@@ -1562,8 +1619,8 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					variant="tertiary"
 					class="deliver-player__skip"
 					:disabled="!source"
-					:aria-label="t('deliver', 'Back 10 seconds (Shift+←)')"
-					:title="t('deliver', 'Back 10 seconds (Shift+←)')"
+					:aria-label="version.audioOnly ? t('deliver', 'Back 10 seconds (Shift+←)') : t('deliver', 'Back 10 seconds')"
+					:title="version.audioOnly ? t('deliver', 'Back 10 seconds (Shift+←)') : t('deliver', 'Back 10 seconds')"
 					@click="skip(-1)">
 					<template #icon>
 						<NcIconSvgWrapper :svg="skipBackIcon" />
@@ -1583,8 +1640,8 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					variant="tertiary"
 					class="deliver-player__skip"
 					:disabled="!source"
-					:aria-label="t('deliver', 'Forward 10 seconds (Shift+→)')"
-					:title="t('deliver', 'Forward 10 seconds (Shift+→)')"
+					:aria-label="version.audioOnly ? t('deliver', 'Forward 10 seconds (Shift+→)') : t('deliver', 'Forward 10 seconds')"
+					:title="version.audioOnly ? t('deliver', 'Forward 10 seconds (Shift+→)') : t('deliver', 'Forward 10 seconds')"
 					@click="skip(1)">
 					<template #icon>
 						<NcIconSvgWrapper :svg="skipForwardIcon" />

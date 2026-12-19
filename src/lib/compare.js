@@ -4,7 +4,7 @@
  * lengthened in front. Frame rates may differ, so moments map through time.
  */
 
-import { isTyping } from './hotkeys.js'
+import { isElsewhere, isTyping } from './hotkeys.js'
 
 /**
  * @param {number} frameA - the Frame side A stands on
@@ -141,7 +141,8 @@ export const laneShift = (offset, fpsB) => offset * fpsB.den / fpsB.num
  * @return {'a'|'b'|'toggle'|null} what to do, or null to leave the key alone
  */
 export function switchKey(event, player) {
-	if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) {
+	// Not while an input method composes, nor from a dialog (the Keyboard shortcuts too), a menu or a list box over the page
+	if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || isTyping(event.target) || isElsewhere(event.target)) {
 		return null
 	}
 	if (event.key === 'Tab') {

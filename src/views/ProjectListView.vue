@@ -35,6 +35,7 @@ import ProjectSettingsDialog from '../components/ProjectSettingsDialog.vue'
 import SearchResults from '../components/SearchResults.vue'
 import { errorMessage, makeFolder } from '../api.js'
 import { orDeletedProject } from '../composables/deletedProject.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
 import { useSearch } from '../composables/search.js'
@@ -64,6 +65,17 @@ const query = useQuery('q', null, '')
 /** From two characters on, the search across all Projects takes the place of the tiles (story 198); in the address, so the way back from a hit finds it again */
 const found = useSearch(query)
 const searching = computed(() => searchable(query.value))
+const searchBox = ref(null)
+// / puts the cursor into the search (#391)
+useHotkeys({
+	search: () => {
+		const field = searchBox.value?.$el?.querySelector('input')
+		if (!field) {
+			return false
+		}
+		field.focus()
+	},
+})
 /** Cards or compact rows and the cards' display options, remembered in this browser for the Project list */
 const look = useLayout(() => PROJECT_LIST)
 const gridOptions = useGridOptions(() => PROJECT_LIST)
@@ -239,6 +251,7 @@ async function create() {
 			<h2>{{ t('deliver', 'Projects') }}</h2>
 			<NcTextField
 				v-if="store.projects.length || store.archived.length"
+				ref="searchBox"
 				v-model="query"
 				class="deliver-projects__search"
 				:label="t('deliver', 'Search all Projects')"

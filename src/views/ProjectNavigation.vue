@@ -4,12 +4,14 @@ import settingsIcon from '@mdi/svg/svg/cog-outline.svg?raw'
 import copyIcon from '@mdi/svg/svg/content-copy.svg?raw'
 import folderIcon from '@mdi/svg/svg/folder-outline.svg?raw'
 import allIcon from '@mdi/svg/svg/folder-play-outline.svg?raw'
+import keyboardIcon from '@mdi/svg/svg/keyboard-outline.svg?raw'
 import projectWideIcon from '@mdi/svg/svg/link-box-variant-outline.svg?raw'
 import pausedIcon from '@mdi/svg/svg/link-variant-off.svg?raw'
 import pickedIcon from '@mdi/svg/svg/playlist-check.svg?raw'
 import addIcon from '@mdi/svg/svg/plus.svg?raw'
 import { getCurrentUser } from '@nextcloud/auth'
 import { showError, showSuccess } from '@nextcloud/dialogs'
+import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -25,6 +27,7 @@ import ReviewLinkDialog from '../components/ReviewLinkDialog.vue'
 import SettingsDialog from '../components/SettingsDialog.vue'
 import { createReviewLink, errorMessage, removeReviewer, saveReviewerContact } from '../api.js'
 import { copyLink } from '../clipboard.js'
+import { shortcutsOpen } from '../composables/hotkeys.js'
 import { confirmReviewerRemoval } from '../confirm.js'
 import { folderTree } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
@@ -63,6 +66,8 @@ watch(openPersonal, (open) => {
 })
 /** Whether the Deliver settings are open */
 const settingsOpen = ref(false)
+/** A phone has no keyboard to need the Keyboard shortcuts */
+const isMobile = useIsMobile()
 /** Whether the dialog that invites someone on a link of their own is open (story 145) */
 const invitingOpen = ref(false)
 /** Whether this Nextcloud sends mail, for invitations */
@@ -318,6 +323,11 @@ function personalLink(reviewer) {
 		</template>
 		<template #footer>
 			<ul class="deliver-navigation__footer">
+				<NcAppNavigationItem v-if="!isMobile" :name="t('deliver', 'Keyboard shortcuts')" @click="shortcutsOpen = true">
+					<template #icon>
+						<NcIconSvgWrapper :svg="keyboardIcon" />
+					</template>
+				</NcAppNavigationItem>
 				<NcAppNavigationItem :name="t('deliver', 'Deliver settings')" @click="settingsOpen = true">
 					<template #icon>
 						<NcIconSvgWrapper :svg="settingsIcon" />
