@@ -58,7 +58,7 @@ const features = [
     title: 'Review Links & live Branding',
     text: 'Share cuts with clients who have no Nextcloud account — with password, expiry, Watermark, download control, activity log, and your own Branding edited live.',
     image: 'guide/anim-branding.gif',
-    caption: 'Editing Review Link Branding live',
+    caption: 'Review Link in three different Brandings',
     link: '/guide/review-links',
     linkText: 'Review Links',
   },
@@ -165,14 +165,11 @@ English | [Deutsch](/de/)
 
 **Multimedia review tool for creatives.** A free, self-hosted alternative to Frame.io that runs inside your Nextcloud.
 
-> [!NOTE]
-> Deliver is approaching v1.0 and will still have some bugs. Please help by [creating an issue](https://github.com/joshuabke/nextcloud-deliver/issues/new) for everything you find!
+<p class="pre-release">Deliver is approaching v1.0 and may still have bugs — please <a href="https://github.com/joshuabke/nextcloud-deliver/issues/new">report issues on GitHub</a>.</p>
 
 [![Review view with Comments, Drawing and Waveform](docs/screenshots/review.png)](https://apps.nextcloud.com/apps/deliver)
 
-## What it does
-
-<FeatureGallery :items="features" gallery-label="Open screenshot gallery" />
+<FeatureGallery :items="features" />
 
 ## Supported files
 

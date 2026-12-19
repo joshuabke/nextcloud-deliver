@@ -74,12 +74,12 @@ Die Einzelheiten stehen in [docs/admin.md](docs/admin.md) (Englisch); ein Compos
 
 ## Gehostete Nextcloud
 
-Deliver läuft ohne ffmpeg und ohne Shell, also auch auf einer verwalteten Nextcloud. Diese beiden Anbieter empfehlen wir; [docs/admin.md](docs/admin.md#hosted-nextcloud) (Englisch) vergleicht viele weitere, mit dem Datum der Prüfung.
+Deliver läuft ohne ffmpeg und ohne Shell, also auch auf einer Managed Nextcloud. Diese beiden Anbieter empfehlen wir; [docs/admin.md](docs/admin.md#hosted-nextcloud) (Englisch) vergleicht viele weitere, mit dem Datum der Prüfung.
 
 | Anbieter | Installierbar | ffmpeg | Shell / `occ` | Geprüft | Anmerkung |
 | --- | --- | --- | --- | --- | --- |
-| wolkesicher.de (Managed Standard) | ✅ | ✅ | ❌ | 2026-11 | `ffmpeg` in den verwalteten Standardtarifen enthalten; SSH/`occ` nur mit Upgrade |
-| Hetzner Storage Share | ✅ | ❌ | ❌ | 2026-10 | Verwaltetes SaaS (nicht Hetzner Cloud VPS); `ffmpeg` steht auf der Roadmap des Anbieters |
+| wolkesicher.de (Managed Standard) | ✅ | ✅ | ❌ | 2026-11 | `ffmpeg` in den Managed-Standardtarifen enthalten; SSH/`occ` nur mit Upgrade |
+| Hetzner Storage Share | ✅ | ❌ | ❌ | 2026-10 | Managed SaaS (nicht Hetzner Cloud VPS); `ffmpeg` steht auf der Roadmap des Anbieters |
 
 ## Dokumentation
 

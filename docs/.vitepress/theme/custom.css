@@ -391,6 +391,14 @@
 	color: var(--vp-c-text-1);
 }
 
+/* Subtle one-line pre-1.0 notice on the home pages */
+.vp-doc .pre-release {
+	margin: -4px 0 18px;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--vp-c-text-3);
+}
+
 /* Previous and next page */
 .VPDocFooter .pager-link {
 	background-color: var(--vp-c-bg-soft);

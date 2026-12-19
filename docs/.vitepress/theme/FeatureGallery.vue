@@ -73,12 +73,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 <template>
 	<div class="fg">
-		<div class="fg__bar">
-			<button type="button" class="fg__open-all" @click="open(0)">
-				{{ galleryLabel ?? 'View all as gallery' }} ({{ resolved.length }})
-			</button>
-		</div>
-
 		<div class="fg__list">
 			<article
 				v-for="(item, index) in resolved"
@@ -157,30 +151,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 <style scoped>
 .fg {
-	margin: 20px 0 32px;
-}
-
-.fg__bar {
-	display: flex;
-	justify-content: flex-end;
-	margin-bottom: 12px;
-}
-
-.fg__open-all {
-	padding: 5px 12px;
-	border: 1px solid var(--vp-c-divider);
-	border-radius: 7px;
-	background: var(--vp-c-bg-soft);
-	color: var(--vp-c-text-2);
-	font-size: 13px;
-	font-weight: 500;
-	cursor: pointer;
-	transition: border-color 0.15s, color 0.15s;
-}
-
-.fg__open-all:hover {
-	border-color: var(--vp-c-brand-1);
-	color: var(--vp-c-text-1);
+	margin: 28px 0 32px;
+	padding-top: 8px;
+	border-top: 1px solid var(--vp-c-divider);
 }
 
 .fg__list {

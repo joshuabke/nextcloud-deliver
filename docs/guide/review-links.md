@@ -92,7 +92,7 @@ Members with **Manage** can customize how every Review Link of a Project looks (
    - **Logo:** PNG, JPEG or WebP up to 1 MB (no SVG)
 3. Click **Save** to apply it to all Review Links of the Project (including Member previews).
 
-![Live Branding editor](../screenshots/guide/anim-branding.gif "Editing Review Link Branding live")
+![Review Link in three different Brandings](../screenshots/guide/anim-branding.gif "Review Link in three different Brandings")
 
 ## Mail to Reviewers
 

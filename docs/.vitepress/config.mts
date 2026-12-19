@@ -20,15 +20,17 @@ const offSite = ['adr/', 'mockups/', 'spec-v2.md', 'manual.md']
 const version = fs.readFileSync(path.join(repoRoot, 'appinfo/info.xml'), 'utf8')
 	.match(/<version>(\d+\.\d+)/)![1]
 
-// Read a Markdown file, following a single top-level <!--@include: ...--> if present
+// Read a Markdown file, expanding <!--@include: path{start,end}--> directives accurately
 function readMarkdown(relToSrc: string): string {
 	const full = path.join(srcDir, relToSrc)
 	const raw = fs.readFileSync(full, 'utf8')
-	const included = includedFiles(raw)
-	if (included.length === 1) {
-		return fs.readFileSync(path.resolve(path.dirname(full), included[0]), 'utf8')
-	}
-	return raw
+	return raw.replace(/<!--\s*@include:\s*([^\s{#]+)(?:\{(\d*),(\d*)\})?\s*-->/g, (_, file, start, end) => {
+		const target = path.resolve(path.dirname(full), file)
+		const lines = fs.readFileSync(target, 'utf8').split(/\r?\n/)
+		const from = start ? Math.max(0, Number(start) - 1) : 0
+		const to = end ? Number(end) : lines.length
+		return lines.slice(from, to).join('\n')
+	})
 }
 
 // Extract ## headings from a page as sidebar sub-chapters
