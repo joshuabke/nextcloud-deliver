@@ -1345,6 +1345,7 @@ test.describe('Review view', () => {
 			await page.goto(`/apps/deliver/projects/${projectId}`)
 			await page.getByRole('button', { name: 'Project settings' }).click()
 			const dialog = page.getByRole('dialog')
+			await dialog.getByRole('tab', { name: 'Members' }).click()
 			const mate = dialog.locator('.deliver-members__row', { hasText: 'Mara Mate' })
 			const level = mate.getByLabel('Access level of Mara Mate')
 			// Read access in Files gives Comment, and no Approve
@@ -1381,6 +1382,66 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('the Project settings keep General, Members and Branding on tabs, reached by the keyboard too', async () => {
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		const dialog = page.getByRole('dialog', { name: /^Settings of/ })
+		const tabs = dialog.getByRole('tablist', { name: 'Project settings' }).getByRole('tab')
+		const [general, members, branding] = [dialog.getByRole('tab', { name: 'General' }), dialog.getByRole('tab', { name: /^Members/ }), dialog.getByRole('tab', { name: 'Branding' })]
+		try {
+			// General first, with the Project's actions at its foot; the other panels hidden
+			await expect(tabs).toHaveCount(3)
+			await expect(general).toHaveAttribute('aria-selected', 'true')
+			await expect(dialog.getByRole('tabpanel')).toHaveCount(1)
+			await expect(dialog.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', await general.getAttribute('id'))
+			await expect(dialog.getByText('Mute notifications')).toBeVisible()
+			await expect(dialog.getByRole('button', { name: 'Delete Project' })).toBeVisible()
+			// The Members tab counts them once they have come
+			await expect(members).toHaveText(/^Members\s*\d+$/)
+			const rows = dialog.locator('.deliver-members__row')
+			expect(Number((await members.textContent()).match(/\d+/)[0])).toBe(await rows.count())
+			await expect(rows.first()).toBeHidden()
+
+			// Only the chosen tab takes Tab; the arrows move between them and choose
+			await expect(general).toHaveAttribute('tabindex', '0')
+			await expect(members).toHaveAttribute('tabindex', '-1')
+			await general.focus()
+			await page.keyboard.press('ArrowRight')
+			await expect(members).toBeFocused()
+			await expect(members).toHaveAttribute('aria-selected', 'true')
+			await expect(general).toHaveAttribute('aria-selected', 'false')
+			const panel = dialog.getByRole('tabpanel')
+			await expect(panel).toHaveAttribute('id', await members.getAttribute('aria-controls'))
+			// The Members at once, nothing to scroll past
+			await expect(panel.getByLabel('Someone newly given access in Files starts with')).toBeInViewport()
+			await expect(panel.locator('.deliver-members__row').first()).toBeInViewport()
+			await expect(dialog.getByRole('button', { name: 'Delete Project' })).toHaveCount(0)
+			await expect(dialog.getByText('Mute notifications')).toBeHidden()
+
+			await page.keyboard.press('End')
+			await expect(branding).toBeFocused()
+			await expect(dialog.getByRole('tabpanel').getByRole('button', { name: 'Edit the look…' })).toBeVisible()
+			// Round from the end to the start, and back
+			await page.keyboard.press('ArrowRight')
+			await expect(general).toBeFocused()
+			await expect(general).toHaveAttribute('aria-selected', 'true')
+			await page.keyboard.press('ArrowLeft')
+			await expect(branding).toHaveAttribute('aria-selected', 'true')
+			await page.keyboard.press('Home')
+			await expect(general).toBeFocused()
+			// Tab leaves the row for the chosen panel
+			await page.keyboard.press('Tab')
+			await expect(dialog.getByRole('tabpanel')).toBeFocused()
+
+			// A click chooses too, and the dialog stays on that tab
+			await branding.click()
+			await expect(branding).toHaveAttribute('aria-selected', 'true')
+			await expect(dialog.locator('[data-test=branding-summary]')).toBeVisible()
+		} finally {
+			await page.keyboard.press('Escape').catch(() => {})
+		}
+	})
+
 	test('a Manager edits the look of the Project\'s Review Links beside the page, and the Review Link wears it (story 199)', async ({ playwright }) => {
 		const owner = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const api = `/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}`
@@ -1396,6 +1457,7 @@ test.describe('Review view', () => {
 		try {
 			await page.goto(`/apps/deliver/projects/${projectId}`)
 			await page.getByRole('button', { name: 'Project settings' }).click()
+			await page.getByRole('tab', { name: 'Branding' }).click()
 			await page.getByRole('button', { name: 'Edit the look…' }).click()
 			const editor = page.getByRole('dialog', { name: 'Look of the Review Links' })
 			const preview = editor.locator('[data-test=branding-preview] .deliver-landing')
@@ -3606,8 +3668,6 @@ test.describe('Menus on a phone', () => {
 		const [text, knob] = [await mute.locator('.checkbox-radio-switch__text').boundingBox(), await mute.locator('.checkbox-radio-switch__icon').boundingBox()]
 		expect(text.x + text.width).toBeLessThanOrEqual(knob.x)
 		// Every on/off setting a switch, the Members' Share and Approve too
-		await expect(settings.getByRole('checkbox')).toHaveCount(0)
-		await expect(settings.locator('.deliver-members__row').first().getByRole('switch', { name: 'Share' })).toBeVisible()
 		// The phone's own pickers, side by side, and a pick saves
 		const [rate, shown] = [settings.getByLabel('Default frame rate'), settings.getByLabel('Show time as')]
 		expect(await rate.evaluate((element) => element.tagName)).toBe('SELECT')
@@ -3625,6 +3685,13 @@ test.describe('Menus on a phone', () => {
 		await expect(settings.locator('.notecard--error')).toBeVisible()
 		await expect(rate).toHaveValue(`${before.num}/${before.den}`)
 		await page.unroute(projectUrl)
+		await expect(settings.getByRole('checkbox')).toHaveCount(0)
+		// The Members on a tab of their own, Share and Approve switches too; the Project's actions stay with General
+		await settings.getByRole('tab', { name: /^Members/ }).tap()
+		await expect(settings.getByRole('checkbox')).toHaveCount(0)
+		await expect(settings.locator('.deliver-members__row').first().getByRole('switch', { name: 'Share' })).toBeVisible()
+		await expect(settings.locator('.deliver-sheet__footer')).toHaveCount(0)
+		await settings.getByRole('tab', { name: 'General' }).tap()
 		await settings.locator('.deliver-sheet__footer').getByRole('button', { name: 'Delete Project' }).tap()
 		const confirm = page.getByRole('dialog', { name: 'Delete Project?' })
 		// Taken in: the focus goes back from where the confirmation took it
