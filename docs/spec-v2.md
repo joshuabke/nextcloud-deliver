@@ -269,6 +269,10 @@ Issues #48 and #13. Who can open a file still decides which Assets they see; wha
 172. As a Member or Reviewer, I want a CC button in the player that turns Captions on in one of their languages and off again, off until I pick one, so that they help where I want them and stay out of the picture otherwise.
 173. As a Member with Manage, I want Captions timed against the timeline's start timecode, as an editing application exports them, to line up with a Version that starts at that timecode, so that I need not shift them myself.
 
+### Poster Frames (#391)
+
+204. As a Member with Manage on a video Version, I want to make the Frame under the playhead its Poster Frame from the player's menu, and to reset it there, so that a cut that opens on black or on a slate shows a telling picture on its card, in lists, on its Project's tile and on Review Links, with or without ffmpeg on the server, and everyone sees the new one at once.
+
 ### Archived Projects (ADR 0024, #87)
 
 187. As a Member who may delete a Project, I want to archive it from its menu in the Project list or its settings, with the switch of story 186 for its files, and to unarchive it from there or from the Project itself, asked first and with its Review Links paused until I switch them on, so that a finished job leaves the list without losing its review and no client finds an old link open again unasked.

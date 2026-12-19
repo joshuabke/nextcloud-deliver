@@ -2483,6 +2483,58 @@ test.describe('Review view', () => {
 		}
 	})
 
+	test('a Manager makes the Frame under the playhead the Poster Frame, which the Asset card shows until it is reset (#391)', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-poster-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const { id } = (await created.json()).ocs.data
+		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()
+		const version = project.ocs.data.assets[0].versions[0].id
+		const poster = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}?format=json`)).json()).ocs.data.versions[0].poster
+		try {
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			// Nothing to reset yet: one button beside the Frame download, no menu
+			await expect(page.getByRole('button', { name: 'Poster Frame', exact: true })).toHaveCount(0)
+			await page.locator('.deliver-review__title').click()
+			for (let i = 0; i < 12; i++) {
+				await page.keyboard.press('ArrowRight')
+			}
+			await expect(page.locator('.deliver-player__timecode')).toContainText('00:00:00:12')
+			await page.getByRole('button', { name: 'Make the Frame the Poster Frame' }).click()
+			await expect(page.getByText('The Frame is the Poster Frame now', { exact: true })).toBeVisible()
+			await expect.poll(async () => (await poster())?.frame).toBe(12)
+			const taken = await api.get((await poster()).url)
+			expect([taken.status(), taken.headers()['content-type']]).toEqual([200, 'image/jpeg'])
+
+			// The card shows it in place of Nextcloud's preview, the picture at the clip's own size, as it is below 960 pixels
+			await page.goto(`/apps/deliver/projects/${id}`)
+			const still = page.locator('.deliver-card__still img')
+			await expect(still).toHaveAttribute('src', /\/media\/poster\?v=\d+$/)
+			await expect.poll(() => still.evaluate((element) => element.complete && element.naturalWidth)).toBe(320)
+
+			// Reset, Nextcloud's preview stands for the Version again
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await page.getByRole('button', { name: 'Poster Frame', exact: true }).click()
+			await expect(page.getByRole('menuitem', { name: 'Make the Frame the Poster Frame' })).toBeVisible()
+			await page.getByRole('menuitem', { name: 'Reset the Poster Frame' }).click()
+			await expect(page.getByText('The Poster Frame is reset', { exact: true })).toBeVisible()
+			expect(await poster()).toBeNull()
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(page.locator('.deliver-card')).toHaveCount(1)
+			await expect(page.locator('.deliver-card__still img[src*="/media/poster"]')).toHaveCount(0)
+		} finally {
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/deleted-projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('the Frame downloads at the original\'s size while the Proxy plays: cut by the server, else read from the original by this browser, else from the Proxy (story 192)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const admin = await playwright.request.newContext({ baseURL: URL, httpCredentials: { username: ADMIN, password: ADMIN_PASSWORD, send: 'always' }, extraHTTPHeaders: ocsHeaders })

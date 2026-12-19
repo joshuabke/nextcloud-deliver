@@ -68,6 +68,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setToldAt(?int $toldAt)
  * @method ?int getPassAt()
  * @method void setPassAt(?int $passAt)
+ * @method ?int getPosterFrame()
+ * @method void setPosterFrame(?int $posterFrame)
+ * @method ?int getPosterAt()
+ * @method void setPosterAt(?int $posterAt)
  * @method ?string getFailureTold()
  * @method void setFailureTold(?string $failureTold)
  * @method int getCreatedAt()
@@ -118,6 +122,10 @@ class Version extends Entity {
 	protected ?int $toldAt = null;
 	/** The modification time and size ("mtime:size") of the file its Managers were last told the derived media of failed, so that they hear once per content */
 	protected ?string $failureTold = null;
+	/** The Frame its Poster Frame was taken at, picked by a Member with Manage; null for none (#391) */
+	protected ?int $posterFrame = null;
+	/** When its Poster Frame was set, which the picture's URL carries; null for none */
+	protected ?int $posterAt = null;
 	/** Without ffmpeg: when its original was read or a browser's pass at it last reported, from which a browser has two minutes to bring what it makes (story 201) */
 	protected ?int $passAt = null;
 
@@ -143,5 +151,7 @@ class Version extends Entity {
 		$this->addType('createdAt', 'integer');
 		$this->addType('toldAt', 'integer');
 		$this->addType('passAt', 'integer');
+		$this->addType('posterFrame', 'integer');
+		$this->addType('posterAt', 'integer');
 	}
 }

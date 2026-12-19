@@ -9,6 +9,7 @@ use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCA\Deliver\Service\DerivedMedia;
 use OCA\Deliver\Service\FileLock;
+use OCA\Deliver\Service\Posters;
 use OCA\Deliver\Service\Reviewable;
 use OCA\Deliver\Service\StackService;
 use OCA\Files_Trashbin\Events\MoveToTrashEvent;
@@ -59,6 +60,7 @@ class FileEventsListener implements IEventListener {
 		private DerivedMedia $media,
 		private IUserSession $userSession,
 		private FileLock $fileLock,
+		private Posters $posters,
 	) {
 	}
 
@@ -110,6 +112,8 @@ class FileEventsListener implements IEventListener {
 			// Whoever writes it again delivers it now; a write without an account leaves the name as it was
 			$version->setDeliveredBy($this->actor() ?? $version->getDeliveredBy());
 			$this->stacks->overwritten($version, !$this->fileLock->inOwnScope());
+			// Its Poster Frame is a picture of what was there
+			$this->posters->remove($version);
 			$this->media->reread($version);
 			$this->media->readAudioNow($version);
 		}

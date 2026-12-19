@@ -259,6 +259,7 @@ onBeforeUnmount(() => props.contained || document.body.classList.remove('deliver
 								<MediaStill
 									:fileId="asset.fileId"
 									:scrubUrl="asset.scrubUrl"
+									:posterUrl="asset.posterUrl"
 									:fit="look === 'list' ? 'contain' : stillFit" />
 								<span v-if="look === 'grid'" class="deliver-landing__badge">{{ t('deliver', 'V{number}', { number: asset.number }) }}</span>
 							</span>

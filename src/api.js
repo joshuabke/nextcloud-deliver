@@ -271,6 +271,19 @@ export const giveScrub = (versionId, fileId) => axios.post(url(`/versions/${vers
 // A Proxy handed in is removed, so ffmpeg or a browser makes the next (ADR 0020)
 export const removeProxy = (versionId) => axios.delete(url(`/versions/${versionId}/proxy`)).then(data)
 export const giveCaptions = (versionId, fileId, language) => axios.post(url(`/versions/${versionId}/captions`), { fileId, language }).then(data)
+/**
+ * @param {number} versionId - a video Version
+ * @param {Blob} picture - the Frame as the browser took it
+ * @param {number} frame - which Frame it is
+ * @return {Promise<object>} the Version, with its `poster` (#391)
+ */
+export function setPoster(versionId, picture, frame) {
+	const form = new FormData()
+	form.append('file', picture, 'poster.jpg')
+	form.append('frame', String(frame))
+	return axios.post(url(`/versions/${versionId}/poster`), form).then(data)
+}
+export const removePoster = (versionId) => axios.delete(url(`/versions/${versionId}/poster`)).then(data)
 export const removeCaptions = (versionId, language) => axios.delete(url(`/versions/${versionId}/captions/${encodeURIComponent(language)}`)).then(data)
 export const markSeen = (versionId, at) => axios.post(url(`/versions/${versionId}/seen`), { at }).then(data)
 
