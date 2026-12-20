@@ -1,8 +1,8 @@
 # For Reviewers
 
-Deutsch: [Für Reviewer](../de/guide/for-reviewers.md)
-
 Someone sent you a Review Link to look at a video, a mix or a still and tell them what you think. This page shows how, in five steps. You need no account, only a browser, on a computer or a phone.
+
+Deutsch: [Für Reviewer](../de/guide/for-reviewers.md)
 
 ![A Review Link as a Reviewer sees it](../screenshots/link.png "What you see when you open a Review Link")
 
@@ -16,7 +16,7 @@ Someone sent you a Review Link to look at a video, a mix or a still and tell the
 1. Under **Who is reviewing?**, type your name, and your email address if you like.
 2. Click **Start reviewing**.
 
-- You now have your own **Personal Link**. With an email address, it comes by mail; you can also copy it from the menu under your initials (top right).
+- You now have your own **Personal Link**. With an email address, it comes by mail; you can also copy it from the menu under your initials in the top bar.
 - Keep the Personal Link to yourself: whoever opens it reviews under your name, on any device.
 
 ## 3. Watch and give feedback

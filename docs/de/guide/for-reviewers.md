@@ -1,8 +1,8 @@
 # Für Reviewer
 
-English: [For Reviewers](../../guide/for-reviewers.md)
+Jemand hat Ihnen einen Review-Link geschickt, damit Sie sich ein Video, einen Mix oder ein Standbild ansehen und Ihre Rückmeldung geben. Diese Seite zeigt in fünf Schritten, wie das geht. Sie brauchen kein Konto, nur einen Browser, am Computer oder auf dem Smartphone.
 
-Jemand hat Ihnen einen Review-Link geschickt, damit Sie sich ein Video, eine Mischung oder ein Standbild ansehen und Ihre Rückmeldung geben. Diese Seite zeigt in fünf Schritten, wie das geht. Sie brauchen kein Konto, nur einen Browser, am Computer oder auf dem Smartphone.
+English: [For Reviewers](../../guide/for-reviewers.md)
 
 ![Ein Review-Link aus Sicht eines Reviewers](../../screenshots/link.png "So sieht ein Review-Link für Sie aus")
 
@@ -16,7 +16,7 @@ Jemand hat Ihnen einen Review-Link geschickt, damit Sie sich ein Video, eine Mis
 1. Geben Sie unter **Wer reviewt?** Ihren Namen ein, auf Wunsch auch Ihre E-Mail-Adresse.
 2. Klicken Sie auf **Review beginnen**.
 
-- Damit haben Sie Ihren eigenen **Persönlichen Link**. Mit E-Mail-Adresse kommt er per Mail; Sie können ihn auch im Menü unter Ihren Initialen (oben rechts) kopieren.
+- Damit haben Sie Ihren eigenen **Persönlichen Link**. Mit E-Mail-Adresse kommt er per Mail; Sie können ihn auch im Menü unter Ihren Initialen in der oberen Leiste kopieren.
 - Behalten Sie den Persönlichen Link für sich: Wer ihn öffnet, prüft unter Ihrem Namen, auf jedem Gerät.
 
 ## 3. Ansehen und Feedback geben
@@ -24,7 +24,7 @@ Jemand hat Ihnen einen Review-Link geschickt, damit Sie sich ein Video, eine Mis
 | Was | So geht's |
 | --- | --- |
 | Abspielen oder anhalten | <kbd>Leertaste</kbd>, oder ins Bild klicken |
-| Einen Frame weiter | <kbd>←</kbd> / <kbd>→</kbd> |
+| Einen Frame zurück oder vor | <kbd>←</kbd> / <kbd>→</kbd> |
 | Den sichtbaren Frame kommentieren | <kbd>C</kbd>, oder in **Kommentar schreiben …** klicken |
 | Einen Abschnitt kommentieren (einen Bereich) | <kbd>I</kbd> am Anfang, <kbd>O</kbd> am Ende |
 | Aufs Bild zeichnen | <kbd>P</kbd>, oder der Stift |
