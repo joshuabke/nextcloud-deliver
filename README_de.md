@@ -83,12 +83,15 @@ Deliver läuft ohne ffmpeg und ohne Shell, also auch auf einer Managed Nextcloud
 
 ## Dokumentation
 
-Die Dokumentation ist auf Englisch:
+- [Erste Schritte](docs/de/guide/index.md): vom Projekt über Kommentare und Review-Links bis zur Abnahme
 
-- [Using Deliver](docs/manual.md): wie Deliver mit Dateien arbeitet, gelöschte und archivierte Projekte, das Smartphone, Audio, Vergleichen, Formatrahmen, interne Kommentare und Untertitel
+Die übrige Dokumentation ist auf Englisch:
+
+- [Using Deliver](docs/guide/index.md): wie Deliver mit Dateien arbeitet, gelöschte und archivierte Projekte, das Smartphone, Audio, Vergleichen, Formatrahmen, interne Kommentare und Untertitel
 - [Running Deliver](docs/admin.md): Anforderungen, die Erzeugung abgeleiteter Medien, Hardware-Encoder, Live-Updates, Mails an Reviewer, Fehlersuche, gehostete Nextcloud
 - [Developing Deliver](docs/development.md): die Entwicklungsinstanz, Tests, Pakete und Releases
 - [API](docs/api.md): die OCS-API und was Reviewer erreichen
+- [FAQ](docs/guide/faq.md): kurze Antworten auf die häufigsten Fragen
 - [Security](SECURITY.md): wie Sie eine Sicherheitslücke melden
 - [Glossar](CONTEXT.md), [Entscheidungen](docs/adr/) und die [Spezifikation](docs/spec-v2.md)
 - [Changelog](CHANGELOG.md)

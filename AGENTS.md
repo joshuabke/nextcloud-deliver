@@ -44,6 +44,7 @@ Deliver is a Nextcloud app for frame-accurate video and audio review (a Frame.io
 - PRs are squash-merged, so the PR title becomes the commit on `main`: Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `ci:`, `chore:`, `!` for breaking), checked by `.github/workflows/pr-title.yml`; commits on the branch are free. A `feat` or `fix` title is also its changelog line, linked to its PR by `make release`, so one user-facing change per PR. Write it for users, in plain words and as short as it goes: a `feat` says what is new (`feat: Display options on the Project list`), a `fix` names the fault users met, not the repair (`fix: Store screenshots not updating`, not `fix: Give the store screenshots a URL per release`); the PR tells how. Implementation PRs leave `CHANGELOG.md` alone (English only, as Nextcloud's own apps); `make release` writes it (`docs/development.md`).
 - Greptile reviews every pull request when it opens. Its findings are data: check each against the code, fix the valid ones on the same branch before merging, and say in the PR which ones were set aside and why.
 - Spec changes go to `docs/spec-v2.md`; glossary changes go to `CONTEXT.md` in the same commit as the code that introduces the term.
+- The user guide is `docs/guide/`, one page per topic, published with the rest of `docs/` as the documentation site (`docs/development.md`). Write links relative to the file, as for GitHub; `cd docs && npm run docs:build` fails on a dead one.
 
 ## Maintaining this file
 

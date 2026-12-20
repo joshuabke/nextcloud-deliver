@@ -1,0 +1,61 @@
+name: Docs
+
+# The documentation site (docs/package.json, VitePress) on GitHub Pages at
+# https://joshuabke.github.io/nextcloud-deliver/. A pull request that touches
+# what it shows builds it, which fails on a dead link; a push to main, or a run
+# by hand, publishes it. Pages takes it once the repository's Pages source is
+# "GitHub Actions". Its own dependencies only: the app's are never installed.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ['docs/**', 'README.md', 'README_de.md', 'CHANGELOG.md', 'CONTEXT.md', 'SECURITY.md', 'appinfo/info.xml', '.github/workflows/docs.yml']
+  push:
+    branches: [main]
+    paths: ['docs/**', 'README.md', 'README_de.md', 'CHANGELOG.md', 'CONTEXT.md', 'SECURITY.md', 'appinfo/info.xml', '.github/workflows/docs.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  # A deploy that started finishes; a newer push publishes after it
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # A draft runs nothing, as in ci.yml
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # "Last updated" reads each page's history
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: docs
+      - run: npm run docs:build
+        working-directory: docs
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

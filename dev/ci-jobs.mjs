@@ -63,7 +63,7 @@ const translations = (path) => {
 // The first rule that matches a path decides which instance jobs it needs;
 // null marks text, which needs no job at all, and a path no rule matches runs everything
 const rules = [
-	[/^(.*\.md|docs\/.*|LICENSE|\.gitignore|cliff\.toml|\.github\/ISSUE_TEMPLATE\/.*|\.github\/workflows\/(pr-title|release)\.yml|dev\/(release\.sh|screenshots\.mjs|e2e\.sh))$/, null],
+	[/^(.*\.md|docs\/.*|LICENSE|\.gitignore|cliff\.toml|\.github\/ISSUE_TEMPLATE\/.*|\.github\/workflows\/(pr-title|release|docs)\.yml|dev\/(release\.sh|screenshots\.mjs|e2e\.sh))$/, null],
 	[/^(\.github\/workflows\/ci\.yml|dev\/ci-jobs\.mjs)$/, INSTANCE],
 	[/^appinfo\/info\.xml$/, infoXml],
 	[/^l10n\/[^/]+\.json$/, translations],
