@@ -53,6 +53,9 @@ Kunden prüfen im Browser — ganz ohne Nextcloud-Konto:
 3. Optional: **Passwort**, **Ablaufdatum**, **Wasserzeichen** oder Download-Erlaubnis setzen.
 4. **Link kopieren** — oder im Tab **Reviewer** über **Reviewer einladen** einer Person direkt ihren eigenen **Persönlichen Link** per E-Mail senden.
 
+> [!TIP]
+> Für Ihre Kunden gibt es eine kurze Anleitung auf Deutsch: [Für Reviewer](./for-reviewers.md).
+
 Mehr zu Branding, Rechten und Aktivitätsprotokoll unter [Review Links](../../guide/review-links.md) (Englisch).
 
 ![Einstellungen eines Review-Links](../../screenshots/guide/link-settings.png "Review-Link-Einstellungen")

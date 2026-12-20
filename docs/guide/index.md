@@ -74,6 +74,7 @@ See [Review Links](./review-links.md) for Branding, permissions and activity tra
 | Understand file locks and browser Proxies | [Deliver and Files](./files.md) |
 | Manage team Access levels, Share and Approve rights | [Permissions & team access](./permissions.md) |
 | Customize client links, Branding and email Digests | [Review Links](./review-links.md) |
+| Send clients a one-page guide | [For Reviewers](./for-reviewers.md) |
 | Compare two Versions side by side, by wipe or A/B | [Comparing Versions](./compare.md) |
 | Navigate audio Waveforms | [Reviewing audio](./audio.md) |
 | Check quick answers to common questions | [FAQ](./faq.md) |

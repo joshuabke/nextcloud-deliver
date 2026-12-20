@@ -9,6 +9,9 @@ Share a Project — or selected Assets — with clients outside Nextcloud. Revie
 | **Review Link** | Sending one URL to a team or client group | Opens the link and enters their name (and optional email) once |
 | **Invite a Reviewer** | Sending one person direct access by email | Opens their **Personal Link** — already signed in on any device |
 
+> [!TIP]
+> Want to send clients a short guide? Share [For Reviewers](./for-reviewers.md) ([German](../de/guide/for-reviewers.md)).
+
 ## Creating and managing links
 
 You need the **Share** switch in the Project (available where Files allows resharing; see [Permissions and team access](./permissions.md)).

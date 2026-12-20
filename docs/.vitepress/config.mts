@@ -80,21 +80,26 @@ function glossaryItem(): DefaultTheme.SidebarItem {
 
 const adminItems = adminSidebar()
 
-const guide: DefaultTheme.SidebarItem[] = [
-	pageItem('Getting started', '/guide/', 'guide/index.md'),
-	pageItem('Reviewing & exporting', '/guide/reviewing', 'guide/reviewing.md'),
-	pageItem('Reviewing audio', '/guide/audio', 'guide/audio.md'),
-	pageItem('Comparing Versions', '/guide/compare', 'guide/compare.md'),
-	pageItem('Deliver and Files', '/guide/files', 'guide/files.md'),
-	pageItem('Permissions & team access', '/guide/permissions', 'guide/permissions.md'),
-	pageItem('Review Links', '/guide/review-links', 'guide/review-links.md'),
-	pageItem('Aspect ratio Guides', '/guide/guides', 'guide/guides.md'),
-	pageItem('Internal Comments', '/guide/internal-comments', 'guide/internal-comments.md'),
-	pageItem('Captions', '/guide/captions', 'guide/captions.md'),
-	pageItem('On a phone', '/guide/phone', 'guide/phone.md'),
-	pageItem('Deleting and archiving', '/guide/deleting', 'guide/deleting.md'),
-	pageItem('FAQ', '/guide/faq', 'guide/faq.md'),
-]
+// The guide in four groups, as help.frame.io does it; each page keeps its URL
+const page = (text: string, slug: string) => pageItem(text, '/guide/' + slug, 'guide/' + (slug || 'index') + '.md')
+const guidePages = {
+	start: [page('Getting started', ''), page('FAQ', 'faq')],
+	review: [
+		page('Reviewing & exporting', 'reviewing'),
+		page('Reviewing audio', 'audio'),
+		page('Comparing Versions', 'compare'),
+		page('Aspect ratio Guides', 'guides'),
+		page('Captions', 'captions'),
+		page('On a phone', 'phone'),
+	],
+	sharing: [
+		page('Review Links', 'review-links'),
+		page('For Reviewers', 'for-reviewers'),
+		page('Internal Comments', 'internal-comments'),
+		page('Permissions & team access', 'permissions'),
+	],
+	files: [page('Deliver and Files', 'files'), page('Deleting and archiving', 'deleting')],
+}
 
 const reference: DefaultTheme.SidebarItem[] = [
 	{ text: 'API', link: '/api' },
@@ -188,14 +193,26 @@ export default defineConfig({
 		sidebar: {
 			'/de/': [
 				pageItem('Einführung', '/de/', 'de/index.md'),
-				{ text: 'Deliver verwenden', items: [pageItem('Erste Schritte', '/de/guide/', 'de/guide/index.md')] },
-				{ text: englishOnly('Handbuch'), items: guide.slice(1) },
+				{
+					text: 'Einstieg',
+					items: [
+						pageItem('Erste Schritte', '/de/guide/', 'de/guide/index.md'),
+						pageItem('Für Reviewer', '/de/guide/for-reviewers', 'de/guide/for-reviewers.md'),
+						{ ...guidePages.start[1], text: englishOnly('FAQ') },
+					],
+				},
+				{ text: englishOnly('Review'), items: guidePages.review },
+				{ text: englishOnly('Teilen & Team'), items: guidePages.sharing.filter((item) => item.link !== '/guide/for-reviewers') },
+				{ text: englishOnly('Dateien & Projekte'), items: guidePages.files },
 				{ text: englishOnly('Deliver betreiben'), items: adminItems },
 				{ text: englishOnly('Referenz'), items: reference },
 			],
 			'/': [
 				pageItem('Introduction', '/', 'index.md'),
-				{ text: 'Using Deliver', items: guide },
+				{ text: 'Start', items: guidePages.start },
+				{ text: 'Review', items: guidePages.review },
+				{ text: 'Sharing & team', items: guidePages.sharing },
+				{ text: 'Files & projects', items: guidePages.files },
 				{ text: 'Running Deliver', items: adminItems },
 				{ text: 'Reference', items: reference },
 			],
