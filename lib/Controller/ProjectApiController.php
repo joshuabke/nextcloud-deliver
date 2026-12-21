@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Deliver\Controller;
 
+use OCA\Deliver\Service\Excerpts;
 use OCA\Deliver\Service\FileOperations;
 use OCA\Deliver\Service\InvalidRequestException;
 use OCA\Deliver\Service\ProjectMembers;
@@ -24,6 +25,7 @@ class ProjectApiController extends OCSController {
 		private ProjectService $service,
 		private ProjectMembers $members,
 		private FileOperations $files,
+		private Excerpts $excerpts,
 		private ?string $userId,
 	) {
 		parent::__construct($appName, $request);
@@ -223,7 +225,24 @@ class ProjectApiController extends OCSController {
 
 	#[NoAdminRequired]
 	public function version(int $id): Response {
-		return $this->guard(fn () => $this->service->versionContext((string)$this->userId, $id));
+		return $this->guard(fn () => $this->excerpts->context((string)$this->userId, $id));
+	}
+
+	/** Makes the Version an Excerpt of another Asset's Version, its Source (ADR 0026) */
+	#[NoAdminRequired]
+	public function source(int $id, int $versionId): Response {
+		return $this->guard(function () use ($id, $versionId) {
+			$this->excerpts->link((string)$this->userId, $id, $versionId);
+			return $this->excerpts->context((string)$this->userId, $id);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function removeSource(int $id): Response {
+		return $this->guard(function () use ($id) {
+			$this->excerpts->unlink((string)$this->userId, $id);
+			return $this->excerpts->context((string)$this->userId, $id);
+		});
 	}
 
 	#[NoAdminRequired]

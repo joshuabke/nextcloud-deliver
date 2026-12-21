@@ -30,14 +30,15 @@ class CommentApiController extends OCSController {
 		parent::__construct($appName, $request);
 	}
 
+	/** With `across`, also the Comments of its Source and Excerpts that show there (ADR 0026) */
 	#[NoAdminRequired]
-	public function index(int $versionId): Response {
-		return $this->onVersion($versionId, fn ($viewer, $version) => $this->service->list($viewer, $version));
+	public function index(int $versionId, bool $across = false): Response {
+		return $this->onVersion($versionId, fn ($viewer, $version) => $this->service->list($viewer, $version, $across));
 	}
 
 	#[NoAdminRequired]
-	public function changes(int $versionId, int $since = 0): Response {
-		return $this->onVersion($versionId, fn ($viewer, $version) => $this->service->changes($viewer, $version, $since));
+	public function changes(int $versionId, int $since = 0, bool $across = false): Response {
+		return $this->onVersion($versionId, fn ($viewer, $version) => $this->service->changes($viewer, $version, $since, $across));
 	}
 
 	#[NoAdminRequired]
@@ -79,10 +80,11 @@ class CommentApiController extends OCSController {
 		});
 	}
 
-	/** My reaction on a Comment, on or off (story 91) */
+	/** My reaction on a Comment, on or off (story 91), on the Version it is shown on: its own unless `versionId` names one that shows it across (ADR 0026) */
 	#[NoAdminRequired]
-	public function react(int $id, string $emoji, bool $on = true): Response {
-		return $this->onComment($id, fn ($viewer, $version) => $this->service->react($viewer, $version, $id, $emoji, $on));
+	public function react(int $id, string $emoji, bool $on = true, ?int $versionId = null): Response {
+		$action = fn ($viewer, $version) => $this->service->react($viewer, $version, $id, $emoji, $on);
+		return $versionId === null ? $this->onComment($id, $action) : $this->onVersion($versionId, $action);
 	}
 
 	/** Attaches the uploaded `file` to my Comment (story 92) */
@@ -91,9 +93,11 @@ class CommentApiController extends OCSController {
 		return $this->onComment($id, fn ($viewer, $version) => $this->service->attach($viewer, $version, $id, $this->request->getUploadedFile('file')), Http::STATUS_CREATED);
 	}
 
+	/** On the Asset of the Version it is shown on, its own unless `versionId` names one that shows it across (ADR 0026) */
 	#[NoAdminRequired]
-	public function resolve(int $id, bool $resolved): Response {
-		return $this->onComment($id, fn ($viewer, $version) => $this->service->setResolved($viewer, $version, $id, $resolved));
+	public function resolve(int $id, bool $resolved, ?int $versionId = null): Response {
+		$action = fn ($viewer, $version) => $this->service->setResolved($viewer, $version, $id, $resolved);
+		return $versionId === null ? $this->onComment($id, $action) : $this->onVersion($versionId, $action);
 	}
 
 	private function onVersion(int $versionId, callable $action, int $status = Http::STATUS_OK): Response {

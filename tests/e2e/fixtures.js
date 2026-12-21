@@ -20,6 +20,9 @@ export const CLIP_SCRUB = join(FIXTURES, 'clip-25fps-scrub.mp4')
 
 /** A WAV, which plays as it is, so it goes up without ffmpeg too */
 export const MIX = join(FIXTURES, 'mix.wav')
+/** A concert of ten seconds from 100 s of the session, and a piece of three seconds cut from it at 103 s, as Broadcast WAVs (ADR 0026) */
+export const CONCERT = join(FIXTURES, 'concert.wav')
+export const PIECE = join(FIXTURES, 'piece.wav')
 /** Six minutes of Opus, mono and low: long enough for the scrolling Waveform to zoom and scroll (story 180), yet tiny */
 export const LONG_MIX = join(FIXTURES, 'long-mix.webm')
 /** Five seconds of Ogg Opus, whose headers tell no length: without ffmpeg it comes with the Waveform */
@@ -66,6 +69,8 @@ export default function globalSetup() {
 	make(LONG, ['-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=25:duration=30', '-c:v', 'libvpx-vp9', '-b:v', '50k'])
 	make(CLIP_SCRUB, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', '200k', '-g', '25', '-f', 'mp4'])
 	make(MIX, ['-f', 'lavfi', '-i', 'sine=duration=1', '-f', 'wav'])
+	make(CONCERT, ['-f', 'lavfi', '-i', 'sine=duration=10', '-ar', '8000', '-ac', '1', '-write_bext', '1', '-metadata', 'time_reference=800000', '-f', 'wav'])
+	make(PIECE, ['-f', 'lavfi', '-i', 'sine=frequency=660:duration=3', '-ar', '8000', '-ac', '1', '-write_bext', '1', '-metadata', 'time_reference=824000', '-f', 'wav'])
 	make(LONG_MIX, ['-f', 'lavfi', '-i', "aevalsrc=exprs='sin(2*PI*220*t)*(0.1+0.9*abs(sin(2*PI*t/7)))':s=8000:d=360", '-c:a', 'libopus', '-b:a', '6k', '-f', 'webm'])
 	make(TAKE, ['-f', 'lavfi', '-i', 'sine=duration=5', '-c:a', 'libopus', '-b:a', '12k', '-f', 'ogg'])
 	make(MIX_A, ['-f', 'lavfi', '-i', "aevalsrc=exprs='sin(2*PI*330*t)*(0.2+0.8*abs(sin(2*PI*t/10)))':s=16000:d=20", '-c:a', 'libopus', '-b:a', '12k', '-f', 'webm'])

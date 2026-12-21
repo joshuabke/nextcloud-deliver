@@ -19,13 +19,15 @@ const byWriting = (a, b) => a.createdAt - b.createdAt || a.id - b.id
  * The numbers count only the Comments everyone on the Version sees, so the
  * #4 a Member names in a Reply is the Reviewer's #4 too (#409). An Internal
  * Comment (story 196) has none: its lock and "Internal" mark it, and a
- * number of its own would be a second count to tell apart.
+ * number of its own would be a second count to tell apart. Nor has one of
+ * the Version's Source or Excerpts shown here (ADR 0026), which names where
+ * it is from instead.
  *
- * @param {Array<{id: number, createdAt: number, internal?: boolean}>} threads - top-level Comments
+ * @param {Array<{id: number, createdAt: number, internal?: boolean, from?: ?object}>} threads - top-level Comments
  * @return {Map<number, number>} Comment id → its place among those not internal, in the order they were written, as the list, the cards and the record number them
  */
 export function numbersOf(threads) {
-	return new Map(threads.filter((thread) => thread.internal !== true).sort(byWriting).map((thread, index) => [thread.id, index + 1]))
+	return new Map(threads.filter((thread) => thread.internal !== true && !thread.from).sort(byWriting).map((thread, index) => [thread.id, index + 1]))
 }
 
 /**

@@ -40,7 +40,8 @@ const number = computed(() => store.numbers.get(props.comment.id) ?? null)
 const index = computed(() => props.siblings?.findIndex((each) => each.id === props.comment.id) ?? -1)
 /** Its text, mentions by name as the list shows them */
 const body = computed(() => splitMentions(props.comment.body, props.comment.mentions ?? {}).map((piece) => piece.text).join(''))
-const canReply = computed(() => store.canComment === true && store.me?.type !== 'unnamed')
+/** On a Comment of the Source or an Excerpt, as its own Version lets this Member (ADR 0026) */
+const canReply = computed(() => store.rightsOf(props.comment).reply)
 /** Where the focus was, to have it back when the card goes */
 const before = document.activeElement
 /** Reply hands the focus on to the Reply field: given back to the Comment field, it would make the list step aside on a phone, the Reply field with it (#284) */
