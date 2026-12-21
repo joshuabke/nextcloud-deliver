@@ -287,12 +287,13 @@ let dragging = false
 /** The Frame a press on the bar came down on */
 let pressedAt = null
 
-/** The timeline counts on A's clock */
+/** The timeline counts on A's clock; a seek onto the last Frame can land on the very end, which is still that Frame */
 function onTimeUpdate() {
 	if (dragging) {
 		return
 	}
-	frame.value = timeToFrame(videoA.value.currentTime, props.a.fps)
+	const at = timeToFrame(videoA.value.currentTime, props.a.fps)
+	frame.value = durationFrames.value ? Math.min(at, lastFrame.value) : at
 }
 
 /**
@@ -345,8 +346,15 @@ function wrap(target) {
 	play()
 }
 
-/** A plays out: a loop over the whole goes round again, otherwise both stop */
+/**
+ * A plays out: a loop over the whole goes round again, otherwise both stop. A seek onto the last Frame may land on
+ * the very end and end it too, paused or while J walks back: that leaves both as they are, or pause() would seek
+ * there again, end it again, and so on, and J could never start from the end
+ */
 function onEnded() {
+	if (!playing.value || reverse !== null) {
+		return
+	}
 	if (loopsWhole.value) {
 		wrap(0)
 	} else {
