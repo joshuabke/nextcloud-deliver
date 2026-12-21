@@ -260,6 +260,51 @@ class ExcerptTest extends TestCase {
 		return $this->roots[array_search($context['project']['id'], $this->projects, true)];
 	}
 
+	public function testRepliesAndReactionsAcrossFollowTheVersionShown(): void {
+		$note = $this->comment($this->concert, 3500, 'the second note is late');
+		$this->link($this->piece, $this->concert);
+		// A second Version of the concert closes the first for Comments: its Project keeps Comments on older Versions off
+		$newer = $this->deliver('concert again', 10, 100.0, $this->rootOf($this->concert));
+		$asset = $this->nc->ocs('GET', "/versions/{$this->concert}")['data']['asset']['id'];
+		$stacked = $this->nc->ocs('POST', "/versions/$newer/stack", ['assetId' => $asset]);
+		self::assertSame(200, $stacked['status'], json_encode($stacked['data']));
+		$reply = fn (int $at, ?NextcloudClient $as = null) => ($as ?? $this->nc)->ocs('POST', "/versions/$at/comments", ['inFrame' => null, 'body' => 'cut at the breath', 'parentId' => $note['id']]);
+		$react = fn (?int $at, ?NextcloudClient $as = null) => ($as ?? $this->nc)->ocs('PUT', "/comments/{$note['id']}/reactions", ['emoji' => '👍', 'on' => true] + ($at === null ? [] : ['versionId' => $at]));
+		self::assertSame(409, $reply($this->concert)['status'], 'on its own Version, as today: closed');
+		self::assertSame(409, $react(null)['status']);
+
+		// Whoever may comment on the piece answers what it shows, however old its Version (Q12)
+		self::assertTrue($this->shown($this->piece)[$note['id']]['from']['canReply']);
+		$answer = $reply($this->piece);
+		self::assertSame(201, $answer['status'], json_encode($answer['data']));
+		$written = $answer['data'];
+		self::assertSame([$this->concert, $note['id'], 500, $this->concert], [$written['versionId'], $written['parentId'], $written['inFrame'], $written['from']['versionId']], 'into the concert\'s thread, answered as the piece shows it');
+		self::assertArrayHasKey($written['id'], $this->shown($this->concert, false), 'the concert has it as its own');
+		$reacted = $react($this->piece);
+		self::assertSame(200, $reacted['status'], json_encode($reacted['data']));
+		self::assertSame([['👍'], $this->concert, 500], [array_column($reacted['data']['reactions'], 'emoji'), $reacted['data']['from']['versionId'], $reacted['data']['inFrame']]);
+
+		// Only where the Version named shows it, to a Member who opens both
+		$loose = $this->deliver('loose piece', 2, 200.0, $this->rootOf($this->piece));
+		self::assertSame([404, 404], [$reply($loose)['status'], $react($loose)['status']], 'not linked');
+		[$user, $reader] = $this->reader();
+		$this->share($this->rootOf($this->piece), $user);
+		self::assertSame([404, 404], [$reply($this->piece, $reader)['status'], $react($this->piece, $reader)['status']], 'the concert out of their reach');
+		$this->share($this->rootOf($this->concert), $user);
+		self::assertSame(201, $reply($this->piece, $reader)['status'], 'once they open it, as any Member who comments on the piece');
+		$link = $this->nc->ocs('POST', '/projects/' . $this->nc->ocs('GET', "/versions/{$this->piece}")['data']['project']['id'] . '/links');
+		self::assertSame(201, $link['status'], json_encode($link['data']));
+		$reviewer = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['data']['token']);
+		$reviewer->call('POST', '/api/reviewer', ['name' => 'Mara']);
+		self::assertSame(404, $reviewer->call('POST', "/api/versions/{$this->piece}/comments", ['inFrame' => null, 'body' => 'me too', 'parentId' => $note['id']])['status'], 'never on a Review Link');
+
+		// An Archived Project on the other side only reads
+		$concertProject = $this->nc->ocs('GET', "/versions/{$this->concert}")['data']['project']['id'];
+		self::assertSame(200, $this->nc->ocs('POST', "/projects/$concertProject/archive", ['trashFiles' => false])['status']);
+		self::assertFalse($this->shown($this->piece)[$note['id']]['from']['canReply']);
+		self::assertSame([403, 403], [$reply($this->piece)['status'], $react($this->piece)['status']]);
+	}
+
 	public function testOnlyThoseWhoOpenTheOtherSideSeeAcrossAndOnlyManageLinks(): void {
 		$note = $this->comment($this->concert, 3500, 'the second note is late');
 		$pieceNote = $this->comment($this->piece, 1000, 'the hall hum is back');
