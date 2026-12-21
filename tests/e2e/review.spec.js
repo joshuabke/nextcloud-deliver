@@ -4742,8 +4742,8 @@ test.describe('Menus on a phone', () => {
 		// The pencil sits in the middle of its circle, not at its top
 		const [circle, glyph] = await sheet.locator('.deliver-menu-sheet__pencil').evaluate((button) => [button, button.querySelector('svg')].map((each) => each.getBoundingClientRect()).map((box) => box.y + box.height / 2))
 		expect(Math.abs(circle - glyph)).toBeLessThanOrEqual(1)
-		// Upright Share is in the menu too, ahead of the steps
-		expect(await labels(sheet)).toEqual(['Share', 'Print Review Record', 'Previous Asset', 'Next Asset', 'New Version'])
+		// Upright Share is in the menu too, ahead of the steps; linking a Source comes last, as the menu beside the Version picker does on a desktop (ADR 0026)
+		expect(await labels(sheet)).toEqual(['Share', 'Print Review Record', 'Previous Asset', 'Next Asset', 'New Version', 'Excerpt of another Asset…'])
 		// Turned sideways the sheet goes, and turned upright again it stays closed until ⋯ is tapped
 		await page.setViewportSize({ width: UPRIGHT.height, height: UPRIGHT.width })
 		await expect(sheet).toHaveCount(0)
