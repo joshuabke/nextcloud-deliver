@@ -198,8 +198,8 @@ class ExcerptTest extends TestCase {
 
 		$csv = fn (string $query = '') => $this->nc->request('GET', "/index.php/apps/deliver/versions/{$this->piece}/export/csv$query")['body'];
 		$rows = array_map(static fn (string $line) => str_getcsv($line, ',', '"', ''), explode("\n", trim($csv())));
-		self::assertSame('from', $rows[0][8]);
-		self::assertSame(['500', 'the second note is late', 'yes', 'concert v1'], [$rows[1][0], $rows[1][5], $rows[1][7], $rows[1][8]]);
+		self::assertSame(['500', 'From concert v1 – the second note is late', 'yes'], [$rows[1][0], $rows[1][5], $rows[1][7]], 'at its place here, saying where it is from');
+		self::assertStringContainsString('From concert v1 – admin: the second note is late', $this->nc->request('GET', "/index.php/apps/deliver/versions/{$this->piece}/export/edl")['body']);
 		self::assertStringNotContainsString('the second note is late', $csv('?unresolvedOnly=1'), 'resolved on the piece');
 		$edl = $this->nc->request('GET', "/index.php/apps/deliver/versions/{$this->concert}/export/edl?unresolvedOnly=1")['body'];
 		self::assertStringContainsString('the second note is late', $edl, 'open on the concert');

@@ -13,6 +13,7 @@ import { errorMessage, getVersion, listComments } from '../api.js'
 import { useRecordStills } from '../composables/recordStills.js'
 import { dayAndTime } from '../lib/day.js'
 import { shapePath } from '../lib/drawing.js'
+import { clipped } from '../lib/excerpts.js'
 import { n, t } from '../lib/l10n.js'
 import { splitMentions } from '../lib/mentions.js'
 import { pictureSource, placeOf, recordClock, recordThreads, stillFrames, stripReason } from '../lib/reviewRecord.js'
@@ -39,7 +40,8 @@ onBeforeUnmount(() => {
 const version = computed(() => context.value?.versions.find((each) => each.id === props.id) ?? null)
 const projectName = computed(() => context.value?.project.none ? t('deliver', 'No Project') : context.value?.project.name)
 const clock = computed(() => version.value && recordClock(version.value, context.value.project.fps ?? { num: 25, den: 1 }))
-const threads = computed(() => recordThreads(comments.value, overwrittenAt.value))
+/** The Comments of its Source or Excerpts shown on it go in too, cut to its ends (ADR 0026) */
+const threads = computed(() => recordThreads(comments.value.map((comment) => clipped(comment, version.value?.durationFrames ?? null)), overwrittenAt.value))
 const resolved = computed(() => threads.value.filter((thread) => thread.resolved).length)
 const source = computed(() => version.value && pictureSource(version.value))
 const fromStrip = computed(() => version.value && stripReason(version.value, source.value))
@@ -59,7 +61,7 @@ watch(() => props.id, async (id) => {
 		overwrittenAt.value = answer.overwrittenAt ?? null
 		approvals.value = [...answer.approvals].sort((a, b) => a.updatedAt - b.updatedAt)
 		const shown = loaded.versions.find((each) => each.id === id)
-		take(pictureSource(shown), stillFrames(recordThreads(answer.comments)), shown.fps)
+		take(pictureSource(shown), stillFrames(recordThreads(answer.comments.map((comment) => clipped(comment, shown.durationFrames ?? null)))), shown.fps)
 	} catch (e) {
 		error.value = errorMessage(e)
 	}
@@ -231,6 +233,7 @@ function print() {
 									{{ t('deliver', 'Internal') }}
 								</span>
 								<span v-if="thread.resolved" class="deliver-record__resolved">{{ t('deliver', 'Resolved') }}</span>
+								<span v-if="thread.from" class="deliver-record__from">{{ t('deliver', 'From {name}', { name: `${thread.from.assetName} v${thread.from.number}` }) }}</span>
 							</p>
 							<p class="deliver-record__by">
 								{{ authorOf(thread) }} · {{ dayAndTime(thread.createdAt) }}
@@ -412,6 +415,10 @@ function print() {
 
 .deliver-record__place {
 	font-variant-numeric: tabular-nums;
+}
+
+.deliver-record__from {
+	color: #555;
 }
 
 .deliver-record__resolved {

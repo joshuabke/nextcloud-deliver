@@ -9,10 +9,12 @@ import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import penIcon from '@mdi/svg/svg/draw.svg?raw'
 import reactIcon from '@mdi/svg/svg/emoticon-plus-outline.svg?raw'
 import fileIcon from '@mdi/svg/svg/file-outline.svg?raw'
+import fromIcon from '@mdi/svg/svg/link-variant.svg?raw'
 import internalIcon from '@mdi/svg/svg/lock-outline.svg?raw'
 import { formatFileSize } from '@nextcloud/files'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
+import { routerKey } from 'vue-router'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -72,12 +74,28 @@ const fresh = computed(() => store.now - props.comment.createdAt < FRESH)
 /** Written before the file was overwritten, so perhaps about another picture (ADR 0018); a Comment of the same second counts, as timestamps count whole seconds */
 const beforeOverwrite = computed(() => store.overwrittenAt !== null && props.comment.createdAt <= store.overwrittenAt)
 const overwriteDay = computed(() => day(store.overwrittenAt ?? 0))
-const canReply = computed(() => !props.isReply && store.canComment === true && store.me?.type !== 'unnamed')
+/** On a Comment of the Source or an Excerpt shown here, what its own Version lets this Member do (ADR 0026) */
+const rights = computed(() => store.rightsOf(props.comment))
+const canReply = computed(() => !props.isReply && rights.value.reply)
 /** A Member needs Comment to edit or delete their own Comments (ADR 0016), also on a Version closed for new ones; a Reviewer edits where their link lets them comment and always deletes */
-const canEdit = computed(() => mine.value && store.canEditOwn)
-const canDelete = computed(() => (mine.value && store.canDeleteOwn) || store.manages)
+const canEdit = computed(() => mine.value && rights.value.editOwn)
+const canDelete = computed(() => (mine.value && rights.value.deleteOwn) || rights.value.deleteAny)
 /** Reactions need a name to put on them, like Comments (story 91) */
-const canReact = computed(() => store.canComment === true && store.me?.type !== 'unnamed')
+const canReact = computed(() => rights.value.reply)
+
+/** Only the Member app has a router; a Comment from the other side never shows on a Review Link (ADR 0026) */
+const router = inject(routerKey, null)
+/**
+ * @param {{versionId: number, assetName: string, number: number}} ref - another Asset's Version
+ * @return {string} its name, as the hints write it
+ */
+const named = (ref) => `${ref.assetName} v${ref.number}`
+const fromUrl = computed(() => props.comment.from ? commentLink(window.location.href, props.comment.from.versionId, props.comment.id) : null)
+
+/** Opens the Comment at its own Version */
+function openFrom() {
+	router.push({ path: `/versions/${props.comment.from.versionId}`, query: { comment: props.comment.id } })
+}
 
 /** On a phone the ⋯ opens a sheet from below (#343) */
 const isMobile = useIsMobile()
@@ -244,6 +262,23 @@ function saveReply() {
 					</NcActionButton>
 				</NcActions>
 			</div>
+
+			<!-- From the Source or an Excerpt of this Version: where it belongs, which opens it there (ADR 0026) -->
+			<a
+				v-if="comment.from && !isReply"
+				class="deliver-comment__from"
+				:href="fromUrl"
+				@click.prevent="openFrom">
+				<NcIconSvgWrapper :svg="fromIcon" :size="14" inline />
+				{{ t('deliver', 'From {name}', { name: named(comment.from) }) }}
+			</a>
+			<span
+				v-for="other in (isReply ? [] : comment.resolvedIn ?? [])"
+				:key="other.assetId"
+				class="deliver-comment__resolved-in">
+				<NcIconSvgWrapper :svg="resolvedIcon" :size="14" inline />
+				{{ t('deliver', 'Resolved in {name}', { name: named(other) }) }}
+			</span>
 
 			<span
 				v-if="beforeOverwrite && !isReply"
@@ -523,6 +558,26 @@ function saveReply() {
 }
 
 .deliver-comment__resolve--done {
+	color: var(--color-success);
+}
+
+.deliver-comment__from,
+.deliver-comment__resolved-in {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	color: var(--color-text-maxcontrast);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.deliver-comment__from:hover {
+	color: var(--color-main-text);
+	text-decoration: underline;
+}
+
+.deliver-comment__resolved-in :deep(.icon-vue) {
 	color: var(--color-success);
 }
 

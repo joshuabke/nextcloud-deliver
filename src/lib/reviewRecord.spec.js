@@ -48,6 +48,12 @@ describe('recordThreads', () => {
 		expect(numbersOf(member)).toEqual(numbersOf(reviewer))
 		expect(recordThreads(member).map((thread) => [thread.id, thread.number ?? null])).toEqual([[1, 1], [2, null], [3, 2], [4, null], [5, 3]])
 	})
+
+	it('leaves the Comments of a Source or an Excerpt shown across unnumbered, so the Version\'s own keep their numbers (ADR 0026)', () => {
+		const own = [comment(1, 0, 10), comment(3, 0, 30)]
+		const shown = [...own, comment(2, 0, 20, { from: { versionId: 9 } })]
+		expect(numbersOf(shown)).toEqual(numbersOf(own))
+	})
 })
 
 describe('places', () => {

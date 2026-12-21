@@ -56,6 +56,20 @@ class ExportTest extends TestCase {
 		self::assertSame([50], array_column(self::markers(true, true, true), 'in'), 'with unresolved only');
 	}
 
+	public function testCommentsOfTheOtherSideAreClippedAndSayWhereTheyAreFrom(): void {
+		$from = ['versionId' => 7, 'assetId' => 3, 'assetName' => 'Concert', 'number' => 2];
+		$comments = ExportService::clipped([
+			['id' => 1, 'parentId' => null, 'inFrame' => -40, 'outFrame' => 30, 'author' => ['name' => 'Mara'], 'body' => 'breath', 'resolved' => false, 'internal' => false, 'from' => $from],
+			['id' => 2, 'parentId' => null, 'inFrame' => 240, 'outFrame' => 400, 'author' => ['name' => 'Mara'], 'body' => 'tail', 'resolved' => false, 'internal' => false, 'from' => $from],
+			['id' => 3, 'parentId' => null, 'inFrame' => -5, 'outFrame' => null, 'author' => ['name' => 'Jo'], 'body' => 'own', 'resolved' => false, 'internal' => false, 'from' => null],
+		], 250);
+		self::assertSame([[0, 30], [240, 249], [-5, null]], array_map(static fn (array $comment) => [$comment['inFrame'], $comment['outFrame']], $comments), 'only the other side\'s, to the Version\'s ends');
+		$markers = ExportService::markers($comments, false, false);
+		self::assertSame('From Concert v2 – Mara: breath', ExportService::note($markers[1]));
+		self::assertSame('Jo: own', ExportService::note($markers[0]));
+		self::assertStringContainsString('From Concert v2 – tail', ExportService::csv(self::CLIP, $markers));
+	}
+
 	public function testEdlCarriesResolveMarkers(): void {
 		$edl = ExportService::edl(self::CLIP, self::markers());
 		self::assertStringStartsWith("TITLE: cut v3\r\nFCM: NON-DROP FRAME\r\n", $edl);

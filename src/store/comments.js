@@ -12,6 +12,7 @@ import {
 	updateComment,
 } from '../api.js'
 import { filterComments, NO_FILTER } from '../lib/commentFilter.js'
+import { asShown, clipped, replyAsShown, rightsOn } from '../lib/excerpts.js'
 import { aboutWholeAsset, mergeComments } from '../lib/merge.js'
 import { numbersOf } from '../lib/reviewRecord.js'
 
@@ -52,6 +53,8 @@ export const useCommentsStore = defineStore('comments', {
 		replies: {},
 		/** The Comment whose Reply field the list opens and focuses next: Reply on a circle's card (#273) */
 		replyTo: null,
+		/** The Version's length in Frames, null while unknown: the Comments of its Source or Excerpts are cut to it (ADR 0026) */
+		durationFrames: null,
 		/** Who approved or requested changes: [{ author, status, updatedAt }] */
 		approvals: [],
 		/** What one person may attach on this Version in all, in bytes, as the server says (story 92) */
@@ -72,9 +75,14 @@ export const useCommentsStore = defineStore('comments', {
 		threads: (state) => state.comments
 			.filter((comment) => comment.parentId === null)
 			.map((comment) => ({
-				...comment,
+				...clipped(comment, state.durationFrames),
 				replies: state.comments.filter((reply) => reply.parentId === comment.id),
 			})),
+		/**
+		 * @param {object} state - the store state
+		 * @return {function(object): {reply: boolean, editOwn: boolean, deleteOwn: boolean, deleteAny: boolean}} what this person may do with a Comment, one of the other side by what its own Version lets them (ADR 0026)
+		 */
+		rightsOf: (state) => (comment) => rightsOn(comment, state),
 		/**
 		 * @return {Array<object>} the threads with a Frame, which the timeline and the Waveform show; those about the whole Asset have no place there (#398)
 		 */
@@ -190,11 +198,14 @@ export const useCommentsStore = defineStore('comments', {
 		 * @return {Promise<object>} the Comment as it ended up
 		 */
 		async add({ inFrame, outFrame = null, body, parentId = null, annotation = null, files = [], internal = false }) {
-			let comment = await createComment(this.versionId, { inFrame, outFrame, body, parentId, annotation, internal })
+			// A Reply to a Comment of the Source or an Excerpt goes to its own Version, into its one thread (ADR 0026)
+			const parent = parentId === null ? null : this.comments.find((each) => each.id === parentId)
+			let comment = await createComment(parent?.from?.versionId ?? this.versionId, { inFrame, outFrame, body, parentId, annotation, internal })
+			comment = parent ? replyAsShown(comment, parent) : comment
 			this.comments = mergeComments(this.comments, [comment], null)
 			for (const file of files) {
 				try {
-					comment = await attachFile(comment.id, file)
+					comment = this.shown(await attachFile(comment.id, file))
 				} catch (e) {
 					// The Comment stands; sending again would post it twice
 					e.commentPosted = true
@@ -206,7 +217,14 @@ export const useCommentsStore = defineStore('comments', {
 			return comment
 		},
 		async edit(id, body) {
-			this.comments = mergeComments(this.comments, [await updateComment(id, body)], null)
+			this.comments = mergeComments(this.comments, [this.shown(await updateComment(id, body))], null)
+		},
+		/**
+		 * @param {object} answer - a Comment as the server answered about it
+		 * @return {object} the same as this Version shows it (asShown)
+		 */
+		shown(answer) {
+			return asShown(answer, this.comments.find((each) => each.id === answer.id))
 		},
 		async remove(id) {
 			await deleteComment(id)
@@ -214,16 +232,17 @@ export const useCommentsStore = defineStore('comments', {
 			this.comments = this.comments.filter((comment) => !gone.has(comment.id))
 		},
 		async react(id, emoji, on) {
-			this.comments = mergeComments(this.comments, [await reactComment(id, emoji, on)], null)
+			this.comments = mergeComments(this.comments, [this.shown(await reactComment(id, emoji, on))], null)
 		},
 		/**
-		 * A Comment resolved lets go of the selection, so its Drawing leaves the picture and the open ones stand out again
+		 * A Comment resolved lets go of the selection, so its Drawing leaves the picture and the open ones stand out again.
+		 * It is resolved on this Version's Asset, also one of the Source or an Excerpt shown here (ADR 0026)
 		 *
 		 * @param {number} id - the Comment
 		 * @param {boolean} resolved - whether it is resolved now
 		 */
 		async setResolved(id, resolved) {
-			this.comments = mergeComments(this.comments, [await resolveComment(id, resolved)], null)
+			this.comments = mergeComments(this.comments, [this.shown(await resolveComment(id, resolved, this.versionId))], null)
 			if (resolved && this.selected === id) {
 				this.selected = null
 			}

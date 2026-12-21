@@ -394,7 +394,7 @@ class ExportService {
 	/** One row per Comment, Replies in one column (story 69); one about the whole Asset has no Frames or timecodes */
 	public static function csv(array $clip, array $markers): string {
 		$handle = fopen('php://temp', 'r+');
-		fputcsv($handle, ['frame_in', 'frame_out', 'timecode_in', 'timecode_out', 'author', 'comment', 'replies', 'resolved', 'from'], ',', '"', '');
+		fputcsv($handle, ['frame_in', 'frame_out', 'timecode_in', 'timecode_out', 'author', 'comment', 'replies', 'resolved'], ',', '"', '');
 		foreach ($markers as $marker) {
 			fputcsv($handle, [
 				$marker['in'] ?? '',
@@ -402,10 +402,9 @@ class ExportService {
 				$marker['in'] === null ? '' : self::tc($clip, $marker['in']),
 				$marker['out'] === null ? '' : self::tc($clip, $marker['out']),
 				self::cell($marker['author']),
-				self::cell($marker['body']),
+				self::cell((($marker['from'] ?? null) === null ? '' : 'From ' . $marker['from'] . ' – ') . $marker['body']),
 				self::cell(implode("\n", array_map(static fn (array $reply) => $reply['author'] . ': ' . $reply['body'], $marker['replies']))),
 				$marker['resolved'] ? 'yes' : 'no',
-				self::cell((string)($marker['from'] ?? '')),
 			], ',', '"', '');
 		}
 		rewind($handle);

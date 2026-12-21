@@ -114,6 +114,9 @@ export const getVersion = (id) => axios.get(url(`/versions/${id}`)).then(data)
 export const updateVersion = (id, fields) => axios.put(url(`/versions/${id}`), fields).then(data)
 export const stackVersion = (id, assetId, number = null) => axios.post(url(`/versions/${id}/stack`), { assetId, number }).then(data)
 export const unstackVersion = (id) => axios.post(url(`/versions/${id}/unstack`)).then(data)
+// Makes a Version an Excerpt of another Asset's Version, or no longer (ADR 0026); both answer as getVersion
+export const setSource = (id, versionId) => axios.put(url(`/versions/${id}/source`), { versionId }).then(data)
+export const removeSource = (id) => axios.delete(url(`/versions/${id}/source`)).then(data)
 export const regenerateVersion = (id) => axios.post(url(`/versions/${id}/regenerate`)).then(data)
 
 export const getAssetForFile = (fileId) => axios.get(url(`/files/${fileId}/asset`)).then(data)
@@ -136,8 +139,9 @@ export const disableAsset = (id) => axios.delete(url(`/assets/${id}`))
  */
 export const deleteAsset = (id) => axios.delete(url(`/assets/${id}/files`))
 
-export const listComments = (versionId) => axios.get(url(`/versions/${versionId}/comments`)).then(data)
-export const commentChanges = (versionId, since) => axios.get(url(`/versions/${versionId}/changes?since=${since}`)).then(data)
+// With the Comments of its Source and Excerpts where they overlap, for a Member (ADR 0026); a Review Link has its own alone
+export const listComments = (versionId) => axios.get(url(`/versions/${versionId}/comments?across=1`)).then(data)
+export const commentChanges = (versionId, since) => axios.get(url(`/versions/${versionId}/changes?since=${since}&across=1`)).then(data)
 export const createComment = (versionId, fields) => axios.post(url(`/versions/${versionId}/comments`), fields).then(data)
 export const updateComment = (id, body) => axios.put(url(`/comments/${id}`), { body }).then(data)
 export const deleteComment = (id) => axios.delete(url(`/comments/${id}`))
@@ -163,7 +167,8 @@ export function attachmentUrl(id) {
 		: publicBase.replace(/\/api$/, '') + `/attachments/${id}`
 }
 
-export const resolveComment = (id, resolved) => axios.put(url(`/comments/${id}/resolved`), { resolved }).then(data)
+// On the Asset of the Version it is shown on (ADR 0026)
+export const resolveComment = (id, resolved, versionId) => axios.put(url(`/comments/${id}/resolved`), { resolved, versionId }).then(data)
 export const decideVersion = (versionId, status) => axios.put(url(`/versions/${versionId}/approval`), { status }).then(data)
 /**
  * Hands in a Waveform this browser decoded (ADR 0021)
