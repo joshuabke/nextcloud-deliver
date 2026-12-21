@@ -436,10 +436,6 @@ function saveReply() {
 	box-shadow: inset 3px 0 0 var(--color-primary-element);
 }
 
-.deliver-comment--resolved:not(.deliver-comment--reply) {
-	opacity: 0.6;
-}
-
 /* A Reply hangs under its parent, behind a line */
 .deliver-comment--reply {
 	padding: var(--default-grid-baseline) 0 var(--default-grid-baseline) calc(3 * var(--default-grid-baseline));
@@ -448,7 +444,6 @@ function saveReply() {
 	border-radius: 0;
 	background: none;
 	box-shadow: none;
-	opacity: 1;
 }
 
 .deliver-comment__avatar {
@@ -522,8 +517,9 @@ function saveReply() {
 	font-weight: bold;
 }
 
+/* A resolved Comment stays as it is, its tick green; --color-success is the tint behind success notes, too dark for a mark */
 .deliver-comment__resolve--done {
-	color: var(--color-success);
+	color: var(--color-success-text);
 }
 
 .deliver-comment__anchor {
