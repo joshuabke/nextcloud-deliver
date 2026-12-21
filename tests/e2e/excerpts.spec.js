@@ -120,6 +120,67 @@ test.describe('Excerpts', () => {
 			await api.dispose()
 		}
 	})
+
+	test('whoever may comment on a piece replies and reacts to its concert\'s Comments, also on an older Version of the concert (ADR 0026)', async ({ playwright }) => {
+		test.setTimeout(180000)
+		await testUser(playwright)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-excerpt-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		for (const [file, path] of [['concert.wav', CONCERT], ['piece.wav', PIECE]]) {
+			expect((await api.fetch(`${dav}/${file}`, { method: 'PUT', data: readFileSync(path) })).status()).toBe(201)
+		}
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav) } })).json()).ocs.data
+		const worker = () => execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+		worker()
+		const browser = await chromium.connectOverCDP(CDP)
+		try {
+			const assets = async () => (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets
+			const first = await assets()
+			const concertAsset = first.find((each) => each.name === 'concert')
+			const [concert, piece] = [concertAsset.versions[0].id, first.find((each) => each.name === 'piece').versions[0].id]
+			const note = (await (await api.post(`${ocs}/versions/${concert}/comments?format=json`, { data: { inFrame: 3500, body: 'the second note is late' } })).json()).ocs.data
+			expect((await api.put(`${ocs}/versions/${piece}/source?format=json`, { data: { versionId: concert } })).ok()).toBe(true)
+			// A newer Version of the concert closes the first for Comments: the Project keeps Comments on older Versions off
+			expect((await api.fetch(`${dav}/encore.wav`, { method: 'PUT', data: readFileSync(CONCERT) })).status()).toBe(201)
+			worker()
+			const encore = (await assets()).find((each) => each.name === 'encore')
+			if (encore) {
+				expect((await api.post(`${ocs}/versions/${encore.versions[0].id}/stack?format=json`, { data: { assetId: concertAsset.id } })).ok()).toBe(true)
+			}
+			const own = await api.post(`${ocs}/versions/${concert}/comments?format=json`, { data: { inFrame: null, body: 'too late', parentId: note.id } })
+			expect(own.status(), 'on the concert\'s own older Version, Replies are closed').toBe(409)
+
+			const member = await browser.newContext({ baseURL: BROWSER_URL })
+			const page = await member.newPage()
+			await login(page)
+			await page.goto(`/apps/deliver/versions/${piece}`)
+			const late = comment(page, 'the second note is late')
+			// The Stack goes by its newest Version's name
+			await expect(late.locator('.deliver-comment__from')).toHaveText('From encore v1')
+			await late.getByRole('button', { name: 'Reply' }).click()
+			await late.locator('textarea').fill('cut at the breath')
+			await late.locator('.deliver-comment__reply-form').getByRole('button', { name: 'Reply' }).click()
+			await expect(late.locator('.deliver-comment--reply')).toContainText('cut at the breath')
+			await late.hover()
+			await late.getByRole('button', { name: 'React' }).first().click()
+			await page.locator('.emoji-mart input').fill('tooth')
+			await page.locator('.emoji-mart .emoji-mart-scroll .emoji-mart-emoji').first().click()
+			await expect(late.locator('.deliver-comment__reaction--mine')).toHaveText('🦷 1')
+
+			// Both went into the concert's own thread
+			const onConcert = (await (await api.get(`${ocs}/versions/${concert}/comments?format=json`)).json()).ocs.data.comments
+			expect(onConcert.map((each) => each.body)).toEqual(['the second note is late', 'cut at the breath'])
+			expect(onConcert[0].reactions.map((each) => each.emoji)).toEqual(['🦷'])
+			await member.close()
+		} finally {
+			await browser.close()
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
 })
 
 /**
