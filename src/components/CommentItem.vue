@@ -202,10 +202,9 @@ function saveReply() {
 					:disabled="busy"
 					:aria-label="comment.resolved ? t('deliver', 'Mark as unresolved') : t('deliver', 'Mark as resolved')"
 					:title="comment.resolved ? t('deliver', 'Mark as unresolved') : t('deliver', 'Mark as resolved')"
-					:class="{ 'deliver-comment__resolve--done': comment.resolved }"
 					@click.stop="run(() => store.setResolved(comment.id, !comment.resolved))">
 					<template #icon>
-						<NcIconSvgWrapper :svg="comment.resolved ? resolvedIcon : openIcon" :size="18" />
+						<NcIconSvgWrapper :class="{ 'deliver-comment__resolve--done': comment.resolved }" :svg="comment.resolved ? resolvedIcon : openIcon" :size="18" />
 					</template>
 				</NcButton>
 				<NcIconSvgWrapper
@@ -517,7 +516,8 @@ function saveReply() {
 	font-weight: bold;
 }
 
-/* A resolved Comment stays as it is, its tick green; --color-success is the tint behind success notes, too dark for a mark */
+/* A resolved Comment stays as it is, its tick green; --color-success is the tint behind success notes, too dark for a mark.
+   On the icon, not on NcButton: the button's tertiary colour weighs the same, so the stylesheets' load order would pick */
 .deliver-comment__resolve--done {
 	color: var(--color-success-text);
 }

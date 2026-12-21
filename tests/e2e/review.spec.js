@@ -1526,23 +1526,28 @@ test.describe('Review view', () => {
 		const id = (await made.json()).ocs.data.id
 		expect((await api.put(`/ocs/v2.php/apps/deliver/api/v1/comments/${id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
 		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
-		// The tick's colour against the success colour of where it stands, light or dark
-		const tick = (locator) => locator.evaluate((element) => {
-			const probe = document.createElement('span')
-			probe.style.color = 'var(--color-success-text)'
-			element.parentElement.append(probe)
-			const success = getComputedStyle(probe).color
-			probe.remove()
-			return { tick: getComputedStyle(element.querySelector('svg')).color, success }
-		})
+		// Whether the tick has the success colour of where it stands, light or dark. Nextcloud and its other apps bring
+		// their own copies of the library's button styles, which may come after Deliver's (as on CI's server), so
+		// Deliver's go first; the button eases into its new colour, hence the poll
+		const green = async (locator) => {
+			await locator.evaluate(() => document.head.prepend([...document.querySelectorAll('style')].find((each) => each.textContent.includes('deliver-comment__resolve--done'))))
+			await expect.poll(() => locator.evaluate((element) => {
+				const probe = document.createElement('span')
+				probe.style.color = 'var(--color-success-text)'
+				element.parentElement.append(probe)
+				const success = getComputedStyle(probe).color
+				probe.remove()
+				const tick = getComputedStyle(element.querySelector('svg')).color
+				return tick === success || `${tick}, not ${success}`
+			})).toBe(true)
+		}
 		let visitor
 		try {
 			await page.goto(`/apps/deliver/versions/${newest}`)
 			const item = page.locator('.deliver-comments__list > .deliver-comment').filter({ hasText: 'done and green' })
 			await expect(item).toHaveClass(/deliver-comment--resolved/)
 			await expect(item).toHaveCSS('opacity', '1')
-			const colours = await tick(item.getByRole('button', { name: 'Mark as unresolved' }))
-			expect(colours.tick).toBe(colours.success)
+			await green(item.getByRole('button', { name: 'Mark as unresolved' }))
 
 			visitor = await browser.newContext({ baseURL: BROWSER_URL })
 			const reviewer = await visitor.newPage()
@@ -1551,8 +1556,7 @@ test.describe('Review view', () => {
 			await reviewer.getByRole('button', { name: 'Start reviewing' }).click()
 			const seen = reviewer.locator('.deliver-comments__list > .deliver-comment').filter({ hasText: 'done and green' })
 			await expect(seen).toHaveCSS('opacity', '1')
-			const theirs = await tick(seen.locator('.deliver-comment__resolve--done'))
-			expect(theirs.tick).toBe(theirs.success)
+			await green(seen.locator('.deliver-comment__resolve--done'))
 		} finally {
 			await visitor?.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${id}?format=json`)
