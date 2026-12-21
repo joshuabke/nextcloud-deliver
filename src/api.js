@@ -145,7 +145,7 @@ export const commentChanges = (versionId, since, across = false) => axios.get(ur
 export const createComment = (versionId, fields) => axios.post(url(`/versions/${versionId}/comments`), fields).then(data)
 export const updateComment = (id, body) => axios.put(url(`/comments/${id}`), { body }).then(data)
 export const deleteComment = (id) => axios.delete(url(`/comments/${id}`))
-export const reactComment = (id, emoji, on) => axios.put(url(`/comments/${id}/reactions`), { emoji, on }).then(data)
+export const reactComment = (id, emoji, on, versionId) => axios.put(url(`/comments/${id}/reactions`), { emoji, on, versionId }).then(data)
 /**
  * @param {number} id - the Comment
  * @param {File} file - the file to attach

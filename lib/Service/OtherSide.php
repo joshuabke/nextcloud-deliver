@@ -16,6 +16,8 @@ final class OtherSide {
 		public readonly array $ref,
 		/** Whether both files carry their start, so its Comments have a place on the one shown */
 		public readonly bool $placed,
+		/** Its Project is archived, so it only reads, also where its Comments show across (ADR 0024) */
+		public readonly bool $archived,
 	) {
 	}
 }

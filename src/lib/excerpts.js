@@ -47,18 +47,6 @@ export function asShown(answer, shown) {
 }
 
 /**
- * A Reply written across goes to the Comment's own Version and stands where
- * the Comment does here
- *
- * @param {object} reply - the Reply as the server answered
- * @param {object} parent - the Comment it answers, as the list has it
- * @return {object} the Reply for the list
- */
-export function replyAsShown(reply, parent) {
-	return parent.from ? { ...reply, inFrame: parent.inFrame, outFrame: parent.outFrame, from: parent.from, resolvedIn: [] } : reply
-}
-
-/**
  * @param {{from?: ?object}} comment - a Comment as the list has it
  * @param {{canComment: ?boolean, canEditOwn: boolean, canDeleteOwn: boolean, manages: boolean, me: ?object}} rights - what the person may do on the Version shown
  * @return {{reply: boolean, editOwn: boolean, deleteOwn: boolean, deleteAny: boolean}} what they may do with it: on a Comment from the other side what its own Version lets them, as the server checks there

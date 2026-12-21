@@ -96,6 +96,7 @@ class CommentService {
 	 * @throws AccessDeniedException commenting is not allowed here, or a Reviewer asked for an Internal Comment
 	 * @throws InvalidRequestException the body is empty, the anchor is backwards, a Reply would nest, or a Comment without a Frame carries a Range or a drawing
 	 * @throws ProjectConflictException the Version is an older one and Comments on older Versions are off
+	 * @throws NotFoundException the Comment replied to is neither this Version's nor shown here across; a Reply to one shown across goes to its own Version
 	 */
 	public function create(Viewer $viewer, Version $version, ?int $inFrame, ?int $outFrame, string $body, ?int $parentId, mixed $annotation = null, bool $internal = false): array {
 		if (!$viewer->canComment) {
@@ -109,7 +110,10 @@ class CommentService {
 			throw new InvalidRequestException('A Comment needs a body');
 		}
 		$drawing = Annotation::encode($annotation);
-		$parent = $parentId === null ? null : $this->reach($viewer, $version, $parentId);
+		// A Reply to a Comment shown here across goes to its own Version, into its one thread, as far as this Version takes Comments (ADR 0026)
+		$across = $parentId === null ? null : $this->answeredAcross($viewer, $version, $parentId);
+		$parent = $parentId === null ? null : $across['comment'] ?? $this->reach($viewer, $version, $parentId);
+		$own = $across === null ? $version : $across['side']->version;
 		if ($internal && $parent === null && !$viewer->seesInternal()) {
 			throw new AccessDeniedException('Only Members write Internal Comments');
 		}
@@ -136,7 +140,7 @@ class CommentService {
 
 		$now = $this->time->getTime();
 		$comment = new Comment();
-		$comment->setVersionId($version->getId());
+		$comment->setVersionId($own->getId());
 		$comment->setParentId($parent?->getId());
 		$viewer->stamp($comment);
 		$comment->setInFrame($inFrame);
@@ -149,15 +153,19 @@ class CommentService {
 		$comment->setCreatedAt($now);
 		$comment->setUpdatedAt($now);
 		$comment = $this->comments->insert($comment);
-		$serialized = $this->serialize($version, $comment);
+		$serialized = $this->serialize($own, $comment);
 		$author = $serialized['author']['name'];
-		$this->notifications->commented($comment, $version, $author);
-		$this->live->changed($version);
+		$this->notifications->commented($comment, $own, $author);
+		$this->live->changed($own);
 		if ($parent !== null) {
-			$this->mail->replied($comment, $parent, $version, $author);
+			$this->mail->replied($comment, $parent, $own, $author);
 		}
-		$this->mail->commented($comment, $parent, $version, $author);
-		return $serialized;
+		$this->mail->commented($comment, $parent, $own, $author);
+		if ($across === null) {
+			return $serialized;
+		}
+		$this->live->changed($version);
+		return $this->asShownAcross($viewer, $version, ['comment' => $comment] + $across);
 	}
 
 	/** @throws AccessDeniedException the Comment belongs to someone else, or they may no longer comment */
@@ -210,9 +218,11 @@ class CommentService {
 	 *
 	 * @throws AccessDeniedException only who may comment reacts
 	 * @throws InvalidRequestException an emoji that is not on offer
+	 * @throws NotFoundException the Comment is neither this Version's nor shown here across, where this Version's rights count (ADR 0026)
 	 */
 	public function react(Viewer $viewer, Version $version, int $id, string $emoji, bool $on): array {
-		$comment = $this->reach($viewer, $version, $id);
+		$across = $this->answeredAcross($viewer, $version, $id);
+		$comment = $across['comment'] ?? $this->reach($viewer, $version, $id);
 		if (!$viewer->canComment || ($viewer->uid === null && $viewer->reviewerId === null)) {
 			throw new AccessDeniedException('Only who may comment reacts');
 		}
@@ -246,7 +256,12 @@ class CommentService {
 				$this->reactions->delete($reaction);
 			}
 		}
-		return $this->changed($version, $comment);
+		if ($across === null) {
+			return $this->changed($version, $comment);
+		}
+		$this->changed($across['side']->version, $comment);
+		$this->live->changed($version);
+		return $this->asShownAcross($viewer, $version, ['comment' => $comment] + $across);
 	}
 
 	/**
@@ -335,21 +350,8 @@ class CommentService {
 	 * @throws AccessDeniedException only Manage on the Version shown resolves
 	 */
 	public function setResolved(Viewer $viewer, Version $version, int $id, bool $resolved): array {
-		$comment = $this->comments->find($id);
-		$across = $comment !== null && $comment->getVersionId() !== $version->getId();
-		$shown = null;
-		if ($across) {
-			foreach ($this->across($version, $this->excerpts->sides($viewer, $version)) as $each) {
-				if ($each['comment']->getId() === $id) {
-					$shown = $each;
-				}
-			}
-			if ($shown === null) {
-				throw new NotFoundException('Comment not found');
-			}
-		} else {
-			$comment = $this->reach($viewer, $version, $id);
-		}
+		$shown = $this->shownAcross($viewer, $version, $id);
+		$comment = $shown['comment'] ?? $this->reach($viewer, $version, $id);
 		if (!$viewer->manages) {
 			throw new AccessDeniedException('Manage is required to resolve a Comment');
 		}
@@ -372,8 +374,7 @@ class CommentService {
 		if ($shown === null) {
 			return $this->serialize($version, $comment);
 		}
-		$shown['comment'] = $comment;
-		return $this->serializeAll($version, [], [$shown], $viewer)[0];
+		return $this->asShownAcross($viewer, $version, ['comment' => $comment] + $shown);
 	}
 
 	/** Moves the person's Unseen mark forward, never back */
@@ -519,12 +520,56 @@ class CommentService {
 	}
 
 	/**
-	 * Whether the Member may reply and react to a Comment of the other side:
-	 * as on its own Version, with their rights there (Q12, ADR 0026). Writing
-	 * itself goes to that Version, where create() and react() ask the same.
+	 * A Comment of the other side as the Version shown has it, null where it is the Version's own
+	 *
+	 * @return ?array{comment: Comment, side: OtherSide, inFrame: int, outFrame: ?int}
+	 * @throws NotFoundException it is neither the Version's own nor shown there for this person
 	 */
-	private function repliesOpen(OtherSide $side): bool {
-		return $side->viewer->canComment && $this->window->open($side->viewer, $side->version);
+	private function shownAcross(Viewer $viewer, Version $version, int $id): ?array {
+		$comment = $this->comments->find($id);
+		if ($comment === null || $comment->getVersionId() === $version->getId()) {
+			return null;
+		}
+		foreach ($this->across($version, $this->excerpts->sides($viewer, $version)) as $each) {
+			if ($each['comment']->getId() === $id) {
+				return $each;
+			}
+		}
+		throw new NotFoundException('Comment not found');
+	}
+
+	/**
+	 * A Comment of the other side that is to be answered or reacted to here,
+	 * which repliesOpen() allows; null where it is the Version's own
+	 *
+	 * @return ?array{comment: Comment, side: OtherSide, inFrame: int, outFrame: ?int}
+	 * @throws NotFoundException it does not show here for this person
+	 * @throws AccessDeniedException its Project is archived
+	 */
+	private function answeredAcross(Viewer $viewer, Version $version, int $id): ?array {
+		$shown = $this->shownAcross($viewer, $version, $id);
+		if ($shown !== null && $shown['side']->archived) {
+			throw new AccessDeniedException('The Comment belongs to an archived Project, which can only be read');
+		}
+		return $shown;
+	}
+
+	/**
+	 * Whether the Member may reply and react to the other side's Comments
+	 * shown on this Version: wherever they may comment here, however old the
+	 * Version they belong to (Q12, ADR 0026), unless that one's Project is
+	 * archived. create() and react() check the same.
+	 */
+	private function repliesOpen(Viewer $viewer, Version $shown, OtherSide $side): bool {
+		return $viewer->canComment && !$side->archived && $this->window->open($viewer, $shown);
+	}
+
+	/**
+	 * @param array{comment: Comment, side: OtherSide, inFrame: int, outFrame: ?int} $shown
+	 * @return array<string, mixed> the Comment as the list of the Version shown has it
+	 */
+	private function asShownAcross(Viewer $viewer, Version $version, array $shown): array {
+		return $this->serializeAll($version, [], [$shown], $viewer)[0];
 	}
 
 	/** @var array<int, list<string>> Members per Version, for this request */
@@ -566,7 +611,7 @@ class CommentService {
 		$replies = [];
 		foreach ($across ?? [] as $each) {
 			$side = $each['side'];
-			$replies[$side->version->getId()] ??= $this->repliesOpen($side);
+			$replies[$side->version->getId()] ??= $viewer !== null && $this->repliesOpen($viewer, $version, $side);
 			$serialized[] = array_merge($one($side->version, $each['comment']), [
 				'inFrame' => $each['inFrame'],
 				'outFrame' => $each['outFrame'],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asShown, clipped, replyAsShown, rightsOn, unplaced } from './excerpts.js'
+import { asShown, clipped, rightsOn, unplaced } from './excerpts.js'
 
 const from = { versionId: 7, assetId: 3, assetName: 'Concert', number: 2, canReply: true, canEditOwn: true, manages: false }
 
@@ -36,12 +36,6 @@ describe('asShown', () => {
 		expect(asShown({ id: 2, inFrame: 4, resolved: true }, own)).toEqual({ id: 2, from: null, inFrame: 4, resolved: true, resolvedIn: [{ versionId: 9 }] })
 		expect(asShown({ id: 3 }, null)).toEqual({ id: 3 })
 	})
-})
-
-it('puts a Reply written across where its Comment stands', () => {
-	expect(replyAsShown({ id: 5, inFrame: 3500, outFrame: null }, { from, inFrame: 500, outFrame: null })).toMatchObject({ inFrame: 500, from })
-	const reply = { id: 6, inFrame: 4 }
-	expect(replyAsShown(reply, { from: null, inFrame: 4 })).toBe(reply)
 })
 
 it('reads what may be done with a Comment of the other side from its own Version', () => {

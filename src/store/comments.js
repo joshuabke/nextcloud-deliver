@@ -12,7 +12,7 @@ import {
 	updateComment,
 } from '../api.js'
 import { filterComments, NO_FILTER } from '../lib/commentFilter.js'
-import { asShown, clipped, replyAsShown, rightsOn } from '../lib/excerpts.js'
+import { asShown, clipped, rightsOn } from '../lib/excerpts.js'
 import { aboutWholeAsset, mergeComments } from '../lib/merge.js'
 import { numbersOf } from '../lib/reviewRecord.js'
 
@@ -198,10 +198,8 @@ export const useCommentsStore = defineStore('comments', {
 		 * @return {Promise<object>} the Comment as it ended up
 		 */
 		async add({ inFrame, outFrame = null, body, parentId = null, annotation = null, files = [], internal = false }) {
-			// A Reply to a Comment of the Source or an Excerpt goes to its own Version, into its one thread (ADR 0026)
-			const parent = parentId === null ? null : this.comments.find((each) => each.id === parentId)
-			let comment = await createComment(parent?.from?.versionId ?? this.versionId, { inFrame, outFrame, body, parentId, annotation, internal })
-			comment = parent ? replyAsShown(comment, parent) : comment
+			// A Reply to a Comment of the Source or an Excerpt goes into its one thread, on its own Version, and is answered as shown here (ADR 0026)
+			let comment = await createComment(this.versionId, { inFrame, outFrame, body, parentId, annotation, internal })
 			this.comments = mergeComments(this.comments, [comment], null)
 			for (const file of files) {
 				try {
@@ -232,7 +230,8 @@ export const useCommentsStore = defineStore('comments', {
 			this.comments = this.comments.filter((comment) => !gone.has(comment.id))
 		},
 		async react(id, emoji, on) {
-			this.comments = mergeComments(this.comments, [this.shown(await reactComment(id, emoji, on))], null)
+			// On the Version shown, whose rights count for a Comment shown across (ADR 0026)
+			this.comments = mergeComments(this.comments, [this.shown(await reactComment(id, emoji, on, this.versionId))], null)
 		},
 		/**
 		 * A Comment resolved lets go of the selection, so its Drawing leaves the picture and the open ones stand out again.

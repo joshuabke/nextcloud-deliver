@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace OCA\Deliver\Service;
 
 use OCA\Deliver\Db\AssetMapper;
+use OCA\Deliver\Db\ProjectMapper;
 use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Files\IMimeTypeDetector;
 use OCP\Files\NotFoundException;
 
@@ -25,6 +27,7 @@ class Excerpts {
 	public function __construct(
 		private VersionMapper $versions,
 		private AssetMapper $assets,
+		private ProjectMapper $projectRows,
 		private ProjectService $projects,
 		private StackService $stacks,
 		private IMimeTypeDetector $mimes,
@@ -133,7 +136,7 @@ class Excerpts {
 		foreach ($this->versions->findLinked([$shown]) as $other) {
 			$rights = $other->getId() === $shown->getId() ? null : $this->opens($viewer->uid, $other->getId());
 			if ($rights !== null) {
-				$sides[] = new OtherSide($other, $rights, $this->ref($other), self::placed($shown, $other));
+				$sides[] = new OtherSide($other, $rights, $this->ref($other), self::placed($shown, $other), $this->archived($other));
 			}
 		}
 		return $sides;
@@ -195,6 +198,15 @@ class Excerpts {
 	public static function within(int $in, ?int $out, Version $on): bool {
 		$duration = $on->getDurationFrames();
 		return ($out ?? $in) >= 0 && ($duration === null || $in < $duration);
+	}
+
+	private function archived(Version $version): bool {
+		$projectId = $version->getProjectId();
+		try {
+			return $projectId !== null && $this->projectRows->find($projectId)->isArchived();
+		} catch (DoesNotExistException) {
+			return false;
+		}
 	}
 
 	private function still(Version $version): bool {

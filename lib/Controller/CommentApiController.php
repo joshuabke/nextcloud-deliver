@@ -80,10 +80,11 @@ class CommentApiController extends OCSController {
 		});
 	}
 
-	/** My reaction on a Comment, on or off (story 91) */
+	/** My reaction on a Comment, on or off (story 91), on the Version it is shown on: its own unless `versionId` names one that shows it across (ADR 0026) */
 	#[NoAdminRequired]
-	public function react(int $id, string $emoji, bool $on = true): Response {
-		return $this->onComment($id, fn ($viewer, $version) => $this->service->react($viewer, $version, $id, $emoji, $on));
+	public function react(int $id, string $emoji, bool $on = true, ?int $versionId = null): Response {
+		$action = fn ($viewer, $version) => $this->service->react($viewer, $version, $id, $emoji, $on);
+		return $versionId === null ? $this->onComment($id, $action) : $this->onVersion($versionId, $action);
 	}
 
 	/** Attaches the uploaded `file` to my Comment (story 92) */
