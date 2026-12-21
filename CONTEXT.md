@@ -54,10 +54,18 @@ _Avoid_: Revision number, iteration
 The ordered set of Versions belonging to one Asset, newest on top. It holds one kind of media, video, audio or stills, whatever the container of each Version.
 _Avoid_: History
 
+**Excerpt**:
+A Version cut from a longer Version of another Asset, its Source, on the same session timeline, such as one piece of a concert. The delivering tool links it as it delivers, to the Source's newest Version then; a Member with Manage on both may too. Where the two overlap, Members see the Source's Comments on the Excerpt at their place, the same Comments rather than copies, and the Excerpt's on the Source; Reviewers see an Asset's own alone. The place follows from the start in each file, never stored (ADR 0026).
+_Avoid_: Master (that is REAPER's master track), clip, cut-down, child
+
+**Source**:
+The Version an Excerpt was cut from. It may have many Excerpts, but is no Excerpt itself.
+_Avoid_: Master, parent, original (that is a Version's file as delivered)
+
 ### Review
 
 **Comment**:
-A note anchored to a Frame or a Range on one Version, or about the whole Asset without either: such a Comment stores no Frame, stands at the top of the list, has no circle on the timeline and goes into no marker export. Has an author, may have Replies, and can be Resolved.
+A note anchored to a Frame or a Range on one Version, or about the whole Asset without either: such a Comment stores no Frame, stands at the top of the list, has no circle on the timeline and goes into no marker export. Has an author, may have Replies, and can be Resolved. One anchored on the timeline also shows, to Members, on the Excerpts or the Source of its Version where they overlap, and stays one Comment.
 _Avoid_: Note, annotation, marker (marker is an export term)
 
 **Frame**:
@@ -77,7 +85,7 @@ A Comment only Members see: a Member switches it on when writing; its Replies ar
 _Avoid_: Private comment, hidden comment, note
 
 **Resolved**:
-A state on a top-level Comment meaning the editor considers it handled. Replies are not resolved individually.
+A state on a top-level Comment meaning the editor considers it handled. Replies are not resolved individually. Set on each Asset that shows the Comment apart, at a Version it remembers: shown on an Excerpt or Source of another Asset, the Comment is open there until resolved there too, and says `Resolved in <Asset> v<n>` to Members who may open that Version (ADR 0026).
 _Avoid_: Done, closed, completed
 
 **Drawing**:
@@ -248,6 +256,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Auto Intake | Automatische Aufnahme |
 | Asset | Asset |
 | Version, Version Number, Version Stack | Version, Versionsnummer, Versionsstapel |
+| Excerpt, Source | Auszug, Quelle (`Aus <Asset> v<n>` on a Comment from the other side, `Erledigt in <Asset> v<n>`) |
 | Comment, Reply | Kommentar, Antwort |
 | About the whole Asset | Zum ganzen Asset |
 | Internal Comment | Interner Kommentar (the switch: „Intern“) |
