@@ -3252,10 +3252,12 @@ test.describe('Review view', () => {
 		await expect.poll(rates).toEqual([2, 2])
 		await page.keyboard.press('k')
 		await expect.poll(paused).toEqual([true, true])
-		// J walks backwards from the end, both sides together
+		// J walks backwards from the end, both sides together, also when its seek onto the last Frame lands on the very end
+		// and the browser calls the videos ended, as Chrome does now and then
 		await page.keyboard.press('End')
 		await expect(timecode).toContainText('00:00:03:24')
 		await page.keyboard.press('j')
+		await videos.evaluateAll((all) => all.forEach((video) => video.dispatchEvent(new Event('ended'))))
 		await expect(timecode).not.toContainText('00:00:03:')
 		await page.keyboard.press('k')
 		await expect.poll(paused).toEqual([true, true])
