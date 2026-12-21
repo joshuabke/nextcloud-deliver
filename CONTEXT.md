@@ -85,7 +85,7 @@ A Comment only Members see: a Member switches it on when writing; its Replies ar
 _Avoid_: Private comment, hidden comment, note
 
 **Resolved**:
-A state on a top-level Comment meaning the editor considers it handled. Replies are not resolved individually. It remembers the Version it was set at and counts on that Version's Asset: shown on an Excerpt or Source of another Asset, the Comment is open there, saying `Resolved in <Asset> v<n>` (ADR 0026).
+A state on a top-level Comment meaning the editor considers it handled. Replies are not resolved individually. Set on each Asset that shows the Comment apart, at a Version it remembers: shown on an Excerpt or Source of another Asset, the Comment is open there until resolved there too, and says `Resolved in <Asset> v<n>` to Members who may open that Version (ADR 0026).
 _Avoid_: Done, closed, completed
 
 **Drawing**:
