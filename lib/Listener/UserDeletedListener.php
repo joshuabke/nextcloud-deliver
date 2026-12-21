@@ -6,6 +6,7 @@ namespace OCA\Deliver\Listener;
 
 use OCA\Deliver\Db\MemberMapper;
 use OCA\Deliver\Db\ProjectMapper;
+use OCA\Deliver\Db\ResolutionMapper;
 use OCA\Deliver\Db\ReviewerMapper;
 use OCA\Deliver\Db\ReviewLinkMapper;
 use OCA\Deliver\Db\Scope;
@@ -24,7 +25,7 @@ use OCP\User\Events\UserDeletedEvent;
  * whoever owns the folder, any other Project is deleted for good, as nobody
  * else could restore it (story 152), the links the account made go, and so do
  * its Reviewers on No Project; those of a Project stay with it (ADR 0017). Its
- * Comments, Approvals and Reactions stay, by a Deleted user.
+ * Comments, Approvals, Reactions and Resolutions stay, by a Deleted user.
  *
  * @template-implements IEventListener<UserDeletedEvent>
  */
@@ -39,6 +40,7 @@ class UserDeletedListener implements IEventListener {
 		private IRootFolder $root,
 		private IUserMountCache $mounts,
 		private IDBConnection $db,
+		private ResolutionMapper $resolutions,
 	) {
 	}
 
@@ -71,6 +73,7 @@ class UserDeletedListener implements IEventListener {
 			$qb = $this->db->getQueryBuilder();
 			$qb->delete($table)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))->executeStatement();
 		}
+		$this->resolutions->forgetUser($uid);
 		foreach ([['deliver_comments', 'user_id'], ['deliver_approvals', 'user_id'], ['deliver_reactions', 'user_id'], ['deliver_assets', 'enabled_by'], ['deliver_assets', 'deleted_by'], ['deliver_versions', 'delivered_by'], ['deliver_projects', 'deleted_by'], ['deliver_projects', 'archived_by']] as [$table, $column]) {
 			$qb = $this->db->getQueryBuilder();
 			$qb->update($table)->set($column, $qb->createNamedParameter(null))

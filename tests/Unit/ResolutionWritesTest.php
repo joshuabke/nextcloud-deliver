@@ -35,5 +35,13 @@ class ResolutionWritesTest extends TestCase {
 		$mapper = (string)file_get_contents($lib . 'Db/ResolutionMapper.php');
 		self::assertSame(1, preg_match_all('/->insert\(/', $mapper), 'settle() is the one insert, inside its transaction');
 		self::assertSame([], $found, 'Resolve and reopen through ResolutionMapper::settle()');
+		// Two clicks at the same Version in the same moment meet the unique index: the second has what it asked for
+		self::assertMatchesRegularExpression('/function settle\(.*catch \(DbException \$e\).*REASON_UNIQUE_CONSTRAINT_VIOLATION/s', $mapper, 'settle() takes a Resolution already there as success');
+	}
+
+	/** Nextcloud hands a deleted account's user id to the next one created under it (UserDeletedListener) */
+	public function testADeletedAccountLeavesNoNameOnItsResolutions(): void {
+		$listener = (string)file_get_contents(dirname(__DIR__, 2) . '/lib/Listener/UserDeletedListener.php');
+		self::assertStringContainsString('$this->resolutions->forgetUser($uid)', $listener);
 	}
 }

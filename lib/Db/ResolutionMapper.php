@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Deliver\Db;
 
+use OCP\DB\Exception as DbException;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
@@ -41,9 +42,20 @@ class ResolutionMapper extends Mapper {
 		return $places;
 	}
 
+	/** Who resolved goes with a deleted account, whose user id Nextcloud hands to the next one created under it */
+	public function forgetUser(string $uid): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('user_id', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))
+			->executeStatement();
+	}
+
 	/**
 	 * Resolves a Comment on the Asset of a Version, at that Version, or reopens
 	 * it there: either way the Asset's Resolutions go first, in one transaction.
+	 * Two who resolve it at the same Version in the same moment both succeed:
+	 * the second finds the first's Resolution, which is what it asked for.
 	 *
 	 * @param list<int> $stack the ids of the Asset's Versions
 	 */
@@ -59,6 +71,11 @@ class ResolutionMapper extends Mapper {
 				$this->insert($resolution);
 			}
 			$this->db->commit();
+		} catch (DbException $e) {
+			$this->db->rollBack();
+			if ($e->getReason() !== DbException::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+				throw $e;
+			}
 		} catch (\Throwable $e) {
 			$this->db->rollBack();
 			throw $e;

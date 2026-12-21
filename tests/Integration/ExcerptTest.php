@@ -96,6 +96,18 @@ class ExcerptTest extends TestCase {
 		return array_column($listed['data']['comments'], null, 'id');
 	}
 
+	/** The server's time once it has passed the second given, read as the client reads it before a poll */
+	private function secondAfter(int $at): int {
+		for ($tries = 0; $tries < 30; $tries++) {
+			$now = $this->nc->ocs('GET', "/versions/{$this->piece}/comments")['data']['now'];
+			if ($now > $at) {
+				return $now;
+			}
+			usleep(100000);
+		}
+		self::fail("The server's clock stays at $at");
+	}
+
 	private function link(int $excerpt, int $source, int $status = 200, ?NextcloudClient $as = null): array {
 		$linked = ($as ?? $this->nc)->ocs('PUT', "/versions/$excerpt/source", ['versionId' => $source]);
 		self::assertSame($status, $linked['status'], json_encode($linked['data']));
@@ -159,8 +171,9 @@ class ExcerptTest extends TestCase {
 		self::assertArrayNotHasKey($whole['id'], $piece);
 		self::assertArrayNotHasKey($before['id'], $piece);
 
-		// A Reply goes into the one thread, on the Comment's own Version, and the other side's next poll brings it
-		$since = $this->nc->ocs('GET', "/versions/{$this->piece}/comments?across=1")['data']['now'];
+		// A Reply goes into the one thread, on the Comment's own Version, and the other side's next poll brings it.
+		// `since` counts whole seconds and takes the second it names, so it starts past the second the piece's own was written in
+		$since = $this->secondAfter($own['updatedAt']);
 		$reply = $this->comment($this->concert, null, 'fixed in the edit', ['parentId' => $inside['id']]);
 		$changes = $this->nc->ocs('GET', "/versions/{$this->piece}/changes?since=$since&across=1")['data'];
 		$changed = array_column($changes['comments'], null, 'id');
