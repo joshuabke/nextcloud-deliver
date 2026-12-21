@@ -220,10 +220,9 @@ function saveReply() {
 					:disabled="busy"
 					:aria-label="comment.resolved ? t('deliver', 'Mark as unresolved') : t('deliver', 'Mark as resolved')"
 					:title="comment.resolved ? t('deliver', 'Mark as unresolved') : t('deliver', 'Mark as resolved')"
-					:class="{ 'deliver-comment__resolve--done': comment.resolved }"
 					@click.stop="run(() => store.setResolved(comment.id, !comment.resolved))">
 					<template #icon>
-						<NcIconSvgWrapper :svg="comment.resolved ? resolvedIcon : openIcon" :size="18" />
+						<NcIconSvgWrapper :class="{ 'deliver-comment__resolve--done': comment.resolved }" :svg="comment.resolved ? resolvedIcon : openIcon" :size="18" />
 					</template>
 				</NcButton>
 				<NcIconSvgWrapper
@@ -471,10 +470,6 @@ function saveReply() {
 	box-shadow: inset 3px 0 0 var(--color-primary-element);
 }
 
-.deliver-comment--resolved:not(.deliver-comment--reply) {
-	opacity: 0.6;
-}
-
 /* A Reply hangs under its parent, behind a line */
 .deliver-comment--reply {
 	padding: var(--default-grid-baseline) 0 var(--default-grid-baseline) calc(3 * var(--default-grid-baseline));
@@ -483,7 +478,6 @@ function saveReply() {
 	border-radius: 0;
 	background: none;
 	box-shadow: none;
-	opacity: 1;
 }
 
 .deliver-comment__avatar {
@@ -557,8 +551,10 @@ function saveReply() {
 	font-weight: bold;
 }
 
+/* A resolved Comment stays as it is, its tick green; --color-success is the tint behind success notes, too dark for a mark.
+   On the icon, not on NcButton: the button's tertiary colour weighs the same, so the stylesheets' load order would pick */
 .deliver-comment__resolve--done {
-	color: var(--color-success);
+	color: var(--color-success-text);
 }
 
 .deliver-comment__from,

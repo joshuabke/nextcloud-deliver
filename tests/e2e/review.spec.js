@@ -1518,6 +1518,52 @@ test.describe('Review view', () => {
 		await visitor.close()
 	})
 
+	test('a resolved Comment keeps its full colour and shows a green tick, for a Member and on a Review Link', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
+		const newest = project.ocs.data.assets[0].versions[0].id
+		const made = await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${newest}/comments?format=json`, { data: { inFrame: 3, body: 'done and green' } })
+		const id = (await made.json()).ocs.data.id
+		expect((await api.put(`/ocs/v2.php/apps/deliver/api/v1/comments/${id}/resolved?format=json`, { data: { resolved: true } })).ok()).toBe(true)
+		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
+		// Whether the tick has the success colour of where it stands, light or dark. Nextcloud and its other apps bring
+		// their own copies of the library's button styles, which may come after Deliver's (as on CI's server), so
+		// Deliver's go first; the button eases into its new colour, hence the poll
+		const green = async (locator) => {
+			await locator.evaluate(() => document.head.prepend([...document.querySelectorAll('style')].find((each) => each.textContent.includes('deliver-comment__resolve--done'))))
+			await expect.poll(() => locator.evaluate((element) => {
+				const probe = document.createElement('span')
+				probe.style.color = 'var(--color-success-text)'
+				element.parentElement.append(probe)
+				const success = getComputedStyle(probe).color
+				probe.remove()
+				const tick = getComputedStyle(element.querySelector('svg')).color
+				return tick === success || `${tick}, not ${success}`
+			})).toBe(true)
+		}
+		let visitor
+		try {
+			await page.goto(`/apps/deliver/versions/${newest}`)
+			const item = page.locator('.deliver-comments__list > .deliver-comment').filter({ hasText: 'done and green' })
+			await expect(item).toHaveClass(/deliver-comment--resolved/)
+			await expect(item).toHaveCSS('opacity', '1')
+			await green(item.getByRole('button', { name: 'Mark as unresolved' }))
+
+			visitor = await browser.newContext({ baseURL: BROWSER_URL })
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${newest}`)
+			await reviewer.locator('#deliver-reviewer-name').fill('Rita')
+			await reviewer.getByRole('button', { name: 'Start reviewing' }).click()
+			const seen = reviewer.locator('.deliver-comments__list > .deliver-comment').filter({ hasText: 'done and green' })
+			await expect(seen).toHaveCSS('opacity', '1')
+			await green(seen.locator('.deliver-comment__resolve--done'))
+		} finally {
+			await visitor?.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${id}?format=json`)
+			await api.dispose()
+		}
+	})
+
 	test('a Member writes an Internal Comment that a Reviewer on the link never sees (#402)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const name = 'deliver-e2e-internal-' + randomBytes(4).toString('hex')
