@@ -10,6 +10,7 @@ use OCA\Deliver\Db\Comment;
 use OCA\Deliver\Db\CommentMapper;
 use OCA\Deliver\Db\Project;
 use OCA\Deliver\Db\ProjectMapper;
+use OCA\Deliver\Db\ResolutionMapper;
 use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCP\Files\Folder;
@@ -49,6 +50,7 @@ class SearchService {
 		private Authors $authors,
 		private IRootFolder $root,
 		private IMimeTypeDetector $mimes,
+		private ResolutionMapper $resolutions,
 	) {
 	}
 
@@ -167,6 +169,7 @@ class SearchService {
 			$assets[$asset->getId()] = $asset;
 		}
 		$stacks = $this->stacks(array_keys($assets));
+		$resolved = $this->resolutions->placesOf(array_map(static fn (Comment $comment) => $comment->getId(), $page));
 		$hits = [];
 		foreach ($page as $comment) {
 			$version = $versions[$comment->getVersionId()] ?? null;
@@ -184,7 +187,8 @@ class SearchService {
 				'body' => Mentions::render($body, $this->authors->names(Mentions::parse($body))),
 				'inFrame' => $comment->getInFrame(),
 				'outFrame' => $comment->getOutFrame(),
-				'resolved' => (bool)$comment->getResolved(),
+				// On its own Asset (ADR 0026)
+				'resolved' => in_array($asset->getId(), array_column($resolved[$comment->getId()] ?? [], 'assetId'), true),
 				// Marked as the Comment list marks it (story 196); a Reply's is its Comment's
 				'internal' => (bool)$comment->getInternal(),
 				'createdAt' => $comment->getCreatedAt(),

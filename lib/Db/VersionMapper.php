@@ -90,6 +90,46 @@ class VersionMapper extends Mapper {
 		return $this->findEntities($qb);
 	}
 
+	/**
+	 * The other side of these Versions' links (ADR 0026): the Sources they
+	 * name and the Excerpts that name any of them, in one query.
+	 *
+	 * @param list<Version> $versions
+	 * @return list<Version>
+	 */
+	public function findLinked(array $versions): array {
+		$ids = array_map(static fn (Version $version) => $version->getId(), $versions);
+		$sources = array_values(array_filter(array_map(static fn (Version $version) => $version->getSourceId(), $versions)));
+		if ($ids === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->in('source_id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+		if ($sources !== []) {
+			$qb->orWhere($qb->expr()->in('id', $qb->createNamedParameter($sources, IQueryBuilder::PARAM_INT_ARRAY)));
+		}
+		return $this->findEntities($qb->orderBy('id'));
+	}
+
+	/** Whether any Version is an Excerpt of this one */
+	public function hasExcerpts(int $versionId): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')->from($this->getTableName())
+			->where($qb->expr()->eq('source_id', $qb->createNamedParameter($versionId)))
+			->setMaxResults(1);
+		return $this->findEntities($qb) !== [];
+	}
+
+	/** Unlinks the Excerpts of a Version that goes */
+	public function clearSource(int $versionId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('source_id', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->where($qb->expr()->eq('source_id', $qb->createNamedParameter($versionId)))
+			->executeStatement();
+	}
+
 	/** Every Version, for the periodic check of their files */
 	public function findAll(): array {
 		$qb = $this->db->getQueryBuilder();

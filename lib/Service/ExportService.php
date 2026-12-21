@@ -17,6 +17,8 @@ use OCP\Files\IRootFolder;
  * markers, a MIDI marker file, REAPER's marker CSV and locators in an Ableton
  * Live Set. Timecodes start at the file's embedded start unless the export
  * is zero-based. Internal Comments go in unless the export leaves them out (#425).
+ * The Comments of its Source and Excerpts shown on it go in too, at their
+ * place on it, clipped to its ends, each noting where it belongs (ADR 0026).
  */
 class ExportService {
 	/** Format => [MIME type, file name ending] */
@@ -72,7 +74,7 @@ class ExportService {
 			'width' => $version->getWidth(),
 			'height' => $version->getHeight(),
 		];
-		$markers = self::markers($this->comments->list($viewer, $version)['comments'], $unresolvedOnly, $excludeInternal);
+		$markers = self::markers(self::clipped($this->comments->list($viewer, $version, true)['comments'], $version->getDurationFrames()), $unresolvedOnly, $excludeInternal);
 		if ($format !== 'csv') {
 			// A Comment about the whole Asset has no place on a timeline; only the CSV lists it (#398)
 			$markers = array_values(array_filter($markers, static fn (array $marker) => $marker['in'] !== null));
@@ -111,11 +113,32 @@ class ExportService {
 	}
 
 	/**
+	 * The other side's Comments within the Version's ends: a Range reaching
+	 * past either is cut there
+	 *
+	 * @param list<array<string, mixed>> $comments as CommentService serializes them, with `across`
+	 * @return list<array<string, mixed>>
+	 */
+	public static function clipped(array $comments, ?int $duration): array {
+		return array_map(static function (array $comment) use ($duration): array {
+			if (($comment['from'] ?? null) === null || $comment['inFrame'] === null) {
+				return $comment;
+			}
+			$last = $duration === null ? null : max(0, $duration - 1);
+			$comment['inFrame'] = max(0, $last === null ? $comment['inFrame'] : min($last, $comment['inFrame']));
+			if ($comment['outFrame'] !== null) {
+				$comment['outFrame'] = max($comment['inFrame'], $last === null ? $comment['outFrame'] : min($last, $comment['outFrame']));
+			}
+			return $comment;
+		}, $comments);
+	}
+
+	/**
 	 * Top-level Comments in Frame order, those about the whole Asset first, each with its Replies (story 71).
 	 * Without Internal Comments, a Comment that is internal goes with its Replies, which are internal too (story 196).
 	 *
 	 * @param list<array<string, mixed>> $comments as CommentService serializes them
-	 * @return list<array{in: ?int, out: ?int, author: string, body: string, resolved: bool, replies: list<array{author: string, body: string}>}>
+	 * @return list<array{in: ?int, out: ?int, author: string, body: string, resolved: bool, from: ?string, replies: list<array{author: string, body: string}>}>
 	 */
 	public static function markers(array $comments, bool $unresolvedOnly, bool $excludeInternal): array {
 		if ($excludeInternal) {
@@ -138,6 +161,8 @@ class ExportService {
 				'author' => $comment['author']['name'],
 				'body' => self::readable($comment),
 				'resolved' => (bool)$comment['resolved'],
+				// The Asset and Version a Comment shown across belongs to (ADR 0026)
+				'from' => ($comment['from'] ?? null) === null ? null : $comment['from']['assetName'] . ' v' . $comment['from']['number'],
 				'replies' => $replies[$comment['id']] ?? [],
 			];
 		}
@@ -150,9 +175,9 @@ class ExportService {
 		return Mentions::render((string)$comment['body'], (array)($comment['mentions'] ?? []));
 	}
 
-	/** The marker text: author, body and Replies on one line, as marker notes are single lines */
+	/** The marker text: where it is from, author, body and Replies on one line, as marker notes are single lines */
 	public static function note(array $marker): string {
-		$text = $marker['author'] . ': ' . $marker['body'];
+		$text = (($marker['from'] ?? null) === null ? '' : 'From ' . $marker['from'] . ' – ') . $marker['author'] . ': ' . $marker['body'];
 		foreach ($marker['replies'] as $reply) {
 			$text .= ' / ' . $reply['author'] . ': ' . $reply['body'];
 		}
@@ -369,7 +394,7 @@ class ExportService {
 	/** One row per Comment, Replies in one column (story 69); one about the whole Asset has no Frames or timecodes */
 	public static function csv(array $clip, array $markers): string {
 		$handle = fopen('php://temp', 'r+');
-		fputcsv($handle, ['frame_in', 'frame_out', 'timecode_in', 'timecode_out', 'author', 'comment', 'replies', 'resolved'], ',', '"', '');
+		fputcsv($handle, ['frame_in', 'frame_out', 'timecode_in', 'timecode_out', 'author', 'comment', 'replies', 'resolved', 'from'], ',', '"', '');
 		foreach ($markers as $marker) {
 			fputcsv($handle, [
 				$marker['in'] ?? '',
@@ -380,6 +405,7 @@ class ExportService {
 				self::cell($marker['body']),
 				self::cell(implode("\n", array_map(static fn (array $reply) => $reply['author'] . ': ' . $reply['body'], $marker['replies']))),
 				$marker['resolved'] ? 'yes' : 'no',
+				self::cell((string)($marker['from'] ?? '')),
 			], ',', '"', '');
 		}
 		rewind($handle);

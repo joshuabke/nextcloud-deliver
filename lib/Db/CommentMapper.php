@@ -28,6 +28,20 @@ class CommentMapper extends ReviewDataMapper {
 		return $this->findEntities($this->inFrameOrder($qb));
 	}
 
+	/**
+	 * @param list<int> $versionIds
+	 * @return Comment[] the Comments of these Versions, in Frame order
+	 */
+	public function findByVersions(array $versionIds): array {
+		if ($versionIds === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->in('version_id', $qb->createNamedParameter($versionIds, IQueryBuilder::PARAM_INT_ARRAY)));
+		return $this->findEntities($this->inFrameOrder($qb));
+	}
+
 	/** @return Comment[] Comments written or changed at or after a timestamp, in Frame order */
 	public function findChangedSince(int $versionId, int $since): array {
 		$qb = $this->db->getQueryBuilder();

@@ -11,9 +11,12 @@ use OCA\Deliver\Db\Comment;
 use OCA\Deliver\Db\CommentMapper;
 use OCA\Deliver\Db\Reaction;
 use OCA\Deliver\Db\ReactionMapper;
+use OCA\Deliver\Db\Resolution;
+use OCA\Deliver\Db\ResolutionMapper;
 use OCA\Deliver\Db\Seen;
 use OCA\Deliver\Db\SeenMapper;
 use OCA\Deliver\Db\Version;
+use OCA\Deliver\Db\VersionMapper;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception as DbException;
 use OCP\Files\IMimeTypeDetector;
@@ -51,22 +54,37 @@ class CommentService {
 		private CommentWindow $window,
 		private Members $members,
 		private IAppConfig $config,
+		private ResolutionMapper $resolutions,
+		private VersionMapper $versions,
+		private Excerpts $excerpts,
 	) {
 	}
 
-	public function list(Viewer $viewer, Version $version): array {
-		return $this->payload($viewer, $version, $this->visible($viewer, $this->comments->findByVersion($version->getId())));
+	/**
+	 * A Version's Comments; with `across`, for a Member, also those of its
+	 * Source and Excerpts that lie where both overlap (ADR 0026)
+	 */
+	public function list(Viewer $viewer, Version $version, bool $across = false): array {
+		$sides = $across ? $this->excerpts->sides($viewer, $version) : null;
+		return $this->payload($viewer, $version, $this->visible($viewer, $this->comments->findByVersion($version->getId())), $sides === null ? null : $this->across($version, $sides));
 	}
 
 	/**
 	 * The Comments written or changed since a timestamp, plus the ids of all
 	 * that still exist, so the client can drop what someone else deleted.
 	 */
-	public function changes(Viewer $viewer, Version $version, int $since): array {
-		$payload = $this->payload($viewer, $version, $this->visible($viewer, $this->comments->findChangedSince($version->getId(), $since)));
+	public function changes(Viewer $viewer, Version $version, int $since, bool $across = false): array {
+		$sides = $across ? $this->excerpts->sides($viewer, $version) : null;
+		$shownAcross = $sides === null ? null : $this->across($version, $sides);
+		$payload = $this->payload(
+			$viewer,
+			$version,
+			$this->visible($viewer, $this->comments->findChangedSince($version->getId(), $since)),
+			$shownAcross === null ? null : array_values(array_filter($shownAcross, static fn (array $each) => $each['comment']->getUpdatedAt() >= $since)),
+		);
 		$payload['ids'] = array_map(
 			static fn (Comment $comment) => $comment->getId(),
-			$this->visible($viewer, $this->comments->findByVersion($version->getId())),
+			[...$this->visible($viewer, $this->comments->findByVersion($version->getId())), ...array_column($shownAcross ?? [], 'comment')],
 		);
 		return $payload;
 	}
@@ -177,6 +195,7 @@ class CommentService {
 		}
 		$goneIds = array_map(static fn (Comment $each) => $each->getId(), [...$replies, $comment]);
 		$this->reactions->deleteByComments($goneIds);
+		$this->resolutions->deleteByComments($goneIds);
 		$this->forgetAttachments($version, $goneIds);
 		foreach ([...$replies, $comment] as $gone) {
 			$this->comments->delete($gone);
@@ -306,17 +325,55 @@ class CommentService {
 		}
 	}
 
-	/** @throws AccessDeniedException only Manage resolves */
+	/**
+	 * Resolves a Comment on the Asset of the Version shown, or reopens it
+	 * there, at that Version (ADR 0026): another Asset that shows it keeps its
+	 * own. The Comment counts as changed, so either side's next poll brings it.
+	 *
+	 * @param Version $version the Version it is shown on: its own, or one that shows it across
+	 * @throws NotFoundException it does not show there for this person
+	 * @throws AccessDeniedException only Manage on the Version shown resolves
+	 */
 	public function setResolved(Viewer $viewer, Version $version, int $id, bool $resolved): array {
-		$comment = $this->reach($viewer, $version, $id);
+		$comment = $this->comments->find($id);
+		$across = $comment !== null && $comment->getVersionId() !== $version->getId();
+		$shown = null;
+		if ($across) {
+			foreach ($this->across($version, $this->excerpts->sides($viewer, $version)) as $each) {
+				if ($each['comment']->getId() === $id) {
+					$shown = $each;
+				}
+			}
+			if ($shown === null) {
+				throw new NotFoundException('Comment not found');
+			}
+		} else {
+			$comment = $this->reach($viewer, $version, $id);
+		}
 		if (!$viewer->manages) {
 			throw new AccessDeniedException('Manage is required to resolve a Comment');
 		}
 		if ($comment->getParentId() !== null) {
 			throw new InvalidRequestException('Replies are not resolved on their own');
 		}
-		$comment->setResolved($resolved);
-		return $this->changed($version, $comment);
+		$resolution = null;
+		if ($resolved) {
+			$resolution = new Resolution();
+			$resolution->setCommentId($id);
+			$resolution->setVersionId($version->getId());
+			$resolution->setUserId($viewer->uid);
+			$resolution->setResolvedAt($this->time->getTime());
+		}
+		$stack = array_map(static fn (Version $each) => $each->getId(), $this->versions->findByAsset($version->getAssetId()));
+		$this->resolutions->settle($id, $stack, $resolution);
+		$comment->setUpdatedAt($this->time->getTime());
+		$comment = $this->comments->update($comment);
+		$this->live->changed($version);
+		if ($shown === null) {
+			return $this->serialize($version, $comment);
+		}
+		$shown['comment'] = $comment;
+		return $this->serializeAll($version, [], [$shown], $viewer)[0];
 	}
 
 	/** Moves the person's Unseen mark forward, never back */
@@ -392,10 +449,11 @@ class CommentService {
 	}
 
 	/**
-	 * @param Comment[] $comments
+	 * @param Comment[] $comments its own
+	 * @param ?list<array{comment: Comment, side: OtherSide, inFrame: int, outFrame: ?int}> $across the other side's shown there, when asked for
 	 * @return array<string, mixed>
 	 */
-	private function payload(Viewer $viewer, Version $version, array $comments): array {
+	private function payload(Viewer $viewer, Version $version, array $comments, ?array $across = null): array {
 		$seen = $this->seenFor($viewer, $version->getId());
 		return [
 			'versionId' => $version->getId(),
@@ -414,10 +472,59 @@ class CommentService {
 			// In the same shape as a Comment's author, so the client can spot its own
 			'me' => $viewer->identity(),
 			'now' => $this->time->getTime(),
-			'comments' => $this->serializeAll($version, $comments),
+			'comments' => $this->serializeAll($version, $comments, $across, $viewer),
 			// Few and small, so every answer carries them all
 			'approvals' => $this->approvals->list($version),
 		];
+	}
+
+	/**
+	 * The other side's Comments that lie on the Version shown, at their
+	 * Frames there, not clipped: those anchored on its timeline where either
+	 * placed Version overlaps the one shown, each with its Replies (ADR 0026).
+	 * Their Comments come in one query, whichever and however many sides.
+	 *
+	 * @param list<OtherSide> $sides
+	 * @return list<array{comment: Comment, side: OtherSide, inFrame: int, outFrame: ?int}>
+	 */
+	private function across(Version $shown, array $sides): array {
+		$placed = [];
+		foreach ($sides as $side) {
+			if ($side->placed) {
+				$placed[$side->version->getId()] = $side;
+			}
+		}
+		$comments = $this->comments->findByVersions(array_keys($placed));
+		$shownAt = [];
+		foreach ($comments as $comment) {
+			$side = $placed[$comment->getVersionId()];
+			if ($comment->getParentId() !== null || $comment->getInFrame() === null) {
+				continue;
+			}
+			$in = Excerpts::place($comment->getInFrame(), $side->version, $shown);
+			$out = $comment->getOutFrame() === null ? null : Excerpts::place($comment->getOutFrame(), $side->version, $shown);
+			if (Excerpts::within($in, $out, $shown)) {
+				$shownAt[$comment->getId()] = ['comment' => $comment, 'side' => $side, 'inFrame' => $in, 'outFrame' => $out];
+			}
+		}
+		$found = [];
+		foreach ($comments as $comment) {
+			$parent = $shownAt[$comment->getParentId() ?? $comment->getId()] ?? null;
+			if ($parent !== null) {
+				// A Reply stands where its Comment does
+				$found[] = ['comment' => $comment] + $parent;
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * Whether the Member may reply and react to a Comment of the other side:
+	 * as on its own Version, with their rights there (Q12, ADR 0026). Writing
+	 * itself goes to that Version, where create() and react() ask the same.
+	 */
+	private function repliesOpen(OtherSide $side): bool {
+		return $side->viewer->canComment && $this->window->open($side->viewer, $side->version);
 	}
 
 	/** @var array<int, list<string>> Members per Version, for this request */
@@ -434,23 +541,100 @@ class CommentService {
 	}
 
 	/**
-	 * @param Comment[] $comments
+	 * @param Comment[] $comments of the Version shown
+	 * @param ?list<array{comment: Comment, side: OtherSide, inFrame: int, outFrame: ?int}> $across the other side's shown there; null where not asked for
+	 * @param ?Viewer $viewer who reads them, to name only the other Assets they open
 	 * @return list<array<string, mixed>>
 	 */
-	private function serializeAll(Version $version, array $comments): array {
-		$ids = array_map(static fn (Comment $comment) => $comment->getId(), $comments);
+	private function serializeAll(Version $version, array $comments, ?array $across = null, ?Viewer $viewer = null): array {
+		$all = [...$comments, ...array_column($across ?? [], 'comment')];
+		$ids = array_map(static fn (Comment $comment) => $comment->getId(), $all);
 		$reactions = $this->reactions->findByComments($ids);
 		$attachments = $this->attachments->findByComments($ids);
-		return array_values(array_map(fn (Comment $comment) => $this->serialize($version, $comment, $reactions[$comment->getId()] ?? [], $attachments[$comment->getId()] ?? []), $comments));
+		$places = $this->resolutions->placesOf(array_map(
+			static fn (Comment $comment) => $comment->getId(),
+			array_filter($all, static fn (Comment $comment) => $comment->getParentId() === null),
+		));
+		$elsewhere = $across === null || $viewer?->uid === null ? [] : $this->resolvedElsewhere($viewer->uid, $version, $places);
+		$one = function (Version $own, Comment $comment) use ($version, $reactions, $attachments, $places, $elsewhere, $across): array {
+			$id = $comment->getId();
+			$serialized = $this->serialize($own, $comment, $reactions[$id] ?? [], $attachments[$id] ?? [], self::resolvedOn($version, $places[$id] ?? []));
+			return $across === null ? $serialized : $serialized + ['from' => null, 'resolvedIn' => $elsewhere[$id] ?? []];
+		};
+		$serialized = array_map(static fn (Comment $comment) => $one($version, $comment), $comments);
+		/** @var array<int, bool> by Version id */
+		$replies = [];
+		foreach ($across ?? [] as $each) {
+			$side = $each['side'];
+			$replies[$side->version->getId()] ??= $this->repliesOpen($side);
+			$serialized[] = array_merge($one($side->version, $each['comment']), [
+				'inFrame' => $each['inFrame'],
+				'outFrame' => $each['outFrame'],
+				'from' => $side->ref + [
+					'canReply' => $replies[$side->version->getId()],
+					'canEditOwn' => $side->viewer->mayEditOwn(),
+					'manages' => $side->viewer->manages,
+				],
+			]);
+		}
+		return $serialized;
 	}
 
 	/**
+	 * @param list<array{versionId: int, assetId: int}> $places where a Comment is resolved
+	 */
+	private static function resolvedOn(Version $version, array $places): bool {
+		return in_array($version->getAssetId(), array_column($places, 'assetId'), true);
+	}
+
+	/**
+	 * Where else Comments are resolved, one entry per other Asset, each
+	 * naming the Version it was resolved at, and only those the Member opens
+	 *
+	 * @param array<int, list<array{versionId: int, assetId: int}>> $places by Comment id
+	 * @return array<int, list<array{versionId: int, assetId: int, assetName: string, number: int}>> by Comment id
+	 */
+	private function resolvedElsewhere(string $uid, Version $shown, array $places): array {
+		$versionIds = [];
+		foreach ($places as $each) {
+			foreach ($each as $place) {
+				if ($place['assetId'] !== $shown->getAssetId()) {
+					$versionIds[$place['versionId']] = true;
+				}
+			}
+		}
+		$versions = [];
+		foreach ($this->versions->findByIds(array_keys($versionIds)) as $version) {
+			if ($this->excerpts->opens($uid, $version->getId()) !== null) {
+				$versions[$version->getId()] = $version;
+			}
+		}
+		$found = [];
+		foreach ($places as $commentId => $each) {
+			$byAsset = [];
+			foreach ($each as $place) {
+				$version = $versions[$place['versionId']] ?? null;
+				if ($version !== null) {
+					$byAsset[$place['assetId']] ??= $this->excerpts->ref($version);
+				}
+			}
+			if ($byAsset !== []) {
+				$found[$commentId] = array_values($byAsset);
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * @param Version $version the Comment's own: whom it may mention
 	 * @param ?list<Reaction> $reactions the Comment's, when already loaded
 	 * @param ?list<Attachment> $attachments the Comment's, when already loaded
+	 * @param ?bool $resolved whether it is resolved on the Asset it is shown on, when already known; its own otherwise
 	 */
-	private function serialize(Version $version, Comment $comment, ?array $reactions = null, ?array $attachments = null): array {
+	private function serialize(Version $version, Comment $comment, ?array $reactions = null, ?array $attachments = null, ?bool $resolved = null): array {
 		$reactions ??= $this->reactions->findByComments([$comment->getId()])[$comment->getId()] ?? [];
 		$attachments ??= $this->attachments->findByComments([$comment->getId()])[$comment->getId()] ?? [];
+		$resolved ??= $comment->getParentId() === null && self::resolvedOn($version, $this->resolutions->placesOf([$comment->getId()])[$comment->getId()] ?? []);
 		$byEmoji = [];
 		foreach ($reactions as $reaction) {
 			$byEmoji[$reaction->getEmoji()][] = $this->authors->of($reaction->getUserId(), $reaction->getReviewerId());
@@ -463,7 +647,8 @@ class CommentService {
 			'inFrame' => $comment->getInFrame(),
 			'outFrame' => $comment->getOutFrame(),
 			'body' => $comment->getBody(),
-			'resolved' => (bool)$comment->getResolved(),
+			// On the Asset it is shown on (ADR 0026)
+			'resolved' => $resolved,
 			// True only for Members: no one else is sent an Internal Comment (story 196)
 			'internal' => (bool)$comment->getInternal(),
 			'annotation' => Annotation::decode($comment->getAnnotation()),

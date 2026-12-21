@@ -76,6 +76,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setFailureTold(?string $failureTold)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $createdAt)
+ * @method ?int getSourceId()
+ * @method void setSourceId(?int $sourceId)
  */
 class Version extends Entity {
 	public const STATE_READY = 'ready';
@@ -128,6 +130,8 @@ class Version extends Entity {
 	protected ?int $posterAt = null;
 	/** Without ffmpeg: when its original was read or a browser's pass at it last reported, from which a browser has two minutes to bring what it makes (story 201) */
 	protected ?int $passAt = null;
+	/** The Version this one is an Excerpt of, its Source (ADR 0026); null for none */
+	protected ?int $sourceId = null;
 
 	public function __construct() {
 		$this->addType('projectId', 'integer');
@@ -153,5 +157,6 @@ class Version extends Entity {
 		$this->addType('passAt', 'integer');
 		$this->addType('posterFrame', 'integer');
 		$this->addType('posterAt', 'integer');
+		$this->addType('sourceId', 'integer');
 	}
 }

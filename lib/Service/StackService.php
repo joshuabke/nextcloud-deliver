@@ -15,6 +15,7 @@ use OCA\Deliver\Db\Project;
 use OCA\Deliver\Db\ProjectMapper;
 use OCA\Deliver\Db\ReactionMapper;
 use OCA\Deliver\Db\RemovedMapper;
+use OCA\Deliver\Db\ResolutionMapper;
 use OCA\Deliver\Db\ReviewerMapper;
 use OCA\Deliver\Db\ReviewLinkMapper;
 use OCA\Deliver\Db\SeenMapper;
@@ -62,6 +63,7 @@ class StackService {
 		private Posters $posters,
 		private Branding $branding,
 		private LoggerInterface $logger,
+		private ResolutionMapper $resolutions,
 	) {
 	}
 
@@ -225,6 +227,18 @@ class StackService {
 			return $this->acknowledge($version);
 		}
 		$leaving = $version->getAssetId();
+		// An Excerpt and its Source in one Stack are no longer apart (ADR 0026)
+		foreach ($this->versions->findLinked([$version]) as $linked) {
+			if ($linked->getAssetId() !== $target->getId()) {
+				continue;
+			}
+			if ($linked->getId() === $version->getSourceId()) {
+				$version->setSourceId(null);
+			} else {
+				$linked->setSourceId(null);
+				$this->versions->update($linked);
+			}
+		}
 		$version->setAssetId($target->getId());
 		$version->setProjectId($target->getProjectId());
 		$version->setNumber($this->freeNumber($target->getId(), $number ?? $this->nextNumber($target->getId())));
@@ -396,7 +410,8 @@ class StackService {
 
 	/**
 	 * Deletes a Version with its Comments, Unseen marks, Approvals, derived media, Captions and Poster Frame, and
-	 * its Asset if that was the last Version (stories 4 and 19). The file stays.
+	 * its Asset if that was the last Version (stories 4 and 19); its Excerpts lose their Source, and Comments
+	 * resolved at it are open again on its Asset (ADR 0026). The file stays.
 	 *
 	 * @param string $why what made it go, for the log
 	 */
@@ -410,6 +425,9 @@ class StackService {
 		$this->notifications->versionGone($version, $commentIds);
 		$this->reactions->deleteByComments($commentIds);
 		$this->attachments->deleteByComments($commentIds);
+		$this->resolutions->deleteByComments($commentIds);
+		$this->resolutions->deleteBy('version_id', $version->getId());
+		$this->versions->clearSource($version->getId());
 		foreach ($commentIds as $commentId) {
 			$this->attachmentFiles->forget($commentId);
 		}
