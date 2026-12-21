@@ -55,7 +55,7 @@ const DECISIONS = {
 watch(() => props.id, async (id) => {
 	error.value = null
 	try {
-		const [loaded, answer] = await Promise.all([getVersion(id), listComments(id)])
+		const [loaded, answer] = await Promise.all([getVersion(id), listComments(id, true)])
 		context.value = loaded
 		comments.value = answer.comments
 		overwrittenAt.value = answer.overwrittenAt ?? null

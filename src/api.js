@@ -139,9 +139,9 @@ export const disableAsset = (id) => axios.delete(url(`/assets/${id}`))
  */
 export const deleteAsset = (id) => axios.delete(url(`/assets/${id}/files`))
 
-// With the Comments of its Source and Excerpts where they overlap, for a Member (ADR 0026); a Review Link has its own alone
-export const listComments = (versionId) => axios.get(url(`/versions/${versionId}/comments?across=1`)).then(data)
-export const commentChanges = (versionId, since) => axios.get(url(`/versions/${versionId}/changes?since=${since}&across=1`)).then(data)
+// With `across` also the Comments of its Source and Excerpts where they overlap, for a Member (ADR 0026); a Review Link has its own alone
+export const listComments = (versionId, across = false) => axios.get(url(`/versions/${versionId}/comments`), { params: across ? { across: 1 } : {} }).then(data)
+export const commentChanges = (versionId, since, across = false) => axios.get(url(`/versions/${versionId}/changes`), { params: { since, ...(across ? { across: 1 } : {}) } }).then(data)
 export const createComment = (versionId, fields) => axios.post(url(`/versions/${versionId}/comments`), fields).then(data)
 export const updateComment = (id, body) => axios.put(url(`/comments/${id}`), { body }).then(data)
 export const deleteComment = (id) => axios.delete(url(`/comments/${id}`))

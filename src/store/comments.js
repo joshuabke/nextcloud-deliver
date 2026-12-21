@@ -144,7 +144,7 @@ export const useCommentsStore = defineStore('comments', {
 		},
 		async reload() {
 			const versionId = this.versionId
-			const answer = await listComments(versionId)
+			const answer = await listComments(versionId, true)
 			if (this.versionId !== versionId) {
 				return
 			}
@@ -165,7 +165,7 @@ export const useCommentsStore = defineStore('comments', {
 		async poll() {
 			const versionId = this.versionId
 			try {
-				const answer = await commentChanges(versionId, this.now)
+				const answer = await commentChanges(versionId, this.now, true)
 				if (this.versionId !== versionId) {
 					return
 				}
