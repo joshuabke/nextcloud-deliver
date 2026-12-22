@@ -28,6 +28,7 @@ import { copyLink } from '../clipboard.js'
 import { useBusy } from '../composables/busy.js'
 import { commentLink } from '../lib/commentLink.js'
 import { day } from '../lib/day.js'
+import { overwrittenSince } from '../lib/excerpts.js'
 import { n, t } from '../lib/l10n.js'
 import { linkify } from '../lib/links.js'
 import { splitMentions } from '../lib/mentions.js'
@@ -71,9 +72,8 @@ const root = ref(null)
 const mine = computed(() => store.mine(props.comment))
 const unseen = computed(() => props.comment.createdAt > store.seenUntil && !mine.value)
 const fresh = computed(() => store.now - props.comment.createdAt < FRESH)
-/** Written before the file was overwritten, so perhaps about another picture (ADR 0018); a Comment of the same second counts, as timestamps count whole seconds */
-const beforeOverwrite = computed(() => store.overwrittenAt !== null && props.comment.createdAt <= store.overwrittenAt)
-const overwriteDay = computed(() => day(store.overwrittenAt ?? 0))
+/** When its file was overwritten after it was written, so it is perhaps about another picture (ADR 0018), or null */
+const overwrittenAt = computed(() => overwrittenSince(props.comment, store.overwrittenAt))
 /** On a Comment of the Source or an Excerpt shown here, what its own Version lets this Member do (ADR 0026) */
 const rights = computed(() => store.rightsOf(props.comment))
 const canReply = computed(() => !props.isReply && rights.value.reply)
@@ -280,10 +280,10 @@ function saveReply() {
 			</span>
 
 			<span
-				v-if="beforeOverwrite && !isReply"
+				v-if="overwrittenAt !== null && !isReply"
 				class="deliver-comment__overwritten"
 				:title="t('deliver', 'The file was overwritten after this Comment was made')">
-				{{ t('deliver', 'before the overwrite on {date}', { date: overwriteDay }) }}
+				{{ t('deliver', 'before the overwrite on {date}', { date: day(overwrittenAt) }) }}
 			</span>
 
 			<!-- About the whole Asset: no Frame to go to (#398) -->

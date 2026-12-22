@@ -637,6 +637,8 @@ class CommentService {
 				'inFrame' => $each['inFrame'],
 				'outFrame' => $each['outFrame'],
 				'from' => $side->ref + [
+					// Its own file's, which marks the Comments made before it (ADR 0018)
+					'overwrittenAt' => $side->version->getOverwrittenAt(),
 					'canReply' => $replies[$side->version->getId()],
 					'canEditOwn' => $side->viewer->mayEditOwn(),
 					'manages' => $side->viewer->manages,

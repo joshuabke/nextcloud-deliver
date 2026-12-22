@@ -185,6 +185,77 @@ test.describe('Excerpts', () => {
 		}
 	})
 
+	test('each Comment is marked by the overwrite of its own file, and one\'s attachments count on the Version they are on (ADR 0018, 0026)', async ({ playwright }) => {
+		test.setTimeout(180000)
+		await testUser(playwright)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-excerpt-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		for (const [file, path] of [['concert.wav', CONCERT], ['piece.wav', PIECE]]) {
+			expect((await api.fetch(`${dav}/${file}`, { method: 'PUT', data: readFileSync(path) })).status()).toBe(201)
+		}
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav) } })).json()).ocs.data
+		const worker = () => execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+		worker()
+		const browser = await chromium.connectOverCDP(CDP)
+		try {
+			const { assets } = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data
+			const versionOf = (asset) => assets.find((each) => each.name === asset).versions[0].id
+			const [concert, piece] = [versionOf('concert'), versionOf('piece')]
+			const post = async (version, data) => (await (await api.post(`${ocs}/versions/${version}/comments?format=json`, { data })).json()).ocs.data
+			const note = await post(concert, { inFrame: 3500, body: 'the second note is late' })
+			await post(piece, { inFrame: 1000, body: 'the hall hum is back' })
+			expect((await api.put(`${ocs}/versions/${piece}/source?format=json`, { data: { versionId: concert } })).ok()).toBe(true)
+			// 15 of the 20 MB one person may attach on a Version, on the concert
+			const megabytes = (count) => ({ name: `${count}mb.bin`, mimeType: 'application/octet-stream', buffer: Buffer.alloc(count * 1024 * 1024) })
+			expect((await api.post(`${ocs}/comments/${note.id}/attachments?format=json`, { multipart: { file: megabytes(15) } })).status()).toBe(201)
+
+			const member = await browser.newContext({ baseURL: BROWSER_URL })
+			const page = await member.newPage()
+			await login(page)
+			const [late, hum] = [comment(page, 'the second note is late'), comment(page, 'the hall hum is back')]
+			await page.goto(`/apps/deliver/versions/${concert}`)
+			await expect(hum).toBeVisible()
+			await expect(page.locator('.deliver-comment__overwritten')).toHaveCount(0)
+			// The piece replaced in place with the start it had, the concert's file as it was: the concert, open meanwhile, marks the piece's Comment
+			expect((await api.fetch(`${dav}/.deliver-replace-1`, { method: 'PUT', data: readFileSync(PIECE) })).status()).toBe(201)
+			const replaced = await api.post(`${ocs}/versions/${piece}/replace?format=json`, { data: { fileId: await fileId(api, `${dav}/.deliver-replace-1`), confirm: true } })
+			expect(replaced.ok()).toBe(true)
+			worker()
+			await expect(hum.locator('.deliver-comment__overwritten')).toContainText('before the overwrite on', { timeout: 15000 })
+			for (const version of [piece, concert]) {
+				await page.goto(`/apps/deliver/versions/${version}`)
+				await expect(hum.locator('.deliver-comment__overwritten')).toContainText('before the overwrite on')
+				await expect(late).toBeVisible()
+				await expect(late.locator('.deliver-comment__overwritten')).toHaveCount(0)
+
+				await page.goto(`/apps/deliver/versions/${version}/record`)
+				const marked = page.locator('.deliver-record__comment').filter({ has: page.locator('.deliver-record__overwritten') })
+				await expect(marked).toHaveCount(1)
+				await expect(marked).toContainText('the hall hum is back')
+			}
+
+			// Nothing of theirs on the piece yet, so 8 MB fit there, and not on the concert
+			const pick = async (version) => {
+				await page.goto(`/apps/deliver/versions/${version}`)
+				await expect(late).toBeVisible()
+				await page.locator('.deliver-comments__form input[type="file"]').setInputFiles(megabytes(8))
+			}
+			await pick(concert)
+			await expect(page.locator('.deliver-comments__composer')).toContainText('Attachments add up to at most 20 MB per person on a Version: 8mb.bin')
+			await pick(piece)
+			await expect(page.locator('.deliver-comments__form')).toContainText('8mb.bin')
+			await expect(page.locator('.deliver-comments__composer')).not.toContainText('Attachments add up to at most')
+			await member.close()
+		} finally {
+			await browser.close()
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('whoever may comment on a piece replies and reacts to its concert\'s Comments, also on an older Version of the concert (ADR 0026)', async ({ playwright }) => {
 		test.setTimeout(180000)
 		await testUser(playwright)
