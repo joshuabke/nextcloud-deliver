@@ -58,7 +58,7 @@ class PublicController extends AuthPublicShareController {
 	#[PublicPage]
 	#[NoCSRFRequired]
 	public function showAuthenticate(): TemplateResponse {
-		return $this->passwordForm(false);
+		return $this->languageRedirect() ?? $this->passwordForm(false);
 	}
 
 	protected function showAuthFailed(): TemplateResponse {
@@ -91,15 +91,24 @@ class PublicController extends AuthPublicShareController {
 		return $this->page($versionId);
 	}
 
-	private function page(?int $versionId): TemplateResponse {
-		// The language a Reviewer chose on this browser goes into the address, before anything is recorded
+	/** On to the same page with the language a Reviewer chose on this browser in its address; null where none is missing there */
+	private function languageRedirect(): ?TemplateResponse {
 		$language = $this->request->getCookie(self::LANGUAGE_COOKIE);
-		if (in_array($language, ReviewerService::LANGUAGES, true) && $this->request->getParam('forceLanguage') === null) {
-			$uri = $this->request->getRequestUri();
-			$response = new TemplateResponse(Application::APP_ID, 'public', [], TemplateResponse::RENDER_AS_BLANK);
-			$response->setStatus(Http::STATUS_SEE_OTHER);
-			$response->addHeader('Location', $uri . (str_contains($uri, '?') ? '&' : '?') . 'forceLanguage=' . $language);
-			return $response;
+		if (!in_array($language, ReviewerService::LANGUAGES, true) || $this->request->getParam('forceLanguage') !== null) {
+			return null;
+		}
+		$uri = $this->request->getRequestUri();
+		$response = new TemplateResponse(Application::APP_ID, 'public', [], TemplateResponse::RENDER_AS_BLANK);
+		$response->setStatus(Http::STATUS_SEE_OTHER);
+		$response->addHeader('Location', $uri . (str_contains($uri, '?') ? '&' : '?') . 'forceLanguage=' . $language);
+		return $response;
+	}
+
+	private function page(?int $versionId): TemplateResponse {
+		// Before anything is recorded
+		$redirect = $this->languageRedirect();
+		if ($redirect !== null) {
+			return $redirect;
 		}
 		$link = $this->link();
 		try {

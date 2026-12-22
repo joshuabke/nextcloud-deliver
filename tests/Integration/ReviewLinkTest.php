@@ -150,9 +150,11 @@ class ReviewLinkTest extends TestCase {
 		self::assertSame(200, $wrong['status'], 'a wrong password shows the form again');
 		self::assertStringContainsString('role="alert"', $wrong['body']);
 		self::assertSame(404, $visitor->call('GET', "/api/context?versionId=$versionId")['status'], 'and opens nothing');
+		self::assertSame(404, $visitor->raw("/media/$versionId/original")['status'], 'the file itself neither');
 		$given = $visitor->form('/authenticate/showshare', ['password' => $password, 'requesttoken' => self::requestToken($wrong['body'])]);
 		self::assertSame(303, $given['status'], 'the right password leads on to the review page');
 		self::assertSame(200, $visitor->call('GET', "/api/context?versionId=$versionId")['status'], 'and opens the API to this browser');
+		self::assertSame([200, 'not really a video'], array_values(array_slice($visitor->raw("/media/$versionId/original"), 0, 2)), 'and the file');
 		self::assertSame(404, $visitor->otherDevice()->call('GET', "/api/context?versionId=$versionId")['status'], 'but not to another one');
 
 		$this->change($link['id'], ['password' => '', 'expireDate' => '']);
@@ -166,6 +168,35 @@ class ReviewLinkTest extends TestCase {
 
 		self::assertSame(200, $this->nc->ocs('DELETE', "/links/{$link['id']}")['status']);
 		self::assertSame(404, $visitor->raw('')['status']);
+	}
+
+	public function testThePasswordOfOneLinkOpensNoOther(): void {
+		$versionId = $this->assets()['cut'];
+		$first = $this->link();
+		$second = $this->link();
+		$passwords = [];
+		foreach ([$first, $second] as $link) {
+			$passwords[$link['token']] = 'Review-' . bin2hex(random_bytes(6));
+			$this->change($link['id'], ['password' => $passwords[$link['token']]]);
+		}
+		$browser = $this->visitor($first);
+		$enter = static function (PublicClient $on, string $password): int {
+			$form = $on->raw('/authenticate/showshare');
+			return $on->form('/authenticate/showshare', ['password' => $password, 'requesttoken' => self::requestToken($form['body'])])['status'];
+		};
+		$media = "/media/$versionId/original";
+
+		self::assertSame(303, $enter($browser, $passwords[$first['token']]));
+		self::assertSame(200, $browser->raw($media)['status']);
+
+		$other = $browser->through($second['token']);
+		self::assertSame(303, $other->raw('')['status'], 'the second link asks for its own password');
+		self::assertSame(404, $other->raw($media)['status']);
+		self::assertSame(200, $enter($other, $passwords[$first['token']]), 'which the first one is not');
+		self::assertSame(404, $other->raw($media)['status']);
+		self::assertSame(303, $enter($other, $passwords[$second['token']]));
+		self::assertSame(200, $other->raw($media)['status']);
+		self::assertSame(200, $browser->raw($media)['status'], 'and the first link stays open');
 	}
 
 	public function testOnlyTheNewestVersionAndTheDescription(): void {
