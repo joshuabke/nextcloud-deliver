@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUDIO_MODES, formatAt, formatLength, formatRange, frameToTime, lengthIn, MODES, modesFor, runtime, smpte, stepOf, timeToFrame } from './timecode.js'
+import { AUDIO_MODES, formatAt, formatLength, formatRange, fpsValue, frameToTime, lengthIn, MODES, modesFor, runtime, smpte, stepOf, stopTime, timeToFrame } from './timecode.js'
 
 const PAL = { num: 25, den: 1 }
 const FILM = { num: 24000, den: 1001 }
@@ -17,6 +17,23 @@ describe('frames and seconds', () => {
 		expect(frameToTime(0, PAL)).toBeCloseTo(0.02)
 		expect(timeToFrame(frameToTime(37, PAL), PAL)).toBe(37)
 		expect(timeToFrame(frameToTime(37, FILM), FILM)).toBe(37)
+	})
+
+	it('never seeks a stopped element to where it stands, and stays well within the Frame', () => {
+		for (const fps of [FILM, PAL, NTSC, { num: 60000, den: 1001 }, { num: 120, den: 1 }]) {
+			for (const frame of [0, 1, 87, 1797, 215783]) {
+				const middle = frameToTime(frame, fps)
+				// The clock right on the middle, a browser's microseconds beside it, anywhere in the Frame and in the ones around
+				for (const off of [0, 1e-6, -1e-6, ...Array.from({ length: 81 }, (_, i) => (i - 40) / 20 / fpsValue(fps))]) {
+					const to = stopTime(frame, fps, middle + off)
+					expect(Math.abs(to - middle - off) * fpsValue(fps)).toBeGreaterThan(0.1)
+					expect(to * fpsValue(fps) - frame).toBeGreaterThan(0.2)
+					expect(to * fpsValue(fps) - frame).toBeLessThan(0.8)
+				}
+			}
+		}
+		// Anywhere else it is the middle, as for any seek
+		expect(stopTime(87, PAL, 3.51)).toBe(frameToTime(87, PAL))
 	})
 
 	it('takes the length the server counted, else the nearest whole Frame of a rounded duration', () => {

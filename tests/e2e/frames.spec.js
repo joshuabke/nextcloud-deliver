@@ -161,6 +161,60 @@ test.describe('The Frame on screen', () => {
 		expect(average(found.map((each) => each.shown[0] - each.seen))).toBeLessThan(1.5)
 	})
 
+	test('a pause right on the middle of a Frame, the next one on screen already, shows the Frame the timecode names', async () => {
+		for (const [open, timecode] of [[openReview, '.deliver-player__timecode'], [openCompare, '.deliver-compare__timecode']]) {
+			const videos = await open()
+			// Seldom by itself (3 pauses in 100), so every pause is made to end like that: the clock on the middle of the Frame
+			// told of last, the next one's picture, and a seek to where the clock stands skipped, as Chrome does. The clock
+			// keeps to the Frame told of while it plays too, so that a busy machine names no other
+			await videos.evaluateAll((all) => {
+				const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
+				let shown = 0
+				const told = (now, { mediaTime }) => {
+					shown = Math.round(mediaTime * 30)
+					all[0].requestVideoFrameCallback(told)
+				}
+				all[0].requestVideoFrameCallback(told)
+				for (const video of all) {
+					let stands = null
+					Object.defineProperty(video, 'currentTime', {
+						configurable: true,
+						get: () => stands ?? (video.paused ? get.call(video) : (shown + 0.5) / 30),
+						set(to) {
+							if (stands === null || Math.abs(to - stands) > 1e-6) {
+								stands = null
+								set.call(video, to)
+							}
+						},
+					})
+					video.pause = () => {
+						const played = !video.paused
+						HTMLMediaElement.prototype.pause.call(video)
+						if (played) {
+							window.stoppedOn = shown
+							stands = (shown + 0.5) / 30
+							set.call(video, (shown + 1.5) / 30)
+						}
+					}
+					video.play = () => {
+						if (stands !== null) {
+							set.call(video, stands)
+							stands = null
+						}
+						return HTMLMediaElement.prototype.play.call(video)
+					}
+				}
+			})
+			const found = []
+			for (let i = 0; i < 6; i++) {
+				const [pause] = await pauses(videos, page.locator(timecode), 1)
+				found.push({ ...pause, stoppedOn: await page.evaluate(() => window.stoppedOn) })
+			}
+			expect(found.map((each) => each.named)).toEqual(found.map((each) => each.stoppedOn))
+			expect(found.map((each) => each.shown)).toEqual(found.map((each) => each.shown.map(() => each.named)))
+		}
+	})
+
 	test('I and O while it plays set the Range at the Frames on screen, in the Review view and in Compare', async () => {
 		const marks = async (times) => {
 			const apart = []

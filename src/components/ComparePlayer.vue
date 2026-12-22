@@ -36,7 +36,7 @@ import { liveSeek } from '../lib/liveSeek.js'
 import { isStill } from '../lib/media.js'
 import { aboutWholeAsset } from '../lib/merge.js'
 import { keySkipFrames, SKIP_SECONDS, skipFrames } from '../lib/skip.js'
-import { formatAt, fpsValue, frameToTime, lengthIn, timeToFrame } from '../lib/timecode.js'
+import { formatAt, fpsValue, frameToTime, lengthIn, stopTime, timeToFrame } from '../lib/timecode.js'
 import { fetchWaveform } from '../lib/waveform.js'
 import { overviewWindow, readSpan, writeSpan, zoomStep } from '../lib/waveWindow.js'
 
@@ -152,24 +152,24 @@ const rangeLabel = computed(() => range.value && t('deliver', 'Clear the Range {
 
 defineExpose({ seekTo })
 
-/** Where side B belongs while A stands on its current Frame */
-function expectedB() {
-	return frameToTime(frameOnB(frame.value, props.a.fps, props.b.fps, offset.value), props.b.fps)
-}
+/** The Frame side B belongs on while A stands on its current one */
+const expectedB = () => frameOnB(frame.value, props.a.fps, props.b.fps, offset.value)
 
 /**
  * @param {number} target - a Frame of side A
+ * @param {HTMLMediaElement[]} stopped - the sides that played until now, whose picture may be off their clock
  */
-function seekTo(target) {
+function seekTo(target, stopped = []) {
 	rejudge()
 	const clamped = Math.max(0, durationFrames.value ? Math.min(target, lastFrame.value) : target)
 	frame.value = clamped
-	if (videoA.value) {
-		videoA.value.currentTime = frameToTime(clamped, props.a.fps)
+	const seek = (element, to, fps) => {
+		if (element) {
+			element.currentTime = stopped.includes(element) ? stopTime(to, fps, element.currentTime) : frameToTime(to, fps)
+		}
 	}
-	if (videoB.value) {
-		videoB.value.currentTime = expectedB()
-	}
+	seek(videoA.value, clamped, props.a.fps)
+	seek(videoB.value, expectedB(), props.b.fps)
 }
 
 /**
@@ -256,12 +256,13 @@ function startBoth() {
 /** Both stop on the Frame A shows, B exactly on it again; the shuttle's speed goes */
 function pause() {
 	frame.value = frameNow()
+	const stopped = elements().filter((element) => element && !element.paused)
 	stopReverse()
 	speed.value = 1
 	playing.value = false
 	videoA.value?.pause()
 	videoB.value?.pause()
-	seekTo(frame.value)
+	seekTo(frame.value, stopped)
 }
 
 /**
@@ -681,7 +682,7 @@ function onKey(event) {
 
 watch(offset, () => {
 	if (videoB.value && !playing.value) {
-		videoB.value.currentTime = expectedB()
+		videoB.value.currentTime = frameToTime(expectedB(), props.b.fps)
 	}
 })
 // Each id on its own: a getter of both would give a new pair on every reload of the same Versions, and lose the Range (#410)

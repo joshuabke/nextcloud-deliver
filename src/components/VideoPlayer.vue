@@ -52,7 +52,7 @@ import { loupeFrame, loupePart, openLoupe } from '../lib/loupe.js'
 import { hoverSource } from '../lib/media.js'
 import { stripTile } from '../lib/reviewRecord.js'
 import { keySkipFrames, SKIP_SECONDS, skipFrames } from '../lib/skip.js'
-import { formatAt, formatLength, fpsValue, frameToTime, lengthIn, modesFor, stepOf, timeToFrame } from '../lib/timecode.js'
+import { formatAt, formatLength, fpsValue, frameToTime, lengthIn, modesFor, stepOf, stopTime, timeToFrame } from '../lib/timecode.js'
 import { watermarkTile } from '../lib/watermark.js'
 import { fetchWaveform, overview, waveformPoints } from '../lib/waveform.js'
 import { circleLook, circlesOf, isWhole, overviewWindow, readSpan, writeSpan, zoomStep } from '../lib/waveWindow.js'
@@ -774,10 +774,10 @@ function pause() {
 	frame.value = frameNow()
 	video.value?.pause()
 	playing.value = false
-	// It stops anywhere within a Frame, where it may show the next one yet; in the middle it stays on this one. Not through
+	// It stops anywhere within a Frame, where it may show the next one yet; after a seek it stays on this one. Not through
 	// seekTo(), which lets go of a pinned place, and never from the end or a stand, where the seek could end it over and over
 	if (ran && !props.version.audioOnly) {
-		video.value.currentTime = frameToTime(frame.value, fps.value)
+		video.value.currentTime = stopTime(frame.value, fps.value, video.value.currentTime)
 	}
 	if (Math.abs(speed.value) > 2 || speed.value < 0) {
 		speed.value = 1

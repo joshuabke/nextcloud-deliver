@@ -47,6 +47,23 @@ export function frameToTime(frame, fps) {
 }
 
 /**
+ * The position to seek to for the Frame a media element was just stopped on:
+ * its middle, or a quarter of a Frame before it where the element's clock
+ * stopped right there. The picture may be the next Frame's by then, and a
+ * browser skips a seek to where the element stands, picture and all.
+ *
+ * @param {number} frame - frame index, zero-based
+ * @param {{num: number, den: number}} fps - frame rate
+ * @param {number} clock - where the element stands, in seconds
+ * @return {number} position in seconds, within the Frame and never where the element stands
+ */
+export function stopTime(frame, fps, clock) {
+	const middle = frameToTime(frame, fps)
+	const apart = 0.25 / fpsValue(fps)
+	return Math.abs(clock - middle) < apart / 2 ? middle - apart : middle
+}
+
+/**
  * @param {number} value - number to pad
  * @param {number} width - target width
  * @return {string} zero-padded
