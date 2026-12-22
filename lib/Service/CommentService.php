@@ -33,7 +33,7 @@ class CommentService {
 	public const REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🙏'];
 	/** One emoji, skin tones, flags and joined families included; no letters, digits or markup */
 	private const EMOJI = '/^(?=.*\p{Extended_Pictographic}|.*\p{Regional_Indicator})[^\p{L}\p{N}\s<>&"\']{1,16}$/u';
-	/** The last Frame a Comment can be on: past the end of any file, small enough that placing it in timecode or on another Version stays a whole number */
+	/** The last Frame a Comment can be on: far past the end of any file, and small enough to be multiplied by either part of a frame rate, which are below 2^31 too; by both at once is Timecode::scaled()'s */
 	public const LAST_FRAME = 2 ** 31 - 1;
 	/** Attachments per Comment (story 92) */
 	public const MAX_ATTACHMENTS = 5;

@@ -180,24 +180,26 @@ class Excerpts {
 	/**
 	 * Frame f of one Version on another: it lies at (start + f) / fps seconds
 	 * of the session, which on the other is Frame floor(t × fps) − start,
-	 * in whole numbers so that 24000/1001 stays exact. Only for two Versions
+	 * in whole numbers so that 24000/1001 stays exact. One past the last Frame
+	 * any Comment is on is given as the one after that. Only for two Versions
 	 * placed() says yes to.
 	 */
 	public static function place(int $frame, Version $from, Version $to): int {
-		$numerator = ((int)$from->getStartFrame() + $frame) * (int)$from->getFpsDen() * (int)$to->getFpsNum();
-		$denominator = (int)$from->getFpsNum() * (int)$to->getFpsDen();
-		$floor = intdiv($numerator, $denominator) - ($numerator % $denominator !== 0 && ($numerator < 0) !== ($denominator < 0) ? 1 : 0);
-		return $floor - (int)$to->getStartFrame();
+		$at = Timecode::scaled(
+			(int)$from->getStartFrame() + $frame,
+			(int)$from->getFpsDen() * (int)$to->getFpsNum(),
+			(int)$from->getFpsNum() * (int)$to->getFpsDen(),
+		);
+		return min($at - (int)$to->getStartFrame(), CommentService::LAST_FRAME + 1);
 	}
 
 	/**
 	 * Whether a Frame, or a Range from in to out, placed on a Version lies
 	 * within it, at least in part: from Frame 0 to its last, or on from 0
-	 * while its length is unknown
+	 * to the last Frame a Comment can be on while its length is unknown
 	 */
 	public static function within(int $in, ?int $out, Version $on): bool {
-		$duration = $on->getDurationFrames();
-		return ($out ?? $in) >= 0 && ($duration === null || $in < $duration);
+		return ($out ?? $in) >= 0 && $in < ($on->getDurationFrames() ?? CommentService::LAST_FRAME + 1);
 	}
 
 	private function archived(Version $version): bool {

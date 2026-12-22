@@ -89,6 +89,20 @@ class ExportTest extends TestCase {
 		self::assertSame(['50', '75'], [(string)$markers[1]->in, (string)$markers[1]->out]);
 	}
 
+	/** A frame rate as ffprobe gives it for a video whose Frames differ in length: some 60 a second */
+	public function testTimecodesOfAVariableFrameRate(): void {
+		$clip = ['num' => 16_200_000, 'den' => 270179, 'start' => 2_160_120] + self::CLIP;
+		$xml = simplexml_load_string(ExportService::fcpXml($clip, self::markers()));
+		self::assertNotFalse($xml);
+		self::assertSame('10:00:02:00', (string)$xml->sequence->timecode->string);
+		self::assertStringContainsString('10:00:02:50 10:00:03:15', ExportService::edl($clip, self::markers()));
+		self::assertStringContainsString(',10:00:02:50,10:00:03:14,', ExportService::csv($clip, self::markers()));
+		$last = [['in' => 2 ** 31 - 1, 'out' => null, 'author' => 'Mara', 'body' => 'far out', 'resolved' => false, 'replies' => []]];
+		$xml = simplexml_load_string(ExportService::fcpx(['num' => 2 ** 31 - 1, 'den' => 2 ** 31 - 2, 'start' => 0] + $clip, $last));
+		self::assertNotFalse($xml);
+		self::assertSame('2147483646s', (string)$xml->library->event->project->sequence->spine->{'asset-clip'}->marker['start']);
+	}
+
 	public function testFcpxMarksTheClipInRationalSeconds(): void {
 		$xml = simplexml_load_string(ExportService::fcpx(self::CLIP, self::markers()));
 		self::assertNotFalse($xml);
