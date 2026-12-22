@@ -401,6 +401,9 @@ class ProjectService {
 		}
 		Access::assertWritable($file);
 		$this->assertNotHeld($file, $uid);
+		if ($newAsset || $assetId !== null) {
+			$this->assertMayLeave($uid, $fileId);
+		}
 		if ($assetId !== null) {
 			$asset = $this->assets->find($assetId) ?? throw new NotFoundException('Asset not found');
 			$this->assertSameKind($uid, $this->writableAsset($uid, $asset), $file);
@@ -422,6 +425,24 @@ class ProjectService {
 		}
 		$this->media->readAudioNow($this->stacks->intake($project, $file, $uid, !$newAsset));
 		return $this->assetForFile($uid, $fileId);
+	}
+
+	/**
+	 * A file in review already leaves its Asset only for who manages that, as stacking and unstacking take it (ADR 0016).
+	 *
+	 * @throws AccessDeniedException they do not manage the Project it is in, or do not see it
+	 */
+	private function assertMayLeave(string $uid, int $fileId): void {
+		$known = $this->versions->findByFile($fileId);
+		if ($known === null) {
+			return;
+		}
+		try {
+			$this->writableVersion($uid, $known->getId());
+		} catch (NotFoundException|AccessDeniedException) {
+			// One answer for every level: that the file is in review is all someone with None learns of it
+			throw new AccessDeniedException($this->l->t('This file is already in review in a Project you do not manage, so it stays there. Ask a Member with Manage in that Project to move it.'));
+		}
 	}
 
 	/**

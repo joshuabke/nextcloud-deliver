@@ -695,6 +695,7 @@ OC.L10N.register(
 		"This file belongs to a Project you may not change": "Diese Datei gehört zu einem Projekt, das du nicht ändern darfst",
 		"This file belongs to a deleted Asset. Restore it under Deleted Assets at the end of its Project or in its menu in the Project list, or delete it for good there.": "Diese Datei gehört zu einem gelöschten Asset. Stelle es unter „Gelöschte Assets“ am Ende seines Projekts oder in seinem Menü in der Projektliste wieder her oder lösche es dort endgültig.",
 		"This file belongs to an archived Project. Unarchive the Project first.": "Diese Datei gehört zu einem archivierten Projekt. Hol das Projekt zuerst aus dem Archiv.",
+		"This file is already in review in a Project you do not manage, so it stays there. Ask a Member with Manage in that Project to move it.": "Diese Datei ist schon in einem Projekt im Review, das du nicht verwaltest, und bleibt deshalb dort. Bitte ein Mitglied mit Verwalten in diesem Projekt, sie zu verschieben.",
 		"This file is in review in a Project.": "Diese Datei ist in einem Projekt im Review.",
 		"This file is inside a Project you may not change": "Diese Datei liegt in einem Projekt, das du nicht ändern darfst",
 		"This file is not enabled for review yet. Switch it on in the Deliver tab of the sidebar.": "Diese Datei ist noch nicht zum Review freigegeben. Schalte sie im Deliver-Tab der Seitenleiste ein.",
