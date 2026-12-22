@@ -90,6 +90,8 @@ test.describe('Excerpts', () => {
 			const onConcert = comment(page, 'the second note is late')
 			await expect(onConcert.getByRole('button', { name: 'Mark as resolved' })).toBeVisible()
 			await expect(onConcert.locator('.deliver-comment__resolved-in')).toHaveText('Resolved in piece v1')
+			// Its check in the green of a resolved Comment's, not the tint behind a success note
+			await expect(onConcert.locator('.deliver-comment__resolved-in .icon-vue')).toHaveCSS('color', 'rgb(95, 208, 104)')
 			await expect(onConcert.locator('.deliver-comment--reply')).toContainText('cut at the breath')
 			const hum = comment(page, 'the hall hum is back')
 			await expect(hum.locator('.deliver-comment__anchor')).toContainText('1:44.000')
@@ -97,6 +99,22 @@ test.describe('Excerpts', () => {
 			await hum.locator('.deliver-comment__from').click()
 			await expect(page).toHaveURL(new RegExp(`/versions/${piece}`))
 			await expect(page.locator('.deliver-comment--selected')).toContainText('the hall hum is back')
+
+			// On a phone the menu lists the Source and the way to remove it, held upright; sideways the bar keeps its room, however many Excerpts there are
+			const phone = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+			contexts.push(phone)
+			const small = await phone.newPage()
+			await login(small)
+			await small.goto(`/apps/deliver/versions/${piece}`)
+			await small.getByRole('button', { name: 'More', exact: true }).tap()
+			for (const entry of ['Excerpt of concert v1', 'Change the Source…', 'Remove the Source']) {
+				await expect(small.getByRole('menuitem', { name: entry })).toBeVisible()
+			}
+			await small.keyboard.press('Escape')
+			await small.setViewportSize({ width: 844, height: 390 })
+			const bar = small.locator('.deliver-layout--sideways .deliver-layout__bar')
+			await expect(bar.getByRole('button', { name: 'Next Asset' })).toBeVisible()
+			await expect(bar.getByRole('button', { name: /Excerpt|Source/ })).toHaveCount(0)
 
 			// A Review Link on the piece shows its own Comment alone
 			const link = (await (await api.post(`${ocs}/projects/${id}/links?format=json`)).json()).ocs.data

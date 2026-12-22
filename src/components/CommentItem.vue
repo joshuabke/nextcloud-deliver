@@ -574,7 +574,7 @@ function saveReply() {
 }
 
 .deliver-comment__resolved-in :deep(.icon-vue) {
-	color: var(--color-success);
+	color: var(--color-success-text);
 }
 
 .deliver-comment__anchor {
