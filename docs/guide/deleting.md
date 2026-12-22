@@ -28,7 +28,7 @@ The same two entries, with the same lines, act on all ticked Assets in the selec
 
 - **In the Files trash:** The Version becomes **Missing**, while its Comments stay intact. Restoring the file in Files brings the Version right back.
 - **Permanently deleted from Files:** Removes the Version and its Comments — **except** inside a Deleted Project, Archived Project, or Deleted Asset, where the Version stays **Missing** with its Comments preserved.
-- **Folder deleted permanently:** A Folder Project keeps its remaining Assets, turning into a regular Project without a folder or Auto Intake. An external storage that is only offline deletes nothing: until it is back, its Versions cannot be opened and show as **Missing** or not at all, while the Project keeps its folder, Auto Intake and Comments.
+- **Folder deleted permanently:** A Folder Project keeps its remaining Assets, turning into a regular Project without a folder or Auto Intake. An external storage that is only offline deletes nothing: until it is back, its Versions cannot be opened and show as **Missing** or not at all, and a Folder Project on it is out of sight for everyone but its owner. The Project keeps its folder, Auto Intake and Comments.
 
 ## Deleted Projects
 

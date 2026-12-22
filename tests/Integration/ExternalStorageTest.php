@@ -239,12 +239,18 @@ class ExternalStorageTest extends TestCase {
 			if ($kind === 'webdav') {
 				self::assertSame(201, $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('Cloud/track.mp3'), 'projectId' => $this->projectId, 'newAsset' => true])['status']);
 			}
+			// While its folder is out of reach a Folder Project opens for its owner alone
+			$owned = in_array(true, array_column($this->member->ocs('GET', "/projects/$folderProject/members")['data'], 'owner'), true);
 			$asked = ['/projects' => fn () => $this->member->ocs('GET', '/projects')];
 			foreach ([$folderProject, $this->projectId] as $id) {
 				$assets = $this->member->ocs('GET', "/projects/$id")['data']['assets'];
 				$versionId = max(array_map(static fn (array $asset) => $asset['versions'][0]['id'], $assets));
 				self::assertSame(201, $this->member->ocs('POST', "/versions/$versionId/comments", ['inFrame' => 1, 'body' => 'note'])['status']);
-				$link = $this->member->ocs('POST', "/projects/$id/links")['data'];
+				// Theirs already where the Member owns the Project; where nobody does, whoever manages it gives it
+				$this->member->ocs('PUT', "/projects/$id/members", ['type' => 'user', 'principal' => $this->uid, 'level' => 'manage', 'share' => true, 'approve' => true]);
+				$made = $this->member->ocs('POST', "/projects/$id/links");
+				self::assertSame(201, $made['status'], json_encode($made['data']));
+				$link = $made['data'];
 				$reviewer = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
 				foreach (['', '/members', '/links', '/files', '/deleted-assets'] as $part) {
 					$asked["/projects/$id$part"] = fn () => $this->member->ocs('GET', "/projects/$id$part");
@@ -264,9 +270,13 @@ class ExternalStorageTest extends TestCase {
 				foreach (['at once', 'once the hourly scan has looked'] as $when) {
 					foreach ($answers() as $what => $status) {
 						// A Version is out of reach with its file, everything else opens without it
-						self::assertContains($status, preg_match('#^/versions|Comments#', $what) === 1 ? [200, 404] : [200], "$what, $when");
+						self::assertContains($status, match (true) {
+							preg_match('#^/versions|Comments#', $what) === 1 => [200, 404],
+							!$owned && str_starts_with($what, "/projects/$folderProject") => [404],
+							default => [200],
+						}, "$what, $when");
 					}
-					self::assertContains($folderProject, array_column($this->member->ocs('GET', '/projects')['data'], 'id'), $when);
+					self::assertSame($owned, in_array($folderProject, array_column($this->member->ocs('GET', '/projects')['data'], 'id'), true), $when);
 					$this->scan();
 				}
 				self::assertTrue($this->folderAndIntake($folderProject)[1]);
