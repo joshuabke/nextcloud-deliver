@@ -161,8 +161,8 @@ test.describe('The Frame on screen', () => {
 		expect(average(found.map((each) => each.shown[0] - each.seen))).toBeLessThan(1.5)
 	})
 
-	test('a pause right on the middle of a Frame, the next one on screen already, shows the Frame the timecode names', async () => {
-		for (const [open, timecode] of [[openReview, '.deliver-player__timecode'], [openCompare, '.deliver-compare__timecode']]) {
+	for (const [where, open, timecode] of [['in the Review view', openReview, '.deliver-player__timecode'], ['in Compare', openCompare, '.deliver-compare__timecode']]) {
+		test(`${where} a pause right on the middle of a Frame, the next one on screen already, shows the Frame the timecode names`, async () => {
 			const videos = await open()
 			// Seldom by itself (3 pauses in 100), so every pause is made to end like that: the clock on the middle of the Frame
 			// told of last, the next one's picture, and a seek to where the clock stands skipped, as Chrome does. The clock
@@ -212,8 +212,8 @@ test.describe('The Frame on screen', () => {
 			}
 			expect(found.map((each) => each.named)).toEqual(found.map((each) => each.stoppedOn))
 			expect(found.map((each) => each.shown)).toEqual(found.map((each) => each.shown.map(() => each.named)))
-		}
-	})
+		})
+	}
 
 	test('I and O while it plays set the Range at the Frames on screen, in the Review view and in Compare', async () => {
 		const marks = async (times) => {
