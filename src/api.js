@@ -5,6 +5,7 @@ import { getLanguage } from '@nextcloud/l10n'
 import { generateOcsUrl, generateRemoteUrl, generateUrl } from '@nextcloud/router'
 import { t } from './lib/l10n.js'
 import { baseLanguage } from './lib/language.js'
+import { afterPicks } from './lib/linkPicks.js'
 import { fileIdAt } from './lib/upload.js'
 import { wavLoudness } from './lib/wav.js'
 import { decodeWaveform, toBase64 } from './lib/waveform.js'
@@ -293,7 +294,7 @@ export const removeCaptions = (versionId, language) => axios.delete(url(`/versio
 export const markSeen = (versionId, at) => axios.post(url(`/versions/${versionId}/seen`), { at }).then(data)
 
 // Review Links (ADR 0010, 0011): a whole Project or picked Assets; on No Project (id 0) picked Assets of it
-export const listReviewLinks = (projectId) => axios.get(url(`/projects/${projectId}/links`)).then(data)
+export const listReviewLinks = (projectId) => afterPicks(projectId, () => axios.get(url(`/projects/${projectId}/links`)).then(data))
 export const createReviewLink = (projectId, assetIds = null) => axios.post(url(`/projects/${projectId}/links`), { assetIds }).then(data)
 
 /**

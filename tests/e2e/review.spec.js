@@ -5479,6 +5479,85 @@ test.describe('Menus on a phone', () => {
 			await api.dispose()
 		}
 	})
+	test('Ticking Assets in a link\'s settings keeps every tick, however slow the server, and never leaves the selection empty', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const assets = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		const [one, two] = assets
+		const link = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`, { data: { assetIds: [one.id] } })).json()).ocs.data
+		const label = `Picked ${randomBytes(3).toString('hex')}`
+		expect((await api.put(`${ocs}/links/${link.id}?format=json`, { data: { label } })).ok()).toBe(true)
+		const shown = async () => (await (await api.get(`${ocs}/projects/${projectId}/links?format=json`)).json()).ocs.data.links.find((each) => each.id === link.id).assetIds?.toSorted()
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.locator('.app-navigation').getByText(label).click()
+			const dialog = page.getByRole('dialog', { name: label })
+			const box = (asset) => dialog.getByRole('checkbox', { name: asset.name, exact: true })
+			const click = (asset) => dialog.locator('.deliver-asset-picker .checkbox-radio-switch').filter({ has: page.getByRole('checkbox', { name: asset.name, exact: true }) }).locator('.checkbox-content').click()
+			const sent = []
+			let refuse = false
+			await page.route(new RegExp(`/links/${link.id}(\\?|$)`), async (route) => {
+				sent.push(route.request().postDataJSON().assetIds)
+				await new Promise((resolve) => setTimeout(resolve, 500))
+				return refuse ? route.fulfill({ status: 400, json: { ocs: { data: { message: 'Not now' } } } }) : route.continue()
+			})
+
+			// The only Asset it shows stays ticked, and the link as it is
+			await expect(box(one)).toBeChecked()
+			await click(one)
+			await expect(box(one)).toBeChecked()
+
+			// The next click before the server has answered the first builds on it: one Asset swapped for the other, and back
+			await click(two)
+			await click(one)
+			await expect.poll(shown).toEqual([two.id])
+			await click(one)
+			await click(two)
+			await expect.poll(shown).toEqual([one.id])
+			await expect(box(one)).toBeChecked()
+			await expect(box(two)).not.toBeChecked()
+			await expect(dialog.getByRole('radio', { name: 'Only the Assets picked here' })).toBeChecked()
+			expect(sent.every((assetIds) => assetIds?.length > 0)).toBe(true)
+
+			// What the server refuses is said, and the ticks show what the link shows
+			refuse = true
+			await click(two)
+			await expect(dialog.getByText('Not now')).toBeVisible()
+			await expect(box(two)).not.toBeChecked()
+			await expect(box(one)).toBeChecked()
+
+			// Closed before the first save is answered and opened again, the dialog has the last ticks, not those it was opened with
+			refuse = false
+			const reopened = async () => {
+				await page.keyboard.press('Escape')
+				await expect(dialog).toHaveCount(0)
+				await page.locator('.app-navigation').getByText(label).click()
+				await expect(dialog).toBeVisible()
+			}
+			await click(two)
+			await click(one)
+			await reopened()
+			await expect(box(two)).toBeChecked()
+			await expect(box(one)).not.toBeChecked()
+			await expect.poll(shown).toEqual([two.id])
+			await expect(box(two)).toBeChecked()
+			await expect(box(one)).not.toBeChecked()
+
+			// Refused after closing, it is said all the same
+			refuse = true
+			await click(one)
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+			await expect(page.getByText(`What "${label}" shows was not saved: Not now`)).toBeVisible()
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/links/${link.id}?format=json`)
+			await api.dispose()
+		}
+	})
 	test('Share in the Review view lists the Asset\'s Review Links in short, adds it to another, and opens each with its Settings, Reviewers and Activity on tabs (#391)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
