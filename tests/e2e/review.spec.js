@@ -9280,6 +9280,57 @@ test.describe('Keyboard shortcuts', () => {
 		await expect(page.locator('.deliver-comment')).toHaveCount(3)
 	})
 
+	test('a Poster Frame set just before stepping on leaves the Asset on screen with its own Comments until the next one opens', async ({ playwright }) => {
+		await openLong()
+		await expect(page.locator('.deliver-comment')).toHaveCount(2)
+		const poster = await holdFirst(page, new RegExp(`/versions/${longId}/poster`), 'POST')
+		try {
+			await page.getByRole('button', { name: 'Make the Frame the Poster Frame' }).click()
+			await poster.asked()
+			const held = await holdFirst(page, new RegExp(`/api/v1/versions/${clipId}(\\?|$)`))
+			await page.locator('.deliver-review__title').click()
+			await page.keyboard.press(']')
+			await held.asked()
+			// Whatever asks about the other clip once more gets its answer first
+			const again = []
+			const note = (request) => new RegExp(`/api/v1/versions/${clipId}(\\?|$)`).test(request.url()) && again.push(request)
+			page.on('request', note)
+			await poster.answer()
+			page.off('request', note)
+			await Promise.all(again.map(async (request) => (await request.response()).finished()))
+			await caughtUp(page)
+			await expect(page.locator('.deliver-review__title')).toContainText('a-long')
+			await expect(page.locator('.deliver-comment')).toHaveCount(2)
+			await held.answer()
+			await loaded(page, 'b-clip')
+			await expect(page.locator('.deliver-comment')).toHaveCount(0)
+		} finally {
+			const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/versions/${longId}/poster?format=json`)
+			await api.dispose()
+		}
+	})
+
+	test('on a Review Link All Assets leads back to the overview after an Asset failed to load', async ({ playwright }) => {
+		const { visitor, reviewer, token } = await onLink(playwright)
+		try {
+			await reviewer.goto(`/apps/deliver/s/${token}/versions/${longId}`)
+			await loaded(reviewer, 'a-long')
+			await reviewer.locator('.deliver-layout__title').click()
+			const question = new RegExp(`/api/context\\?versionId=${clipId}$`)
+			await reviewer.route(question, (route) => route.fulfill({ status: 500, json: {} }))
+			await reviewer.keyboard.press(']')
+			await expect(reviewer.locator('.deliver-layout__notice.notecard--error')).toBeVisible()
+			await reviewer.getByRole('button', { name: 'All Assets' }).click()
+			await reviewer.unroute(question)
+			await reviewer.locator('.deliver-landing__name', { hasText: 'b-clip' }).click()
+			await loaded(reviewer, 'b-clip')
+			await expect(reviewer.locator('.notecard--error')).toHaveCount(0)
+		} finally {
+			await visitor.close()
+		}
+	})
+
 	/**
 	 * Leaves the other clip while the server still owes an answer about it, and expects no more questions about it
 	 *

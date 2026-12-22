@@ -173,7 +173,7 @@ const { player, panel, inline, composing, startComment, closeInline, mode, clock
 watch(() => props.id, async (id) => {
 	error.value = null
 	try {
-		if (!await store.open(id, reload, version.value !== null)) {
+		if (!await store.open(id, load, version.value !== null)) {
 			return
 		}
 		// A Comment's link opens at it once (#394); the address then names the Version alone
@@ -214,9 +214,19 @@ async function show(answer) {
 	}
 }
 
-/** Loads the Version, and again after stacking, renumbering, a drop upload or new derived media */
-async function reload() {
+/** Loads the Version */
+async function load() {
 	await show(getVersion(props.id))
+}
+
+/**
+ * Loads the Version on screen again, after a change to it or new derived media. While another Asset opens, the one before is
+ * still there with its Comments: its opening alone brings the new one, so both change together
+ */
+async function reload() {
+	if (store.versionId === props.id) {
+		await load()
+	}
 }
 
 // Linked elsewhere, or a file read again with another start, while the view is open: the Comments came anew with it,

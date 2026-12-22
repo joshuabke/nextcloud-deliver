@@ -202,7 +202,8 @@ async function claim({ name, email, mail }) {
 
 <template>
 	<div class="deliver-public">
-		<NcNoteCard v-if="error && !context" type="error">
+		<!-- Only where an Asset is open: the overview shows whatever went wrong with one before -->
+		<NcNoteCard v-if="error && !context && current !== null" type="error">
 			{{ error }}
 		</NcNoteCard>
 		<NcEmptyContent
