@@ -19,6 +19,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setAllowOlder(bool $allowOlder)
  * @method ?bool getLockFiles()
  * @method void setLockFiles(bool $lockFiles)
+ * @method ?bool getKeepOutdated()
+ * @method void setKeepOutdated(bool $keepOutdated)
  * @method void setFpsNum(int $fpsNum)
  * @method void setFpsDen(int $fpsDen)
  * @method void setTimecodeMode(string $timecodeMode)
@@ -65,6 +67,8 @@ class Project extends Entity {
 	protected ?bool $allowOlder = null;
 	/** Whether files with Comments or Approvals are locked (ADR 0018); on unless false, which null stands for too, as the column defaults to on */
 	protected ?bool $lockFiles = null;
+	/** Whether its Managers leave its Outdated Proxies as they are, so that nobody is asked about them (ADR 0020) */
+	protected ?bool $keepOutdated = null;
 	protected int $fpsNum = 25;
 	protected int $fpsDen = 1;
 	protected string $timecodeMode = 'smpte';
@@ -102,6 +106,7 @@ class Project extends Entity {
 		$this->addType('autoIntake', 'boolean');
 		$this->addType('allowOlder', 'boolean');
 		$this->addType('lockFiles', 'boolean');
+		$this->addType('keepOutdated', 'boolean');
 		$this->addType('fpsNum', 'integer');
 		$this->addType('fpsDen', 'integer');
 		$this->addType('createdAt', 'integer');

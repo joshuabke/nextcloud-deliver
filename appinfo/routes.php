@@ -52,6 +52,8 @@ return [
 		['name' => 'project_api#update', 'url' => '/api/v1/projects/{id}', 'verb' => 'PUT'],
 		['name' => 'project_api#destroy', 'url' => '/api/v1/projects/{id}', 'verb' => 'DELETE'],
 		['name' => 'project_api#files', 'url' => '/api/v1/projects/{id}/files', 'verb' => 'GET'],
+		['name' => 'project_api#remakeOutdated', 'url' => '/api/v1/projects/{id}/outdated-proxies', 'verb' => 'POST'],
+		['name' => 'project_api#stopRemaking', 'url' => '/api/v1/projects/{id}/outdated-proxies', 'verb' => 'DELETE'],
 		['name' => 'project_api#logo', 'url' => '/api/v1/projects/{id}/logo', 'verb' => 'POST'],
 		['name' => 'project_api#removeLogo', 'url' => '/api/v1/projects/{id}/logo', 'verb' => 'DELETE'],
 		['name' => 'project_api#archive', 'url' => '/api/v1/projects/{id}/archive', 'verb' => 'POST'],

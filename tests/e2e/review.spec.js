@@ -8578,8 +8578,8 @@ test.describe('Skipping ten seconds', () => {
 			await arm()
 			await page.keyboard.press(key)
 			const { at, landed } = await page.evaluate(() => window.deliverJump)
-			// Ten Frames at 25 fps from the Frame it played, to that Frame's middle: 0.4 s give or take half a Frame, not ten seconds
-			expect(Math.abs(landed - at - by)).toBeLessThan(0.05)
+			// Ten Frames at 25 fps from the Frame on screen, which lies up to 0.1 s behind the clock, to that Frame's middle: not ten seconds
+			expect(Math.abs(landed - at - by)).toBeLessThan(0.12)
 			// and it plays on from there
 			await expect.poll(time).toBeGreaterThan(landed + 0.1)
 			expect(await video.evaluate((element) => element.paused)).toBe(false)

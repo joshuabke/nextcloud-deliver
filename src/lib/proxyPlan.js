@@ -259,13 +259,11 @@ export function passOf(seen, missing) {
 }
 
 /**
- * The lightest file there is to decode for what a Version lacks (#168): its
- * Proxy, generated, from a browser or by hand, else the original
- *
- * @param {{url: ?string, derived?: object}} version - as GET /versions/{id} gives it
- * @return {?string} where it is served
+ * What a pass writes into the MP4s it makes, as their comment, so that the
+ * server tells them from those of an earlier Deliver, whose Frames could show
+ * the next picture (ADR 0020). ContainerProbe::PASS_MARK looks for it.
  */
-export const lightest = (version) => version.derived?.proxy?.url ?? version.url
+export const PASS_MARK = 'deliver-pass:2'
 
 /**
  * What the card offers for a Version that lacks derived media (#168): the

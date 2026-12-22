@@ -60,6 +60,7 @@ import FilterBar from '../components/FilterBar.vue'
 import LayoutSwitch from '../components/LayoutSwitch.vue'
 import NameText from '../components/NameText.vue'
 import NotUpForReviewCard from '../components/NotUpForReviewCard.vue'
+import OutdatedProxies from '../components/OutdatedProxies.vue'
 import ProjectSettingsDialog from '../components/ProjectSettingsDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
 import ReviewLinkDialog from '../components/ReviewLinkDialog.vue'
@@ -193,7 +194,7 @@ watch([() => props.id, project], ([id, current], [shownId, shown]) => {
 	// Ticked Assets that are gone since are no longer ticked
 	selected.value = selected.value.filter((id) => current?.assets.some((asset) => asset.id === id))
 	clearTimeout(recheck)
-	if (current?.assets.some((asset) => asset.versions[0].processing)) {
+	if (current?.assets.some((asset) => asset.versions[0].processing || asset.versions.some((version) => version.remaking))) {
 		recheck = setTimeout(() => store.fetch(props.id).catch(() => {}), 10000)
 	}
 })
@@ -604,7 +605,7 @@ const proxyChecks = ref({})
 const CHECK_PATIENCE = 20_000
 
 /**
- * @param {object} version - the newest Version of an Asset
+ * @param {object} version - a Version
  * @return {string} the key its check is stored under; read again once a Proxy arrives or something else is made
  */
 function checkKey(version) {
@@ -617,15 +618,13 @@ function forgetUnread() {
 }
 
 /**
- * Whether this browser can make what the newest Version of an Asset lacks:
- * read once from the headers of the file it would decode, the open menu
- * redrawn once known
+ * Whether this browser can make what a Version lacks: read once from the
+ * headers of the file it would decode, the open menu redrawn once known
  *
- * @param {object} asset - an Asset whose newest Version lacks derived media
+ * @param {object} version - one that lacks derived media
  * @return {?object} {offered} or {reason} once read or given up, null while being read
  */
-function checkOf(asset) {
-	const version = asset.versions[0]
+function checkOf(version) {
 	const key = checkKey(version)
 	if (proxyChecks.value[key] === undefined) {
 		proxyChecks.value[key] = null
@@ -633,9 +632,9 @@ function checkOf(asset) {
 		inspect(version.playUrl, 0, proxySettings, AbortSignal.timeout(CHECK_PATIENCE)).catch(() => null).then((seen) => {
 			const offered = offer(seen, version.derivedFromBrowser)
 			proxyChecks.value[key] = { unread: seen === null, ...(offered === 'cannot' ? { reason: cannotConvert(seen) } : { offered }) }
-			if (menu.value && menuFor === asset) {
-				menu.value.items = assetItems(asset).filter(Boolean)
-			} else if (menu.value?.selection && selected.value.includes(asset.id)) {
+			if (menu.value && menuFor?.versions[0].id === version.id) {
+				menu.value.items = assetItems(menuFor).filter(Boolean)
+			} else if (menu.value?.selection) {
 				menu.value.items = selectionItems().filter(Boolean)
 			}
 		})
@@ -649,12 +648,11 @@ function checkOf(asset) {
  * it would decode, the Proxy where there is one, else the original, and can
  * make what is missing; otherwise it says why not.
  *
- * @param {object} asset - an Asset whose newest Version lacks derived media
+ * @param {object} version - one that lacks derived media
  * @return {object|false} its menu entry
  */
-function missingItem(asset) {
-	const version = asset.versions[0]
-	const check = checkOf(asset)
+function missingItem(version) {
+	const check = checkOf(version)
 	if (check?.offered === null) {
 		return false
 	}
@@ -664,7 +662,7 @@ function missingItem(asset) {
 }
 
 /**
- * @param {object} version - the newest Version of an Asset, which gets what it lacks from this browser
+ * @param {object} version - gets what it lacks from this browser
  * @param {?File} file - a file this browser decodes in place of the Version's: its original picked here, or a hand Proxy just handed in
  * @param {boolean} follows - whether it only follows a hand Proxy, which is in: nothing left to make, or a browser that cannot, is no error then
  */
@@ -680,11 +678,10 @@ async function makeMissing(version, file = null, follows = false) {
 /**
  * The same, from a copy of the original on this computer, where the server has none to read (sync clients, Auto Intake)
  *
- * @param {object} asset - an Asset whose newest Version lacks derived media
+ * @param {object} version - one that lacks derived media
  * @return {object|false} its menu entry, false where making it is not offered
  */
-function missingFromFileItem(asset) {
-	const version = asset.versions[0]
+function missingFromFileItem(version) {
 	return proxyChecks.value[checkKey(version)]?.offered === 'make'
 		&& { label: t('deliver', 'Make missing derived media from a file on this computer'), icon: proxyIcon, action: () => pickOriginal(version) }
 }
@@ -693,19 +690,20 @@ function missingFromFileItem(asset) {
  * Both ways to make what a Version lacks, when its Asset's Manager may and the browser can
  *
  * @param {object} asset - an Asset
+ * @param {object} version - the Version of it asked about
  * @return {object[]} the menu entries, none where nothing is missing
  */
-function missingEntries(asset) {
-	return lacksDerivedMedia(asset) ? [missingItem(asset), missingFromFileItem(asset)].filter(Boolean) : []
+function missingEntries(asset, version = asset.versions[0]) {
+	return lacksDerivedMedia(asset, version) ? [missingItem(version), missingFromFileItem(version)].filter(Boolean) : []
 }
 
 /**
  * @param {object} asset - an Asset
- * @return {boolean} whether its newest Version lacks derived media this browser could make, its Manager asking and no pass on it already
+ * @param {object} version - the Version of it asked about
+ * @return {boolean} whether that lacks derived media this browser could make, its Manager asking and no pass on it already
  */
-function lacksDerivedMedia(asset) {
-	const newest = asset.versions[0]
-	return Boolean(asset.manages && newest.derivedFromBrowser?.length && newest.playUrl && !uploads.passing(newest.id))
+function lacksDerivedMedia(asset, version = asset.versions[0]) {
+	return Boolean(asset.manages && version.derivedFromBrowser?.length && version.playUrl && !uploads.passing(version.id))
 }
 
 /**
@@ -730,7 +728,7 @@ async function makeMissingFor(assets) {
 }
 
 /**
- * @param {object} version - the newest Version of an Asset, whose original this browser picks
+ * @param {object} version - its original is picked on this computer
  */
 function pickOriginal(version) {
 	originalFor = version
@@ -952,7 +950,7 @@ function selectionItems() {
 	}
 	const failed = assets.filter((asset) => asset.versions[0].processingFailed)
 	// Those this browser has found it can make, once it has read the headers of all: before, a click would leave some out
-	const checks = assets.filter(lacksDerivedMedia).map((asset) => ({ asset, check: checkOf(asset) }))
+	const checks = assets.filter((asset) => lacksDerivedMedia(asset)).map((asset) => ({ asset, check: checkOf(asset.versions[0]) }))
 	const checking = checks.some(({ check }) => check === null)
 	const lacking = checks.filter(({ check }) => check?.offered === 'make').map(({ asset }) => asset)
 	return [
@@ -1156,6 +1154,7 @@ function dropped(event) {
 					</NcButton>
 				</div>
 			</NcNoteCard>
+			<OutdatedProxies v-else :project="project" @error="error = $event" />
 			<NcTextField
 				v-if="isMobile && (searchOpen || query !== '')"
 				ref="searchBox"
@@ -1334,6 +1333,8 @@ function dropped(event) {
 					:versions="managed.versions"
 					:assetId="managed.id"
 					:folderUrl="davFolder(managed.path)"
+					:missingOf="(version) => missingEntries(managed, version)"
+					:problem="error"
 					@open="router.push(`/versions/${$event}`)"
 					@changed="store.fetch(props.id)" />
 			</DeliverDialog>

@@ -48,6 +48,9 @@ export const createProject = (folderId, autoIntake = true) => axios.post(url('/p
 // A Project by name, which collects files from anywhere (ADR 0009)
 export const createNamedProject = (name) => axios.post(url('/projects'), { name }).then(data)
 export const updateProject = (id, settings) => axios.put(url(`/projects/${id}`), settings).then(data)
+// ffmpeg makes the Project's Outdated Proxies anew, or stops (ADR 0020); without ffmpeg this browser does (store/uploads.js)
+export const remakeOutdated = (id) => axios.post(url(`/projects/${id}/outdated-proxies`)).then(data)
+export const stopRemaking = (id) => axios.delete(url(`/projects/${id}/outdated-proxies`)).then(data)
 /**
  * @param {number} id - the Project
  * @return {Promise<{trash: boolean, count: number, size: number, kept: string[], unseen: number}>} what sending its files to the trash would take

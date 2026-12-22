@@ -42,6 +42,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setProxyState(string $proxyState)
  * @method ?bool getProxyHandedIn()
  * @method void setProxyHandedIn(bool $proxyHandedIn)
+ * @method ?bool getProxyOutdated()
+ * @method void setProxyOutdated(bool $proxyOutdated)
+ * @method ?bool getScrubOutdated()
+ * @method void setScrubOutdated(bool $scrubOutdated)
  * @method ?string getBrowserPassTold()
  * @method void setBrowserPassTold(?string $browserPassTold)
  * @method string getThumbsState()
@@ -109,6 +113,10 @@ class Version extends Entity {
 	protected string $proxyState = 'none';
 	/** Whether its Proxy came in through the API, from a browser or made by hand, not from ffmpeg (ADR 0020) */
 	protected ?bool $proxyHandedIn = null;
+	/** Whether a browser made its Proxy with an earlier Deliver, so that it may show the next picture on a Frame (Outdated Proxy); null where nobody looked */
+	protected ?bool $proxyOutdated = null;
+	/** The same of its Scrub Proxy, which came out of the same pass */
+	protected ?bool $scrubOutdated = null;
 	/** The modification time and size ("mtime:size") of the file the Managers were told a browser has to make its Proxy of (ADR 0019), so that they hear once per content */
 	protected ?string $browserPassTold = null;
 	protected string $thumbsState = 'none';
@@ -144,6 +152,8 @@ class Version extends Entity {
 		$this->addType('autoStacked', 'boolean');
 		$this->addType('playable', 'boolean');
 		$this->addType('proxyHandedIn', 'boolean');
+		$this->addType('proxyOutdated', 'boolean');
+		$this->addType('scrubOutdated', 'boolean');
 		$this->addType('startFrame', 'integer');
 		$this->addType('durationFrames', 'integer');
 		$this->addType('width', 'integer');

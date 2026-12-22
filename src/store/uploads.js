@@ -5,7 +5,7 @@ import { chunkSizeFor, decodeInTurn, enableFile, errorMessage, getVersion, giveA
 import { n, t } from '../lib/l10n.js'
 import { mediaKind, reviewable, stackKind } from '../lib/media.js'
 import { cannotConvert, clearProxies, convertInTurn, dropProxy, handInPass, inspect, uploadProxy } from '../lib/proxy.js'
-import { atUpload, lightest, passOf } from '../lib/proxyPlan.js'
+import { atUpload, passOf } from '../lib/proxyPlan.js'
 import { refusal } from '../lib/unsupported.js'
 import { browserEnv, current, folderOf, goesOn, HEARTBEAT, retrying, sameFile, uploadFile } from '../lib/upload.js'
 import { ACTIVE, mergeBoard, totals } from '../lib/uploadBoard.js'
@@ -89,6 +89,8 @@ export const useUploadsStore = defineStore('uploads', {
 		running: false,
 		/** The Proxies this tab makes of Versions on the server, by Version id: { state, progress, error } */
 		proxies: {},
+		/** The Projects whose Outdated Proxies this tab makes anew, by Project id: { total, done, versionId, controller } (ADR 0020) */
+		remaking: {},
 	}),
 	getters: {
 		/**
@@ -110,7 +112,7 @@ export const useUploadsStore = defineStore('uploads', {
 		 * @param {object} state - the store's
 		 * @return {boolean} whether this browser is making or uploading a Proxy or pass that a closed tab would lose (holdsTab)
 		 */
-		converting: (state) => [...state.items.map((item) => item.proxy), ...Object.values(state.proxies)].some((proxy) => holdsTab(proxy, hasFfmpeg)),
+		converting: (state) => Object.keys(state.remaking).length > 0 || [...state.items.map((item) => item.proxy), ...Object.values(state.proxies)].some((proxy) => holdsTab(proxy, hasFfmpeg)),
 		/**
 		 * @param {object} state - the store's
 		 * @return {(versionId: number) => ?object} the status of this tab's pass over the Version, the card's or an upload's while it runs, null without one
@@ -615,22 +617,26 @@ export const useUploadsStore = defineStore('uploads', {
 		/**
 		 * The action on the Asset card (#168), and what follows a Proxy by hand
 		 * (ADR 0020): makes what a Version on the server lacks in one pass of
-		 * this browser and hands it in, from the lightest file there is, over
+		 * this browser and hands it in, from the lightest file there is (its playUrl), over
 		 * range requests, or from the hand Proxy this browser still holds.
 		 * Never starts on its own.
 		 *
 		 * @param {{id: number}} version - the Version
 		 * @param {?File} file - the hand Proxy just handed in, to decode in place of the Version's files
+		 * @param {object} options - how
+		 * @param {boolean} options.again - also what of it is outdated, from its original; each old one stays until its next is handed in
+		 * @param {?AbortSignal} options.signal - stops it
 		 * @return {Promise<object>} how it ended: ready, stopped or failed, with the reason; skipped, with the reason, where nothing was to be made or this browser cannot
 		 */
-		async makeMissing(version, file = null) {
-			this.proxies[version.id] = { state: 'checking', progress: 0, error: null }
+		async makeMissing(version, file = null, { again = false, signal = null } = {}) {
+			this.proxies[version.id] = { state: 'checking', progress: 0, error: null, again }
 			const status = this.proxies[version.id]
+			let stop = null
 			try {
 				// Another tab or Member may have made some of it since this view was read
 				const now = (await getVersion(version.id).catch(() => null))?.versions.find((each) => each.id === version.id)
-				const missing = now?.derivedFromBrowser ?? []
-				const source = file ?? (now && lightest(now))
+				const missing = [...(now?.derivedFromBrowser ?? []), ...(again && now ? now.outdated : [])]
+				const source = file ?? now?.playUrl
 				if (!missing.length || !source) {
 					return { state: 'skipped', error: t('deliver', 'Another browser is making the derived media, or they are there already.') }
 				}
@@ -640,7 +646,15 @@ export const useUploadsStore = defineStore('uploads', {
 					return { state: 'skipped', error: cannotConvert(seen) }
 				}
 				const controller = new AbortController()
-				if (!await handInPass(version.id, convertInTurn(source, proxySettings, want, status, controller.signal), status, controller)) {
+				const making = convertInTurn(source, proxySettings, want, status, controller.signal)
+				stop = () => dropProxy(making, status, controller)
+				signal?.aborted ? stop() : signal?.addEventListener('abort', stop)
+				const handedIn = await handInPass(version.id, making, status, controller)
+				// Stopped, also while it went up: no failure
+				if (signal?.aborted) {
+					return { state: 'stopped', error: null }
+				}
+				if (!handedIn) {
 					return { state: 'failed', error: null }
 				}
 				// A Proxy by hand or from another browser came first
@@ -650,7 +664,43 @@ export const useUploadsStore = defineStore('uploads', {
 				// It ran through, but nothing came of it or the server took none
 				return status.state === 'ready' && !status.given ? { state: 'skipped', error: status.refused } : status
 			} finally {
+				signal?.removeEventListener('abort', stop)
 				delete this.proxies[version.id]
+			}
+		},
+		/**
+		 * Makes the Outdated Proxies of a Project anew in this browser, one
+		 * Version after the other, wherever this tab goes in Deliver meanwhile
+		 * (ADR 0020). Stopped or failed, what is not handed in yet stays as it was.
+		 *
+		 * @param {number} projectId - the Project
+		 * @param {number[]} versionIds - its Versions with something outdated
+		 * @return {Promise<?string>} why some of it could not be made, null when all was or it was stopped
+		 */
+		async remakeOutdated(projectId, versionIds) {
+			const projects = useProjectsStore()
+			const controller = new AbortController()
+			this.remaking[projectId] = { total: versionIds.length, done: 0, versionId: null, controller }
+			const run = this.remaking[projectId]
+			let error = null
+			try {
+				for (const id of versionIds) {
+					run.versionId = id
+					const ended = await this.makeMissing({ id }, null, { again: true, signal: controller.signal }).catch((e) => ({ error: errorMessage(e) }))
+					// Its card, and what is left, as the server has it now
+					await projects.fetch(projectId).catch(() => {})
+					if (controller.signal.aborted) {
+						return null
+					}
+					const now = projects.details[projectId]?.assets.flatMap((asset) => asset.versions).find((version) => version.id === id)
+					if (now?.outdated.length) {
+						error ??= ended.error ?? t('deliver', 'This browser could not make the derived media.')
+					}
+					run.done++
+				}
+				return error
+			} finally {
+				delete this.remaking[projectId]
 			}
 		},
 		/**
