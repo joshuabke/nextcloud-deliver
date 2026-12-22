@@ -19,9 +19,10 @@ use OCP\Migration\SimpleMigrationStep;
  * A Folder Project's owner is its folder's (ADR 0016), which the column noted
  * as whoever made it so far; '' where the folder has none, or is in a trash or
  * gone, which tells nobody whose it was. Back from the trash it is its owner's
- * as ever. From now on a Project notes where its folder was moved from by or
- * to somebody who may not have it, and whom a Member with Manage gave it to. Whoever made a Review Link in one without
- * an owner keeps Share, from a job. May run again after an update that was interrupted.
+ * as ever. From now on a Project notes where its folder was before it went
+ * away, whether somebody has it who may not have the Project, and where a
+ * Member with Manage last put it. Whoever made a Review Link in one without an
+ * owner keeps Share, from a job. May run again after an update that was interrupted.
  */
 class Version1036Date20261222000000 extends SimpleMigrationStep {
 	public function __construct(
@@ -38,8 +39,11 @@ class Version1036Date20261222000000 extends SimpleMigrationStep {
 		if (!$projects->hasColumn('taken_from')) {
 			$projects->addColumn('taken_from', Types::BIGINT, ['notnull' => false]);
 		}
-		if (!$projects->hasColumn('given_to')) {
-			$projects->addColumn('given_to', Types::STRING, ['notnull' => false, 'length' => 64]);
+		if (!$projects->hasColumn('taken')) {
+			$projects->addColumn('taken', Types::BOOLEAN, ['notnull' => false]);
+		}
+		if (!$projects->hasColumn('last_place')) {
+			$projects->addColumn('last_place', Types::BIGINT, ['notnull' => false]);
 		}
 		return $schema;
 	}

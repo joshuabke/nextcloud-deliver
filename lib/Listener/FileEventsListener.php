@@ -149,6 +149,7 @@ class FileEventsListener implements IEventListener {
 
 	private function restored(Node $node): void {
 		unset(self::$goingToTrash[$node->getId()]);
+		$this->moves->restored($node);
 		$version = $this->versionOf($node);
 		if ($version !== null && $node instanceof File) {
 			$this->stacks->follow($version, $node);

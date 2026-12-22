@@ -330,9 +330,9 @@ class Access {
 		$folderId = $project->getFolderId();
 		if ($folderId === null) {
 			// Deleted for good while somebody had it who may not have the Project
-			return [$last, $last === null && $project->getTakenFrom() !== null];
+			return [$last, $last === null && $project->getTaken() === true];
 		}
-		$taken = $project->getTakenFrom() !== null;
+		$taken = $project->getTaken() === true;
 		// Once taken, its owner has it again only with the folder among their files, not while that is in a trash or where nobody owns it
 		$holder = $this->home->ownerOf($folderId, $taken ? null : $last);
 		if ($holder === null) {
@@ -342,11 +342,20 @@ class Access {
 			return [$last, false];
 		}
 		// What was set for them says it, also where it was passed on without a move (occ files:transfer-ownership)
-		$entry = $this->entries($project)[MemberMapper::key(MemberMapper::USER, $holder)] ?? null;
+		$entry = $this->entryOf($holder, $project);
 		// Its owner's account is gone: whoever they or a Member with Manage gave the folder to has the Project
-		$given = $last === null && $holder === $project->getGivenTo();
+		$given = $taken && $last === null && $this->home->placeOf($folderId) === $project->getLastPlace();
 		$taken = $entry === null ? $taken && !$given : !$entry->manages();
 		return [$taken ? $last : $holder, $taken];
+	}
+
+	/** Whether less than Manage was set for this person themselves */
+	public function isLowered(string $uid, Project $project): bool {
+		return $this->entryOf($uid, $project)?->manages() === false;
+	}
+
+	private function entryOf(string $uid, Project $project): ?Grant {
+		return $this->entries($project)[MemberMapper::key(MemberMapper::USER, $uid)] ?? null;
 	}
 
 	/** Whether its folder is with somebody who may not have the Project, so that writing it in Files gives nobody Manage */
@@ -363,7 +372,7 @@ class Access {
 		if ($this->ownerOf($project) === $uid) {
 			return new Grant(Grant::MANAGE, true, true);
 		}
-		$own = $this->entries($project)[MemberMapper::key(MemberMapper::USER, $uid)] ?? null;
+		$own = $this->entryOf($uid, $project);
 		if ($own !== null) {
 			return $own;
 		}

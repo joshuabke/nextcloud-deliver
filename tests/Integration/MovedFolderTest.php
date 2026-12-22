@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
  */
 class MovedFolderTest extends TestCase {
 	private const READ = 1;
+	private const UPDATE = 2;
 	private const DELETE = 8;
 	private const ALL = 31;
 
@@ -36,6 +37,8 @@ class MovedFolderTest extends TestCase {
 	private bool $enabledApp = false;
 	private int $projectId = 0;
 	private string $token;
+	/** What gives Bob the folder, where Alice shares it */
+	private ?string $shareId = null;
 	/** @var list<int> */
 	private array $teamFolders = [];
 	/** @var list<string> */
@@ -116,8 +119,8 @@ class MovedFolderTest extends TestCase {
 		return implode("\n", $output);
 	}
 
-	/** An external storage Alice and Bob write, where files may be shared */
-	private function storage(): string {
+	/** An external storage Alice and, unless he should not have it, Bob write, where files may be shared */
+	private function storage(bool $bob): string {
 		// Through the web server: an app enabled by occ stays off for Apache until its cached app config expires
 		if (!in_array('files_external', $this->admin->ocsForm('GET', '/ocs/v2.php/cloud/apps?filter=enabled')['data']['apps'], true)) {
 			self::assertSame(200, $this->admin->ocsForm('POST', '/ocs/v2.php/cloud/apps/files_external')['status']);
@@ -129,18 +132,20 @@ class MovedFolderTest extends TestCase {
 		self::assertSame(1, preg_match('/id (\d+)/', $this->occ("files_external:create /$mount local null::null -c datadir=" . escapeshellarg($this->dir)), $m));
 		$this->storageId = (int)$m[1];
 		$this->occ("files_external:option {$this->storageId} enable_sharing true");
-		$this->occ("files_external:applicable {$this->storageId} --add-user {$this->alice} --add-user {$this->bob}");
+		$this->occ("files_external:applicable {$this->storageId} --add-user {$this->alice}" . ($bob ? " --add-user {$this->bob}" : ''));
 		foreach ([[$this->alice, $this->asAlice], [$this->bob, $this->asBob]] as [$uid, $as]) {
 			self::assertSame(207, $as->request('PROPFIND', "/remote.php/dav/files/$uid/", null, ['Depth: 1'])['status']);
 		}
 		return $mount;
 	}
 
-	private function share(NextcloudClient $from, string $path, string $with, int $permissions, bool $group = false): void {
+	/** @return string its id */
+	private function share(NextcloudClient $from, string $path, string $with, int $permissions, bool $group = false): string {
 		$shared = $from->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
 			'path' => "/$path", 'shareType' => $group ? 1 : 0, 'shareWith' => $with, 'permissions' => $permissions,
 		]);
 		self::assertSame(200, $shared['status'], json_encode($shared['data']));
+		return (string)$shared['data']['id'];
 	}
 
 	/**
@@ -148,19 +153,20 @@ class MovedFolderTest extends TestCase {
 	 * what she shares of her own, which Bob has through a group, or on an
 	 * external storage, which Bob writes whatever $bobs says.
 	 *
+	 * @param int $bobs his permissions; 0 where the Team folder or storage is not his
 	 * @return string Bob's group
 	 */
 	private function project(bool $team, int $bobs, bool $external = false): string {
 		$this->team = $team;
 		$group = $this->group($this->bob);
 		if ($external) {
-			$this->top = $this->storage();
+			$this->top = $this->storage($bobs !== 0);
 		} elseif ($team) {
-			$this->top = $this->teamFolder([$this->group($this->alice) => self::ALL, $group => $bobs]);
+			$this->top = $this->teamFolder([$this->group($this->alice) => self::ALL] + ($bobs === 0 ? [] : [$group => $bobs]));
 		} else {
 			$this->top = 'Job-' . bin2hex(random_bytes(4));
 			$this->asAlice->mkdir($this->top);
-			$this->share($this->asAlice, $this->top, $group, $bobs, group: true);
+			$this->shareId = $this->share($this->asAlice, $this->top, $group, $bobs, group: true);
 		}
 		$this->asAlice->mkdir("{$this->top}/Day");
 		$this->asAlice->mkdir("{$this->top}/Day/Cut");
@@ -316,6 +322,245 @@ class MovedFolderTest extends TestCase {
 			$this->setLevel('user', $this->bob, 'comment');
 		}
 		self::assertSame([200, 'comment', false], $this->has($this->asBob));
+	}
+
+	/** @return array<string, array{bool, bool, string, bool}> where the folder lies, who moves it: Alice, who runs the Project, Bob, who manages it by her share, or Bob with less, and whether Alice moved it there from her own files before */
+	public static function trips(): array {
+		$trips = [];
+		foreach (self::everywhere() as $place => [$team, $external]) {
+			foreach (['by who runs it' => 'alice', 'by Manage from a share' => 'share', 'by less than Manage' => 'less'] as $who => $mover) {
+				$trips["$place, $who"] = [$team, $external, $mover, false];
+			}
+			if ($team) {
+				$trips["$place, moved there by who ran it, by less than Manage"] = [$team, $external, 'less', true];
+			}
+		}
+		return $trips;
+	}
+
+	/**
+	 * Wherever the folder went and whoever moved it: once it is back everyone
+	 * has exactly what they had, and nobody has more meanwhile but who managed
+	 * the Project and took it. Not here, as Nextcloud has no such way: a Team
+	 * folder has a trash of its own, which restores into it, and what lies in
+	 * Alice's files goes to hers whoever deletes it, so neither lands in Bob's
+	 * files from there.
+	 */
+	#[DataProvider('trips')]
+	public function testBackInItsPlaceEveryoneHasWhatTheyHad(bool $team, bool $external, string $mover, bool $moved): void {
+		$shared = $team && $mover === 'share';
+		$group = $this->project($team && !$moved, match (true) {
+			$shared => 0,
+			// Enough to take the folder and put it back, but not to write what is there
+			$mover === 'less' => self::ALL & ~self::UPDATE,
+			default => self::ALL,
+		}, $external && !$moved);
+		if ($moved) {
+			$first = $this->top;
+			$this->team = true;
+			$this->top = $external ? $this->storage(true) : $this->teamFolder([$this->group($this->alice) => self::ALL, $group => self::ALL & ~self::UPDATE]);
+			// Nextcloud finds a new mount as somebody lists their files
+			$this->asAlice->request('PROPFIND', "/remote.php/dav/files/{$this->alice}/", null, ['Depth: 1']);
+			$this->asAlice->move("$first/Day", "{$this->top}/Day");
+			self::assertSame(200, $this->asAlice->ocsForm('DELETE', "/ocs/v2.php/apps/files_sharing/api/v1/shares/{$this->shareId}")['status']);
+			$this->shareId = null;
+		}
+		if ($shared) {
+			$this->shareId = $this->share($this->asAlice, "{$this->top}/Day", $this->bob, self::ALL);
+		}
+		$setsBob = $external && $mover === 'less';
+		if ($setsBob) {
+			$this->setLevel('user', $this->bob, 'comment');
+		}
+		$before = $this->everyone();
+		self::assertSame([200, 'manage', !$team, true], $before['alice']);
+		self::assertSame([200, $mover === 'less' ? 'comment' : 'manage', false, $mover !== 'less'], $before['bob']);
+		self::assertSame(404, $before['carl'][0]);
+
+		$uids = ['alice' => $this->alice, 'bob' => $this->bob, 'carl' => $this->carl];
+		$who = $mover === 'alice' ? 'alice' : 'bob';
+		$as = $who === 'alice' ? $this->asAlice : $this->asBob;
+		$day = $shared ? 'Day' : "{$this->top}/Day";
+		$this->asCarl->mkdir('Inbox');
+		$this->share($this->asCarl, 'Inbox', $uids[$who], self::ALL);
+		// Whose trash it goes to: whoever deletes it on a storage they have themselves
+		$restores = $external && !$shared ? $who : 'alice';
+		$trash = $restores === 'alice' ? $this->asAlice : $this->asBob;
+
+		$ways = [
+			'moved home' => [
+				fn () => $as->move("$day/Cut", 'Mine'),
+				fn () => $as->move('Mine', "$day/Cut"),
+			],
+			'moved to somebody else' => [
+				fn () => $as->move("$day/Cut", 'Inbox/Cut'),
+				fn () => $as->move('Inbox/Cut', "$day/Cut"),
+			],
+			'deleted' => [
+				fn () => $as->delete("$day/Cut"),
+				fn () => $trash->restoreFromTrash('Cut'),
+			],
+			'deleted, and restored elsewhere' => [
+				function () use ($as, $day, $trash): void {
+					$as->delete("$day/Cut");
+					$this->asAlice->move("{$this->top}/Day", "{$this->top}/Night");
+					$trash->restoreFromTrash('Cut');
+				},
+				function () use ($team, $external, $trash): void {
+					$this->asAlice->move("{$this->top}/Night", "{$this->top}/Day");
+					if ($external || !$team) {
+						$trash->move('Cut', "{$this->top}/Day/Cut");
+					}
+				},
+			],
+		];
+		foreach ($ways as $way => [$go, $back]) {
+			$go();
+			self::assertSame(404, $this->asAlice->davStatus('PROPFIND', "{$this->top}/Day/Cut"), $way);
+			foreach (['at once', 'after the hourly scan'] as $when) {
+				$now = $this->everyone();
+				$took = $way === 'deleted, and restored elsewhere' ? $restores : $who;
+				$managed = $before[$took][1] === 'manage';
+				self::assertContains($now['owner'], [$before['owner'], ...($managed ? [$uids[$took]] : [])], "$way, $when");
+				foreach (['alice', 'bob', 'carl'] as $person) {
+					$has = $now[$person];
+					$mayHave = $before[$person];
+					if ($managed && $way === 'moved to somebody else' && $person === 'carl') {
+						// Who has Manage may give access
+						$mayHave = [200, 'comment', false, false];
+					}
+					if (!$managed || $person !== $took) {
+						$this->assertNoMore($mayHave, $has, "$person, $way, $when");
+					}
+				}
+				$this->scan();
+			}
+			$back();
+			foreach (['at once', 'after the hourly scan'] as $when) {
+				self::assertSame($before, $this->everyone(), "back after $way, $when");
+				$this->scan();
+			}
+			// The next way starts without what this one noted
+			$this->inNextcloud('$members = \\OCP\\Server::get(\\OCA\\Deliver\\Db\\MemberMapper::class); foreach (' . var_export(array_values($uids), true)
+				. " as \$uid) { \$members->remove({$this->projectId}, 'user', \$uid); }"
+				. ($setsBob ? " \$members->set({$this->projectId}, 'user', '{$this->bob}', new \\OCA\\Deliver\\Service\\Grant('comment', false, false));" : ''));
+		}
+
+		if ($this->shareId !== null) {
+			self::assertSame(200, $this->asAlice->ocsForm('DELETE', "/ocs/v2.php/apps/files_sharing/api/v1/shares/{$this->shareId}")['status']);
+		} elseif ($external) {
+			$this->occ("files_external:applicable {$this->storageId} --remove-user {$this->bob}");
+		} else {
+			self::assertSame(200, $this->admin->ocsForm('DELETE', "/apps/groupfolders/folders/{$this->teamFolders[0]}/groups/{$this->groups[0]}")['status']);
+		}
+		foreach (['at once', 'after the hourly scan'] as $when) {
+			self::assertSame(404, $this->has($this->asBob)[0], $when);
+			self::assertSame(404, $this->asBob->ocs('GET', "/projects/{$this->projectId}/links")['status'], $when);
+			self::assertSame($before['alice'], $this->everyone()['alice'], $when);
+			$this->scan();
+		}
+	}
+
+	/**
+	 * @param array{int, ?string, ?bool, ?bool} $before
+	 * @param array{int, ?string, ?bool, ?bool} $now
+	 */
+	private function assertNoMore(array $before, array $now, string $what): void {
+		$levels = [null, 'view', 'comment', 'manage'];
+		self::assertLessThanOrEqual(array_search($before[1], $levels, true), array_search($now[1], $levels, true), $what);
+		self::assertFalse(($now[2] === true && $before[2] !== true) || ($now[3] === true && $before[3] !== true), $what);
+	}
+
+	/** @return array<string, mixed> what each of them has in the Project, who owns it, and whether its Review Link opens */
+	private function everyone(): array {
+		$all = [];
+		foreach (['alice' => $this->asAlice, 'bob' => $this->asBob, 'carl' => $this->asCarl] as $person => $as) {
+			$access = $as->ocs('GET', "/projects/{$this->projectId}");
+			$all[$person] = [$access['status'], $access['data']['access']['level'] ?? null, $access['data']['access']['share'] ?? null, $access['data']['access']['approve'] ?? null];
+		}
+		$owns = $this->inNextcloud('echo \\OCP\\Server::get(\\OCA\\Deliver\\Service\\Access::class)->ownerOf(\\OCP\\Server::get(\\OCA\\Deliver\\Db\\ProjectMapper::class)->find(' . $this->projectId . ')) ?? "nobody";');
+		return $all + ['owner' => $owns, 'link' => $this->visit()];
+	}
+
+	/** Moved for good to where its Members run it, and once more taken from there */
+	public function testBackWhereWhoManagedItPutItItsMembersRunTheProject(): void {
+		$this->project(false, self::READ);
+		$theirs = $this->teamFolder([$this->group($this->alice) => self::ALL, $this->group($this->bob) => self::ALL & ~self::UPDATE]);
+		// Nextcloud finds a new mount as somebody lists their files
+		$this->asAlice->request('PROPFIND', "/remote.php/dav/files/{$this->alice}/", null, ['Depth: 1']);
+		$this->asAlice->move("{$this->top}/Day/Cut", "$theirs/Cut");
+		$there = $this->everyone();
+		self::assertSame([[200, 'manage', false, true], [200, 'comment', false, false], 'nobody', 200], [$there['alice'], $there['bob'], $there['owner'], $there['link']]);
+		$this->asBob->move("$theirs/Cut", 'Mine');
+		$this->assertStaysNobodys();
+		$this->asBob->move('Mine', "$theirs/Cut");
+		self::assertSame($there, $this->everyone());
+		$this->scan();
+		self::assertSame($there, $this->everyone());
+
+		$this->asAlice->move("$theirs/Cut", "{$this->top}/Day/Cut");
+		$back = $this->everyone();
+		self::assertSame([[200, 'manage', true, true], [200, 'comment', false, false], $this->alice, 200], [$back['alice'], $back['bob'], $back['owner'], $back['link']]);
+	}
+
+	private function assertStaysNobodys(): void {
+		$now = $this->everyone();
+		self::assertSame(['nobody', 404, [200, 'comment', false, false]], [$now['owner'], $now['link'], $now['bob']]);
+		$this->scan();
+		self::assertSame($now, $this->everyone());
+	}
+
+	/** Bob took it with Manage; Carl, who only comments, puts it back where Alice had it */
+	public function testNobodyWithoutManageTakesTheProjectFromWhoTookItRightly(): void {
+		$this->project(false, self::ALL);
+		$this->share($this->asAlice, $this->top, $this->carl, self::ALL);
+		$this->setLevel('user', $this->carl, 'comment');
+		$this->asBob->mkdir('Mine');
+		$this->asBob->move("{$this->top}/Day/Cut", 'Mine/Cut');
+		$this->share($this->asBob, 'Mine', $this->carl, self::ALL);
+		foreach (['put there', 'and once more'] as $what) {
+			$this->asCarl->move($what === 'put there' ? 'Mine/Cut' : "{$this->top}/Day/Cut", 'His');
+			$this->asCarl->move('His', "{$this->top}/Day/Cut");
+			foreach (['at once', 'after the hourly scan'] as $when) {
+				$now = $this->everyone();
+				self::assertSame([$this->bob, [200, 'manage', true, true], [200, 'comment', false, false], [200, 'comment', false, false]], [$now['owner'], $now['bob'], $now['alice'], $now['carl']], "$what, $when");
+				$this->scan();
+			}
+		}
+
+		// Bob, whose it is, gives it back
+		$this->asBob->move("{$this->top}/Day/Cut", 'Mine/Cut');
+		$this->asBob->move('Mine/Cut', "{$this->top}/Day/Cut");
+		$now = $this->everyone();
+		self::assertSame([$this->alice, [200, 'manage', true, true], [200, 'manage', false, true], [200, 'comment', false, false]], [$now['owner'], $now['alice'], $now['bob'], $now['carl']]);
+	}
+
+	public function testWhoeverIsGivenTheFilesOfWhoTookTheFolderHasTheProject(): void {
+		$this->project(false, self::ALL);
+		$this->asBob->move("{$this->top}/Day/Cut", 'Mine');
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+		$mine = $this->transfer($this->bob, $this->carl, 'Mine');
+		self::assertSame([200, 'manage', true], $this->has($this->asCarl));
+		$this->scan();
+		self::assertSame([200, 'manage', true], $this->has($this->asCarl));
+
+		$this->share($this->asAlice, $this->top, $this->carl, self::ALL);
+		$this->asCarl->move($mine, "{$this->top}/Day/Cut");
+		self::assertSame([[200, 'manage', true], [200, 'manage', false]], [$this->has($this->asAlice), $this->has($this->asCarl)]);
+	}
+
+	public function testWhoeverCameBeforeTheFolderWentIsNoNewcomerOnceItIsBack(): void {
+		$this->project(true, self::ALL & ~self::UPDATE);
+		$this->share($this->asAlice, "{$this->top}/Day", $this->carl, self::READ);
+		self::assertSame(200, $this->asAlice->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => 'none'])['status']);
+		$before = $this->everyone();
+		self::assertSame([200, 'comment', false, false], $before['carl']);
+		$this->asBob->move("{$this->top}/Day/Cut", 'Mine');
+		self::assertSame(404, $this->has($this->asCarl)[0]);
+		$this->scan();
+		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectMembers::class)->forgetLostAll();');
+		$this->asBob->move('Mine', "{$this->top}/Day/Cut");
+		self::assertSame($before, $this->everyone());
 	}
 
 	/** Everyone has what they had before the folder was moved, and Alice runs the Project */

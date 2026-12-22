@@ -74,6 +74,7 @@ class ProjectService {
 		private FrameStill $stills,
 		private Posters $posters,
 		private FileHome $home,
+		private FolderMoves $moves,
 	) {
 	}
 
@@ -1637,12 +1638,12 @@ class ProjectService {
 		}
 		// Its owner's own copy, not a share of it and not the trash; who that is counts on once the folder is gone
 		$folder = $this->home->node($folderId);
+		if ($folder !== null) {
+			$this->moves->settle($project);
+		}
 		$owner = $this->access->ownerOf($project);
-		// Once whoever has the folder may have the Project after all, it is theirs like any other
-		$takenFrom = $this->access->isTaken($project) ? $project->getTakenFrom() : null;
 		$project->setName($folder?->getName() ?? $project->getName());
 		$project->setOwnerUid($owner ?? '');
-		$project->setTakenFrom($takenFrom);
 		// Writes only what changed
 		$this->projects->update($project);
 		if ($folder instanceof Folder && $project->takesIn()) {

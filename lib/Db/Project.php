@@ -15,8 +15,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setOwnerUid(string $ownerUid)
  * @method ?int getTakenFrom()
  * @method void setTakenFrom(?int $takenFrom)
- * @method ?string getGivenTo()
- * @method void setGivenTo(?string $givenTo)
+ * @method ?bool getTaken()
+ * @method void setTaken(?bool $taken)
+ * @method ?int getLastPlace()
+ * @method void setLastPlace(?int $lastPlace)
  * @method ?bool getAutoIntake()
  * @method void setAutoIntake(bool $autoIntake)
  * @method ?bool getAllowOlder()
@@ -67,10 +69,12 @@ class Project extends Entity {
 	protected ?string $name = null;
 	/** Who owns it; of a Folder Project its folder's owner as last looked, who counts once the folder is in the trash or gone, as Access::ownerOf() reads it from Files until then. '' for nobody. Null only before it is set, so that '' reaches the INSERT */
 	protected ?string $ownerUid = null;
-	/** Where its folder lay (FileHome::placeOf()) before it was moved by or to somebody who had less than Manage: until it is back, the Project stays with ownerUid wherever the folder is (ADR 0016). Null for one that was not */
+	/** Where its folder lay (FileHome::placeOf()) before it first went away, whoever moved it: back there, everyone has what they had (ADR 0016). Null while it is there */
 	protected ?int $takenFrom = null;
-	/** Who has had its folder since a Member with Manage last moved it to them, while takenFrom is set: the Project's, once its owner's account is deleted (ADR 0016) */
-	protected ?string $givenTo = null;
+	/** Whether, while it is away, its folder is with somebody who may not have the Project, which stays with ownerUid */
+	protected ?bool $taken = null;
+	/** Where, while it is away, it last was as somebody with Manage wanted it: whoever has it there gets the Project once its owner's account is deleted, and where nobody owns it, its Members run the Project again once it is back */
+	protected ?int $lastPlace = null;
 	/** Null and false mean the same thing; Entity setters skip values equal to the default */
 	protected ?bool $autoIntake = null;
 	protected ?bool $allowOlder = null;
@@ -113,6 +117,8 @@ class Project extends Entity {
 		$this->addType('brandTint', 'integer');
 		$this->addType('brandGrain', 'integer');
 		$this->addType('takenFrom', 'integer');
+		$this->addType('taken', 'boolean');
+		$this->addType('lastPlace', 'integer');
 		$this->addType('autoIntake', 'boolean');
 		$this->addType('allowOlder', 'boolean');
 		$this->addType('lockFiles', 'boolean');
