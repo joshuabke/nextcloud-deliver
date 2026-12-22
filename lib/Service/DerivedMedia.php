@@ -730,10 +730,7 @@ class DerivedMedia {
 	/** Takes back what remake() queued, also while it runs; what ffmpeg is storing right now still comes */
 	public function stopRemaking(Version $version): void {
 		foreach (array_filter([Job::KIND_PROXY => $version->getProxyOutdated(), Job::KIND_SCRUB => $version->getScrubOutdated()]) as $kind => $_) {
-			$job = $this->jobs->findPending($version->getId(), $kind);
-			if ($job !== null) {
-				$this->jobs->withdraw($job);
-			}
+			$this->jobs->withdraw($version->getId(), $kind);
 		}
 	}
 
@@ -913,7 +910,7 @@ class DerivedMedia {
 	}
 
 	/**
-	 * Withdraws the server's job for what is handed in (ADR 0020, 0023): a
+	 * Withdraws the server's jobs for what is handed in (ADR 0020, 0023): a
 	 * queued one never runs, a running one finds itself withdrawn before it
 	 * stores anything (put). One already storing, or done since the Version
 	 * was read, is ffmpeg's to finish.
@@ -922,11 +919,11 @@ class DerivedMedia {
 	 * @throws ProjectConflictException ffmpeg is storing its own, or has
 	 */
 	private function withdraw(Version $version, string $kind): bool {
-		$job = $this->jobs->findPending($version->getId(), $kind);
-		if ($job !== null ? !$this->jobs->withdraw($job) : self::stateOf($this->versions->find($version->getId()), $kind) === self::STATE_READY) {
+		$withdrawn = $this->jobs->withdraw($version->getId(), $kind) > 0;
+		if ($this->jobs->findPending($version->getId(), $kind) !== null || !$withdrawn && self::stateOf($this->versions->find($version->getId()), $kind) === self::STATE_READY) {
 			throw new ProjectConflictException('The server is storing its own right now');
 		}
-		return $job !== null;
+		return $withdrawn;
 	}
 
 	/** The Thumbnail Strip cap, which browsers keep to as well */
@@ -1608,8 +1605,8 @@ class DerivedMedia {
 			throw new ProjectConflictException('This Version has no Proxy handed in');
 		}
 		// ffmpeg may be about to replace it, where it is outdated (remake)
-		$job = $this->jobs->findPending($version->getId(), Job::KIND_PROXY);
-		if ($job !== null && !$this->jobs->withdraw($job)) {
+		$this->jobs->withdraw($version->getId(), Job::KIND_PROXY);
+		if ($this->jobs->findPending($version->getId(), Job::KIND_PROXY) !== null) {
 			throw new ProjectConflictException('The server is storing its own right now');
 		}
 		try {

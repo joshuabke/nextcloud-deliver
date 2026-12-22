@@ -102,6 +102,11 @@ class OutdatedProxyTest extends TestCase {
 		return array_values(array_intersect($ids, $found));
 	}
 
+	/** Another job beside what is queued, as two Members who ask at the same moment leave it */
+	private function secondJob(int $id, string $kind): void {
+		$this->sql("INSERT INTO *PREFIX*deliver_jobs (version_id, kind, state, created_at) VALUES ($id, '$kind', 'queued', 1)");
+	}
+
 	/** @return int the Version of a master, read without ffmpeg */
 	private function master(string $name = 'master.mov'): int {
 		$this->nc->put("{$this->root}/$name", $this->ffmpeg(self::PRORES));
@@ -295,7 +300,7 @@ class OutdatedProxyTest extends TestCase {
 
 		// Two Members asked at the same moment, so a second job was queued before the first was done; this one would fail
 		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['extraArgs' => '-no-such-option'])['status']);
-		$this->inNextcloud("\$job = new \\OCA\\Deliver\\Db\\Job(); \$job->setKind('proxy'); \$job->setVersionId($id); \$job->setState('queued'); \$job->setCreatedAt(1); \\OCP\\Server::get(\\OCA\\Deliver\\Db\\JobMapper::class)->insert(\$job);");
+		$this->secondJob($id, 'proxy');
 		$this->worker();
 		self::assertSame([$new, false, false], [$this->plays($id), $this->card()['processingFailed'], $this->card()['remaking']]);
 
@@ -305,6 +310,30 @@ class OutdatedProxyTest extends TestCase {
 		self::assertSame('none', $this->plays($id)['state']);
 		$this->worker();
 		self::assertSame('ready', $this->plays($id)['state']);
+	}
+
+	public function testStopAndAProxyByHandTakeBackEveryJobQueuedForIt(): void {
+		$id = $this->withOldProxies();
+		$old = $this->plays($id);
+		$this->withFfmpeg(true);
+		$open = fn (string $kind): int => (int)$this->inNextcloud("echo \\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeQuery(\"SELECT COUNT(*) FROM *PREFIX*deliver_jobs WHERE version_id = $id AND kind = '$kind'\")->fetchOne();");
+		$askedTwice = function () use ($id, $open): void {
+			self::assertSame(200, $this->nc->ocs('POST', "/projects/{$this->projectId}/outdated-proxies")['status']);
+			$this->secondJob($id, 'proxy');
+			$this->secondJob($id, 'scrub');
+			self::assertSame([2, 2], [$open('proxy'), $open('scrub')]);
+		};
+
+		$askedTwice();
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/{$this->projectId}/outdated-proxies")['status']);
+		self::assertSame([0, 0, false], [$open('proxy'), $open('scrub'), $this->card()['remaking']]);
+		self::assertSame($old, $this->plays($id));
+
+		// Both at work: each looks whether it is still wanted before it stores its own
+		$askedTwice();
+		$this->sql("UPDATE *PREFIX*deliver_jobs SET state = 'running', claimed_by = 'test', started_at = " . time() . " WHERE version_id = $id");
+		self::assertSame(200, $this->handIn($id, self::PROXY . ' -metadata title=byhand', [])['status']);
+		self::assertSame(0, $open('proxy'), 'none is left to store over the one by hand');
 	}
 
 	public function testWhoManagesTheProjectLeavesThemAndIsAskedAgainOnlyFromItsMenu(): void {

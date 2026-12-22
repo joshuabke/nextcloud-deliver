@@ -96,13 +96,20 @@ class JobMapper extends Mapper {
 			->executeStatement();
 	}
 
-	/** Deletes a pending job unless it is storing what it made (reserve); false when it is, or is gone */
-	public function withdraw(Job $job): bool {
+	/**
+	 * Deletes every pending job of a kind for a Version, as requests at the same
+	 * moment can queue more than one; what is storing what it made stays (reserve)
+	 *
+	 * @return int how many
+	 */
+	public function withdraw(int $versionId, string $kind): int {
 		$qb = $this->db->getQueryBuilder();
 		return $qb->delete($this->getTableName())
-			->where($qb->expr()->eq('id', $qb->createNamedParameter($job->getId(), IQueryBuilder::PARAM_INT)))
+			->where($qb->expr()->eq('version_id', $qb->createNamedParameter($versionId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind)))
+			->andWhere($qb->expr()->in('state', $qb->createNamedParameter([Job::STATE_QUEUED, Job::STATE_RUNNING], IQueryBuilder::PARAM_STR_ARRAY)))
 			->andWhere($qb->expr()->isNull('finished_at'))
-			->executeStatement() === 1;
+			->executeStatement();
 	}
 
 	/** @return array<string, int> how many jobs sit in each state */
