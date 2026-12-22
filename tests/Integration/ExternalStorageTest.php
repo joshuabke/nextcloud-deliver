@@ -244,12 +244,15 @@ class ExternalStorageTest extends TestCase {
 			}
 
 			file_put_contents("{$this->dir}/Mixes/second.mp3", 'not really audio');
+			// Nextcloud reads a folder again only once its mtime is later by a whole second
+			touch("{$this->dir}/Mixes", time() + 5);
 			self::assertSame([207, 207, 207], [$list(''), $list('Music'), $list('Music/Mixes')]);
 			$this->scan();
 			self::assertEquals(['first' => 'ready', 'second' => 'ready'], $assets(), 'back, it takes in new files as before');
 
 			array_map('unlink', glob("{$this->dir}/Mixes/*"));
 			rmdir("{$this->dir}/Mixes");
+			touch($this->dir, time() + 5);
 			$list('Music');
 			$this->scan();
 			self::assertSame([null, false], $this->folderAndIntake($id), 'deleted on the storage, it is gone for good (story 11)');
