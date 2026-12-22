@@ -93,6 +93,12 @@ class ReviewerTest extends TestCase {
 
 		$fetched = $asReviewer->raw("/attachments/$id");
 		self::assertSame([200, 'jpeg bytes'], [$fetched['status'], $fetched['body']]);
+
+		// In parts too, so an attached video seeks. Apache cuts a range out of a small answer by itself, hence a larger file
+		$attached = $asReviewer->raw("/api/comments/{$comment['id']}/attachments", 'moves.webm', str_repeat('.', 1024 * 1024) . 'the end');
+		$id = json_decode($attached['body'], true)['attachments'][1]['id'];
+		$part = $asReviewer->raw("/attachments/$id", headers: ['Range: bytes=-7']);
+		self::assertSame([206, 'the end'], [$part['status'], substr($part['body'], -100)]);
 		self::assertSame(404, $asReviewer->raw('/attachments/999999999')['status']);
 	}
 

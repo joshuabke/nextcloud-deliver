@@ -745,6 +745,46 @@ test.describe('Review view', () => {
 		await expect(page.locator('.deliver-approval__menu button')).toContainText('Approved')
 	})
 
+	test('plays an attached video and sound in a tab of their own, for a Member and on a Review Link', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const comment = (await (await api.post(`${ocs}/versions/${versionId}/comments?format=json`, { data: { inFrame: 0, body: 'move it like this' } })).json()).ocs.data
+		const link = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`)).json()).ocs.data
+		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+		try {
+			for (const [name, mimeType, path] of [['moves.webm', 'video/webm', LONG], ['sounds.wav', 'audio/wav', MIX]]) {
+				expect((await api.post(`${ocs}/comments/${comment.id}/attachments?format=json`, { multipart: { file: { name, mimeType, buffer: readFileSync(path) } } })).status()).toBe(201)
+			}
+			await page.goto(`/apps/deliver/versions/${versionId}`)
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${versionId}`)
+			await reviewer.locator('#deliver-reviewer-name').fill('Mara')
+			await reviewer.getByRole('button', { name: 'Start reviewing' }).click()
+			for (const on of [page, reviewer]) {
+				for (const [name, seconds] of [['moves.webm', 20], ['sounds.wav', 0.5]]) {
+					const [tab] = await Promise.all([
+						on.context().waitForEvent('page'),
+						on.locator('.deliver-comment__attachments a').filter({ hasText: name }).click(),
+					])
+					const player = tab.locator('video, audio')
+					await expect.poll(() => player.evaluate((media) => media.readyState)).toBe(4)
+					await player.evaluate((media, to) => {
+						media.pause()
+						media.currentTime = to
+					}, seconds)
+					await expect.poll(() => player.evaluate((media) => media.seeking ? null : media.currentTime)).toBe(seconds)
+					await tab.close()
+				}
+			}
+		} finally {
+			await visitor.close()
+			await api.delete(`${ocs}/comments/${comment.id}?format=json`)
+			await api.delete(`${ocs}/links/${link.id}?format=json`)
+			await api.dispose()
+		}
+	})
+
 	test('filters the Comment list by who wrote, attachments and Drawing, sorts it by author, and so on a phone and a Review Link (#395)', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
