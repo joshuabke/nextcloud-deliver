@@ -143,7 +143,7 @@ Files on Nextcloud External Storage (`files_external`) appear on Review Links on
   ```sh
   occ config:system:set overwrite.cli.url --value https://cloud.example.com
   ```
-  With the Nextcloud Docker image, set the environment variable `OVERWRITECLIURL` instead, for every container.
+  With the Nextcloud Docker image, set the environment variable `OVERWRITECLIURL` instead, for every container; a volume from before the end of 2021 keeps its old `reverse-proxy.config.php`, which does not read it, so use `occ` there.
 - **Frequency:** Reviewers choose *at once*, *hourly Digest*, or *daily Digest* in their avatar menu.
 - **Schedule:** Hourly Digests go out every hour; daily Digests and Due Date reminders run from **08:00** in Nextcloud's `default_timezone` (UTC if unset). Failed Digests retry on the next run.
 - **Members:** Receive standard Nextcloud notifications and Nextcloud's own notification email summaries.

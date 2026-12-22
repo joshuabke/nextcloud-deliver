@@ -394,23 +394,39 @@ class ReviewLinks {
 	}
 
 	/**
-	 * An absolute URL that works from a background job too, where the request
-	 * knows no host: on overwrite.cli.url, whichever address the request came
-	 * through. A Nextcloud installed from environment variables has that on
-	 * localhost, which opens for no Reviewer; there a request from elsewhere
-	 * knows better.
+	 * An absolute URL for a mail, only ever on an address the admin named:
+	 * overwrite.cli.url, which a background job knows too. A Nextcloud
+	 * installed from environment variables has that on localhost, which opens
+	 * for no Reviewer; there it is overwritehost, or without one the address
+	 * of the request if trusted_domains lists it by name.
 	 *
 	 * @param string $path as linkToRoute() returns it
 	 */
 	public function instanceUrl(string $path): string {
 		$base = parse_url($this->config->getSystemValueString('overwrite.cli.url'));
-		$request = parse_url($this->urls->getBaseUrl());
-		if (!isset($base['scheme'], $base['host']) || (self::isLocal($base['host']) && !self::isLocal($request['host'] ?? 'localhost'))) {
-			$base = $request;
+		if (!isset($base['scheme'], $base['host'])) {
+			$base = ['scheme' => 'http', 'host' => 'localhost'];
+		}
+		if (self::isLocal($base['host'])) {
+			$request = parse_url($this->urls->getBaseUrl());
+			$host = $this->config->getSystemValueString('overwritehost');
+			if ($host !== '') {
+				// With overwritehost set Nextcloud takes any host in a request, so the request's is not looked at
+				$scheme = $this->config->getSystemValueString('overwriteprotocol') ?: ($request['scheme'] ?? 'http');
+				$base = ['path' => $base['path'] ?? ''] + (parse_url("$scheme://$host") ?: $base);
+			} elseif (isset($request['host']) && !self::isLocal($request['host']) && $this->isListed($request['host'], $request['port'] ?? null)) {
+				$base = $request;
+			}
 		}
 		// The path holds the folder Nextcloud runs in already, unless this is the command line, which knows it from overwritewebroot alone
 		$folder = $this->urls->getWebroot() === '' ? rtrim($base['path'] ?? '', '/') : '';
 		return ($base['scheme'] ?? 'http') . '://' . ($base['host'] ?? 'localhost') . (isset($base['port']) ? ':' . $base['port'] : '') . $folder . $path;
+	}
+
+	/** Whether trusted_domains has this host by name, with any port or this one; a wildcard names none */
+	private function isListed(string $host, ?int $port): bool {
+		$trusted = (array)$this->config->getSystemValue('trusted_domains', []);
+		return !str_contains($host, '*') && (in_array($host, $trusted, true) || in_array("$host:$port", $trusted, true));
 	}
 
 	private static function isLocal(string $host): bool {

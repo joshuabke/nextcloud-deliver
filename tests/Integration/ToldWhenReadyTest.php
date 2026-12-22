@@ -157,6 +157,7 @@ class ToldWhenReadyTest extends TestCase {
 		foreach ([
 			'cloud.mp4' => ['OVERWRITECLIURL=https://example.com', 'https://example.com'],
 			'folder.mp4' => ['OVERWRITECLIURL=https://example.com:8443/nextcloud/', 'https://example.com:8443/nextcloud'],
+			'host.mp4' => ['OVERWRITECLIURL=http://localhost/nextcloud OVERWRITEHOST=cloud.example.com OVERWRITEPROTOCOL=https', 'https://cloud.example.com/nextcloud'],
 			'webroot.mp4' => ['OVERWRITECLIURL=https://example.com/nextcloud OVERWRITEWEBROOT=/nextcloud', 'https://example.com/nextcloud'],
 		] as $name => [$env, $address]) {
 			$id = $this->versionOf($this->deliver($name, self::H264));
