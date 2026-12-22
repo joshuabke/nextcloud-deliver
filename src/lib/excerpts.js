@@ -47,6 +47,21 @@ export function asShown(answer, shown) {
 }
 
 /**
+ * Whether a Comment was made before its file was overwritten, so perhaps
+ * about another picture (ADR 0018): one from the other side goes by its own
+ * file, not by the one shown. A Comment of the same second counts, as
+ * timestamps count whole seconds.
+ *
+ * @param {{from?: ?{overwrittenAt: ?number}, createdAt: number}} comment - a Comment as the API lists it
+ * @param {?number} overwrittenAt - when the file of the Version shown was overwritten under its Comments, or null
+ * @return {?number} when its file was overwritten, null where that was before it or never
+ */
+export function overwrittenSince(comment, overwrittenAt) {
+	const at = comment.from ? comment.from.overwrittenAt : overwrittenAt
+	return at !== null && comment.createdAt <= at ? at : null
+}
+
+/**
  * @param {{from?: ?object}} comment - a Comment as the list has it
  * @param {{canComment: ?boolean, canEditOwn: boolean, canDeleteOwn: boolean, manages: boolean, me: ?object}} rights - what the person may do on the Version shown
  * @return {{reply: boolean, editOwn: boolean, deleteOwn: boolean, deleteAny: boolean}} what they may do with it: on a Comment from the other side what its own Version lets them, as the server checks there

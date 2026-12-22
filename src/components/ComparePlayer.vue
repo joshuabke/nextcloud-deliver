@@ -280,7 +280,7 @@ function seekPlaying(target) {
 	}
 }
 
-/** Whether it played when a drag on the lanes or the bar took hold of it */
+/** The speed it played at when a drag on the lanes or the bar took hold of it, 0 if it stood; null without a drag */
 let held = null
 /** Set while a pointer drags along the bar */
 let dragging = false
@@ -479,13 +479,15 @@ function onDragEnd(event) {
 
 /** A drag on the lanes holds playback */
 function hold() {
-	held ??= playing.value
+	// Backwards goes on forwards at 1×, as in the Review view
+	held ??= playing.value ? Math.max(1, speed.value) : 0
 	pause()
 }
 
 /** and lets it go on where it ends, unless that is the end */
 function release() {
 	if (held && frame.value < lastFrame.value) {
+		speed.value = held
 		play()
 	}
 	held = null

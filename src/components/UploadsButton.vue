@@ -57,14 +57,14 @@ onBeforeUnmount(() => {
 		<NcButton
 			:variant="store.failing ? 'error' : isMobile ? 'tertiary' : undefined"
 			:size="isMobile ? undefined : 'large'"
-			:aria-label="isMobile ? t('deliver', 'Uploads') : undefined"
+			:aria-label="isMobile ? t('deliver', 'Uploads') : t('deliver', 'New Version')"
 			:title="store.unsettled ? store.said : t('deliver', 'Upload a new cut and stack it on top')"
 			@click="click">
 			<template #icon>
 				<NcIconSvgWrapper :svg="uploadIcon" />
 			</template>
 			<template v-if="!isMobile">
-				{{ t('deliver', 'New Version') }}
+				<span class="deliver-layout__label">{{ t('deliver', 'New Version') }}</span>
 			</template>
 		</NcButton>
 		<NcProgressBar

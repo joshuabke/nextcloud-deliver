@@ -197,6 +197,14 @@ async function reload() {
 	context.value = await getVersion(props.id)
 }
 
+// Linked elsewhere, or a file read again with another start, while the view is open: the Comments came anew with it,
+// and the start, the length and the Source shown here are this context's (ADR 0026)
+watch(() => store.placing, (now, before) => {
+	if (now !== undefined && before !== undefined) {
+		reload().catch(() => {})
+	}
+})
+
 useMissingWaveforms(() => [version.value], reload)
 
 /**
@@ -295,7 +303,8 @@ const menu = computed(() => {
 			mayUpload.value && { label: t('deliver', 'New Version'), icon: uploadIcon, action: () => fileInput.value.click() },
 			// Upright the sheet's head has the calendar
 			landscape.value && context.value.manages && !context.value.asset.dueDate && { label: t('deliver', 'Set a Due Date'), icon: dueIcon, action: () => { pickingDue.value = true } },
-			...excerptItems.value.map((item, index) => ({ ...item, group: index === 0 ? 'excerpts' : undefined })),
+			// Only upright too: a Source of many Excerpts would push the name and the Comments button out of the bar
+			...(upright.value ? excerptItems.value : []).map((item, index) => ({ ...item, group: index === 0 ? 'excerpts' : undefined })),
 		].filter(Boolean),
 	}
 })
@@ -435,12 +444,13 @@ function upload(event) {
 				v-if="mayShare && !upright"
 				:variant="isMobile ? 'tertiary' : undefined"
 				:aria-label="t('deliver', 'Share')"
+				:title="t('deliver', 'Share')"
 				@click="sharing = true">
 				<template #icon>
 					<NcIconSvgWrapper :svg="shareIcon" />
 				</template>
 				<template v-if="!isMobile">
-					{{ t('deliver', 'Share') }}
+					<span class="deliver-layout__label">{{ t('deliver', 'Share') }}</span>
 				</template>
 			</NcButton>
 		</template>

@@ -113,8 +113,8 @@ function toggleWhole() {
 function pickFiles(event) {
 	const picked = [...event.target.files]
 	event.target.value = ''
-	// The server counts all of one person's attachments on the Version, those already sent and those waiting here
-	const used = [...store.comments.filter((comment) => store.mine(comment)).flatMap((comment) => comment.attachments ?? []), ...files.value]
+	// The server counts all of one person's attachments on the Version, those already sent and those waiting here; what they sent on the other side counts there (ADR 0026)
+	const used = [...store.comments.filter((comment) => store.mine(comment) && !comment.from).flatMap((comment) => comment.attachments ?? []), ...files.value]
 		.reduce((sum, file) => sum + file.size, 0)
 	const { fit, left } = fitting(picked.slice(0, MAX_FILES - files.value.length), used, store.attachmentLimit)
 	if (left.length) {

@@ -214,6 +214,13 @@ body.deliver-review footer {
 	display: none !important;
 }
 
+/* Words beside an icon or a value that says it alone go first where the bar gets tight; a button keeps its aria-label */
+@media (max-width: 1279px) {
+	.deliver-layout__label {
+		display: none;
+	}
+}
+
 /* A menu button with its arrow after the text, as a select has it */
 .deliver-caret-after .button-vue__wrapper {
 	flex-direction: row-reverse;
@@ -296,7 +303,8 @@ body.deliver-review footer {
 
 .deliver-layout__bar {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	/* The end never under its buttons' width, or they would lie over the arrows in the middle; the name gives way */
+	grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
 	align-items: center;
 	gap: calc(2 * var(--default-grid-baseline));
 	min-height: 56px;

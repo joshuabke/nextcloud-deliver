@@ -28,6 +28,7 @@ jobs:
       php: ${{ steps.jobs.outputs.php }}
       integration: ${{ steps.jobs.outputs.integration }}
       browser: ${{ steps.jobs.outputs.browser }}
+      upgrade: ${{ steps.jobs.outputs.upgrade }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -107,6 +108,25 @@ jobs:
       - name: Nextcloud log on failure
         if: failure()
         run: $COMPOSE exec -T nextcloud tail -n 100 data/nextcloud.log || true
+
+  # An instance of an older release with a review in it, updated to this change
+  upgrade:
+    needs: changes
+    if: needs.changes.outputs.upgrade == 'true'
+    runs-on: ubuntu-latest
+    # A stalled download fails here, not after six hours
+    timeout-minutes: 15
+    env:
+      NEXTCLOUD_IMAGE: mirror.gcr.io/library/nextcloud:34-apache
+      DB_IMAGE: mirror.gcr.io/library/mariadb:10.11
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Pull the images, once more after a failed pull
+        run: |
+          for image in "$NEXTCLOUD_IMAGE" "$DB_IMAGE"; do
+            docker pull -q "$image" || { sleep 30; docker pull -q "$image"; }
+          done
+      - run: dev/upgrade-test.sh
 
   browser:
     needs: changes

@@ -3972,6 +3972,38 @@ test.describe('The bar on a phone', () => {
 		await api.dispose()
 	})
 
+	test('on a desktop the arrows to the other Assets stay clear of the decision and the other buttons, in German too, and the name keeps room', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const decide = (status) => api.put(`/ocs/v2.php/apps/deliver/api/v1/versions/${versions[0].id}/approval?format=json`, { data: { status } })
+		expect((await decide('changes')).ok()).toBe(true)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1440, height: 900 } })
+		try {
+			const page = await desktop.newPage()
+			await login(page)
+			for (const [language, label] of [['en', 'Changes requested'], ['de', 'Änderungen gewünscht']]) {
+				await page.setViewportSize({ width: 1440, height: 900 })
+				await page.goto(`/apps/deliver/versions/${versions[0].id}?forceLanguage=${language}`)
+				await expect(page.locator('.deliver-approval__menu')).toContainText(label)
+				for (const width of [1024, 1100, 1280, 1366, 1440]) {
+					await page.setViewportSize({ width, height: 800 })
+					const at = await page.evaluate(() => {
+						const box = (selector) => document.querySelector(`.deliver-layout__bar ${selector}`).getBoundingClientRect()
+						return { due: box('.deliver-due').right, name: box('.deliver-review__title').width, stepper: box('.deliver-stepper'), approval: box('.deliver-approval').left, last: box('.deliver-layout__end > :last-child').right }
+					})
+					const where = `${language} at ${width} px: ${JSON.stringify(at)}`
+					expect(at.due, where).toBeLessThanOrEqual(at.stepper.left)
+					expect(at.stepper.right, where).toBeLessThanOrEqual(at.approval)
+					expect(at.last, where).toBeLessThanOrEqual(width)
+					expect(at.name, where).toBeGreaterThanOrEqual(80)
+				}
+			}
+		} finally {
+			await desktop.close()
+			await decide(null)
+			await api.dispose()
+		}
+	})
+
 	test('a Reviewer\'s link and Compare keep their bar sideways, with the Comments button in it (#285)', async () => {
 		const guest = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: { width: 852, height: 393 } })
 		const reviewer = await guest.newPage()
@@ -7992,6 +8024,33 @@ test.describe('Comparing sound', () => {
 		} finally {
 			await page.setViewportSize({ width: 1280, height: 720 })
 		}
+	})
+
+	test('a drag along the Compare bar goes on at the shuttle\'s speed, and after J forwards at 1×', async () => {
+		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
+		const videos = page.locator('.deliver-compare video')
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		await page.locator('.deliver-layout__bar h2').click()
+		const state = () => videos.evaluateAll((all) => all.map((video) => video.paused ? 0 : video.playbackRate))
+		const bar = await page.locator('.deliver-compare__timeline').boundingBox()
+		const drag = async () => {
+			await page.mouse.move(bar.x + bar.width * 0.2, bar.y + bar.height / 2)
+			await page.mouse.down()
+			await page.mouse.move(bar.x + bar.width * 0.3, bar.y + bar.height / 2, { steps: 5 })
+			await expect.poll(state).toEqual([0, 0])
+			await page.mouse.up()
+		}
+		await page.keyboard.press('Space')
+		await expect.poll(state).toEqual([1, 1])
+		await page.keyboard.press('l')
+		await expect.poll(state).toEqual([2, 2])
+		await drag()
+		await expect.poll(state).toEqual([2, 2])
+		await page.keyboard.press('j')
+		await expect.poll(state).toEqual([0, 0])
+		await drag()
+		await expect.poll(state).toEqual([1, 1])
+		await page.keyboard.press('k')
 	})
 
 	test('a looped Range alternating A and B plays A, then B, then A, switching at each wrap', async () => {

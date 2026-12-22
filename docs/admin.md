@@ -52,7 +52,7 @@ occ deliver:regenerate --project-id=1  # rebuild derived media (or --version-id=
 
 ### Without ffmpeg (browser processing)
 
-Deliver remains usable on shared hosting without `ffmpeg`:
+Deliver remains usable on shared hosting without `ffmpeg`, or where the PHP settings forbid starting it (`disable_functions` with `proc_open`):
 
 - **Browser pass on upload (HTTPS):** Uploading a video in Deliver (or in Files into a Folder Project with Auto Intake) lets the browser generate the Thumbnail Strip, Waveform, Scrub Proxy and (where decodable, including ProRes) Proxy in one pass. Open-source Chromium without an H.264 encoder still produces Thumbnail Strips and Waveforms for directly playable videos.
 - **Sync-client fallback:** Videos uploaded outside a browser can be processed afterwards by a Member with **Manage** via **Make missing derived media in this browser** (over HTTPS; keep the tab open).
