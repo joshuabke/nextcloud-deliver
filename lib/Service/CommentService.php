@@ -65,21 +65,28 @@ class CommentService {
 	 * Source and Excerpts that lie where both overlap (ADR 0026)
 	 */
 	public function list(Viewer $viewer, Version $version, bool $across = false): array {
+		$now = $this->time->getTime();
 		$sides = $across ? $this->excerpts->sides($viewer, $version) : null;
-		return $this->payload($viewer, $version, $this->visible($viewer, $this->comments->findByVersion($version->getId())), $sides === null ? null : $this->across($version, $sides));
+		return $this->payload($viewer, $version, $now, $this->visible($viewer, $this->comments->findByVersion($version->getId())), $sides, $sides === null ? null : $this->across($version, $sides));
 	}
 
 	/**
 	 * The Comments written or changed since a timestamp, plus the ids of all
-	 * that still exist, so the client can drop what someone else deleted.
+	 * that still exist, so the client can drop what someone else deleted. An
+	 * id it does not know, or another `placing` than its list came with, tells
+	 * it to list them all again: linking a Source or moving a start changes
+	 * what shows here without touching a Comment (ADR 0026).
 	 */
 	public function changes(Viewer $viewer, Version $version, int $since, bool $across = false): array {
+		$now = $this->time->getTime();
 		$sides = $across ? $this->excerpts->sides($viewer, $version) : null;
 		$shownAcross = $sides === null ? null : $this->across($version, $sides);
 		$payload = $this->payload(
 			$viewer,
 			$version,
+			$now,
 			$this->visible($viewer, $this->comments->findChangedSince($version->getId(), $since)),
+			$sides,
 			$shownAcross === null ? null : array_values(array_filter($shownAcross, static fn (array $each) => $each['comment']->getUpdatedAt() >= $since)),
 		);
 		$payload['ids'] = array_map(
@@ -450,13 +457,15 @@ class CommentService {
 	}
 
 	/**
+	 * @param int $now the server's time before the Comments were read: what is written after that is in the next `since`
 	 * @param Comment[] $comments its own
+	 * @param ?list<OtherSide> $sides its Source and Excerpts, when asked for
 	 * @param ?list<array{comment: Comment, side: OtherSide, inFrame: int, outFrame: ?int}> $across the other side's shown there, when asked for
 	 * @return array<string, mixed>
 	 */
-	private function payload(Viewer $viewer, Version $version, array $comments, ?array $across = null): array {
+	private function payload(Viewer $viewer, Version $version, int $now, array $comments, ?array $sides, ?array $across): array {
 		$seen = $this->seenFor($viewer, $version->getId());
-		return [
+		return ($sides === null ? [] : ['placing' => self::placing($version, $sides)]) + [
 			'versionId' => $version->getId(),
 			'state' => $version->getState(),
 			// Comments made before it are marked (ADR 0018)
@@ -472,11 +481,23 @@ class CommentService {
 			'seenUntil' => $seen?->getSeenUntil() ?? 0,
 			// In the same shape as a Comment's author, so the client can spot its own
 			'me' => $viewer->identity(),
-			'now' => $this->time->getTime(),
+			'now' => $now,
 			'comments' => $this->serializeAll($version, $comments, $across, $viewer),
 			// Few and small, so every answer carries them all
 			'approvals' => $this->approvals->list($version),
 		];
+	}
+
+	/**
+	 * What places the other side's Comments on the Version shown, as one
+	 * value that is another once any of it is: a file read again with another
+	 * start moves them, and none of them changes (ADR 0026)
+	 *
+	 * @param list<OtherSide> $sides
+	 */
+	private static function placing(Version $shown, array $sides): string {
+		$at = static fn (Version $version) => [$version->getId(), $version->getStartFrame(), $version->getFpsNum(), $version->getFpsDen()];
+		return $sides === [] ? '' : md5(json_encode([$at($shown), ...array_map(static fn (OtherSide $side) => $at($side->version), $sides)], JSON_THROW_ON_ERROR));
 	}
 
 	/**

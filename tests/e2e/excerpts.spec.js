@@ -121,6 +121,70 @@ test.describe('Excerpts', () => {
 		}
 	})
 
+	test('Comments of a Source linked, or moved by a new start, while the Review view is open come in by themselves, and Unseen badges stay (ADR 0026)', async ({ playwright }) => {
+		test.setTimeout(180000)
+		await testUser(playwright)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const name = 'deliver-e2e-excerpt-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		await api.fetch(dav, { method: 'MKCOL' })
+		for (const [file, path] of [['concert.wav', CONCERT], ['piece.wav', PIECE]]) {
+			expect((await api.fetch(`${dav}/${file}`, { method: 'PUT', data: readFileSync(path) })).status()).toBe(201)
+		}
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav) } })).json()).ocs.data
+		const worker = () => execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+		worker()
+		const browser = await chromium.connectOverCDP(CDP)
+		try {
+			const { assets } = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data
+			const versionOf = (asset) => assets.find((each) => each.name === asset).versions[0].id
+			const [concert, piece] = [versionOf('concert'), versionOf('piece')]
+			await api.post(`${ocs}/versions/${concert}/comments?format=json`, { data: { inFrame: 3500, body: 'the second note is late' } })
+			// By someone else, so the Member has it Unseen
+			const link = (await (await api.post(`${ocs}/projects/${id}/links?format=json`)).json()).ocs.data
+			const reviewer = await playwright.request.newContext({ baseURL: URL, extraHTTPHeaders: { Accept: 'application/json' } })
+			expect((await reviewer.post(`/apps/deliver/s/${link.token}/api/reviewer`, { data: { name: 'Rita' } })).ok()).toBe(true)
+			expect((await reviewer.post(`/apps/deliver/s/${link.token}/api/versions/${piece}/comments`, { data: { inFrame: 1000, body: 'the hall hum is back' } })).ok()).toBe(true)
+			await reviewer.dispose()
+
+			const member = await browser.newContext({ baseURL: BROWSER_URL })
+			const page = await member.newPage()
+			await login(page)
+			await page.goto(`/apps/deliver/versions/${piece}`)
+			await expect.poll(() => shown(page)).toEqual(['the hall hum is back'])
+			const [late, hum] = [comment(page, 'the second note is late'), comment(page, 'the hall hum is back')]
+			await expect(hum.locator('.deliver-comment__new')).toBeVisible()
+			await expect(hum.locator('.deliver-comment__anchor')).toContainText('1:44.000')
+
+			// Linked elsewhere, as a delivering tool does it: the next poll brings what shows here now, and the menu names the Source
+			expect((await api.put(`${ocs}/versions/${piece}/source?format=json`, { data: { versionId: concert } })).ok()).toBe(true)
+			await expect(late.locator('.deliver-comment__from')).toHaveText('From concert v1', { timeout: 15000 })
+			await expect(late.locator('.deliver-comment__anchor')).toContainText('1:43.500')
+			await expect(hum.locator('.deliver-comment__new')).toBeVisible()
+			await page.getByRole('button', { name: 'Source and Excerpts' }).click()
+			await expect(page.getByRole('menuitem', { name: 'Excerpt of concert v1' })).toBeVisible()
+			await page.keyboard.press('Escape')
+
+			// Delivered again in place, cut from a second earlier (102 s): the piece's own Comment stays on its Frame, the concert's at its place in the session
+			const again = readFileSync(PIECE)
+			// The low half of bext's TimeReference, in samples
+			again.writeUInt32LE(816000, again.indexOf('bext') + 8 + 338)
+			expect((await api.fetch(`${dav}/.deliver-replace-1`, { method: 'PUT', data: again })).status()).toBe(201)
+			const replaced = await api.post(`${ocs}/versions/${piece}/replace?format=json`, { data: { fileId: await fileId(api, `${dav}/.deliver-replace-1`), confirm: true } })
+			expect(replaced.ok()).toBe(true)
+			worker()
+			await expect(hum.locator('.deliver-comment__anchor')).toContainText('1:43.000', { timeout: 15000 })
+			await expect(late.locator('.deliver-comment__anchor')).toContainText('1:43.500')
+			await expect(hum.locator('.deliver-comment__new')).toBeVisible()
+			await member.close()
+		} finally {
+			await browser.close()
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
+
 	test('whoever may comment on a piece replies and reacts to its concert\'s Comments, also on an older Version of the concert (ADR 0026)', async ({ playwright }) => {
 		test.setTimeout(180000)
 		await testUser(playwright)

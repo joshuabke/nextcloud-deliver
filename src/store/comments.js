@@ -13,7 +13,7 @@ import {
 } from '../api.js'
 import { filterComments, NO_FILTER } from '../lib/commentFilter.js'
 import { asShown, clipped, rightsOn } from '../lib/excerpts.js'
-import { aboutWholeAsset, mergeComments } from '../lib/merge.js'
+import { aboutWholeAsset, lacksAny, mergeComments } from '../lib/merge.js'
 import { numbersOf } from '../lib/reviewRecord.js'
 
 /** How often the Review view asks for changes, in ms; a hidden tab asks less often */
@@ -65,6 +65,8 @@ export const useCommentsStore = defineStore('comments', {
 		 * would miss a Comment written in the same second.
 		 */
 		now: 0,
+		/** What placed the Comments of the Source or the Excerpts in this list, as the server names it (ADR 0026); undefined until the first answer, and always on a Review Link */
+		placing: undefined,
 		timer: null,
 	}),
 	getters: {
@@ -124,6 +126,7 @@ export const useCommentsStore = defineStore('comments', {
 			this.selected = null
 			this.replies = {}
 			this.replyTo = null
+			this.placing = undefined
 			await this.reload()
 			if (this.versionId !== versionId) {
 				// Another Version was opened while this one loaded
@@ -160,6 +163,7 @@ export const useCommentsStore = defineStore('comments', {
 			this.approvals = answer.approvals
 			this.attachmentLimit = answer.attachmentLimit
 			this.now = answer.now
+			this.placing = answer.placing
 			this.onScreen()
 		},
 		async poll() {
@@ -169,7 +173,18 @@ export const useCommentsStore = defineStore('comments', {
 				if (this.versionId !== versionId) {
 					return
 				}
-				this.comments = mergeComments(this.comments, answer.comments, answer.ids)
+				let comments = mergeComments(this.comments, answer.comments, answer.ids)
+				if (answer.placing !== this.placing || lacksAny(comments, answer.ids)) {
+					// Linking a Source or moving a start changes no Comment, so the answer above lacks them. Only the list
+					// is read anew: reload() would take the Unseen badges off
+					const list = await listComments(versionId, true)
+					if (this.versionId !== versionId) {
+						return
+					}
+					comments = mergeComments([], list.comments, null)
+					this.placing = list.placing
+				}
+				this.comments = comments
 				this.approvals = answer.approvals
 				this.overwrittenAt = answer.overwrittenAt
 				this.now = answer.now

@@ -360,6 +360,31 @@ class ExcerptTest extends TestCase {
 		self::assertSame([$own['id']], array_keys($this->shown($loose)));
 	}
 
+	/** An open Review view lists the Comments again when a poll's `placing` is another, or its `ids` name one it lacks */
+	public function testAPollTellsThatTheOtherSidesCommentsCameOrMoved(): void {
+		$note = $this->comment($this->concert, 3500, 'the second note is late');
+		$list = fn () => $this->nc->ocs('GET', "/versions/{$this->piece}/comments?across=1")['data'];
+		$poll = fn () => $this->nc->ocs('GET', "/versions/{$this->piece}/changes?since=" . $this->secondAfter($note['updatedAt']) . '&across=1')['data'];
+		$unlinked = $list();
+		self::assertSame($unlinked['placing'], $poll()['placing']);
+
+		$this->link($this->piece, $this->concert);
+		$linked = $poll();
+		self::assertSame([[], [$note['id']]], [$linked['comments'], $linked['ids']], 'linking changed no Comment');
+		self::assertNotSame($unlinked['placing'], $linked['placing']);
+		$before = $list();
+		self::assertSame([$linked['placing'], 500], [$before['placing'], $before['comments'][0]['inFrame']]);
+
+		// Delivered again, cut from a second earlier
+		$this->deliver('piece', 3, 102.0, $this->rootOf($this->piece));
+		$moved = $poll();
+		self::assertSame([[], [$note['id']]], [$moved['comments'], $moved['ids']], 'nor did the new start');
+		self::assertNotSame($before['placing'], $moved['placing']);
+		$after = $list();
+		self::assertSame([$moved['placing'], 1500], [$after['placing'], $after['comments'][0]['inFrame']]);
+		self::assertArrayNotHasKey('placing', $this->nc->ocs('GET', "/versions/{$this->piece}/changes?since=0")['data'], 'only with across');
+	}
+
 	public function testAVersionThatGoesTakesItsLinksAndResolutionsAlong(): void {
 		$note = $this->comment($this->concert, 3500, 'the second note is late');
 		$this->link($this->piece, $this->concert);
