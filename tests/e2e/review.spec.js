@@ -9407,8 +9407,12 @@ test.describe('Keyboard shortcuts', () => {
 			}
 			await pick(3)
 			await held.asked()
+			// The list shows the pair's Comments from before until they are there anew
+			const anew = [second, first].map((id) => page.waitForResponse((response) => response.url().includes(`/versions/${id}/comments`)))
 			await pick(2)
 			await expect(page).toHaveURL(new RegExp(`/compare/${second}/${first}$`))
+			await Promise.all(anew.map(async (response) => (await response).finished()))
+			await caughtUp(page)
 			await expect(list).toContainText('on the second')
 			await held.answer()
 			await expect(page.getByRole('heading', { name: 'Comments on V2' })).toBeVisible()
