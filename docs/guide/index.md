@@ -71,6 +71,7 @@ See [Review Links](./review-links.md) for Branding, permissions and activity tra
 | What you want to do | Read |
 | --- | --- |
 | Learn shortcuts, zoom, Drawings, Poster Frames, Approvals and NLE exports | [Reviewing & exporting](./reviewing.md) |
+| Link a piece to the recording it was cut from | [Excerpts and their Source](./reviewing.md#excerpts-and-their-source) |
 | Understand file locks and browser Proxies | [Deliver and Files](./files.md) |
 | Manage team Access levels, Share and Approve rights | [Permissions & team access](./permissions.md) |
 | Customize client links, Branding and email Digests | [Review Links](./review-links.md) |

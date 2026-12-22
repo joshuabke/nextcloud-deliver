@@ -16,6 +16,7 @@
 - 🎧 **Audio-Review** mit einer zoombaren Wellenform zur einfachen Navigation
 - 🎯 **Kommentare auf einen Frame, einen Bereich oder zum ganzen Asset** mit Zeichnungen (alle eines Frames zugleich), Antworten, Reaktionen, Erwähnungen und Anhängen; interne Kommentare nur für Mitglieder, die sich aus Exporten weglassen lassen, ein Link zu jedem Kommentar, Filter und Sortierung
 - 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`); zwei davon nebeneinander, per Wischen oder A/B vergleichen, auch einen Bereich in Schleife, mit der Lautheit beider in LUFS und True Peak
+- ✂️ **Auszüge:** ein Stück mit der längeren Aufnahme verknüpfen, aus der es geschnitten ist; Mitglieder sehen die Kommentare beider, jeweils an der passenden Stelle
 - ✅ **Abnahmen** mit Fälligkeitsdaten und Erinnerungen
 - ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxies und abgeleitete Medien.
 - 🔗 **Review-Links für Kunden:** Passwort, Ablaufdatum, Wasserzeichen, Downloads, wer was angesehen hat, und Ihr eigenes Branding: Logo, Farben und Hintergrund, live bearbeitet

@@ -43,7 +43,7 @@ occ deliver:worker --once              # drain the queue once and exit
 occ deliver:regenerate --project-id=1  # rebuild derived media (or --version-id=N, or omit for all)
 ```
 
-- **After an update of Deliver, restart the worker** (`systemctl restart …`, `docker compose --profile worker restart worker`), before the next upload if possible: a worker that started before the update still runs the old code. From 0.26.0 on it notices an update by itself before its next job; the update *to* 0.26.0 needs the restart.
+- **After updating from 0.25.0 or earlier, restart a running worker once** (`systemctl restart …`, `docker compose --profile worker restart worker`), before the next upload if possible: it still runs the old code. From 0.26.0 on a worker notices an update of Deliver by itself before its next job.
 - **A worker that keeps running** starts itself anew after each job under the same process id, so it takes files, settings and storage as they are now. In maintenance mode, and while an upgrade is due, it starts no job and goes on afterwards. Starting anew needs PHP's `pcntl` extension on the command line, which most distributions and the official Nextcloud image include; without it, restart the worker regularly, above all where files lie on external, S3 or encrypted storage.
 - **Instant audio uploads:** With `ffmpeg`, a single audio upload up to 30 minutes and 256 MB on local storage is probed and gets its Waveform inside the upload request (within seconds). Bulk uploads (e.g. sync clients) and larger files go to the queue. At most `max_jobs` in-request jobs run concurrently alongside queued jobs (up to `2 × max_jobs` ffmpeg processes total).
 - **Concurrency & recovery:** `max_jobs` (default `1`) caps concurrent ffmpeg processes across Cron and workers (other jobs still start beside Scrub Proxies). A job whose worker died goes on as soon as a worker starts again on the same machine or in the same container, else after 2 hours.
@@ -147,7 +147,7 @@ Files on Nextcloud External Storage (`files_external`) appear on Review Links on
   ```
   With the Nextcloud Docker image, set the environment variable `OVERWRITECLIURL` instead, for every container; a volume from before the end of 2021 keeps its old `reverse-proxy.config.php`, which does not read it, so use `occ` there.
 - **Frequency:** Reviewers choose *at once*, *hourly Digest*, or *daily Digest* in their avatar menu.
-- **Schedule:** Hourly Digests go out every hour; daily Digests and Due Date reminders run from **08:00** in Nextcloud's `default_timezone` (UTC if unset). Failed Digests retry on the next run.
+- **Schedule:** Hourly Digests go out with every hourly run, daily Digests with the first run from **08:00**. Due Date reminders for Members go out with the first hourly run of the day before and of the day itself, usually shortly after midnight. Days and hours follow Nextcloud's `default_timezone` (UTC if unset). Failed Digests retry on the next run.
 - **Members:** Receive standard Nextcloud notifications and Nextcloud's own notification email summaries.
 
 ## Troubleshooting

@@ -14,6 +14,7 @@
 - 🎧 **Audio Review** with a zoomable Waveform for easy navigation
 - 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings (every one on the Frame at once), Replies, Reactions, Mentions and Attachments; Internal Comments only Members see, which an export can leave out, a link to each Comment, filters and sorting
 - 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range, with the Loudness of both in LUFS and true peak
+- ✂️ **Excerpts:** link a piece to the longer recording it was cut from, and Members see the Comments of both, each at its place on the other
 - ✅ **Approvals** with Due Dates and reminders
 - ⚡ **Auto-Transcode:** Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.
 - 🔗 **Review Links for clients:** password, expiry, Watermark, downloads, who watched what, and your own Branding: logo, colours and background, edited live
@@ -40,7 +41,7 @@
     - DNxHD
     - MXF, AVI, MPEG-TS
     - Audio-only files in other formats
-  - Subtitles: SRT and WebVTT, one file per language
+  - Captions: SRT and WebVTT, one file per language
   - Images: JPEG, PNG, WebP, GIF, AVIF
 
 **Roadmap**
@@ -57,6 +58,7 @@ Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blende
 - 🎧 **Audio-Review** mit einer zoombaren Wellenform zur einfachen Navigation
 - 🎯 **Kommentare auf einen Frame, einen Bereich oder zum ganzen Asset** mit Zeichnungen (alle eines Frames zugleich), Antworten, Reaktionen, Erwähnungen und Anhängen; interne Kommentare nur für Mitglieder, die sich aus Exporten weglassen lassen, ein Link zu jedem Kommentar, Filter und Sortierung
 - 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`); zwei davon nebeneinander, per Wischen oder A/B vergleichen, auch einen Bereich in Schleife, mit der Lautheit beider in LUFS und True Peak
+- ✂️ **Auszüge:** ein Stück mit der längeren Aufnahme verknüpfen, aus der es geschnitten ist; Mitglieder sehen die Kommentare beider, jeweils an der passenden Stelle
 - ✅ **Abnahmen** mit Fälligkeitsdaten und Erinnerungen
 - ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxies und abgeleitete Medien.
 - 🔗 **Review-Links für Kunden:** Passwort, Ablaufdatum, Wasserzeichen, Downloads, wer was angesehen hat, und Ihr eigenes Branding: Logo, Farben und Hintergrund, live bearbeitet

@@ -93,6 +93,25 @@ On a desktop, look closer at any video or still, in Deliver and on Review Links:
 - **Direct link:** Open a Comment's **⋯** menu and click **Copy link** to link straight to that Comment and its Frame.
 - **Filter & search:** Filter by unresolved, internal or author, or search across all Projects including Comment text.
 
+## Excerpts and their Source
+
+A concert is reviewed as one long Asset; later a single piece cut from the same recording is delivered on its own. Link the piece to the concert, and Members see the Comments of both, each at its place on the other. The piece is an **Excerpt**, the Version it was cut from its **Source**.
+
+Both files have to carry their start on the same timeline, such as a Broadcast WAV's time reference or a video's start timecode. If one of them has none, the link stays, and a notice says that the other side's Comments have no place here. Stills cannot be linked.
+
+**To link them** you need **Manage** on both Assets:
+
+1. Open the piece in the Review view and click the chain icon (**Source and Excerpts**). On a phone held upright, the entries are in the **⋯** menu.
+2. Click **Excerpt of another Asset…**, pick the Asset it was cut from and click **Take as Source**. Deliver takes that Asset's newest Version.
+
+The same menu opens the Source or an Excerpt. **Remove the Source**, or **Remove the link to …** on the Source, takes the link away; **Manage** on the Asset you do it from is enough.
+
+- **From the other side:** Such a Comment says **From … v2**, with the Asset and Version it belongs to; click that to open it there. Replies and Reactions go into the one thread, on whichever side you write them.
+- **Resolved per Asset:** Resolving a Comment on the Excerpt leaves it open on the Source, where it says **Resolved in …**, and the other way round.
+- **Members only:** You see only the Comments of Versions you may open. Reviewers on a Review Link see each Asset's own Comments alone.
+- **New Versions:** The link belongs to one Version, so link a new Version of the Excerpt again.
+- **Not shown across:** Comments **About the whole Asset** stay on their own side, and Compare shows a Version's own Comments alone.
+
 ## Approvals and Due Dates
 
 1. Click **Approve** in the Review view.
@@ -147,7 +166,7 @@ Members with **Manage** can export a Version's Comments as timeline markers:
 | Audio | **Ableton Live** | Upload a `.als` Live Set; Deliver returns it with Comments as locators |
 
 > [!NOTE]
-> Comments marked **About the whole Asset** have no Frame and are skipped by marker exports. Exports include [Internal Comments](./internal-comments.md), as they are for Members only; tick **Without Internal Comments** for a file you pass on.
+> Comments marked **About the whole Asset** have no Frame and are skipped by marker exports. Exports include [Internal Comments](./internal-comments.md), as they are for Members only; tick **Without Internal Comments** for a file you pass on. On an [Excerpt or its Source](#excerpts-and-their-source), the other side's Comments shown there go in too, each naming the Asset and Version it is from.
 
 ## Printing a Review Record
 
@@ -157,4 +176,5 @@ Members with **Manage** can export a Version's Comments as timeline markers:
 2. Click **Print or save as PDF**.
 
 - Includes Comments, Replies, Approvals and a Frame still with any Drawings.
+- On an Excerpt or its Source, includes the other side's Comments shown there, each marked with the Asset and Version it is from.
 - Available to Members only; generated live in your browser and never stored on the server.

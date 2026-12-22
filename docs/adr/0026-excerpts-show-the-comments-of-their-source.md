@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # An Excerpt shows the Comments of its Source, and the Source the Excerpt's

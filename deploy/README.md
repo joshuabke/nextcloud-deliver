@@ -58,7 +58,7 @@ server. That is why every Nextcloud container here gets `/dev/dri`.
   soon as a file arrives, start the worker as well:
   `docker compose --profile worker up -d`. The admin setting for concurrent
   jobs caps cron and worker together.
-- **After updating Deliver**, restart the worker, which otherwise still runs
-  the old code: `docker compose --profile worker restart worker`. From 0.26.0
-  on it notices an update by itself before its next job; the update *to*
-  0.26.0 needs this.
+- **After updating Deliver from 0.25.0 or earlier**, restart a running worker
+  once, as it still runs the old code:
+  `docker compose --profile worker restart worker`. From 0.26.0 on it notices
+  an update by itself before its next job.
