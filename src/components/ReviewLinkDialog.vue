@@ -2,7 +2,7 @@
 import copyIcon from '@mdi/svg/svg/content-copy.svg?raw'
 import deleteIcon from '@mdi/svg/svg/trash-can-outline.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, shallowRef, useId, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import AssetPicker from './AssetPicker.vue'
@@ -35,7 +35,17 @@ const emit = defineEmits(['update', 'close', 'deleted'])
 const { busy, error, run } = useBusy()
 /** A link on No Project shows picked Assets only, never all of it */
 const onNoProject = computed(() => props.link.projectId === 0)
+/** What is picked in the dialog: shown at once and what the next click starts from, while the server saves it */
+const picked = shallowRef(props.link.assetIds)
+/** Whether a save of it is on its way */
+let saving = false
 const pickError = ref(null)
+// The link was read again meanwhile, such as once the list it was opened from has loaded
+watch(() => props.link.assetIds, (assetIds) => {
+	if (!saving) {
+		picked.value = assetIds
+	}
+})
 /** On a phone the dialog is a sheet: its name on top, copying and deleting as rows of the Settings tab (#343) */
 const isMobile = useIsMobile()
 const reviewersTab = ref(null)
@@ -62,17 +72,33 @@ const tabs = computed(() => [
 const panel = (id) => ({ id: `${idBase}-panel-${id}`, role: 'tabpanel', 'aria-labelledby': `${idBase}-tab-${id}`, tabindex: 0 })
 
 /**
- * The whole Project, or only the Assets picked (story 120); a link on No Project keeps at least one
+ * The whole Project, or only the Assets picked (story 120). One save at a time: what is picked
+ * while one runs goes out after it, as it stands by then, so that no answer overtakes another
  *
  * @param {number[]|null} assetIds - the picked Assets, null for the whole Project
  */
 async function pick(assetIds) {
-	pickError.value = null
-	try {
-		emit('update', await linkApi(props.link).update({ assetIds }))
-	} catch (e) {
-		pickError.value = errorMessage(e)
+	picked.value = assetIds
+	if (saving) {
+		return
 	}
+	saving = true
+	const api = linkApi(props.link)
+	let saved = props.link.assetIds
+	let sent
+	do {
+		sent = picked.value
+		pickError.value = null
+		try {
+			const updated = await api.update({ assetIds: sent })
+			saved = updated.assetIds
+			emit('update', updated)
+		} catch (e) {
+			pickError.value = errorMessage(e)
+		}
+	} while (picked.value !== sent)
+	picked.value = saved
+	saving = false
 }
 
 /** Deletes the link: it stops working for everyone, Personal Links through it too */
@@ -110,7 +136,7 @@ async function remove() {
 				<section v-if="assets.length > 0" class="deliver-link-dialog__section">
 					<h3>{{ t('deliver', 'What the link shows') }}</h3>
 					<AssetPicker
-						:modelValue="link.assetIds"
+						:modelValue="picked"
 						:assets="assets"
 						:onNoProject="onNoProject"
 						:name="`${idBase}-content`"
