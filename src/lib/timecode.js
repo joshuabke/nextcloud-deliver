@@ -46,21 +46,26 @@ export function frameToTime(frame, fps) {
 	return (frame + 0.5) / fpsValue(fps)
 }
 
+/** A seek this far off is one to another place, for a browser that counts in microseconds, yet for no picture that starts beside the grid */
+const NUDGE = 0.0001
+
 /**
  * The position to seek to for the Frame a media element was just stopped on:
- * its middle, or a quarter of a Frame before it where the element's clock
+ * its middle, or a tenth of a millisecond before it where the element's clock
  * stopped right there. The picture may be the next Frame's by then, and a
- * browser skips a seek to where the element stands, picture and all.
+ * browser skips a seek to where the element stands, picture and all. No
+ * further off, because a file's pictures may start up to half a Frame after
+ * the Frames do, as after sound that needs a run-up, and then the one before
+ * ends right by the middle.
  *
  * @param {number} frame - frame index, zero-based
  * @param {{num: number, den: number}} fps - frame rate
  * @param {number} clock - where the element stands, in seconds
- * @return {number} position in seconds, within the Frame and never where the element stands
+ * @return {number} position in seconds, the middle or as good as that, and never where the element stands
  */
 export function stopTime(frame, fps, clock) {
 	const middle = frameToTime(frame, fps)
-	const apart = 0.25 / fpsValue(fps)
-	return Math.abs(clock - middle) < apart / 2 ? middle - apart : middle
+	return Math.abs(clock - middle) < NUDGE / 2 ? middle - NUDGE : middle
 }
 
 /**

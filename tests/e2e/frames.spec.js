@@ -2,7 +2,7 @@ import { chromium, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { CODED } from './fixtures.js'
+import { CODED, LATE } from './fixtures.js'
 
 // The Frame the players name is the one on screen: read from the picture itself, which carries its number.
 // Self-contained, with the test user as review.spec.js makes it
@@ -45,8 +45,9 @@ test.describe('The Frame on screen', () => {
 	let name
 	let dav
 	let projectId
-	/** The Asset's two Versions, newest first, the same picture twice */
+	/** Each Asset's two Versions, newest first, the same picture twice: CODED's, and LATE's */
 	let versions
+	let late
 
 	test.beforeAll(async ({ playwright }) => {
 		await testUser(playwright)
@@ -58,15 +59,16 @@ test.describe('The Frame on screen', () => {
 			expect((await api.fetch(folder, { method: 'MKCOL' })).status()).toBe(201)
 		}
 		projectId = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data.id
-		for (const file of [`${dav}/coded.webm`, `${dav}/coded_v2.webm`, `${dav}-proxy/coded.webm`]) {
-			expect((await api.fetch(file, { method: 'PUT', data: readFileSync(CODED) })).status()).toBe(201)
+		for (const [file, clip] of [[`${dav}/coded.webm`, CODED], [`${dav}/coded_v2.webm`, CODED], [`${dav}-proxy/coded.webm`, CODED], [`${dav}/late.webm`, LATE], [`${dav}/late_v2.webm`, LATE]]) {
+			expect((await api.fetch(file, { method: 'PUT', data: readFileSync(clip) })).status()).toBe(201)
 		}
 		// Read by ffmpeg, so its length in Frames is known
 		await expect.poll(async () => {
 			execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
-			versions = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets[0].versions
-			return versions.map((each) => each.durationFrames)
-		}, { timeout: 30_000 }).toEqual([LAST + 1, LAST + 1])
+			const { assets } = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data
+			;[versions, late] = ['coded', 'late'].map((each) => assets.find((asset) => asset.versions[0].name.startsWith(each)).versions)
+			return [...versions.map((each) => each.durationFrames), ...late.map((each) => each.durationFrames > LAST)]
+		}, { timeout: 30_000 }).toEqual([LAST + 1, LAST + 1, true, true])
 		browser = await chromium.connectOverCDP(CDP)
 		context = await browser.newContext({ baseURL: BROWSER_URL })
 		await context.addInitScript(() => {
@@ -100,18 +102,24 @@ test.describe('The Frame on screen', () => {
 		await api.dispose()
 	})
 
-	/** @return {Promise<import('@playwright/test').Locator>} the Review view's video, loaded */
-	async function openReview() {
-		await page.goto(`/apps/deliver/versions/${versions[0].id}`)
+	/**
+	 * @param {object[]} of - an Asset's Versions
+	 * @return {Promise<import('@playwright/test').Locator>} the Review view's video, loaded
+	 */
+	async function openReview(of = versions) {
+		await page.goto(`/apps/deliver/versions/${of[0].id}`)
 		const video = page.locator('video.deliver-player__video')
 		await expect(video).toHaveJSProperty('readyState', 4)
 		await page.locator('.deliver-review__title').click()
 		return video
 	}
 
-	/** @return {Promise<import('@playwright/test').Locator>} both videos of Compare, loaded */
-	async function openCompare() {
-		await page.goto(`/apps/deliver/compare/${versions[1].id}/${versions[0].id}`)
+	/**
+	 * @param {object[]} of - an Asset's Versions
+	 * @return {Promise<import('@playwright/test').Locator>} both videos of Compare, loaded
+	 */
+	async function openCompare(of = versions) {
+		await page.goto(`/apps/deliver/compare/${of[1].id}/${of[0].id}`)
 		const videos = page.locator('.deliver-compare video')
 		for (const video of await videos.all()) {
 			await expect(video).toHaveJSProperty('readyState', 4)
@@ -161,9 +169,14 @@ test.describe('The Frame on screen', () => {
 		expect(average(found.map((each) => each.shown[0] - each.seen))).toBeLessThan(1.5)
 	})
 
-	for (const [where, open, timecode] of [['in the Review view', openReview, '.deliver-player__timecode'], ['in Compare', openCompare, '.deliver-compare__timecode']]) {
+	for (const [where, open, timecode, clip] of [
+		['in the Review view', openReview, '.deliver-player__timecode', () => versions],
+		['in Compare', openCompare, '.deliver-compare__timecode', () => versions],
+		['in the Review view, its pictures starting late,', openReview, '.deliver-player__timecode', () => late],
+		['in Compare, its pictures starting late,', openCompare, '.deliver-compare__timecode', () => late],
+	]) {
 		test(`${where} a pause right on the middle of a Frame, the next one on screen already, shows the Frame the timecode names`, async () => {
-			const videos = await open()
+			const videos = await open(clip())
 			// Seldom by itself (3 pauses in 100), so every pause is made to end like that: the clock on the middle of the Frame
 			// told of last, the next one's picture, and a seek to where the clock stands skipped, as Chrome does. The clock
 			// keeps to the Frame told of while it plays too, so that a busy machine names no other

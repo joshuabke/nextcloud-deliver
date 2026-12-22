@@ -19,16 +19,16 @@ describe('frames and seconds', () => {
 		expect(timeToFrame(frameToTime(37, FILM), FILM)).toBe(37)
 	})
 
-	it('never seeks a stopped element to where it stands, and stays well within the Frame', () => {
+	it('never seeks a stopped element to where it stands, and leaves the middle of the Frame by next to nothing', () => {
 		for (const fps of [FILM, PAL, NTSC, { num: 60000, den: 1001 }, { num: 120, den: 1 }]) {
 			for (const frame of [0, 1, 87, 1797, 215783]) {
 				const middle = frameToTime(frame, fps)
-				// The clock right on the middle, a browser's microseconds beside it, anywhere in the Frame and in the ones around
-				for (const off of [0, 1e-6, -1e-6, ...Array.from({ length: 81 }, (_, i) => (i - 40) / 20 / fpsValue(fps))]) {
+				// The clock right on the middle, some microseconds beside it, anywhere in the Frame and in the ones around
+				for (const off of [0, 1e-6, -1e-6, 4e-5, -4e-5, 6e-5, -6e-5, 1e-4, -1e-4, ...Array.from({ length: 81 }, (_, i) => (i - 40) / 20 / fpsValue(fps))]) {
 					const to = stopTime(frame, fps, middle + off)
-					expect(Math.abs(to - middle - off) * fpsValue(fps)).toBeGreaterThan(0.1)
-					expect(to * fpsValue(fps) - frame).toBeGreaterThan(0.2)
-					expect(to * fpsValue(fps) - frame).toBeLessThan(0.8)
+					expect(Math.abs(to - middle - off)).toBeGreaterThan(4e-5)
+					// Pictures that start after sound with a run-up may change less than a millisecond from the middle
+					expect(Math.abs(to - middle)).toBeLessThan(2e-4)
 				}
 			}
 		}
