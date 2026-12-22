@@ -1,8 +1,11 @@
 import { watch } from 'vue'
 import { fpsValue, timeToFrame } from '../lib/timecode.js'
 
-/** How far, in seconds, the clock may be from the last picture for that one still to count: a page coming back from the background has an old one */
-const STALE = 0.5
+/**
+ * How far, in seconds, the clock may be from the last picture told of for that one still to count. A picture shows
+ * well under this after its time; further off, newer ones came that a busy page or one in the background was not told of
+ */
+const STALE = 0.1
 
 /**
  * The Frame a player shows at this moment, for the Review view's player and
