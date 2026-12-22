@@ -8026,6 +8026,33 @@ test.describe('Comparing sound', () => {
 		}
 	})
 
+	test('a drag along the Compare bar goes on at the shuttle\'s speed, and after J forwards at 1×', async () => {
+		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
+		const videos = page.locator('.deliver-compare video')
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		await page.locator('.deliver-layout__bar h2').click()
+		const state = () => videos.evaluateAll((all) => all.map((video) => video.paused ? 0 : video.playbackRate))
+		const bar = await page.locator('.deliver-compare__timeline').boundingBox()
+		const drag = async () => {
+			await page.mouse.move(bar.x + bar.width * 0.2, bar.y + bar.height / 2)
+			await page.mouse.down()
+			await page.mouse.move(bar.x + bar.width * 0.3, bar.y + bar.height / 2, { steps: 5 })
+			await expect.poll(state).toEqual([0, 0])
+			await page.mouse.up()
+		}
+		await page.keyboard.press('Space')
+		await expect.poll(state).toEqual([1, 1])
+		await page.keyboard.press('l')
+		await expect.poll(state).toEqual([2, 2])
+		await drag()
+		await expect.poll(state).toEqual([2, 2])
+		await page.keyboard.press('j')
+		await expect.poll(state).toEqual([0, 0])
+		await drag()
+		await expect.poll(state).toEqual([1, 1])
+		await page.keyboard.press('k')
+	})
+
 	test('a looped Range alternating A and B plays A, then B, then A, switching at each wrap', async () => {
 		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
 		const videos = page.locator('.deliver-compare video')
