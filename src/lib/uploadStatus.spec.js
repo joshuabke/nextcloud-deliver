@@ -93,6 +93,11 @@ describe('passReport', () => {
 		expect(passReport({ state: 'failed', proxy: true })).toBe('pass')
 		expect(passReport({ state: 'stopped', proxy: true })).toBe('pass')
 	})
+
+	it('reports the pass alone while a Proxy is made in place of an Outdated one, which plays on (ADR 0020)', () => {
+		expect(passReport({ state: 'running', proxy: true, again: true })).toBe('pass')
+		expect(passReport({ state: 'uploading', proxy: true, again: true })).toBe('pass')
+	})
 })
 
 describe('holdsTab', () => {

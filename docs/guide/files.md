@@ -49,7 +49,15 @@ When the server has no ffmpeg, your browser generates playback media over **HTTP
 
 1. Open the Asset card's menu (**⋯**) as a Member with **Manage**.
 2. Click **Make missing derived media in this browser** and keep the tab open until it finishes.
-3. Once everything is generated, the menu entry disappears. If your browser cannot decode or encode what is missing, the entry explains why (if only the Scrub Proxy is missing and cannot be made, the entry is hidden).
+3. For an older Version, click **Manage Versions** instead and use the same entry in that Version's **⋯** menu.
+4. Once everything is generated, the menu entry disappears. If your browser cannot decode or encode what is missing, the entry explains why (if only the Scrub Proxy is missing and cannot be made, the entry is hidden).
+
+### Proxies from before Deliver 0.26
+
+Proxies a browser made with an earlier version of Deliver can show the next picture on some Frames, so a Comment may point one Frame too early. Deliver cannot tell which of them are wrong. A Member with **Manage** who opens a Project with such Proxies sees how many videos are affected and decides:
+
+- **Make them again**: with ffmpeg the server does it in the background; without it your browser does, one video after the other, while the tab stays open. Each old Proxy plays until its new one is there. **Stop** at any time leaves the rest as they are.
+- **Leave them as they are**: nobody is asked again in this Project. To do it later, open the Project's menu in the Project list and click **Make old Proxies again…**.
 
 ## Uploading your own Proxy
 

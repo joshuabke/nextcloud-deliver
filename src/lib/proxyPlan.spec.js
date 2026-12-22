@@ -229,6 +229,9 @@ describe('the pass of the browser for derived media (#168)', () => {
 	it('decodes the Proxy where there is one, else the original', () => {
 		expect(lightest({ url: '/original', derived: { proxy: { url: '/proxy' } } })).toBe('/proxy')
 		expect(lightest({ url: '/original', derived: { proxy: { url: null } } })).toBe('/original')
+		// An Outdated Proxy would pass its pictures on (ADR 0020); beside one made by hand only the Scrub Proxy may be outdated
+		expect(lightest({ url: '/original', derived: { proxy: { url: '/proxy' } }, outdated: ['proxy', 'scrub'] })).toBe('/original')
+		expect(lightest({ url: '/original', derived: { proxy: { url: '/proxy' } }, outdated: ['scrub'] })).toBe('/proxy')
 	})
 })
 
