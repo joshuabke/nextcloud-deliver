@@ -72,6 +72,7 @@ import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
 import { confirmOtherDate, confirmRemoval, confirmUnarchive } from '../confirm.js'
 import { day } from '../lib/day.js'
+import { checkQueue, tally } from '../lib/fileChecks.js'
 import { addToSelection, allMissing, between, canSelect, FILTER_LABELS, FILTERS, found, passes, selectAll, SORT_OPTIONS, sortAssets, SORTS } from '../lib/filters.js'
 import { folderLevel, groupByFolder, inFolder, projectDavPath, projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
@@ -550,6 +551,9 @@ function davFolder(path) {
 	return base + path.split('/').filter(Boolean).map((part) => '/' + encodeURIComponent(part)).join('')
 }
 
+/** Milliseconds the menu of several Assets waits for all of them to be checked before it offers what it has found so far */
+const MENU_PATIENCE = 5000
+
 /**
  * On a ticked card while others are ticked too, the menu acts on all of them,
  * with what can be done to several at once (story 141)
@@ -569,6 +573,16 @@ function openMenu(event, asset) {
 		items: (many ? selectionItems() : assetItems(asset)).filter(Boolean),
 		// Redrawn when the checks of the ticked Assets are in, and only then
 		selection: many,
+		waited: false,
+	}
+	if (many) {
+		const opened = menu.value
+		setTimeout(() => {
+			if (menu.value === opened) {
+				opened.waited = true
+				opened.items = selectionItems(true).filter(Boolean)
+			}
+		}, MENU_PATIENCE)
 	}
 	menuAgain = () => {
 		const fresh = project.value.assets.find((each) => each.id === asset.id)
@@ -601,6 +615,8 @@ function assetHead(asset) {
 
 /** What this browser can do for a Version, by Version id, what the card plays and what it lacks: null while it reads the headers, then offer()'s answer, `unread` where it could not read them */
 const proxyChecks = ref({})
+/** Four at once, each for 20 seconds at most: its headers are a few range requests, but storage may have to wake up first */
+const checkQueued = checkQueue(4, 20_000)
 
 /**
  * @param {object} version - a Version
@@ -620,20 +636,20 @@ function forgetUnread() {
  * headers of the file it would decode, the open menu redrawn once known
  *
  * @param {object} version - one that lacks derived media
- * @return {?object} {offered} or {reason} once read, null while being read
+ * @return {?object} {offered} or {reason} once read or given up, null while being read
  */
 function checkOf(version) {
 	const key = checkKey(version)
 	if (proxyChecks.value[key] === undefined) {
 		proxyChecks.value[key] = null
 		// A few range requests for the headers, not the whole file; what the card plays is the lightest file there is
-		inspect(version.playUrl, 0, proxySettings).catch(() => null).then((seen) => {
+		checkQueued.add(key, (signal) => inspect(version.playUrl, 0, proxySettings, signal)).then((seen) => {
 			const offered = offer(seen, version.derivedFromBrowser)
 			proxyChecks.value[key] = { unread: seen === null, ...(offered === 'cannot' ? { reason: cannotConvert(seen) } : { offered }) }
 			if (menu.value && menuFor?.versions[0].id === version.id) {
 				menu.value.items = assetItems(menuFor).filter(Boolean)
 			} else if (menu.value?.selection) {
-				menu.value.items = selectionItems().filter(Boolean)
+				menu.value.items = selectionItems(menu.value.waited).filter(Boolean)
 			}
 		})
 	}
@@ -651,12 +667,46 @@ function checkOf(version) {
  */
 function missingItem(version) {
 	const check = checkOf(version)
+	// Asked about alone, it need not wait for the many ticked before
+	checkQueued.first(checkKey(version))
 	if (check?.offered === null) {
 		return false
 	}
 	return check?.offered === 'make'
 		? { label: t('deliver', 'Make missing derived media in this browser'), icon: proxyIcon, action: () => makeMissing(version) }
 		: { label: check?.reason ?? t('deliver', 'Checking whether this browser can convert it'), icon: proxyIcon, disabled: true }
+}
+
+/**
+ * The same for several Assets: offered once all are checked, or for those
+ * found so far when that takes long, and it says so when it is not for all
+ *
+ * @param {Array<{asset: object, check: ?object}>} checks - the ticked Assets that lack derived media, and what checkOf() says of each
+ * @param {boolean} waited - whether the menu has been open for as long as it waits for checks
+ * @return {object|false} its menu entry
+ */
+function missingOfSeveral(checks, waited) {
+	const { says, makes, checked, left, unread } = tally(checks.map(({ check }) => check), waited) ?? {}
+	if (says === 'checking') {
+		return {
+			label: t('deliver', 'Checking whether this browser can convert it'),
+			description: waited ? t('deliver', '{checked} of {total} checked', { checked, total: checks.length }) : null,
+			icon: proxyIcon,
+			disabled: true,
+		}
+	}
+	if (says === 'unread') {
+		return { label: n('deliver', '%n file could not be read', '%n files could not be read', unread), icon: proxyIcon, disabled: true }
+	}
+	const lacking = checks.filter(({ check }) => check?.offered === 'make').map(({ asset }) => asset)
+	return says === 'make' && {
+		label: t('deliver', 'Make missing derived media in this browser'),
+		description: left > 0
+			? n('deliver', 'For %n Asset, {left} not checked yet', 'For %n Assets, {left} not checked yet', makes, { left })
+			: unread > 0 ? n('deliver', 'For %n Asset, {unread} could not be read', 'For %n Assets, {unread} could not be read', makes, { unread }) : null,
+		icon: proxyIcon,
+		action: () => makeMissingFor(lacking),
+	}
 }
 
 /**
@@ -935,9 +985,10 @@ function closeLink() {
  * Only what applies to each ticked Asset on its own; opening, comparing,
  * Versions and the file of one Asset stay on its own menu
  *
+ * @param {boolean} waited - whether the menu has been open for as long as it waits for checks
  * @return {Array<object|false>} the menu of the ticked Assets
  */
-function selectionItems() {
+function selectionItems(waited = false) {
 	const assets = project.value.assets.filter((asset) => selected.value.includes(asset.id))
 	// Of Missing Assets, only their review data is left to go
 	if (tickedMissing.value) {
@@ -947,11 +998,10 @@ function selectionItems() {
 		]
 	}
 	const failed = assets.filter((asset) => asset.versions[0].processingFailed)
-	// Those this browser has found it can make, once it has read their headers
-	const lacking = assets.filter((asset) => lacksDerivedMedia(asset) && checkOf(asset.versions[0])?.offered === 'make')
+	const checks = assets.filter((asset) => lacksDerivedMedia(asset)).map((asset) => ({ asset, check: checkOf(asset.versions[0]) }))
 	return [
 		failed.length > 0 && { label: t('deliver', 'Process again'), icon: retryIcon, action: () => processAgain(failed) },
-		lacking.length > 0 && { label: t('deliver', 'Make missing derived media in this browser'), icon: proxyIcon, action: () => makeMissingFor(lacking) },
+		missingOfSeveral(checks, waited),
 		{ label: t('deliver', 'Set a Due Date'), icon: dueIcon, action: () => { dueFor.value = assets } },
 		{ label: t('deliver', 'Move to Project…'), icon: moveIcon, action: () => openAssign(assets) },
 		{ label: t('deliver', 'Clear the selection'), icon: clearIcon, action: () => { selected.value = [] } },

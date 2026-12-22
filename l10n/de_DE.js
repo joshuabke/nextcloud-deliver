@@ -28,6 +28,7 @@ OC.L10N.register(
 		"A logo is a PNG, JPEG or WebP picture. SVG is not taken, as it can carry scripts.": "Ein Logo ist ein PNG-, JPEG- oder WebP-Bild. SVG wird nicht angenommen, da es Skripte enthalten kann.",
 		"A logo is at most 4096 pixels wide and high": "Ein Logo ist höchstens 4096 Pixel breit und hoch",
 		"A preview of what Reviewers see. You comment and approve in Deliver.": "Eine Vorschau dessen, was Reviewer sehen. Kommentieren und abnehmen können Sie in Deliver.",
+		"A storage with files of this Project does not answer, so Deliver cannot tell who its Members are now. Try again once it is back.": "Ein Speicher mit Dateien dieses Projekts antwortet nicht, deshalb kann Deliver gerade nicht feststellen, wer Mitglied ist. Versuchen Sie es noch einmal, sobald er wieder da ist.",
 		"Ableton Live: add locators to a Live Set…": "Ableton Live: Locators in ein Live Set einfügen …",
 		"About the whole Asset": "Zum ganzen Asset",
 		"Accent colour": "Akzentfarbe",
@@ -865,6 +866,10 @@ OC.L10N.register(
 			"%n Version",
 			"%n Versionen"
 		],
+		"_%n file could not be read_::_%n files could not be read_": [
+			"%n Datei konnte nicht gelesen werden",
+			"%n Dateien konnten nicht gelesen werden"
+		],
 		"_%n file you cannot open stays._::_%n files you cannot open stay._": [
 			"%n Datei, die Sie nicht öffnen können, bleibt.",
 			"%n Dateien, die Sie nicht öffnen können, bleiben."
@@ -933,6 +938,14 @@ OC.L10N.register(
 			"%n abwählen",
 			"%n abwählen"
 		],
+		"_For %n Asset, {left} not checked yet_::_For %n Assets, {left} not checked yet_": [
+			"Für %n Asset, {left} noch nicht geprüft",
+			"Für %n Assets, {left} noch nicht geprüft"
+		],
+		"_For %n Asset, {unread} could not be read_::_For %n Assets, {unread} could not be read_": [
+			"Für %n Asset, {unread} nicht lesbar",
+			"Für %n Assets, {unread} nicht lesbar"
+		],
 		"_Its Comments and Versions are deleted. The files themselves stay untouched._::_Their Comments and Versions are deleted. The files themselves stay untouched._": [
 			"Seine Kommentare und Versionen werden gelöscht. Die Dateien selbst bleiben unberührt.",
 			"Ihre Kommentare und Versionen werden gelöscht. Die Dateien selbst bleiben unberührt."
@@ -987,6 +1000,7 @@ OC.L10N.register(
 		"{author} replied on {asset}, Version {number}": "{author} hat auf {asset}, Version {number} geantwortet",
 		"{author} requested changes on {asset}, Version {number}": "{author} wünscht Änderungen an {asset}, Version {number}",
 		"{browser} cannot make Proxies. Please use another browser.": "{browser} kann keine Proxies erzeugen. Bitte nutzen Sie einen anderen Browser.",
+		"{checked} of {total} checked": "{checked} von {total} geprüft",
 		"{codec} is not supported in {browser}. Please use another browser.": "{codec} wird in {browser} nicht unterstützt. Bitte nutzen Sie einen anderen Browser.",
 		"{codec} is not supported on this device.": "{codec} wird auf diesem Gerät nicht unterstützt.",
 		"{count} unseen": "{count} ungesehen",

@@ -13,6 +13,9 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
+use OCP\Files\NotFoundException;
+use OCP\Files\StorageInvalidException;
+use OCP\Files\StorageNotAvailableException;
 use OCP\IGroupManager;
 use OCP\IUserManager;
 
@@ -37,6 +40,8 @@ class Access {
 	private array $owners = [];
 	/** @var array<string, bool> */
 	private array $reshares = [];
+	/** Whether a storage did not answer since missed() was last asked */
+	private static bool $outOfReach = false;
 	/** Whether an Archived Project is only read, off while asInUse() runs */
 	private bool $archives = true;
 
@@ -132,7 +137,7 @@ class Access {
 			return (($this->folderOf($project, $home)?->getPermissions() ?? 0) & Constants::PERMISSION_SHARE) !== 0;
 		}
 		foreach ($this->versions->findByProject($project->getId()) as $version) {
-			$file = $home->getFirstNodeById($version->getFileId());
+			$file = self::nodeIn($home, $version->getFileId());
 			if ($file instanceof File && ($file->getPermissions() & Constants::PERMISSION_SHARE) !== 0) {
 				return true;
 			}
@@ -143,7 +148,7 @@ class Access {
 	/** The Folder Project's folder as this Member reaches it; null for other Projects or out of reach */
 	public function folderOf(Project $project, Folder $home): ?Folder {
 		$folderId = $project->getFolderId();
-		$folder = $folderId === null ? null : $home->getFirstNodeById($folderId);
+		$folder = $folderId === null ? null : self::nodeIn($home, $folderId);
 		return $folder instanceof Folder ? $folder : null;
 	}
 
@@ -234,16 +239,21 @@ class Access {
 	 * now, so that gaining access again makes them newcomers under the setting
 	 * of that day. What a Member with Manage set for them stays. Nobody is
 	 * forgotten while no one reaches the Project at all: all its files in the
-	 * trash or storage briefly unavailable says nothing about who lost access.
+	 * trash says nothing about who lost access. Asked only once every storage
+	 * of its files answers (ProjectMembers::rows()).
 	 *
-	 * @param list<string> $reaching MemberMapper::key() of everyone who reaches the Project
+	 * @param list<string> $reaching MemberMapper::key() of everyone found to reach the Project
+	 * @param \Closure(string): bool $reaches whether a person not among them does after all: Nextcloud drops a storage from the mounts it remembers of whoever comes by during an outage, until they come again
 	 */
-	public function forgetLost(Project $project, array $reaching): void {
+	public function forgetLost(Project $project, array $reaching, \Closure $reaches): void {
 		if ($reaching === []) {
 			return;
 		}
 		foreach (array_keys(array_diff_key($this->seen($project), array_flip($reaching))) as $key) {
 			[$type, $id] = explode('/', $key, 2);
+			if ($type === MemberMapper::USER && $reaches($id)) {
+				continue;
+			}
 			$this->members->unsee($project->getId(), $type, $id);
 			unset($this->seen[$project->getId()][$key]);
 		}
@@ -277,9 +287,9 @@ class Access {
 		if (array_key_exists($project->getId(), $this->owners)) {
 			return $this->owners[$project->getId()];
 		}
-		$owner = $project->getOwnerUid();
+		$owner = $project->getOwnerUid() === '' ? null : $project->getOwnerUid();
 		if ($project->getFolderId() !== null) {
-			foreach ($this->root->getById($project->getFolderId()) as $node) {
+			foreach (self::reached(fn () => $this->root->getById($project->getFolderId())) ?? [] as $node) {
 				if (!self::isOwnersCopy($node)) {
 					continue;
 				}
@@ -297,5 +307,39 @@ class Access {
 			$this->groups[$uid] = $user === null ? [] : array_map('strval', $this->groupManager->getUserGroupIds($user));
 		}
 		return $this->groups[$uid];
+	}
+
+	/** A file or folder as this Member reaches it; null out of reach, as on an external storage that does not answer, where Nextcloud throws */
+	public static function nodeIn(Folder $home, int $fileId): ?Node {
+		return self::reached(static fn () => $home->getFirstNodeById($fileId));
+	}
+
+	/** @return list<Node> what lies in a folder; nothing where nodeIn() finds none, as Nextcloud may know a folder its storage no longer shows */
+	public static function listingOf(Folder $folder): array {
+		return array_values(self::reached(static fn () => $folder->getDirectoryListing()) ?? []);
+	}
+
+	/**
+	 * What Files says, asked in a way that may touch the storage. A folder
+	 * Nextcloud answers with may ask its storage only once something is read of it.
+	 *
+	 * @template T
+	 * @param \Closure(): T $read
+	 * @return ?T null where an external storage does not answer, takes no login or no longer shows what Nextcloud knows of
+	 */
+	public static function reached(\Closure $read): mixed {
+		try {
+			return $read();
+		} catch (StorageNotAvailableException|StorageInvalidException|NotFoundException) {
+			self::$outOfReach = true;
+			return null;
+		}
+	}
+
+	/** Whether reached() came back empty-handed since this was last asked, so that what was read meanwhile is not all there is */
+	public static function missed(): bool {
+		$missed = self::$outOfReach;
+		self::$outOfReach = false;
+		return $missed;
 	}
 }

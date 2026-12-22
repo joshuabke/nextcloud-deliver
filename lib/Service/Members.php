@@ -62,7 +62,7 @@ class Members {
 	/** @return list<string> user ids; none while the file is only in the trash */
 	public function of(int $nodeId): array {
 		$node = null;
-		foreach ($this->root->getById($nodeId) as $candidate) {
+		foreach (Access::reached(fn () => $this->root->getById($nodeId)) ?? [] as $candidate) {
 			// The trash has no shares and no access list
 			if (Access::isOwnersCopy($candidate)) {
 				$node = $candidate;
@@ -72,7 +72,7 @@ class Members {
 		if ($node === null) {
 			return [];
 		}
-		$access = $this->shares->getAccessList($node, true, true);
+		$access = Access::reached(fn () => $this->shares->getAccessList($node, true, true)) ?? [];
 		$members = array_map('strval', array_keys($access['users'] ?? []));
 		$owner = $node->getOwner()?->getUID();
 		if ($owner !== null) {

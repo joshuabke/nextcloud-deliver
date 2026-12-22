@@ -92,7 +92,7 @@ class ReviewLinks {
 		}
 		$home = $this->root->getUserFolder($uid);
 		foreach ($versions as $version) {
-			if ($home->getFirstNodeById($version->getFileId()) === null) {
+			if (Access::nodeIn($home, $version->getFileId()) === null) {
 				return false;
 			}
 		}
