@@ -8942,7 +8942,7 @@ test.describe('Keyboard shortcuts', () => {
 
 			const reviewer = await visitor.newPage()
 			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${longId}`)
-			await leave(reviewer, new RegExp(`/s/${link.token}/context.*${clipId}`), async () => {
+			await leave(reviewer, new RegExp(`/s/${link.token}/api/context\\?versionId=${clipId}$`), async () => {
 				await reviewer.getByRole('button', { name: 'All Assets' }).click()
 				await reviewer.locator('.deliver-landing__name', { hasText: 'a-long' }).click()
 			})
