@@ -48,7 +48,7 @@ occ deliver:regenerate --project-id=1  # rebuild derived media (or --version-id=
 - **Instant audio uploads:** With `ffmpeg`, a single audio upload up to 30 minutes and 256 MB on local storage is probed and gets its Waveform inside the upload request (within seconds). Bulk uploads (e.g. sync clients) and larger files go to the queue. At most `max_jobs` in-request jobs run concurrently alongside queued jobs (up to `2 × max_jobs` ffmpeg processes total).
 - **Concurrency & recovery:** `max_jobs` (default `1`) caps concurrent ffmpeg processes across Cron and workers (other jobs still start beside Scrub Proxies). A job whose worker died goes on as soon as a worker starts again on the same machine or in the same container, else after 2 hours.
 - **Waiting status:** Uploads, Asset cards and the Review view tell users what a queued job is waiting for (active worker, AJAX page load, Webcron, or estimated next Cron run — and warn if Cron appears stopped).
-- **Hourly scan:** Runs alongside file event listeners to catch permanent trash deletions and convert Folder Projects whose folder was permanently deleted into regular Projects. It also backfills missing Scrub Proxies (10 newest Versions at a time).
+- **Hourly scan:** Runs alongside file event listeners to catch permanent trash deletions and convert Folder Projects whose folder was permanently deleted into regular Projects. A folder on an external storage that is only out of reach stays with its Project. It also backfills missing Scrub Proxies (10 newest Versions at a time).
 
 ### Without ffmpeg (browser processing)
 

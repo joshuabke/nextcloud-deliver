@@ -2011,7 +2011,7 @@ class DerivedMedia {
 	}
 
 	private function fileOf(Version $version): ?File {
-		$node = $this->root->getFirstNodeById($version->getFileId());
+		$node = Access::nodeIn($this->root, $version->getFileId());
 		return $node instanceof File ? $node : null;
 	}
 

@@ -126,7 +126,7 @@ class ProjectFiles {
 			if ($version->getState() !== Version::STATE_READY) {
 				continue;
 			}
-			$file = $home->getFirstNodeById($version->getFileId());
+			$file = Access::nodeIn($home, $version->getFileId());
 			if (!$file instanceof File) {
 				$unseen++;
 			} elseif ($this->goesToTrash($file, $uid)) {

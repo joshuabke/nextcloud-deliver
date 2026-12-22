@@ -2,6 +2,7 @@ import { chromium, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import http from 'node:http'
 import { basename } from 'node:path'
 import { DOUBLE_TAP_MS } from '../../src/lib/gestures.js'
 import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, FRAME_MASTER, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B, NUMBERED, TAKE } from './fixtures.js'
@@ -10059,38 +10060,73 @@ test.describe('Uploads without ffmpeg', () => {
 		}
 	})
 	test('ticked Assets get their missing derived media made in this browser from one menu', async ({ playwright }) => {
+		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
 		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
 		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
 		const id = (await created.json()).ocs.data.id
-		// From a sync client: no browser made anything of them
-		for (const name of ['one', 'two', 'three']) {
+		// From a sync client: no browser made anything of them. More files than a browser sends a server requests at a time come first
+		const stuck = [1, 2, 3, 4, 5, 6, 7].map((number) => `held${number}`)
+		for (const name of [...stuck, 'one', 'two', 'three']) {
 			expect((await api.fetch(`${dav}/${name}.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
 		}
 		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
 		const lacking = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets
 			.filter((asset) => asset.versions[0].derivedFromBrowser.includes('thumbs')).map((asset) => asset.name).sort()
+		const storage = await slowStorage()
 		const browser = await chromium.connectOverCDP(CDP)
-		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		const context = await browser.newContext({ baseURL: storage.url })
 		const page = await context.newPage()
 		try {
 			await login(page)
 			await page.goto(`/apps/deliver/projects/${id}`)
-			await card(page, 'one').getByRole('checkbox', { name: 'Select one' }).check()
-			await card(page, 'two').getByRole('checkbox', { name: 'Select two' }).check()
+			const tick = async (names) => {
+				for (const name of names) {
+					await card(page, name).getByRole('checkbox', { name: `Select ${name}` }).check()
+				}
+			}
+			const checking = page.getByRole('menuitem', { name: 'Checking whether this browser can convert it' })
+			const make = page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })
+			// Not offered before the headers of both are read: the one read later would be left out
+			storage.hold(/\/two\.webm/)
+			await tick(['one', 'two'])
 			await card(page, 'two').click({ button: 'right' })
 			await expect(page.getByRole('menu', { name: '2 Assets selected' })).toBeVisible()
-			await page.getByRole('menuitem', { name: 'Make missing derived media in this browser' }).click()
+			await expect.poll(() => storage.held()).toBe(1)
+			await expect(checking).toBeDisabled()
+			await expect(make).toHaveCount(0)
+			storage.release()
+			await expect(make).toBeEnabled()
+			await expect(make).not.toContainText('For')
+			await page.keyboard.press('Escape')
+			await expect(make).toHaveCount(0)
+
+			// Storage that never answers for the first seven: their checks end after a while, and those behind them get theirs
+			storage.hold(/\/held\d\.webm/)
+			await page.reload()
+			await tick([...stuck, 'one', 'two'])
+			await card(page, 'two').click({ button: 'right' })
+			await expect(checking).toContainText('0 of 9 checked')
+			await expect(make).toBeEnabled({ timeout: 40_000 })
+			// It says for how many it is, and makes those while the others are still waited for
+			await expect(make).toContainText('For 2 Assets')
+			await make.click()
 			// Both, one after the other (the third, not ticked, is not looked at: an earlier test may leave the server's ffmpeg on for a while)
-			await expect.poll(async () => (await lacking()).filter((name) => name !== 'three'), { timeout: 45_000 }).toEqual([])
+			await expect.poll(async () => (await lacking()).filter((name) => name !== 'three'), { timeout: 45_000 }).toEqual(stuck)
 			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
 			await expect(card(page, 'one').getByRole('checkbox', { name: 'Select one' })).not.toBeChecked()
 
+			// The rest is still ticked, and the next menu checks again what was given up
+			storage.release()
+			await card(page, 'held1').click({ button: 'right' })
+			await expect(page.getByRole('menu', { name: '7 Assets selected' })).toBeVisible()
+			await expect(make).toBeEnabled()
+			await expect(make).not.toContainText('For')
+
 			// Ticked with nothing left to make, the menu does not offer it
 			await page.reload()
-			await card(page, 'one').getByRole('checkbox', { name: 'Select one' }).check()
-			await card(page, 'two').getByRole('checkbox', { name: 'Select two' }).check()
+			await tick(['one', 'two'])
 			await card(page, 'two').click({ button: 'right' })
 			await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible()
 			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toHaveCount(0)
@@ -10098,6 +10134,7 @@ test.describe('Uploads without ffmpeg', () => {
 		} finally {
 			await context.close()
 			await browser.close()
+			storage.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -10236,4 +10273,54 @@ async function commentOnQuarter(page, canvas, quarterOn) {
 	await expect.poll(() => canvas.evaluate((element) => Math.abs(element.drawnAt - document.querySelector('video.deliver-player__video').currentTime))).toBeLessThan(0.01)
 	await canvas.click(quarterOn)
 	await page.keyboard.press('c')
+}
+
+/**
+ * Nextcloud behind a server of its own that holds back what it is told to, as storage does that is slow or never
+ * answers. Held in the page (page.route), a request would take none of the browser's connections.
+ *
+ * @return {Promise<{url: string, hold: (what: RegExp) => void, held: () => number, release: () => void, close: () => void}>} it:
+ *   hold() keeps back the paths that match from now on, held() counts those kept back, release() lets them and all others through
+ */
+async function slowStorage() {
+	let what = null
+	let kept = []
+	const { hostname, port } = new globalThis.URL(URL)
+	const server = http.createServer((request, response) => {
+		const pass = () => {
+			const onward = http.request({ hostname, port, path: request.url, method: request.method, headers: request.headers }, (answer) => {
+				response.writeHead(answer.statusCode, answer.headers)
+				answer.pipe(response)
+			})
+			onward.on('error', () => response.destroy())
+			request.pipe(onward)
+		}
+		if (what?.test(request.url)) {
+			kept.push(pass)
+			response.on('close', () => {
+				kept = kept.filter((each) => each !== pass)
+			})
+		} else {
+			pass()
+		}
+	})
+	await new Promise((resolve) => {
+		server.listen(0, '127.0.0.1', resolve)
+	})
+	return {
+		url: `http://localhost:${server.address().port}`,
+		hold: (paths) => {
+			what = paths
+		},
+		held: () => kept.length,
+		release: () => {
+			what = null
+			kept.forEach((pass) => pass())
+			kept = []
+		},
+		close: () => {
+			server.closeAllConnections()
+			server.close()
+		},
+	}
 }

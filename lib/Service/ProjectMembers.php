@@ -7,18 +7,20 @@ namespace OCA\Deliver\Service;
 use OCA\Deliver\Db\MemberMapper;
 use OCA\Deliver\Db\Project;
 use OCA\Deliver\Db\ProjectMapper;
+use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCP\Constants;
 use OCP\Files\Config\IUserMountCache;
 use OCP\Files\File;
 use OCP\Files\Folder;
-use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use OCP\Files\NotFoundException;
 use OCP\IGroupManager;
+use OCP\IL10N;
 use OCP\IUserManager;
 use OCP\Share\IManager as IShareManager;
 use OCP\Share\IShare;
+use Psr\Log\LoggerInterface;
 
 /**
  * A Project's Members as a Member with Manage sees and sets them (ADR 0016):
@@ -41,8 +43,10 @@ class ProjectMembers {
 		private IGroupManager $groups,
 		private IUserManager $users,
 		private IUserMountCache $mounts,
-		private IRootFolder $root,
+		private FileHome $home,
 		private GroupFolders $groupFolders,
+		private IL10N $l,
+		private LoggerInterface $logger,
 	) {
 	}
 
@@ -108,8 +112,14 @@ class ProjectMembers {
 	/** For the periodic scan: whoever lost access to a Project since is forgotten in it, as listing its Members does */
 	public function forgetLostAll(): void {
 		foreach ($this->projectMapper->findAll() as $project) {
-			if (!$project->isClosed()) {
+			if ($project->isClosed()) {
+				continue;
+			}
+			// One that fails waits for the next run, and holds up neither the others nor what the scan does next
+			try {
 				$this->rows($project);
+			} catch (\Throwable $e) {
+				$this->logger->error('Could not look at the Members of Project ' . $project->getId(), ['exception' => $e]);
 			}
 		}
 	}
@@ -134,6 +144,7 @@ class ProjectMembers {
 	 * @param array{accent?: ?string, theme?: ?string, background?: mixed, tint?: ?int, grain?: ?int} $look the look of its Review Links (Branding::setLook)
 	 * @return array<string, mixed> the Project as it is now
 	 * @throws InvalidRequestException a setting that does not apply
+	 * @throws ProjectConflictException newcomers, while a storage of the Project does not answer
 	 */
 	public function updateSettings(
 		string $uid,
@@ -152,6 +163,9 @@ class ProjectMembers {
 		if ($newcomers !== null && !in_array($newcomers, self::NEWCOMERS, true)) {
 			throw new InvalidRequestException('Newcomers start with ' . implode(', ', self::NEWCOMERS));
 		}
+		if ($newcomers !== null) {
+			$this->assertMembersKnown($this->projects->editable($uid, $id)[0], $newcomers);
+		}
 		// The rest is checked before anything is saved, so the newcomers go last: a refused setting leaves them as they were
 		$settings = $this->projects->updateSettings($uid, $id, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $keepOutdated, $look);
 		if ($newcomers === null) {
@@ -159,6 +173,18 @@ class ProjectMembers {
 		}
 		$this->setNewcomers($uid, $id, $newcomers);
 		return ['newcomers' => $newcomers] + $settings;
+	}
+
+	/**
+	 * Whoever reaches only what lies on a storage that does not answer would go
+	 * unnoted as the setting changes, and be a newcomer once it is back.
+	 *
+	 * @throws ProjectConflictException
+	 */
+	private function assertMembersKnown(Project $project, string $newcomers): void {
+		if ($project->newcomersSetting() !== $newcomers && !$this->reachers($project)[2]) {
+			throw new ProjectConflictException($this->l->t('A storage with files of this Project does not answer, so Deliver cannot tell who its Members are now. Try again once it is back.'));
+		}
 	}
 
 	/**
@@ -237,7 +263,7 @@ class ProjectMembers {
 
 	/** @return list<array<string, mixed>> */
 	private function rows(Project $project): array {
-		[$users, $groupPerms] = $this->reachers($project);
+		[$users, $groupPerms, $complete] = $this->reachers($project);
 		$rows = [];
 		$via = [];
 		foreach ($groupPerms as $gid => $permissions) {
@@ -258,7 +284,9 @@ class ProjectMembers {
 				$rows[] = $this->userRow($project, $uid, $via[$uid] ?? []);
 			}
 		}
-		$this->access->forgetLost($project, array_map(static fn (array $row) => MemberMapper::key($row['type'], $row['id']), $rows));
+		if ($complete) {
+			$this->access->forgetLost($project, array_map(static fn (array $row) => MemberMapper::key($row['type'], $row['id']), $rows), fn (string $uid) => $this->opensAny($uid, $project));
+		}
 		$rows = array_map(static fn (array $row) => $row + ['reaches' => true], $rows);
 		// Entries of those who no longer reach it: still decisions about them, so still shown, and resettable
 		$listed = array_flip(array_map(static fn (array $row) => MemberMapper::key($row['type'], $row['id']), $rows));
@@ -325,17 +353,20 @@ class ProjectMembers {
 	 * the people, and the groups with what their shares give.
 	 * ponytail: asks Files per file outside a Folder Project's folder; fine for hundreds, batch it for thousands
 	 *
-	 * @return array{0: array<string, true>, 1: array<string, int>} user ids; group ids with the permissions of their shares
+	 * @return array{0: array<string, true>, 1: array<string, int>, 2: bool} user ids; group ids with the permissions of their shares; whether every storage answered, so that nobody is left out
 	 */
 	private function reachers(Project $project): array {
+		[$nodes, $complete] = $this->nodes($project);
+		// From here on: what was asked before says nothing of the shares of these
+		Access::missed();
 		$users = [];
 		$groups = [];
 		$folderNode = null;
-		foreach ($this->nodes($project) as $node) {
+		foreach ($nodes as $node) {
 			if ($project->getFolderId() === $node->getId() && $node instanceof Folder) {
 				$folderNode = $node;
 			}
-			foreach (array_keys($this->shares->getAccessList($node, true, true)['users'] ?? []) as $uid) {
+			foreach (array_keys((Access::reached(fn () => $this->shares->getAccessList($node, true, true)) ?? [])['users'] ?? []) as $uid) {
 				$users[(string)$uid] = true;
 			}
 			foreach ($this->mounts->getMountsForFileId($node->getId()) as $mount) {
@@ -350,7 +381,7 @@ class ProjectMembers {
 			}
 			// A share on the node or on a folder above it
 			for ($above = $node; $above instanceof Node && preg_match('#^/[^/]+/files/#', $above->getPath()) === 1; $above = $this->parent($above)) {
-				$this->addGroups($groups, $this->shares->getSharesBy('', IShare::TYPE_GROUP, $above, true, -1));
+				$this->addGroups($groups, Access::reached(fn () => $this->shares->getSharesBy('', IShare::TYPE_GROUP, $above, true, -1)) ?? []);
 			}
 		}
 		// Shares on what lies below the folder
@@ -358,7 +389,22 @@ class ProjectMembers {
 		if ($folderNode !== null && $owner !== null) {
 			$this->sharesBelow($owner, $folderNode, $users, $groups);
 		}
-		return [$users, $groups];
+		return [$users, $groups, !Access::missed() && $complete];
+	}
+
+	/** Whether this person opens the Project's folder or one of its files; a storage that does not answer them says no more than that they may */
+	private function opensAny(string $uid, Project $project): bool {
+		if (!$this->users->userExists($uid)) {
+			return false;
+		}
+		Access::missed();
+		$fileIds = array_map(static fn (Version $version) => $version->getFileId(), $this->versions->findByProject($project->getId()));
+		foreach ($project->getFolderId() === null ? $fileIds : [$project->getFolderId(), ...$fileIds] as $fileId) {
+			if ($this->home->nodeFor($uid, $fileId) !== null) {
+				return true;
+			}
+		}
+		return Access::missed();
 	}
 
 	/**
@@ -368,7 +414,7 @@ class ProjectMembers {
 	 * @param array<string, int> $groups
 	 */
 	private function sharesBelow(string $owner, Folder $folder, array &$users, array &$groups): void {
-		foreach ($this->shares->getSharesInFolder($owner, $folder, true) as $shares) {
+		foreach (Access::reached(fn () => $this->shares->getSharesInFolder($owner, $folder, true)) ?? [] as $shares) {
 			foreach ($shares as $share) {
 				if ($share->getShareType() === IShare::TYPE_USER) {
 					$users[$share->getSharedWith()] = true;
@@ -376,7 +422,7 @@ class ProjectMembers {
 			}
 			$this->addGroups($groups, array_filter($shares, static fn (IShare $share) => $share->getShareType() === IShare::TYPE_GROUP));
 		}
-		foreach ($folder->getDirectoryListing() as $child) {
+		foreach (Access::listingOf($folder) as $child) {
 			if ($child instanceof Folder) {
 				$this->sharesBelow($owner, $child, $users, $groups);
 			}
@@ -394,42 +440,26 @@ class ProjectMembers {
 	}
 
 	private function parent(Node $node): ?Node {
-		try {
-			return $node->getParent();
-		} catch (NotFoundException) {
-			return null;
-		}
+		return Access::reached(static fn () => $node->getParent());
 	}
 
 	/**
 	 * The owner's copy of the Project's folder and of each of its files outside it
 	 *
-	 * @return list<Node>
+	 * @return array{0: list<Node>, 1: bool} them, and whether none is out of reach
 	 */
 	private function nodes(Project $project): array {
-		$folder = $project->getFolderId() === null ? null : $this->ownersCopy($project->getFolderId());
+		$folderId = $project->getFolderId();
+		$folder = $folderId === null ? null : $this->home->node($folderId);
 		$nodes = $folder === null ? [] : [$folder];
+		$complete = $folderId === null || $folder !== null || !$this->home->outOfReach($folderId);
 		foreach ($this->versions->findByProject($project->getId()) as $version) {
-			$file = $this->ownersCopy($version->getFileId());
+			$file = $this->home->node($version->getFileId());
+			$complete = $complete && ($file !== null || !$this->home->outOfReach($version->getFileId()));
 			if ($file instanceof File && ($folder === null || !str_starts_with($file->getPath(), $folder->getPath() . '/'))) {
 				$nodes[] = $file;
 			}
 		}
-		return $nodes;
-	}
-
-	/** The node as its owner has it, not as a share of it, and not in the trash */
-	private function ownersCopy(int $fileId): ?Node {
-		$candidates = array_values(array_filter(
-			$this->root->getById($fileId),
-			Access::isOwnersCopy(...),
-		));
-		$owner = ($candidates[0] ?? null)?->getOwner()?->getUID();
-		foreach ($candidates as $node) {
-			if ($owner !== null && str_starts_with($node->getPath(), '/' . $owner . '/files/')) {
-				return $node;
-			}
-		}
-		return $candidates[0] ?? null;
+		return [$nodes, $complete];
 	}
 }
