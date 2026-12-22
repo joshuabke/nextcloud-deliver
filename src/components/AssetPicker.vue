@@ -5,7 +5,8 @@ import { t } from '../lib/l10n.js'
 
 /**
  * What a Review Link shows: the whole Project, or only the Assets picked
- * (story 120). On No Project only picked Assets, at least one.
+ * (story 120), at least one: the last one stays picked, as unpicking it would
+ * leave nothing to show. On No Project only picked Assets.
  */
 const props = defineProps({
 	/** The picked Asset ids, null for the whole Project */
@@ -31,7 +32,7 @@ function toggle(id, on) {
 	} else {
 		next.delete(id)
 	}
-	if (next.size > 0 || !props.onNoProject) {
+	if (next.size > 0) {
 		emit('update:modelValue', [...next])
 	}
 }

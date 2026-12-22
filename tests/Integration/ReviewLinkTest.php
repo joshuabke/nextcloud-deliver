@@ -126,8 +126,11 @@ class ReviewLinkTest extends TestCase {
 		self::assertCount(2, $visitor->call('GET', '/api/assets')['data'], 'back to the whole Project');
 
 		$this->change($link['id'], ['assetIds' => [$cut['id']]]);
-		self::assertNull($this->change($link['id'], ['assetIds' => []])['assetIds'], 'unpicking the last Asset is the whole Project again');
-		self::assertCount(2, $visitor->call('GET', '/api/assets')['data']);
+		$this->change($link['id'], ['assetIds' => []], 400);
+		self::assertSame([$cut['id']], array_column($visitor->call('GET', '/api/assets')['data'], 'assetId'), 'an empty selection changes nothing: only null is the whole Project');
+		self::assertSame(400, $this->nc->ocs('POST', "/projects/{$this->projectId}/links", ['assetIds' => []])['status'], 'nor does a new link take one');
+		self::assertSame(400, $this->nc->ocs('POST', "/projects/{$this->projectId}/invitations", ['name' => 'Kim', 'assetIds' => []])['status'], 'nor an invitation');
+		self::assertCount(1, $this->nc->ocs('GET', "/projects/{$this->projectId}/links")['data']['links'], 'and neither leaves a link behind');
 		self::assertNull($this->change($link['id'], ['assetIds' => [$cut['id'], $teaser['id']]])['assetName'], 'several are counted');
 	}
 

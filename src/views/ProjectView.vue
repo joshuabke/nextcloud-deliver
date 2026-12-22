@@ -65,7 +65,8 @@ import ProjectSettingsDialog from '../components/ProjectSettingsDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
 import ReviewLinkDialog from '../components/ReviewLinkDialog.vue'
 import VersionStack from '../components/VersionStack.vue'
-import { assignAsset, createReviewLink, deleteAsset, disableAsset, enableFile, errorMessage, linkApi, regenerateVersion, removeProxy, renameFile, stackVersion, updateAsset } from '../api.js'
+import { addToLink } from '../addToLink.js'
+import { assignAsset, createReviewLink, deleteAsset, disableAsset, enableFile, errorMessage, regenerateVersion, removeProxy, renameFile, stackVersion, updateAsset } from '../api.js'
 import { useHotkeys } from '../composables/hotkeys.js'
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
@@ -74,7 +75,7 @@ import { day } from '../lib/day.js'
 import { addToSelection, allMissing, between, canSelect, FILTER_LABELS, FILTERS, found, passes, selectAll, SORT_OPTIONS, sortAssets, SORTS } from '../lib/filters.js'
 import { folderLevel, groupByFolder, inFolder, projectDavPath, projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
-import { linkChoices, withAsset } from '../lib/linkChoices.js'
+import { linkChoices } from '../lib/linkChoices.js'
 import { gridStyle, mediaFit } from '../lib/listView.js'
 import { acceptFor, mediaKind, stackKind } from '../lib/media.js'
 import { versionHead } from '../lib/menu.js'
@@ -881,7 +882,7 @@ function shareItems(asset) {
 				description: choice.why ?? (choice.link.live ? null : t('deliver', 'Paused or expired')),
 				icon: !choice.link.live ? pausedIcon : choice.link.assetIds === null ? projectWideIcon : pickedIcon,
 				disabled: !choice.adds,
-				action: () => addToLink(choice, asset),
+				action: () => addTo(choice, asset),
 			})),
 		},
 	].filter(Boolean)
@@ -907,10 +908,10 @@ async function newLinkFor(asset) {
  * @param {{link: object, title: string}} choice - a Review Link that shows picked Assets, not this one
  * @param {object} asset - the Asset to add to it
  */
-async function addToLink(choice, asset) {
+async function addTo(choice, asset) {
 	error.value = null
 	try {
-		await linkApi(choice.link).update({ assetIds: withAsset(choice.link, asset.id) })
+		await addToLink(props.id, choice.link, asset.id)
 		showSuccess(t('deliver', 'Added to "{link}"', { link: choice.title }))
 	} catch (e) {
 		error.value = errorMessage(e)
