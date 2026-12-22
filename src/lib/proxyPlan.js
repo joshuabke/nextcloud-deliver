@@ -259,13 +259,21 @@ export function passOf(seen, missing) {
 }
 
 /**
+ * What a pass writes into the MP4s it makes, as their comment, so that the
+ * server tells them from those of an earlier Deliver, whose Frames could show
+ * the next picture (ADR 0020). ContainerProbe::PASS_MARK looks for it.
+ */
+export const PASS_MARK = 'deliver-pass:2'
+
+/**
  * The lightest file there is to decode for what a Version lacks (#168): its
- * Proxy, generated, from a browser or by hand, else the original
+ * Proxy, generated, from a browser or by hand, else the original. Never an
+ * Outdated Proxy, whose pictures would be passed on.
  *
- * @param {{url: ?string, derived?: object}} version - as GET /versions/{id} gives it
+ * @param {{url: ?string, derived?: object, outdated?: string[]}} version - as GET /versions/{id} gives it
  * @return {?string} where it is served
  */
-export const lightest = (version) => version.derived?.proxy?.url ?? version.url
+export const lightest = (version) => (version.outdated?.includes('proxy') ? null : version.derived?.proxy?.url) ?? version.url
 
 /**
  * What the card offers for a Version that lacks derived media (#168): the

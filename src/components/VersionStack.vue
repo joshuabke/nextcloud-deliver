@@ -17,6 +17,7 @@ import { useBusy } from '../composables/busy.js'
 import { t } from '../lib/l10n.js'
 import { previewUrl } from '../lib/preview.js'
 import { stillSource } from '../lib/still.js'
+import { proxyLine } from '../lib/uploadStatus.js'
 import { useUploadsStore } from '../store/uploads.js'
 
 const props = defineProps({
@@ -25,6 +26,10 @@ const props = defineProps({
 	assetId: { type: Number, required: true },
 	/** The WebDAV folder a dropped file goes to, next to the newest Version */
 	folderUrl: { type: String, required: true },
+	/** (version) => the menu entries that make what it lacks in this browser */
+	missingOf: { type: Function, required: true },
+	/** Why making it did not work, as the Project behind the dialog says it too */
+	problem: { type: String, default: null },
 })
 
 const emit = defineEmits(['open', 'changed'])
@@ -71,7 +76,7 @@ async function renumber(version) {
 	delete numbers.value[version.id]
 }
 
-/** On a phone the Version whose ⋯ is open as a sheet from below (#343) */
+/** The Version whose ⋯ is open, on a phone as a sheet from below (#343): only then its file's headers are read for what this browser can make of it */
 const menuFor = ref(null)
 
 /**
@@ -82,6 +87,7 @@ function menuItems(version) {
 	return [
 		props.versions.length > 1 && !version.autoStacked && { label: t('deliver', 'Unstack into its own Asset'), disabled: busy.value, action: () => run(() => unstackVersion(version.id)) },
 		version.state === 'ready' && { label: t('deliver', 'Regenerate derived media'), disabled: busy.value, action: () => run(() => regenerateVersion(version.id)) },
+		...props.missingOf(version),
 	].filter(Boolean)
 }
 
@@ -118,8 +124,8 @@ function drop(event) {
 		@dragover.prevent="dragging = true"
 		@dragleave="dragging = false"
 		@drop.prevent="drop">
-		<NcNoteCard v-if="error" type="error">
-			{{ error }}
+		<NcNoteCard v-if="error || problem" type="error">
+			{{ error || problem }}
 		</NcNoteCard>
 
 		<ul class="deliver-stack__list">
@@ -142,6 +148,7 @@ function drop(event) {
 							<span class="deliver-stack__file">
 								<template v-if="version.deliveredBy">{{ version.deliveredBy.name }} · </template><NcDateTime :timestamp="version.createdAt * 1000" />
 							</span>
+							<span v-if="uploads.passing(version.id)" class="deliver-stack__file">{{ proxyLine(uploads.passFor(version.id)) }}</span>
 						</span>
 					</button>
 					<span v-if="version.state === 'missing'" class="deliver-stack__badge">{{ t('deliver', 'Missing') }}</span>
@@ -155,7 +162,10 @@ function drop(event) {
 							<NcIconSvgWrapper :svg="moreIcon" />
 						</template>
 					</NcButton>
-					<NcActions v-else :forceMenu="true">
+					<NcActions
+						v-else
+						:forceMenu="true"
+						@update:open="menuFor = $event ? version : null">
 						<NcActionInput
 							type="number"
 							:modelValue="String(numbers[version.id] ?? version.number)"
@@ -168,6 +178,14 @@ function drop(event) {
 						</NcActionButton>
 						<NcActionButton v-if="version.state === 'ready'" :disabled="busy" @click="run(() => regenerateVersion(version.id))">
 							{{ t('deliver', 'Regenerate derived media') }}
+						</NcActionButton>
+						<NcActionButton
+							v-for="item in menuFor?.id === version.id ? missingOf(version) : []"
+							:key="item.label"
+							:disabled="item.disabled"
+							closeAfterClick
+							@click="item.action()">
+							{{ item.label }}
 						</NcActionButton>
 					</NcActions>
 				</div>
@@ -185,7 +203,7 @@ function drop(event) {
 		</ul>
 
 		<ContextMenu
-			v-if="menuFor"
+			v-if="isMobile && menuFor"
 			:x="0"
 			:y="0"
 			:title="t('deliver', 'Version {number}', { number: menuFor.number })"

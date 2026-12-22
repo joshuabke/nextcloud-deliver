@@ -8,6 +8,7 @@ import restoreIcon from '@mdi/svg/svg/delete-restore.svg?raw'
 import filesIcon from '@mdi/svg/svg/folder-outline.svg?raw'
 import icon from '@mdi/svg/svg/folder-play-outline.svg?raw'
 import noProjectIcon from '@mdi/svg/svg/inbox-outline.svg?raw'
+import remakeIcon from '@mdi/svg/svg/movie-cog-outline.svg?raw'
 import openIcon from '@mdi/svg/svg/open-in-app.svg?raw'
 import projectIcon from '@mdi/svg/svg/play-box-multiple-outline.svg?raw'
 import addIcon from '@mdi/svg/svg/plus.svg?raw'
@@ -119,6 +120,7 @@ function openMenu(event, project) {
 				: { label: t('deliver', 'Mute notifications'), icon: muteIcon, action: () => save(project, { muted: true }) },
 			project.path && { label: t('deliver', 'Open in Files'), icon: filesIcon, href: generateUrl('/apps/files/') + '?' + new URLSearchParams({ dir: projectDir(project.path) }) },
 			project.deletedAssets > 0 && { label: t('deliver', 'Deleted Assets ({count})', { count: project.deletedAssets }), icon: restoreIcon, action: () => { deletedAssetsOf.value = project } },
+			project.keptOutdated && { label: t('deliver', 'Make old Proxies again…'), icon: remakeIcon, action: () => askAgain(project) },
 			project.manages && { label: t('deliver', 'Archive Project'), icon: archiveIcon, action: () => archive(project) },
 			project.manages && { label: t('deliver', 'Delete Project'), icon: removeIcon, danger: true, action: () => remove(project) },
 		].filter(Boolean),
@@ -135,6 +137,14 @@ async function save(project, fields) {
 	} catch (e) {
 		error.value = errorMessage(e)
 	}
+}
+
+/**
+ * @param {object} project - the Project whose Outdated Proxies were left as they are; opened, it asks about them again (OutdatedProxies)
+ */
+async function askAgain(project) {
+	await save(project, { keepOutdated: false })
+	router.push(`/projects/${project.id}`)
 }
 
 /**
