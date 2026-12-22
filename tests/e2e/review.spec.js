@@ -10529,6 +10529,65 @@ test.describe('Uploads without ffmpeg', () => {
 			await api.dispose()
 		}
 	})
+
+	test('an Asset whose file could not be read for a moment is checked again by the next menu, not taken for an unknown format', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const id = (await created.json()).ocs.data.id
+		// From a sync client: no browser made anything of them
+		for (const name of ['clip', 'other']) {
+			expect((await api.fetch(`${dav}/${name}.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		const page = await context.newPage()
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${id}`)
+			for (const status of [500, 503]) {
+				await page.route('**/clip.webm', (route) => route.fulfill({ status }))
+				await card(page, 'clip').click({ button: 'right' })
+				await expect(page.getByRole('menuitem', { name: 'Could not read the file.' })).toBeDisabled()
+				await page.keyboard.press('Escape')
+				await page.unroute('**/clip.webm')
+			}
+			await card(page, 'clip').click({ button: 'right' })
+			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toBeEnabled()
+
+			// Among several ticked it is left out, but the action says so
+			await page.route('**/clip.webm', (route) => route.fulfill({ status: 503 }))
+			await page.reload()
+			await card(page, 'clip').getByRole('checkbox', { name: 'Select clip' }).check()
+			await card(page, 'other').getByRole('checkbox', { name: 'Select other' }).check()
+			await card(page, 'clip').click({ button: 'right' })
+			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toContainText('For 1 Asset, 1 could not be read')
+			await page.keyboard.press('Escape')
+			await page.unroute('**/clip.webm')
+
+			// The ⋯ of a Version under Manage Versions checks again too, in the same dialog
+			await page.route('**/clip.webm', (route) => route.fulfill({ status: 500 }))
+			await page.reload()
+			await card(page, 'clip').click({ button: 'right' })
+			await page.getByRole('menuitem', { name: 'Manage Versions' }).click()
+			const more = page.locator('.deliver-stack__item').getByRole('button', { name: 'Actions' })
+			await more.click()
+			await expect(page.getByRole('button', { name: 'Could not read the file.' })).toBeDisabled()
+			await more.click()
+			await expect(page.getByRole('button', { name: 'Could not read the file.' })).toHaveCount(0)
+			await page.unroute('**/clip.webm')
+			await more.click()
+			await expect(page.getByRole('button', { name: 'Make missing derived media in this browser' })).toBeEnabled()
+		} finally {
+			await context.close()
+			await browser.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
 	test('ticked Assets get their missing derived media made in this browser from one menu', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
@@ -10574,10 +10633,29 @@ test.describe('Uploads without ffmpeg', () => {
 
 			// Storage that never answers for the first seven: their checks end after a while, and those behind them get theirs
 			storage.hold(/\/held\d\.webm/)
-			await page.reload()
+			await tick(stuck)
+			await card(page, 'held1').click({ button: 'right' })
+			await expect.poll(() => storage.held()).toBe(4)
+			await page.keyboard.press('Escape')
+			// Leaving the Project ends those under way, and none follows
+			await page.getByRole('link', { name: 'All Projects', exact: true }).click()
+			await expect(page.locator('.deliver-card')).toHaveCount(0)
+			await expect.poll(() => storage.held(), { timeout: 5000 }).toBe(0)
+
+			// So low that the menu ends at the window's bottom, where it has no room to grow
+			const room = { width: 1280, height: 420 }
+			await page.setViewportSize(room)
+			await page.goto(`/apps/deliver/projects/${id}`)
 			await tick([...stuck, 'one', 'two'])
 			await card(page, 'two').click({ button: 'right' })
+			const bottom = async () => {
+				const box = await page.getByRole('menu', { name: '9 Assets selected' }).boundingBox()
+				return box.y + box.height
+			}
+			await expect.poll(bottom).toBe(room.height - 8)
+			// Longer by a line, it moves up
 			await expect(checking).toContainText('0 of 9 checked')
+			await expect.poll(bottom).toBe(room.height - 8)
 			await expect(make).toBeEnabled({ timeout: 40_000 })
 			// It says for how many it is, and makes those while the others are still waited for
 			await expect(make).toContainText('For 2 Assets')
@@ -10595,7 +10673,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(make).not.toContainText('For')
 
 			// Ticked with nothing left to make, the menu does not offer it
-			await page.reload()
+			await page.goto(`/apps/deliver/projects/${id}`)
 			await tick(['one', 'two'])
 			await card(page, 'two').click({ button: 'right' })
 			await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible()

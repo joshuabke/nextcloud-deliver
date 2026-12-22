@@ -57,14 +57,28 @@ describe('checkQueue', () => {
 		expect(ended.at(-1).at).toBeLessThan(41_000)
 	})
 
-	it('takes the one asked for next', async () => {
+	it('takes those asked for next, in their order', async () => {
 		const { queue, started } = run(Array(8).fill(1000))
-		queue.first('6')
-		// Running, or not there at all, it changes nothing
-		queue.first('0')
-		queue.first('none')
+		// Running, or not there at all, one changes nothing
+		queue.first(['7', '6', '0', 'none'])
 		await vi.advanceTimersByTimeAsync(3000)
-		expect(started).toEqual([0, 1, 2, 3, 6, 4, 5, 7])
+		expect(started).toEqual([0, 1, 2, 3, 6, 7, 4, 5])
+	})
+
+	it('has those ticked now wait only for what runs, not for all that were ticked before', async () => {
+		const { queue, ended } = run([...Array(20).fill(Infinity), ...Array(3).fill(100)])
+		queue.first(['20', '21', '22'])
+		await vi.advanceTimersByTimeAsync(21_000)
+		expect(ended.slice(20).map(({ found, at }) => [found !== null, at])).toEqual(Array(3).fill([true, 20_100]))
+	})
+
+	it('gives up all when it stops, and takes new ones after', async () => {
+		const { queue, ended, started } = run([...Array(6).fill(Infinity)])
+		queue.stop()
+		await vi.advanceTimersByTimeAsync(0)
+		expect(ended).toEqual(Array(6).fill({ found: null, at: 0 }))
+		expect(started).toEqual([0, 1, 2, 3])
+		await expect(queue.add('new', async () => 'read')).resolves.toBe('read')
 	})
 })
 

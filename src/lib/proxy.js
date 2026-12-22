@@ -91,15 +91,22 @@ const proxyOf = (video, maxHeight) => proxySize({ width: video.displayWidth, hei
  *   Scrub Proxy (the same at 320 wide), whether it gets a Proxy, and what stands in the way: `reason` is 'codec' (this
  *   browser cannot decode `codec`, others may), 'format' (no browser can help) or 'encoder' (this browser has no H.264
  *   encoder for the Proxy)
+ * @throws {Error} when the file cannot be read, which another try may
  */
 export async function inspect(source, bytes, { maxHeight, maxBitrate }, signal = null) {
-	const { canEncodeVideo } = await mediabunny()
+	const { canEncodeVideo, UnsupportedInputFormatError } = await mediabunny()
 	const input = await open(source)
 	// Drops the requests under way, and whatever waits for them throws
 	signal?.addEventListener('abort', () => input.dispose())
 	try {
 		signal?.throwIfAborted()
-		const format = await input.getFormat().catch(() => null)
+		const format = await input.getFormat().catch((error) => {
+			// A server that answers with an error, or a lost file, says nothing about the format
+			if (error instanceof UnsupportedInputFormatError) {
+				return null
+			}
+			throw error
+		})
 		// Given up, it is no unknown format
 		signal?.throwIfAborted()
 		if (!format) {

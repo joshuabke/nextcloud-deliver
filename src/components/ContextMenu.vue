@@ -367,6 +367,12 @@ watch(() => props.items, async () => {
 	if (focused && !menu.value?.contains(document.activeElement)) {
 		menu.value?.querySelector('[role^=menuitem]')?.focus()
 	}
+	if (menu.value && !sheet) {
+		// Grown past the edge of the window, it moves back in, no further
+		const { width, height } = menu.value.getBoundingClientRect()
+		left.value = Math.max(8, Math.min(left.value, window.innerWidth - width - 8))
+		top.value = Math.max(8, Math.min(top.value, window.innerHeight - height - 8))
+	}
 })
 
 onMounted(async () => {
