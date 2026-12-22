@@ -35,7 +35,7 @@ All derived media is stored in Nextcloud app data (never inside user folders) an
 ### Running jobs (Cron vs. dedicated worker)
 
 - **Cron (default):** Processes the queue every 5 minutes (up to 4 minutes per run) in priority order: probes → Waveforms → Proxies & Thumbnail Strips → Scrub Proxies.
-- **Dedicated worker:** For faster turnaround on busy servers, run the worker continuously (e.g. via systemd or a Compose service):
+- **Dedicated worker:** For faster turnaround on busy servers, run the worker continuously, under something that starts it again when it ends (systemd with `Restart=always`, or a Compose service with `restart: unless-stopped`):
 
 ```sh
 occ deliver:worker                     # keep running as jobs arrive
@@ -43,8 +43,10 @@ occ deliver:worker --once              # drain the queue once and exit
 occ deliver:regenerate --project-id=1  # rebuild derived media (or --version-id=N, or omit for all)
 ```
 
+- **After an update of Deliver, restart the worker** (`systemctl restart …`, `docker compose --profile worker restart worker`), before the next upload if possible: a worker that started before the update still runs the old code. From 0.26.0 on it notices an update by itself before its next job; the update *to* 0.26.0 needs the restart.
+- **A worker that keeps running** starts itself anew after each job under the same process id, so it takes files, settings and storage as they are now. This needs PHP's `pcntl` extension on the command line, which most distributions and the official Nextcloud image include; without it, restart the worker regularly, above all where files lie on external, S3 or encrypted storage.
 - **Instant audio uploads:** With `ffmpeg`, a single audio upload up to 30 minutes and 256 MB on local storage is probed and gets its Waveform inside the upload request (within seconds). Bulk uploads (e.g. sync clients) and larger files go to the queue. At most `max_jobs` in-request jobs run concurrently alongside queued jobs (up to `2 × max_jobs` ffmpeg processes total).
-- **Concurrency & recovery:** `max_jobs` (default `1`) caps concurrent ffmpeg processes across Cron and workers (other jobs still start beside Scrub Proxies). A job whose worker died is automatically re-queued after 2 hours.
+- **Concurrency & recovery:** `max_jobs` (default `1`) caps concurrent ffmpeg processes across Cron and workers (other jobs still start beside Scrub Proxies). A job whose worker died goes on as soon as a worker starts again on the same machine or in the same container, else after 2 hours.
 - **Waiting status:** Uploads, Asset cards and the Review view tell users what a queued job is waiting for (active worker, AJAX page load, Webcron, or estimated next Cron run — and warn if Cron appears stopped).
 - **Hourly scan:** Runs alongside file event listeners to catch permanent trash deletions and convert Folder Projects whose folder was permanently deleted into regular Projects. It also backfills missing Scrub Proxies (10 newest Versions at a time).
 
