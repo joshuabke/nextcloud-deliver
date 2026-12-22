@@ -9918,6 +9918,7 @@ test.describe('Uploads without ffmpeg', () => {
 		}
 	})
 	test('ticked Assets get their missing derived media made in this browser from one menu', async ({ playwright }) => {
+		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
 		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
@@ -9938,6 +9939,20 @@ test.describe('Uploads without ffmpeg', () => {
 			await page.goto(`/apps/deliver/projects/${id}`)
 			await card(page, 'one').getByRole('checkbox', { name: 'Select one' }).check()
 			await card(page, 'two').getByRole('checkbox', { name: 'Select two' }).check()
+			const checking = page.getByRole('menuitem', { name: 'Checking whether this browser can convert it' })
+			const make = page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })
+			// Storage that never answers for one of them ends its check after a while, request included, and the action is there for the other
+			await page.route('**/two.webm', () => {})
+			const dropped = page.waitForEvent('requestfailed', { predicate: (request) => request.url().endsWith('/two.webm'), timeout: 40_000 })
+			await card(page, 'two').click({ button: 'right' })
+			await expect(checking).toBeDisabled()
+			await expect(make).toBeEnabled({ timeout: 40_000 })
+			await dropped
+			await page.keyboard.press('Escape')
+			await expect(make).toHaveCount(0)
+			await page.unroute('**/two.webm')
+
+			// Opened again, the menu checks it again.
 			// Not offered before the headers of both are read: the one read later would be left out
 			let read
 			const reading = new Promise((resolve) => {
@@ -9947,14 +9962,12 @@ test.describe('Uploads without ffmpeg', () => {
 				await reading
 				await route.continue()
 			})
-			const headers = page.waitForResponse(/\/one\.webm$/)
 			await card(page, 'two').click({ button: 'right' })
 			await expect(page.getByRole('menu', { name: '2 Assets selected' })).toBeVisible()
-			await headers
-			await expect(page.getByRole('menuitem', { name: 'Checking whether this browser can convert it' })).toBeDisabled()
-			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toHaveCount(0)
+			await expect(checking).toBeDisabled()
+			await expect(make).toHaveCount(0)
 			read()
-			await page.getByRole('menuitem', { name: 'Make missing derived media in this browser' }).click()
+			await make.click()
 			// Both, one after the other (the third, not ticked, is not looked at: an earlier test may leave the server's ffmpeg on for a while)
 			await expect.poll(async () => (await lacking()).filter((name) => name !== 'three'), { timeout: 45_000 }).toEqual([])
 			await expect(page.locator('.deliver-project__error')).toHaveCount(0)

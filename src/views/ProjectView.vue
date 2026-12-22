@@ -559,6 +559,7 @@ function davFolder(path) {
 function openMenu(event, asset) {
 	const many = selected.value.length > 1 && selected.value.includes(asset.id)
 	menuFor = many ? null : asset
+	forgetUnread()
 	menu.value = {
 		x: event.clientX,
 		y: event.clientY,
@@ -597,8 +598,10 @@ function assetHead(asset) {
 	}
 }
 
-/** What this browser can do for a Version, by Version id, what the card plays and what it lacks: null while it reads the headers, then offer()'s answer */
+/** What this browser can do for a Version, by Version id, what the card plays and what it lacks: null while it reads the headers, then offer()'s answer, `unread` where it could not read them */
 const proxyChecks = ref({})
+/** Milliseconds one file's headers may take, a few range requests, before the menu goes on without it */
+const CHECK_PATIENCE = 20_000
 
 /**
  * @param {object} version - the newest Version of an Asset
@@ -608,13 +611,18 @@ function checkKey(version) {
 	return [version.id, version.playUrl, ...version.derivedFromBrowser].join(' ')
 }
 
+/** What could not be read is looked at again when a menu opens: it may have been the connection or the storage */
+function forgetUnread() {
+	proxyChecks.value = Object.fromEntries(Object.entries(proxyChecks.value).filter(([, check]) => !check?.unread))
+}
+
 /**
  * Whether this browser can make what the newest Version of an Asset lacks:
  * read once from the headers of the file it would decode, the open menu
  * redrawn once known
  *
  * @param {object} asset - an Asset whose newest Version lacks derived media
- * @return {?object} {offered} or {reason} once read, null while being read
+ * @return {?object} {offered} or {reason} once read or given up, null while being read
  */
 function checkOf(asset) {
 	const version = asset.versions[0]
@@ -622,9 +630,9 @@ function checkOf(asset) {
 	if (proxyChecks.value[key] === undefined) {
 		proxyChecks.value[key] = null
 		// A few range requests for the headers, not the whole file; what the card plays is the lightest file there is
-		inspect(version.playUrl, 0, proxySettings).catch(() => null).then((seen) => {
+		inspect(version.playUrl, 0, proxySettings, AbortSignal.timeout(CHECK_PATIENCE)).catch(() => null).then((seen) => {
 			const offered = offer(seen, version.derivedFromBrowser)
-			proxyChecks.value[key] = offered === 'cannot' ? { reason: cannotConvert(seen) } : { offered }
+			proxyChecks.value[key] = { unread: seen === null, ...(offered === 'cannot' ? { reason: cannotConvert(seen) } : { offered }) }
 			if (menu.value && menuFor === asset) {
 				menu.value.items = assetItems(asset).filter(Boolean)
 			} else if (menu.value?.selection && selected.value.includes(asset.id)) {

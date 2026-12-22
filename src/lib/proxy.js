@@ -84,6 +84,7 @@ const proxyOf = (video, maxHeight) => proxySize({ width: video.displayWidth, hei
  * @param {object} settings - the server's
  * @param {number} settings.maxHeight - the Proxy resolution
  * @param {number} settings.maxBitrate - the Proxy bitrate threshold in Mbit/s
+ * @param {?AbortSignal} signal - gives up on it: a server that does not answer is waited for, and a lost connection tried again, without end
  * @return {Promise<{readable: boolean, playable: boolean, convertible: boolean, scrubbable: boolean, needsProxy: boolean, reason: ?string, codec: ?string}>}
  *   whether Mediabunny reads it at all, whether browsers play it as it is, whether this browser can make its Proxy
  *   (it decodes the first picture and sound, encodes H.264, and the server reads the container's Frames) and its
@@ -91,11 +92,16 @@ const proxyOf = (video, maxHeight) => proxySize({ width: video.displayWidth, hei
  *   browser cannot decode `codec`, others may), 'format' (no browser can help) or 'encoder' (this browser has no H.264
  *   encoder for the Proxy)
  */
-export async function inspect(source, bytes, { maxHeight, maxBitrate }) {
+export async function inspect(source, bytes, { maxHeight, maxBitrate }, signal = null) {
 	const { canEncodeVideo } = await mediabunny()
 	const input = await open(source)
+	// Drops the requests under way, and whatever waits for them throws
+	signal?.addEventListener('abort', () => input.dispose())
 	try {
+		signal?.throwIfAborted()
 		const format = await input.getFormat().catch(() => null)
+		// Given up, it is no unknown format
+		signal?.throwIfAborted()
 		if (!format) {
 			return { readable: false, playable: false, convertible: false, needsProxy: false, reason: 'format', codec: null }
 		}

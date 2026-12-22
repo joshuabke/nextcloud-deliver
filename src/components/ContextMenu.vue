@@ -360,6 +360,15 @@ async function settle() {
 	}
 }
 
+// An entry that goes while the menu is open, as once a check is through, takes the focus with it, and the keys would reach the menu no more
+watch(() => props.items, async () => {
+	const focused = menu.value?.contains(document.activeElement)
+	await nextTick()
+	if (focused && !menu.value?.contains(document.activeElement)) {
+		menu.value?.querySelector('[role^=menuitem]')?.focus()
+	}
+})
+
 onMounted(async () => {
 	if (sheet) {
 		return
