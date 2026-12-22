@@ -62,13 +62,13 @@ class OpenFiles {
 		}
 		$open = [];
 		foreach ($byFolder as $folderId => $ids) {
-			$folder = $home->getFirstNodeById($folderId);
+			$folder = Access::nodeIn($home, $folderId);
 			$listed = $folder instanceof Folder
-				? array_flip(array_map(static fn (Node $node) => $node->getId(), $folder->getDirectoryListing()))
+				? array_flip(array_map(static fn (Node $node) => $node->getId(), Access::listingOf($folder)))
 				: null;
 			foreach ($ids as $id) {
 				// Without its folder, a file shared on its own is looked up by itself
-				if ($listed === null ? $home->getFirstNodeById($id) instanceof File : isset($listed[$id])) {
+				if ($listed === null ? Access::nodeIn($home, $id) instanceof File : isset($listed[$id])) {
 					$open[$id] = true;
 				}
 			}

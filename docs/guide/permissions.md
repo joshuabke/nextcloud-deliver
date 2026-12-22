@@ -52,7 +52,7 @@ Members without **Manage** see no tabs, only **Mute notifications** and **Open i
 
 - **Individual overrides win:** A setting on a specific person always overrides their group settings.
 - **Multiple groups:** If someone belongs to several groups, the highest Access level and every enabled switch apply.
-- **Newcomers:** Under *Someone newly given access in Files starts with*, choose **As in Files**, **View**, or **None**. Changing this affects only people who gain access afterwards — existing Members keep their current level.
+- **Newcomers:** Under *Someone newly given access in Files starts with*, choose **As in Files**, **View**, or **None**. Changing this affects only people who gain access afterwards — existing Members keep their current level. While an external storage with files of the Project is offline, Deliver cannot tell who its Members are, so the setting cannot be changed until it is back.
 - **Projects without a folder:** Project settings and Members stay with the creator and anyone granted **Manage**. Write access to an individual file in Files still lets a Member manage that Asset.
 
 ## File writes and sharing limits

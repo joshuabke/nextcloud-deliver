@@ -110,7 +110,7 @@ class ReviewLink {
 			return $label ?? ($first === null ? '' : pathinfo($first->getName(), PATHINFO_FILENAME));
 		}
 		$folderId = $project->getFolderId();
-		$folder = $folderId === null ? null : $this->root->getUserFolder($this->ownerUid())->getFirstNodeById($folderId);
+		$folder = $folderId === null ? null : Access::nodeIn($this->root->getUserFolder($this->ownerUid()), $folderId);
 		return $folder?->getName() ?? $project->getName() ?? '';
 	}
 
@@ -159,7 +159,7 @@ class ReviewLink {
 	private function projectFolder(): ?Folder {
 		if ($this->folder === false) {
 			$id = $this->project()?->getFolderId();
-			$node = $id === null ? null : $this->root->getUserFolder($this->ownerUid())->getFirstNodeById($id);
+			$node = $id === null ? null : Access::nodeIn($this->root->getUserFolder($this->ownerUid()), $id);
 			$this->folder = $node instanceof Folder ? $node : null;
 		}
 		return $this->folder;
@@ -219,7 +219,7 @@ class ReviewLink {
 			if ($picked !== null && !in_array($version->getAssetId(), $picked, true)) {
 				continue;
 			}
-			$file = $home->getFirstNodeById($version->getFileId());
+			$file = Access::nodeIn($home, $version->getFileId());
 			// What the Member may not reshare, or not see, stays out, as Nextcloud would keep it out of a link of theirs
 			if ($file instanceof File && ProjectService::linkable($file)) {
 				$files[$version->getId()] = $file;

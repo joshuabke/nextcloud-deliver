@@ -28,6 +28,7 @@ OC.L10N.register(
 		"A logo is a PNG, JPEG or WebP picture. SVG is not taken, as it can carry scripts.": "Ein Logo ist ein PNG-, JPEG- oder WebP-Bild. SVG wird nicht angenommen, da es Skripte enthalten kann.",
 		"A logo is at most 4096 pixels wide and high": "Ein Logo ist höchstens 4096 Pixel breit und hoch",
 		"A preview of what Reviewers see. You comment and approve in Deliver.": "Eine Vorschau dessen, was Reviewer sehen. Kommentieren und abnehmen können Sie in Deliver.",
+		"A storage with files of this Project does not answer, so Deliver cannot tell who its Members are now. Try again once it is back.": "Ein Speicher mit Dateien dieses Projekts antwortet nicht, deshalb kann Deliver gerade nicht feststellen, wer Mitglied ist. Versuchen Sie es noch einmal, sobald er wieder da ist.",
 		"Ableton Live: add locators to a Live Set…": "Ableton Live: Locators in ein Live Set einfügen …",
 		"About the whole Asset": "Zum ganzen Asset",
 		"Accent colour": "Akzentfarbe",
