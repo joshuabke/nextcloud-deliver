@@ -49,6 +49,7 @@ import { folderOrder, uploadFolder } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
 import { acceptFor, isStill } from '../lib/media.js'
 import { versionHead } from '../lib/menu.js'
+import { openings } from '../lib/openings.js'
 import { waitingOf } from '../lib/uploadStatus.js'
 import { useCommentsStore } from '../store/comments.js'
 import { useProjectsStore } from '../store/projects.js'
@@ -68,6 +69,8 @@ const isMobile = useIsMobile()
 const upright = computed(() => isMobile.value && !landscape.value)
 useLiveUpdates(store)
 const context = ref(null)
+/** An answer about a Version opened before the one open now is dropped */
+const opening = openings()
 const error = ref(null)
 const uploads = useUploadsStore()
 const fileInput = ref(null)
@@ -165,14 +168,15 @@ const { player, panel, inline, composing, startComment, closeInline, mode, clock
 })
 
 watch(() => props.id, async (id) => {
+	const isOpen = opening.begin()
 	error.value = null
 	try {
 		await reload()
-		if (props.id !== id) {
+		if (!isOpen()) {
 			return
 		}
 		await store.open(id)
-		if (props.id !== id) {
+		if (!isOpen()) {
 			return
 		}
 		// A Comment's link opens at it once (#394); the address then names the Version alone
@@ -182,13 +186,15 @@ watch(() => props.id, async (id) => {
 			router.replace({ query: { ...router.currentRoute.value.query, comment: undefined } })
 		}
 		listMembers(id).then((list) => {
-			members.value = list
+			if (isOpen()) {
+				members.value = list
+			}
 		}).catch(() => {})
 		if (!projects.details[context.value.project.id]) {
 			projects.fetch(context.value.project.id).catch(() => {})
 		}
 	} catch (e) {
-		if (props.id === id) {
+		if (isOpen()) {
 			error.value = errorMessage(e)
 		}
 	}
@@ -206,9 +212,9 @@ watch(() => version.value?.durationFrames ?? null, (frames) => {
  * @param {Promise<object>} answer - the Version with its Version Stack
  */
 async function show(answer) {
-	const id = props.id
+	const isOpen = opening.still()
 	const answered = await answer
-	if (props.id === id) {
+	if (isOpen()) {
 		context.value = answered
 	}
 }

@@ -8893,6 +8893,46 @@ test.describe('Keyboard shortcuts', () => {
 		await visitor.close()
 	})
 
+	/**
+	 * Holds the server's first answer to a question back, and lets later ones through
+	 *
+	 * @param {import('@playwright/test').Page} view - the page that asks
+	 * @param {RegExp} question - the address asked
+	 * @return {Promise<{asked: () => Promise<void>, answer: () => Promise<void>}>} what waits until it is asked, and what gives the answer and waits until the view has had it
+	 */
+	async function holdFirst(view, question) {
+		let ask
+		let give
+		const asked = new Promise((resolve) => {
+			ask = resolve
+		})
+		const given = new Promise((resolve) => {
+			give = resolve
+		})
+		let held = false
+		await view.route(question, async (route) => {
+			if (held) {
+				return route.continue()
+			}
+			held = true
+			ask()
+			const response = await route.fetch()
+			await given
+			await route.fulfill({ response })
+		})
+		return {
+			asked: () => asked,
+			answer: async () => {
+				const answered = view.waitForResponse(question)
+				give()
+				await (await answered).finished()
+				// Whatever the view asks and shows after it
+				await view.waitForTimeout(500)
+				await view.unroute(question)
+			},
+		}
+	}
+
 	test('the answer about an Asset left again before it came changes nothing on the Asset open now, in the Review view and on a Review Link', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
@@ -8911,29 +8951,16 @@ test.describe('Keyboard shortcuts', () => {
 			await expect(video).toHaveJSProperty('readyState', 4)
 			await expect(view.locator('.deliver-comment')).toHaveCount(2)
 			await title.click()
-			let answer
-			const held = new Promise((resolve) => {
-				answer = resolve
-			})
-			await view.route(question, async (route) => {
-				const response = await route.fetch()
-				await held
-				await route.fulfill({ response })
-			})
-			const asked = view.waitForRequest(question)
+			const held = await holdFirst(view, question)
 			await view.keyboard.press(']')
-			await asked
+			await held.asked()
 			await back()
 			await expect(video).toHaveJSProperty('readyState', 4)
 			await expect(view.locator('.deliver-comment')).toHaveCount(2)
-			const answered = view.waitForResponse(question)
-			answer()
-			await (await answered).finished()
-			await view.waitForTimeout(500)
+			await held.answer()
 			await expect(title).toContainText('a-long')
 			await expect(video).toHaveJSProperty('readyState', 4)
 			await expect(view.locator('.deliver-comment')).toHaveCount(2)
-			await view.unroute(question)
 		}
 		try {
 			await openLong()
@@ -8949,6 +8976,89 @@ test.describe('Keyboard shortcuts', () => {
 			})
 		} finally {
 			await visitor.close()
+		}
+	})
+
+	test('the first answer about an Asset opened, left and opened again takes away neither a Reply half written nor the Comment selected', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
+		await api.dispose()
+		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+		const loaded = async (view, name) => {
+			await expect(view.locator('.deliver-layout__title')).toContainText(name)
+			await expect(view.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+		}
+		try {
+			await openLong()
+			await page.keyboard.press(']')
+			await loaded(page, 'b-clip')
+			let held = await holdFirst(page, new RegExp(`/api/v1/versions/${longId}(\\?|$)`))
+			await page.keyboard.press('[')
+			await held.asked()
+			await page.goBack()
+			await expect(page).toHaveURL(new RegExp(`/versions/${clipId}$`))
+			await page.goForward()
+			await loaded(page, 'a-long')
+			await page.locator('.deliver-comment').first().getByRole('button', { name: 'Reply', exact: true }).click()
+			const reply = page.locator('.deliver-comment__reply-form textarea')
+			await reply.fill('half written')
+			await held.answer()
+			await expect(reply).toHaveValue('half written')
+
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${clipId}`)
+			await loaded(reviewer, 'b-clip')
+			await reviewer.locator('.deliver-layout__title').click()
+			held = await holdFirst(reviewer, new RegExp(`/s/${link.token}/api/context\\?versionId=${longId}$`))
+			await reviewer.keyboard.press('[')
+			await held.asked()
+			await reviewer.getByRole('button', { name: 'All Assets' }).click()
+			await reviewer.locator('.deliver-landing__name', { hasText: 'a-long' }).click()
+			await loaded(reviewer, 'a-long')
+			await expect(reviewer.locator('.deliver-comment')).toHaveCount(2)
+			await reviewer.locator('.deliver-layout__title').click()
+			await reviewer.keyboard.press('Shift+ArrowDown')
+			await expect(reviewer.locator('.deliver-comment--selected')).toHaveCount(1)
+			await held.answer()
+			await expect(reviewer.locator('.deliver-comment--selected')).toHaveCount(1)
+		} finally {
+			await visitor.close()
+		}
+	})
+
+	test('the answer about a Version left again in Compare before it came keeps the Comments of the pair open now', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const put = async (name) => expect((await api.fetch(`/remote.php/dav/files/${USER}/${folder}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		const stack = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json())
+			.ocs.data.assets.find((asset) => asset.name.startsWith('e-stack'))?.versions.map((version) => version.id) ?? []
+		try {
+			await put('e-stack.webm')
+			await put('e-stack_v2.webm')
+			await expect.poll(async () => (await stack()).length).toBe(2)
+			// Only the newest Version takes Comments
+			expect((await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${(await stack())[0]}/comments?format=json`, { data: { inFrame: 25, body: 'on the second' } })).ok()).toBe(true)
+			await put('e-stack_v3.webm')
+			await expect.poll(async () => (await stack()).length).toBe(3)
+			const [third, second, first] = await stack()
+
+			await page.goto(`/apps/deliver/compare/${second}/${first}`)
+			const list = page.locator('.deliver-compare-view__list')
+			await expect(list).toContainText('on the second')
+			const held = await holdFirst(page, new RegExp(`/api/v1/versions/${third}(\\?|$)`))
+			const pick = async (from, to) => {
+				await page.getByRole('button', { name: `Version ${from}`, exact: true }).click()
+				await page.getByRole('menuitemradio', { name: `Version ${to}` }).click()
+			}
+			await pick(2, 3)
+			await held.asked()
+			await pick(3, 2)
+			await expect(page).toHaveURL(new RegExp(`/compare/${second}/${first}$`))
+			await expect(list).toContainText('on the second')
+			await held.answer()
+			await expect(page.getByRole('heading', { name: 'Comments on V2' })).toBeVisible()
+			await expect(list).toContainText('on the second')
+		} finally {
+			await api.dispose()
 		}
 	})
 

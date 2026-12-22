@@ -34,6 +34,7 @@ import { conflictMessage } from '../lib/conflict.js'
 import { folderOrder } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
 import { addressOf } from '../lib/language.js'
+import { openings } from '../lib/openings.js'
 import { useCommentsStore } from '../store/comments.js'
 
 const props = defineProps({
@@ -49,6 +50,8 @@ const store = useCommentsStore()
 const panelOpen = usePanelOpen()
 const isMobile = useIsMobile()
 const context = ref(null)
+/** An answer about a Version opened before the one open now is dropped */
+const opening = openings()
 const error = ref(null)
 const personalLink = ref(null)
 /** The Reviewer with name, address and mail wishes; the Comment answers only carry who they are */
@@ -95,6 +98,7 @@ const { player, panel, inline, composing, startComment, closeInline, mode, clock
 watch(current, async (versionId) => {
 	// The address names what is open, so a reload or another language keeps it
 	window.history.replaceState(window.history.state, '', addressOf(window.location.href, versionId))
+	const isOpen = opening.begin()
 	if (versionId === null) {
 		store.stop()
 		context.value = null
@@ -103,11 +107,11 @@ watch(current, async (versionId) => {
 	error.value = null
 	try {
 		await reload()
-		if (current.value !== versionId) {
+		if (!isOpen()) {
 			return
 		}
 		await store.open(versionId)
-		if (current.value !== versionId) {
+		if (!isOpen()) {
 			return
 		}
 		// A Comment's link opens at it once (#394); the address then names the Version alone
@@ -117,7 +121,7 @@ watch(current, async (versionId) => {
 			window.history.replaceState(window.history.state, '', withoutComment(window.location.href))
 		}
 	} catch (e) {
-		if (current.value === versionId) {
+		if (isOpen()) {
 			error.value = errorMessage(e)
 		}
 	}
@@ -152,8 +156,9 @@ watch(reviewerName, (now, before) => {
  */
 async function reload(again = false) {
 	const versionId = current.value
+	const isOpen = opening.still()
 	const answered = await getPublicContext(again ? { versionId, again } : { versionId })
-	if (current.value !== versionId) {
+	if (!isOpen()) {
 		return
 	}
 	context.value = answered
