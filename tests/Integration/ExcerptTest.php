@@ -413,7 +413,7 @@ class ExcerptTest extends TestCase {
 				self::assertSame(200, $this->nc->request('GET', "/apps/deliver/versions/$id/export/$format")['status'], "$format of $id");
 			}
 		}
-		self::assertStringContainsString("90,,09:59:49:30,,admin,", $this->nc->request('GET', "/apps/deliver/versions/{$cut['id']}/export/csv")['body']);
+		self::assertStringContainsString('90,,09:59:49:30,,admin,', $this->nc->request('GET', "/apps/deliver/versions/{$cut['id']}/export/csv")['body']);
 	}
 
 	public function testAVersionThatGoesTakesItsLinksAndResolutionsAlong(): void {
