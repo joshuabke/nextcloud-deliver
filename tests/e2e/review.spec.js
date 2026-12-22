@@ -745,6 +745,47 @@ test.describe('Review view', () => {
 		await expect(page.locator('.deliver-approval__menu button')).toContainText('Approved')
 	})
 
+	for (const [where, options] of [
+		['a phone upright', PHONE],
+		['a phone sideways', { ...PHONE, viewport: { width: 844, height: 390 } }],
+		['a narrow window', { viewport: { width: 1000, height: 800 } }],
+	]) {
+		test(`typing @ shows the Members to pick from beside the field, on ${where}`, async () => {
+			const small = await browser.newContext({ baseURL: BROWSER_URL, ...options })
+			try {
+				const member = await small.newPage()
+				await login(member)
+				await member.goto(`/apps/deliver/versions/${versionId}`)
+				await expect(member.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+				// Beside the picture the list opens first, the field with it
+				const list = member.getByRole('button', { name: 'Show Comments' })
+				if (await list.count()) {
+					await list.click()
+				}
+				const field = member.locator('#deliver-comment-body')
+				await field.click()
+				await field.pressSequentially('look @Ma')
+				const option = member.getByRole('option', { name: 'Mara Mate' })
+				await expect(option).toBeVisible()
+				// Nothing covers or cuts off the suggestion or the field
+				for (const each of [option, field]) {
+					expect(await each.evaluate((element) => {
+						const box = element.getBoundingClientRect()
+						return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+					})).toBe(true)
+				}
+				// They go with the field left, where the panel would cut them off under the list, and come back typing on
+				await field.blur()
+				await expect(option).toHaveCount(0)
+				await field.pressSequentially('r')
+				await option.click()
+				await expect(field).toHaveValue(`look @${MATE} `)
+			} finally {
+				await small.close()
+			}
+		})
+	}
+
 	test('plays an attached video and sound in a tab of their own, for a Member and on a Review Link', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
