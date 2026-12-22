@@ -7103,6 +7103,29 @@ test.describe('Audio review', () => {
 		await api.dispose()
 	})
 
+	test('on a phone a long press on the Waveform in fullscreen leaves it for the field', async () => {
+		const phone = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE })
+		try {
+			const member = await phone.newPage()
+			await login(member)
+			await member.goto(`/apps/deliver/versions/${versionId}`)
+			const canvas = member.locator('.deliver-wave canvas')
+			await expect(canvas).toBeVisible()
+			await expect(member.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+			await member.getByRole('button', { name: 'Fullscreen', exact: true }).tap()
+			await expect(member.getByRole('button', { name: 'Leave fullscreen' })).toBeVisible()
+			const box = await canvas.boundingBox()
+			const touch = await phone.newCDPSession(member)
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] })
+			await member.waitForTimeout(700)
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+			await expect(member.locator('#deliver-comment-body')).toBeFocused()
+			await expect(member.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible()
+		} finally {
+			await phone.close()
+		}
+	})
+
 	test('on a phone a pinch only zooms, a long press comments, and the card hands the focus back; a Reviewer who may not comment reads the cards and writes nothing', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const comments = `/ocs/v2.php/apps/deliver/api/v1/versions/${versionId}/comments?format=json`
@@ -8673,6 +8696,9 @@ test.describe('Keyboard shortcuts', () => {
 	let projectId
 	let longId
 	let clipId
+	let stillId
+	/** An Asset's two Versions, the newest first, for Compare */
+	let pair
 
 	test.beforeAll(async ({ playwright }) => {
 		await testUser(playwright)
@@ -8681,14 +8707,21 @@ test.describe('Keyboard shortcuts', () => {
 		const dav = `/remote.php/dav/files/${USER}/${folder}`
 		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
 		expect((await api.fetch(`${dav}/a-long.webm`, { method: 'PUT', data: readFileSync(LONG) })).status()).toBe(201)
-		expect((await api.fetch(`${dav}/b-clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		for (const name of ['b-clip.webm', 'd-pair.webm', 'd-pair_v2.webm']) {
+			expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+		expect((await api.fetch(`${dav}/c-board.png`, { method: 'PUT', data: pixel })).status()).toBe(201)
 		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
 		projectId = (await created.json()).ocs.data.id
 		const assets = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data.assets
 		longId = assets.find((asset) => asset.name === 'a-long').versions[0].id
 		clipId = assets.find((asset) => asset.name === 'b-clip').versions[0].id
-		for (const [inFrame, body] of [[25, 'first look'], [250, 'second look']]) {
-			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${longId}/comments?format=json`, { data: { inFrame, body } })
+		stillId = assets.find((asset) => asset.name === 'c-board').versions[0].id
+		pair = assets.find((asset) => asset.name.startsWith('d-pair')).versions.map((version) => version.id)
+		expect(pair).toHaveLength(2)
+		for (const [id, inFrame, body] of [[longId, 25, 'first look'], [longId, 250, 'second look'], [stillId, 0, 'on the board']]) {
+			await api.post(`/ocs/v2.php/apps/deliver/api/v1/versions/${id}/comments?format=json`, { data: { inFrame, body } })
 		}
 		await api.dispose()
 		browser = await chromium.connectOverCDP(CDP)
@@ -8827,6 +8860,125 @@ test.describe('Keyboard shortcuts', () => {
 		await expect(page.locator('.deliver-player--fullscreen')).toBeVisible()
 		await page.keyboard.press('f')
 		await expect(page.locator('.deliver-player--fullscreen')).toHaveCount(0)
+	})
+
+	/** Whether the browser itself shows an element fullscreen */
+	const fullscreen = () => page.evaluate(() => document.fullscreenElement !== null)
+
+	test('in fullscreen every menu of the player opens over the picture, in the Review view and in Compare, at a desktop\'s and a narrow window\'s width', async () => {
+		const versionCall = /\/api\/v1\/versions\/\d+(\?|$)/
+		// Captions, a Proxy beside the original and a Poster Frame to reset bring their menus too
+		await page.route(versionCall, async (route) => {
+			const response = await route.fetch()
+			const body = await response.json()
+			for (const version of body.ocs.data.versions) {
+				version.captions = [{ language: 'de', url: version.url }]
+				version.derived.proxy = { state: 'ready', url: version.url }
+				version.resolution = null
+				version.poster = true
+			}
+			await route.fulfill({ response, json: body })
+		})
+		const item = page.getByRole('menuitemradio')
+		/** Opens the menu and picks from it, which a click can only where nothing covers it */
+		const pick = async (menu, choice) => {
+			await page.getByRole('button', { name: menu, exact: true }).click()
+			await item.filter({ hasText: choice }).click()
+			await expect(item).toHaveCount(0)
+		}
+		try {
+			await openLong()
+			const time = page.locator('.deliver-player__timecode')
+			// Opened once outside fullscreen, a menu opens inside it all the same
+			await pick('Guides', '9:16')
+			await page.keyboard.press('f')
+			await expect.poll(fullscreen).toBe(true)
+			await pick('Guides', '1:1')
+			await expect(page.locator('.deliver-guides__frame')).toHaveCount(1)
+			await pick('Time display', 'Frames')
+			await expect(time).toHaveText('0')
+			await pick('Captions', 'German')
+			await pick('Original', 'Proxy')
+			await expect(page.getByRole('button', { name: 'Proxy', exact: true })).toBeVisible()
+			await page.getByRole('button', { name: 'Poster Frame', exact: true }).click()
+			await page.getByRole('menuitem', { name: 'Make the Frame the Poster Frame' }).click({ trial: true })
+			await page.keyboard.press('Escape')
+			await page.getByRole('button', { name: 'Leave fullscreen' }).click()
+			await expect.poll(fullscreen).toBe(false)
+			await pick('Guides', 'No guide')
+
+			await page.goto(`/apps/deliver/compare/${pair[1]}/${pair[0]}`)
+			await expect(page.locator('.deliver-compare video').first()).toHaveJSProperty('readyState', 4)
+			await page.locator('.deliver-layout__bar h2').click()
+			await page.keyboard.press('f')
+			await expect.poll(fullscreen).toBe(true)
+			await pick('Guides', '1:1')
+			await expect(page.locator('.deliver-guides__frame')).toHaveCount(2)
+			await page.keyboard.press('f')
+			await expect.poll(fullscreen).toBe(false)
+			await page.setViewportSize({ width: 900, height: 720 })
+			await page.keyboard.press('f')
+			await expect.poll(fullscreen).toBe(true)
+			await pick('Playback settings', 'No guide')
+			await expect(page.locator('.deliver-guides__frame')).toHaveCount(0)
+			await page.keyboard.press('f')
+			await expect.poll(fullscreen).toBe(false)
+		} finally {
+			// Fullscreen keeps the window's size
+			await page.evaluate(() => document.fullscreenElement && document.exitFullscreen())
+			await page.setViewportSize({ width: 1280, height: 720 })
+			await page.unroute(versionCall)
+		}
+	})
+
+	test('?, Shift+R and / leave fullscreen for the dialog and the fields they open, on a video, a still and in Compare', async () => {
+		const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+		const player = page.locator('.deliver-player--fullscreen, .deliver-still--filling, .deliver-compare--fullscreen')
+		const help = async () => {
+			await page.keyboard.press('?')
+			await expect(dialog).toBeVisible()
+			await expect.poll(fullscreen).toBe(false)
+			await expect(player).toHaveCount(0)
+			await page.keyboard.press('?')
+			await expect(dialog).toHaveCount(0)
+		}
+		for (const id of [longId, stillId]) {
+			await page.goto(`/apps/deliver/versions/${id}`)
+			await expect(page.locator('.deliver-comment').first()).toBeVisible()
+			await page.locator('.deliver-review__title').click()
+			await page.keyboard.press('Shift+ArrowDown')
+			await expect(page.locator('.deliver-comment--selected')).toHaveCount(1)
+			// The browser's own fullscreen, and the player filling the window where the browser has none
+			for (const own of [true, false]) {
+				const enter = async () => {
+					await page.locator('.deliver-review__title').click()
+					await page.evaluate((enabled) => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: enabled }), own)
+					await page.keyboard.press('f')
+					await expect(page.getByRole('button', { name: 'Leave fullscreen' })).toBeVisible()
+					expect(await fullscreen()).toBe(own)
+				}
+				await enter()
+				await help()
+				await enter()
+				await page.keyboard.press('Shift+R')
+				await expect(page.locator('.deliver-comment__reply-form textarea')).toBeFocused()
+				await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible()
+				expect(await fullscreen()).toBe(false)
+				await page.keyboard.press('Escape')
+				await enter()
+				await page.keyboard.press('/')
+				await expect(page.locator('.deliver-comments__search')).toBeFocused()
+				await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible()
+				expect(await fullscreen()).toBe(false)
+			}
+		}
+
+		await page.goto(`/apps/deliver/compare/${pair[1]}/${pair[0]}`)
+		await expect(page.locator('.deliver-compare video').first()).toHaveJSProperty('readyState', 4)
+		await page.locator('.deliver-layout__bar h2').click()
+		await page.keyboard.press('f')
+		await expect.poll(fullscreen).toBe(true)
+		await help()
 	})
 
 	test('P draws, Ctrl+Z and Shift+Ctrl+Z take back and bring back a stroke', async () => {

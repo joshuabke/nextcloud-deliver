@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import DeliverDialog from './DeliverDialog.vue'
+import { leaveFullscreen } from '../composables/fullscreen.js'
 import { shortcutsOpen } from '../composables/hotkeys.js'
 import { isMac, keyCaps, shortcutGroups, togglesHelp } from '../lib/hotkeys.js'
 import { t } from '../lib/l10n.js'
@@ -14,13 +15,14 @@ const mac = isMac(globalThis.navigator?.userAgentData?.platform ?? globalThis.na
 const groups = computed(() => shortcutGroups(props.view))
 
 /**
- * ? opens the dialog, and closes it again from inside; behind another dialog or a menu it opens nothing
+ * ? opens the dialog, and closes it again from inside; behind another dialog or a menu it opens nothing. Fullscreen ends, as it would cover the dialog
  *
  * @param {KeyboardEvent} event - a key anywhere on the page
  */
-function onKey(event) {
+async function onKey(event) {
 	if (togglesHelp(event, shortcutsOpen.value)) {
 		event.preventDefault()
+		await leaveFullscreen()
 		shortcutsOpen.value = !shortcutsOpen.value
 	}
 }

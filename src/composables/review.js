@@ -4,6 +4,7 @@ import { redoPile } from '../lib/drawing.js'
 import { mayWrite } from '../lib/hotkeys.js'
 import { derivedPending, isStill } from '../lib/media.js'
 import { useCommentsStore } from '../store/comments.js'
+import { leaveFullscreen } from './fullscreen.js'
 import { useHotkeys } from './hotkeys.js'
 import { landscape, sheet } from './panel.js'
 
@@ -140,11 +141,12 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 	}
 
 	/**
-	 * C, the Comment button or a long press on the Waveform
+	 * C, the Comment button or a long press on the Waveform; fullscreen ends, so the field shows
 	 *
 	 * @param {{inFrame: number, outFrame: ?number}} where - the Frame or Range to comment on
 	 */
-	function startComment(where) {
+	async function startComment(where) {
+		await leaveFullscreen()
 		if (audio.value && version.value?.derived?.waveform?.state === 'ready' && collapsed?.value) {
 			composing.value = true
 		} else {
@@ -203,13 +205,15 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 	}
 
 	/**
-	 * Reply on a circle's card: the Comment list comes out at that Comment, its
-	 * Reply field open and focused; on a phone the list comes up as far as it
-	 * shows it, held sideways it opens beside the picture (#273)
+	 * Reply on a circle's card, or Shift+R: fullscreen ends, and the Comment
+	 * list comes out at that Comment, its Reply field open and focused; on a
+	 * phone the list comes up as far as it shows it, held sideways it opens
+	 * beside the picture (#273)
 	 *
 	 * @param {{id: number}} comment - the Comment to answer
 	 */
-	function reply(comment) {
+	async function reply(comment) {
+		await leaveFullscreen()
 		openPanel?.()
 		sheet.aside.value = true
 		if (!landscape.value) {
@@ -364,6 +368,14 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		return true
 	}
 
+	/** /: the Comment list comes out, also from fullscreen, with the cursor in its search */
+	async function search() {
+		await leaveFullscreen()
+		openPanel?.()
+		sheet.aside.value = true
+		nextTick(() => panel.value?.search())
+	}
+
 	// The keys of the Review view beside the player's own (#391)
 	useHotkeys({
 		draw: () => {
@@ -400,9 +412,7 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 			if (!panel.value) {
 				return false
 			}
-			openPanel?.()
-			sheet.aside.value = true
-			nextTick(() => panel.value?.search())
+			search()
 		},
 	})
 
