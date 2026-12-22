@@ -40,7 +40,7 @@ const emit = defineEmits(['comment', 'swipe', 'update:drawing'])
 const root = ref(null)
 const picture = ref({ width: 0, height: 0 })
 const isMobile = useIsMobile()
-const { fullscreen, filling, toggle: toggleFullscreen, exit: leaveFullscreen } = useFullscreen(root)
+const { fullscreen, filling, toggle: toggleFullscreen } = useFullscreen(root)
 const stage = useTemplateRef('stage')
 /** On a phone: tap for fullscreen, two fingers to zoom, a swipe to the next Asset (story 104); on a desktop Ctrl and the wheel zoom and a drag pans (story 207) */
 const { zoom, panning, reset: resetZoom, step: stepZoom, listeners: gestures } = useGestures({
@@ -102,11 +102,8 @@ function onKey(event) {
 	}
 }
 
-/** C or the Comment button; fullscreen ends, so the field shows */
-async function comment() {
-	if (fullscreen.value) {
-		await leaveFullscreen()
-	}
+/** C or the Comment button */
+function comment() {
 	emit('comment', { inFrame: 0, outFrame: null })
 }
 

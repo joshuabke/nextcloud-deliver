@@ -1,5 +1,17 @@
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+
+/** How the player on the page leaves its fullscreen; null while there is no player */
+let exitPlayer = null
+
+/**
+ * Leaves fullscreen, for what opens outside the player, which fullscreen covers: a Comment's field, the search, a dialog
+ *
+ * @return {Promise<void>} settled once what is outside the player shows and can take the focus, at once without fullscreen
+ */
+export async function leaveFullscreen() {
+	await exitPlayer?.()
+}
 
 /**
  * Fullscreen for a player and everything on it: Comments' circles, Drawings and the
@@ -10,12 +22,14 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
  * turning it upright again leaves fullscreen.
  *
  * @param {import('vue').Ref<HTMLElement|null>} root - the element to show fullscreen
- * @return {{fullscreen: import('vue').Ref<boolean>, filling: import('vue').Ref<boolean>, toggle: () => void, exit: () => Promise<void>}}
+ * @return {{fullscreen: import('vue').Ref<boolean>, filling: import('vue').Ref<boolean>, menuHost: import('vue').ComputedRef<HTMLElement|string>, toggle: () => void}} its state, and the `container` for every menu in the player
  */
 export function useFullscreen(root) {
 	const fullscreen = ref(false)
 	/** Fullscreen by filling the window rather than by the browser */
 	const filling = ref(false)
+	/** In the browser's own fullscreen only what is inside the player shows */
+	const menuHost = computed(() => fullscreen.value && !filling.value ? root.value : 'body')
 	const isMobile = useIsMobile()
 	const sideways = window.matchMedia('(orientation: landscape)')
 
@@ -39,7 +53,7 @@ export function useFullscreen(root) {
 	}
 
 	/**
-	 * @return {Promise<void>} settled once the browser has left its fullscreen, so what is outside the player can take the focus
+	 * @return {Promise<void>} settled once the browser has left its fullscreen
 	 */
 	function exit() {
 		if (filling.value) {
@@ -86,15 +100,19 @@ export function useFullscreen(root) {
 	}
 
 	onMounted(() => {
+		exitPlayer = exit
 		document.addEventListener('fullscreenchange', onChange)
 		sideways.addEventListener('change', onTurn)
 		window.addEventListener('keydown', onKey)
 	})
 	onBeforeUnmount(() => {
+		if (exitPlayer === exit) {
+			exitPlayer = null
+		}
 		document.removeEventListener('fullscreenchange', onChange)
 		sideways.removeEventListener('change', onTurn)
 		window.removeEventListener('keydown', onKey)
 	})
 
-	return { fullscreen, filling, toggle, exit }
+	return { fullscreen, filling, menuHost, toggle }
 }

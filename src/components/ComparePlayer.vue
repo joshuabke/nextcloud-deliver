@@ -94,7 +94,7 @@ const speed = ref(1)
 /** Steps backwards while J runs, as media elements refuse a negative rate */
 let reverse = null
 /** F: the stage, the lanes and the controls fill the screen */
-const { fullscreen, filling, toggle: toggleFullscreen } = useFullscreen(root)
+const { fullscreen, filling, menuHost, toggle: toggleFullscreen } = useFullscreen(root)
 /** Each pass of the loop plays the other side (A2c); off until asked for, every time */
 const alternate = ref(false)
 /** The guides over both pictures (story 194), as in the player */
@@ -885,7 +885,7 @@ onBeforeUnmount(() => {
 					</template>
 				</NcButton>
 				<template v-if="isMobile">
-					<NcActions variant="tertiary" :aria-label="t('deliver', 'Playback settings')">
+					<NcActions variant="tertiary" :container="menuHost" :aria-label="t('deliver', 'Playback settings')">
 						<template #icon>
 							<NcIconSvgWrapper :svg="moreIcon" />
 						</template>
@@ -1015,6 +1015,7 @@ onBeforeUnmount(() => {
 				<NcActions
 					v-if="!audioView && !isMobile"
 					variant="tertiary"
+					:container="menuHost"
 					class="deliver-compare__guides"
 					:pressed="guidesShown(guides)"
 					:aria-label="t('deliver', 'Guides')"
