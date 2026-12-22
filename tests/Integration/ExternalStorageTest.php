@@ -120,6 +120,65 @@ class ExternalStorageTest extends TestCase {
 		self::assertSame([false], $this->offLinks());
 	}
 
+	/** The hourly scan, in a process of its own as cron runs it */
+	private function scan(): void {
+		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectService::class)->scanAll();');
+	}
+
+	/** Runs PHP inside this Nextcloud and returns what it prints */
+	private function inNextcloud(string $code): string {
+		exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; \\OCP\\Server::get(\\OCP\\App\\IAppManager::class)->loadApp("deliver"); ' . $code) . ' 2>&1', $output, $status);
+		self::assertSame(0, $status, implode("\n", $output));
+		return implode("\n", $output);
+	}
+
+	/** @return array{0: ?int, 1: bool} the folder a Project has and whether it has Auto Intake, also while nobody reaches the folder */
+	private function folderAndIntake(int $projectId): array {
+		return json_decode($this->inNextcloud("\$project = \\OCP\\Server::get(\\OCA\\Deliver\\Db\\ProjectMapper::class)->find($projectId); echo json_encode([\$project->getFolderId(), (bool)\$project->getAutoIntake()]);"), true);
+	}
+
+	public function testAFolderProjectOutlastsAnOutageOfItsStorage(): void {
+		// As a storage made in the settings has it, one made by occ never looks again
+		$this->occ("files_external:option {$this->storageId} filesystem_check_changes 1");
+		mkdir("{$this->dir}/Mixes");
+		file_put_contents("{$this->dir}/Mixes/first.mp3", 'not really audio');
+		// Listing a folder of the storage puts what somebody changed there into Files
+		$list = fn (string $path) => $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/$path/", null, ['Depth: 1'])['status'];
+		self::assertSame([207, 207], [$list('Music'), $list('Music/Mixes')]);
+		$folderId = $this->member->fileId('Music/Mixes');
+		$made = $this->member->ocs('POST', '/projects', ['folderId' => $folderId]);
+		self::assertSame(201, $made['status'], json_encode($made['data']));
+		$id = $made['data']['id'];
+		$assets = fn () => array_map(static fn (array $versions) => $versions[0]['state'], array_column($this->member->ocs('GET', "/projects/$id")['data']['assets'], 'versions', 'name'));
+		try {
+			self::assertSame([$folderId, true], $this->folderAndIntake($id));
+			self::assertSame(['first' => 'ready'], $assets());
+
+			rename($this->dir, "{$this->dir}-offline");
+			try {
+				$this->scan();
+				self::assertSame([$folderId, true], $this->folderAndIntake($id), 'out of reach, not deleted');
+			} finally {
+				rename("{$this->dir}-offline", $this->dir);
+			}
+
+			file_put_contents("{$this->dir}/Mixes/second.mp3", 'not really audio');
+			self::assertSame([207, 207, 207], [$list(''), $list('Music'), $list('Music/Mixes')]);
+			$this->scan();
+			self::assertEquals(['first' => 'ready', 'second' => 'ready'], $assets(), 'back, it takes in new files as before');
+
+			array_map('unlink', glob("{$this->dir}/Mixes/*"));
+			rmdir("{$this->dir}/Mixes");
+			$list('Music');
+			$this->scan();
+			self::assertSame([null, false], $this->folderAndIntake($id), 'deleted on the storage, it is gone for good (story 11)');
+		} finally {
+			$this->member->deleteProject($id);
+			array_map('unlink', glob("{$this->dir}/Mixes/*") ?: []);
+			@rmdir("{$this->dir}/Mixes");
+		}
+	}
+
 	public function testAnAssetWithAnOlderVersionToShareIsOnTheLinkAndNotMarked(): void {
 		// V1 in the Member's home, which they may share; V2 on the storage, which they may not
 		$this->member->put('cut.mp3', 'not really audio at home');

@@ -18,6 +18,7 @@ use OCA\Deliver\Db\VersionMapper;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception as DbException;
+use OCP\Files\Cache\IFileAccess;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -56,6 +57,7 @@ class ProjectService {
 		private DerivedMedia $media,
 		private Captions $captions,
 		private IRootFolder $root,
+		private IFileAccess $fileCache,
 		private IURLGenerator $urls,
 		private ITimeFactory $time,
 		private Members $members,
@@ -1517,6 +1519,10 @@ class ProjectService {
 			}
 			$nodes = $this->root->getById($folderId);
 			if ($nodes === []) {
+				// Out of reach is not deleted: an external storage that does not answer, or one cron cannot log in to, is still in the file cache
+				if ($this->fileCache->getByFileId($folderId) !== null) {
+					continue;
+				}
 				$project->setFolderId(null);
 				$project->setAutoIntake(false);
 				$this->projects->update($project);

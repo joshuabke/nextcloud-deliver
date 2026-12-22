@@ -25,7 +25,7 @@ Deliver becomes a proper Nextcloud app, rebuilt from scratch, in which media fil
 8. As a Member, I want a Project to have a timecode display setting (SMPTE, frames, seconds), so that every viewer sees the format my team works in.
 9. As a Member who may change a Project, I want to delete it after a confirmation, refused while it holds an Asset I may not change, it going to Deleted Projects whole instead of being lost at once, so that a finished job leaves the list and a slip costs nothing (stories 148 to 152, ADR 0015).
 10. As a Member, I want a folder inside a Folder Project to be refused as a new Folder Project, so that Auto Intake never fights over a file.
-11. As a Member, I want a Folder Project whose folder was deleted to lose its folder and Auto Intake but keep its Assets, so that trash restore and a new home keep my comments.
+11. As a Member, I want a Folder Project whose folder was deleted to lose its folder and Auto Intake but keep its Assets, so that trash restore and a new home keep my comments. Deleted means deleted for good: a folder on an external storage that is only out of reach, as during an outage or where the hourly scan cannot log in to it, stays the Project's, and Auto Intake goes on once the storage is back.
 
 ### Versions
 
