@@ -5488,6 +5488,30 @@ test.describe('Menus on a phone', () => {
 			await expect(dialog.getByText('Not now')).toBeVisible()
 			await expect(box(two)).not.toBeChecked()
 			await expect(box(one)).toBeChecked()
+
+			// Closed before the first save is answered and opened again, the dialog has the last ticks, not those it was opened with
+			refuse = false
+			const reopened = async () => {
+				await page.keyboard.press('Escape')
+				await expect(dialog).toHaveCount(0)
+				await page.locator('.app-navigation').getByText(label).click()
+				await expect(dialog).toBeVisible()
+			}
+			await click(two)
+			await click(one)
+			await reopened()
+			await expect(box(two)).toBeChecked({ timeout: 100 })
+			await expect(box(one)).not.toBeChecked({ timeout: 100 })
+			await expect.poll(shown).toEqual([two.id])
+			await expect(box(two)).toBeChecked()
+			await expect(box(one)).not.toBeChecked()
+
+			// Refused after closing, it is said all the same
+			refuse = true
+			await click(one)
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+			await expect(page.getByText(`What "${label}" shows was not saved: Not now`)).toBeVisible()
 		} finally {
 			await desktop.close()
 			await api.delete(`${ocs}/links/${link.id}?format=json`)

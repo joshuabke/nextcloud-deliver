@@ -1,8 +1,9 @@
 <script setup>
 import copyIcon from '@mdi/svg/svg/content-copy.svg?raw'
 import deleteIcon from '@mdi/svg/svg/trash-can-outline.svg?raw'
+import { showError } from '@nextcloud/dialogs'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, ref, shallowRef, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import AssetPicker from './AssetPicker.vue'
@@ -16,6 +17,7 @@ import { copyLink } from '../clipboard.js'
 import { useBusy } from '../composables/busy.js'
 import { confirmLinkDeletion } from '../confirm.js'
 import { t } from '../lib/l10n.js'
+import { linkPicks } from '../lib/linkPicks.js'
 import { linkTitle } from '../lib/linkTitle.js'
 
 // One Review Link, wherever it opens (the Project's navigation, an Asset's menu, Share in the Review view, the Files sidebar): its settings, its Reviewers and its Activity on tabs (story 206)
@@ -35,17 +37,13 @@ const emit = defineEmits(['update', 'close', 'deleted'])
 const { busy, error, run } = useBusy()
 /** A link on No Project shows picked Assets only, never all of it */
 const onNoProject = computed(() => props.link.projectId === 0)
-/** What is picked in the dialog: shown at once and what the next click starts from, while the server saves it */
-const picked = shallowRef(props.link.assetIds)
-/** Whether a save of it is on its way */
-let saving = false
-const pickError = ref(null)
+const picks = linkPicks(props.link)
+const { picked } = picks
+const pickError = computed(() => picks.error.value && errorMessage(picks.error.value))
 // The link was read again meanwhile, such as once the list it was opened from has loaded
-watch(() => props.link.assetIds, (assetIds) => {
-	if (!saving) {
-		picked.value = assetIds
-	}
-})
+watch(() => props.link.assetIds, picks.follow)
+/** Whether the dialog was closed, with a save perhaps still running */
+let closed = false
 /** On a phone the dialog is a sheet: its name on top, copying and deleting as rows of the Settings tab (#343) */
 const isMobile = useIsMobile()
 const reviewersTab = ref(null)
@@ -72,33 +70,27 @@ const tabs = computed(() => [
 const panel = (id) => ({ id: `${idBase}-panel-${id}`, role: 'tabpanel', 'aria-labelledby': `${idBase}-tab-${id}`, tabindex: 0 })
 
 /**
- * The whole Project, or only the Assets picked (story 120). One save at a time: what is picked
- * while one runs goes out after it, as it stands by then, so that no answer overtakes another
+ * The whole Project, or only the Assets picked (story 120). What the server refuses once the
+ * dialog is closed is said in a message
  *
  * @param {number[]|null} assetIds - the picked Assets, null for the whole Project
  */
 async function pick(assetIds) {
-	picked.value = assetIds
-	if (saving) {
-		return
+	const { link } = props
+	await picks.pick(assetIds, async (ids) => {
+		const updated = await linkApi(link).update({ assetIds: ids })
+		emit('update', updated)
+		return updated.assetIds
+	})
+	if (closed && pickError.value) {
+		showError(t('deliver', 'What "{link}" shows was not saved: {error}', { link: link.title ?? linkTitle(link), error: pickError.value }))
 	}
-	saving = true
-	const api = linkApi(props.link)
-	let saved = props.link.assetIds
-	let sent
-	do {
-		sent = picked.value
-		pickError.value = null
-		try {
-			const updated = await api.update({ assetIds: sent })
-			saved = updated.assetIds
-			emit('update', updated)
-		} catch (e) {
-			pickError.value = errorMessage(e)
-		}
-	} while (picked.value !== sent)
-	picked.value = saved
-	saving = false
+}
+
+/** Closes at once; a running save goes on */
+function close() {
+	closed = true
+	emit('close')
 }
 
 /** Deletes the link: it stops working for everyone, Personal Links through it too */
@@ -117,7 +109,7 @@ async function remove() {
 		:name="link.title ?? linkTitle(link)"
 		size="normal"
 		sheet
-		@closing="emit('close')">
+		@closing="close">
 		<div class="deliver-link-dialog">
 			<TabBar
 				v-model="tab"
