@@ -486,25 +486,27 @@ function onScrubSeeked() {
 const dragging = ref(false)
 /** Set while a drag holds playback, a finger's on the bar or one on the Waveform */
 let holding = false
-/** Whether it played when the drag began: it goes on when the drag lets go */
-let heldWhilePlaying = false
+/** The speed it played at when the drag began, 0 if it stood: it goes on at that when the drag lets go */
+let heldSpeed = 0
 
 /** A drag holds playback; a second finger on a drag that holds it already changes nothing */
 function hold() {
 	if (!holding) {
 		holding = true
-		heldWhilePlaying = playing.value
+		// Backwards goes on forwards at 1×
+		heldSpeed = playing.value ? (speed.value > 0 ? speed.value : 1) : 0
 	}
 	pause()
 }
 
 /** The drag lets go: playback goes on if it played, unless the drag went to the end, where it stays as the natural end does */
 function release() {
-	if (holding && heldWhilePlaying && frame.value < lastFrame.value) {
+	if (holding && heldSpeed && frame.value < lastFrame.value) {
+		speed.value = heldSpeed
 		play()
 	}
 	holding = false
-	heldWhilePlaying = false
+	heldSpeed = 0
 }
 
 /** The Frame a press on the bar came down on */

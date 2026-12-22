@@ -2644,6 +2644,38 @@ test.describe('Review view', () => {
 		expect(await paused()).toBe(true)
 	})
 
+	test('a drag along the bar goes on at the speed it played at, 4× too, and after J forwards at 1×', async () => {
+		await page.goto(`/apps/deliver/versions/${versionId}`)
+		const video = page.locator('video.deliver-player__video')
+		await expect(video).toHaveJSProperty('readyState', 4)
+		await page.locator('.deliver-layout__bar h2').click()
+		// The rate, 0 while it stands
+		const rate = () => video.evaluate((element) => element.paused ? 0 : element.playbackRate)
+		const bar = await page.locator('.deliver-player__timeline').boundingBox()
+		const y = bar.y + bar.height / 2
+		const drag = async () => {
+			await page.mouse.move(bar.x + bar.width * 0.2, y)
+			await page.mouse.down()
+			await page.mouse.move(bar.x + bar.width * 0.05, y, { steps: 5 })
+			await expect.poll(rate).toBe(0)
+			await page.mouse.up()
+		}
+		await page.keyboard.press('l')
+		await page.keyboard.press('l')
+		await page.keyboard.press('l')
+		await expect.poll(rate).toBe(4)
+		await drag()
+		expect(await video.evaluate((element) => new Promise((resolve) => {
+			const look = () => element.paused ? requestAnimationFrame(look) : resolve(element.playbackRate)
+			look()
+		}))).toBe(4)
+		await page.keyboard.press('j')
+		await expect.poll(rate).toBe(0)
+		await drag()
+		await expect.poll(rate).toBe(1)
+		await page.keyboard.press('k')
+	})
+
 	test('a click on the bar keeps a backwards shuttle going, from where it was clicked', async () => {
 		await page.goto(`/apps/deliver/versions/${versionId}`)
 		const video = page.locator('video.deliver-player__video')
