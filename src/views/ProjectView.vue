@@ -617,6 +617,12 @@ function assetHead(asset) {
 const proxyChecks = ref({})
 /** Four at once, each for 20 seconds at most: its headers are a few range requests, but storage may have to wake up first */
 const checkQueued = checkQueue(4, 20_000)
+// Another Project, or another view, needs the connections for its own
+watch(() => props.id, () => {
+	menu.value = null
+	checkQueued.stop()
+})
+onBeforeUnmount(() => checkQueued.stop())
 
 /**
  * @param {object} version - a Version
@@ -668,7 +674,7 @@ function checkOf(version) {
 function missingItem(version) {
 	const check = checkOf(version)
 	// Asked about alone, it need not wait for the many ticked before
-	checkQueued.first(checkKey(version))
+	checkQueued.first([checkKey(version)])
 	if (check?.offered === null) {
 		return false
 	}
@@ -999,6 +1005,8 @@ function selectionItems(waited = false) {
 	}
 	const failed = assets.filter((asset) => asset.versions[0].processingFailed)
 	const checks = assets.filter((asset) => lacksDerivedMedia(asset)).map((asset) => ({ asset, check: checkOf(asset.versions[0]) }))
+	// Those ticked before and no longer wait behind them
+	checkQueued.first(checks.map(({ asset }) => checkKey(asset.versions[0])))
 	return [
 		failed.length > 0 && { label: t('deliver', 'Process again'), icon: retryIcon, action: () => processAgain(failed) },
 		missingOfSeveral(checks, waited),
