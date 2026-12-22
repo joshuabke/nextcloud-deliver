@@ -44,7 +44,7 @@ class ReviewLinkService {
 	 *
 	 * @param ?list<int> $assetIds
 	 * @throws NotFoundException the Project is not in reach
-	 * @throws InvalidRequestException a link on No Project without Assets
+	 * @throws InvalidRequestException an empty $assetIds, or a link on No Project without Assets
 	 */
 	public function create(string $uid, int $projectId, ?array $assetIds = null): array {
 		$link = new ReviewLinkRecord();
@@ -69,10 +69,10 @@ class ReviewLinkService {
 
 	/**
 	 * Changes what is given; '' removes password, expiry and description, and
-	 * an empty $assetIds or null means the whole Project again (not on No Project).
+	 * null for assetIds means the whole Project again (not on No Project).
 	 *
 	 * @param array<string, mixed> $fields review, canComment, allowOlder, watermark, canDownload, latestOnly, label, description, password, expireDate, assetIds
-	 * @throws InvalidRequestException a password the policy refuses, an expiry in the past or no date
+	 * @throws InvalidRequestException a password the policy refuses, an expiry in the past or no date, empty assetIds
 	 */
 	public function update(string $uid, int $id, array $fields): array {
 		$link = $this->own($uid, $id);
@@ -221,10 +221,17 @@ class ReviewLinkService {
 		return $date;
 	}
 
-	/** The picked Assets of the link's Project, or of No Project, as JSON; null for all of it */
+	/**
+	 * The picked Assets of the link's Project, or of No Project, as JSON; null for all of it
+	 *
+	 * @throws InvalidRequestException nothing picked: only null opens the whole Project, so that a selection never does by running empty
+	 */
 	private function picked(ReviewLinkRecord $link, mixed $assetIds): ?string {
-		if (!is_array($assetIds) || $assetIds === []) {
+		if ($assetIds === null) {
 			return null;
+		}
+		if (!is_array($assetIds) || $assetIds === []) {
+			throw new InvalidRequestException('A link shows at least one Asset, or the whole Project');
 		}
 		$projectId = $link->getProjectId();
 		$ofProject = array_map(

@@ -89,7 +89,7 @@ class MediaController extends Controller {
 		try {
 			[$viewer, $version] = $this->projects->viewerForVersion((string)$this->userId, $this->comments->versionIdOfAttachment($id));
 			[$file, $attachment] = $this->comments->attachment($viewer, $version, $id);
-			return AttachmentResponse::of($file, $attachment);
+			return AttachmentResponse::of($file, $attachment, $this->request->getHeader('Range'));
 		} catch (NotFoundException) {
 			return new Response(Http::STATUS_NOT_FOUND);
 		}
