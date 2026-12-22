@@ -82,6 +82,27 @@ test.describe('Review view', () => {
 		await api.dispose()
 	})
 
+	/**
+	 * The Versions of an Asset that has two. The Compare test leaves one, but not for a worker that a failure started again: that one stacks its own
+	 *
+	 * @param {import('@playwright/test').PlaywrightWorkerArgs['playwright']} playwright - to talk to the API
+	 * @return {Promise<object[]>} them, the newest first
+	 */
+	async function stackOfTwo(playwright) {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const find = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json())
+			.ocs.data.assets.find((each) => each.versions.length >= 2)?.versions
+		try {
+			if (!await find()) {
+				expect((await api.fetch(`/remote.php/dav/files/${USER}/${folder}/clip_v2.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+				await expect.poll(find).toBeTruthy()
+			}
+			return await find()
+		} finally {
+			await api.dispose()
+		}
+	}
+
 	test('the Project list leads into a Review and back', async () => {
 		await page.goto('/apps/deliver/')
 		const tile = page.locator('.deliver-project-card', { hasText: folder })
@@ -2325,7 +2346,12 @@ test.describe('Review view', () => {
 				expect((await api.fetch(`${dav}/${name}`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
 			}
 			await expect.poll(async () => (await assetOf())?.versions.length).toBe(2)
+			// Read by the server before the view opens: until then a note stands above the picture, and the reload below would move the picture up
+			execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
 			const stack = (await assetOf()).versions
+			const read = async () => (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${stack[0].id}?format=json`)).json())
+				.ocs.data.versions.map((each) => [each.playable, each.derived.thumbs.state])
+			await expect.poll(read).toEqual([[true, 'ready'], [true, 'ready']])
 			/** Where a video's picture shows inside its element */
 			const pictureOf = (video) => video.evaluate((element) => {
 				const box = element.getBoundingClientRect()
@@ -3250,11 +3276,7 @@ test.describe('Review view', () => {
 	})
 
 	test('a click on the Compare timeline starts a side that had run out again', async ({ playwright }) => {
-		// The Compare test left a second Version on the Asset
-		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
-		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
-		await api.dispose()
-		const stack = project.ocs.data.assets.find((each) => each.versions.length >= 2).versions
+		const stack = await stackOfTwo(playwright)
 		await page.goto(`/apps/deliver/compare/${stack[1].id}/${stack[0].id}`)
 		const videos = page.locator('.deliver-compare video')
 		await expect(videos.first()).toHaveJSProperty('readyState', 4)
@@ -3270,10 +3292,7 @@ test.describe('Review view', () => {
 	})
 
 	test('dragging the Compare bar seeks both sides live, B offset from A, holds playback and goes on after', async ({ playwright }) => {
-		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
-		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
-		await api.dispose()
-		const stack = project.ocs.data.assets.find((each) => each.versions.length >= 2).versions
+		const stack = await stackOfTwo(playwright)
 		await page.goto(`/apps/deliver/compare/${stack[1].id}/${stack[0].id}`)
 		const videos = page.locator('.deliver-compare video')
 		await expect(videos.first()).toHaveJSProperty('readyState', 4)
@@ -3318,10 +3337,7 @@ test.describe('Review view', () => {
 	})
 
 	test('Shift+arrows jump ten Frames in Compare, both sides together (#391)', async ({ playwright }) => {
-		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
-		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
-		await api.dispose()
-		const stack = project.ocs.data.assets.find((each) => each.versions.length >= 2).versions
+		const stack = await stackOfTwo(playwright)
 		await page.goto(`/apps/deliver/compare/${stack[1].id}/${stack[0].id}`)
 		const videos = page.locator('.deliver-compare video')
 		await expect(videos.first()).toHaveJSProperty('readyState', 4)
@@ -3341,10 +3357,7 @@ test.describe('Review view', () => {
 	})
 
 	test('J and L shuttle in Compare, Home and End, M and the arrows set the sound, R, A, W and X (#391)', async ({ playwright }) => {
-		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
-		const project = await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()
-		await api.dispose()
-		const stack = project.ocs.data.assets.find((each) => each.versions.length >= 2).versions
+		const stack = await stackOfTwo(playwright)
 		await page.goto(`/apps/deliver/compare/${stack[1].id}/${stack[0].id}`)
 		const videos = page.locator('.deliver-compare video')
 		await expect(videos.first()).toHaveJSProperty('readyState', 4)
@@ -5958,6 +5971,8 @@ test.describe('Audio review', () => {
 		expect(await width()).toBeCloseTo(15 / 360 * 100, 0)
 		await page.getByRole('button', { name: 'Whole', exact: true }).click()
 		expect(await width()).toBe(100)
+		// The canvas follows with the next frame: until then it shows the last 15 s, their playhead in the middle
+		await expect.poll(centre).not.toBe(765)
 		// Over the whole piece the wave after the playhead is not drawn as played
 		const playedAfter = await canvas.evaluate((element) => {
 			const probe = document.createElement('span')
@@ -8122,6 +8137,34 @@ test.describe('Comparing sound', () => {
 		await page.keyboard.press('k')
 	})
 
+	test('J right after L or Play walks back in Compare, before the browser has started the sides', async () => {
+		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
+		const videos = page.locator('.deliver-compare video')
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		await page.locator('.deliver-layout__bar h2').click()
+		const times = () => videos.evaluateAll((all) => all.map((video) => video.currentTime))
+		const paused = () => videos.evaluateAll((all) => all.map((video) => video.paused))
+		// The first Play waits for the AudioContext; from the second on, the sides start at once
+		await page.keyboard.press('Space')
+		await expect.poll(async () => (await times())[0]).toBeGreaterThan(0)
+		await page.keyboard.press('Space')
+		await expect.poll(paused).toEqual([true, true])
+		const bar = await page.locator('.deliver-compare__timeline').boundingBox()
+		for (const start of ['l', ' ']) {
+			await page.mouse.click(bar.x + bar.width * 0.5, bar.y + bar.height / 2)
+			await expect.poll(async () => (await times())[0]).toBeCloseTo(10, 0)
+			// Both keys in one task, so play() is still pending when J stops the sides
+			await page.evaluate((key) => {
+				for (const each of [key, 'j']) {
+					document.body.dispatchEvent(new KeyboardEvent('keydown', { key: each, bubbles: true, cancelable: true }))
+				}
+			}, start)
+			await expect.poll(async () => (await times())[0]).toBeLessThan(9)
+			expect(await paused()).toEqual([true, true])
+			await page.keyboard.press('k')
+		}
+	})
+
 	test('a looped Range alternating A and B plays A, then B, then A, switching at each wrap', async () => {
 		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
 		const videos = page.locator('.deliver-compare video')
@@ -8715,13 +8758,42 @@ test.describe('Keyboard shortcuts', () => {
 		await expect(dialog).toHaveCount(0)
 		await page.keyboard.press('Escape')
 		await expect(page.getByRole('dialog')).toHaveCount(0)
-		// The dialog gives the focus back to its button a tick later (focus-trap's delayReturnFocus); / waits for it, or the focus lands there between keys
+		// The dialog gives the focus back to its button
 		await expect(page.getByRole('button', { name: 'Project settings' })).toBeFocused()
 		await page.keyboard.press('/')
 		await expect(page.getByRole('searchbox', { name: 'Find an Asset' })).toBeFocused()
 		// Typed there, / is a character
 		await page.keyboard.type('a/')
 		await expect(page.getByRole('searchbox', { name: 'Find an Asset' })).toHaveValue('a/')
+	})
+
+	test('a field entered right after a dialog closed keeps the focus, however late the dialog gives its own back', async () => {
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await expect(page.getByText('a-long').first()).toBeVisible()
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		// The dialog has the focus once it has faded in
+		await expect.poll(() => page.evaluate(() => document.activeElement.closest('[role="dialog"]') !== null)).toBe(true)
+		// A busy page runs its timers after the keys: these wait until told
+		await page.evaluate(() => {
+			const { setTimeout } = window
+			const waiting = []
+			window.setTimeout = (run, delay, ...rest) => delay ? setTimeout(run, delay, ...rest) : waiting.push(() => run(...rest))
+			window.deliverRunTimers = () => {
+				window.setTimeout = setTimeout
+				waiting.forEach((run) => run())
+				return waiting.length
+			}
+		})
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('dialog')).toHaveCount(0)
+		await page.keyboard.press('/')
+		const search = page.getByRole('searchbox', { name: 'Find an Asset' })
+		await expect(search).toBeFocused()
+		await page.keyboard.type('a')
+		expect(await page.evaluate(() => window.deliverRunTimers())).toBeGreaterThan(0)
+		await page.keyboard.type('/')
+		await expect(search).toHaveValue('a/')
+		await expect(search).toBeFocused()
 	})
 
 	test('Home, End, M, ↑, ↓, R and F act on the player', async () => {
@@ -9401,6 +9473,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(uploads.locator('.deliver-uploads__status--error')).toHaveCount(1)
 		} finally {
 			await context.close()
+			await browser.close()
 		}
 	})
 
@@ -9437,6 +9510,7 @@ test.describe('Uploads without ffmpeg', () => {
 		} finally {
 			await api.dispose()
 			await context.close()
+			await browser.close()
 		}
 	})
 
@@ -9474,6 +9548,7 @@ test.describe('Uploads without ffmpeg', () => {
 		} finally {
 			await api.dispose()
 			await context.close()
+			await browser.close()
 		}
 	})
 
@@ -9569,6 +9644,7 @@ test.describe('Uploads without ffmpeg', () => {
 			}
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.dispose()
 		}
 	})
@@ -9623,6 +9699,7 @@ test.describe('Uploads without ffmpeg', () => {
 			}
 		} finally {
 			await context.close()
+			await browser.close()
 		}
 	})
 
@@ -9671,6 +9748,7 @@ test.describe('Uploads without ffmpeg', () => {
 			expect((await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets).toHaveLength(1)
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9703,6 +9781,7 @@ test.describe('Uploads without ffmpeg', () => {
 			expect(reports).toContain('POST')
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9759,6 +9838,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(page.getByText('This file is not the original of this Version')).toHaveCount(0)
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9853,6 +9933,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9912,6 +9993,7 @@ test.describe('Uploads without ffmpeg', () => {
 		} finally {
 			await admin.put('/ocs/v2.php/apps/deliver/api/v1/admin/settings?format=json', { data: { ffmpegPath: '/nonexistent/ffmpeg', ffprobePath: '/nonexistent/ffprobe' } })
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9983,6 +10065,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()

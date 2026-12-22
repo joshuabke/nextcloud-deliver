@@ -105,6 +105,68 @@ class ExternalStorageTest extends TestCase {
 		return array_column($project['data']['assets'], 'offLinks');
 	}
 
+	/** @return array{string, int} what the Member calls a new file of this size on the storage, and its Asset in the Project */
+	private function onTheStorage(string $folder, int $bytes): array {
+		mkdir("{$this->dir}/$folder");
+		file_put_contents("{$this->dir}/$folder/cut.mp3", str_repeat('x', $bytes));
+		foreach (['Music', "Music/$folder"] as $path) {
+			self::assertSame(207, $this->member->davStatus('PROPFIND', "$path/"));
+		}
+		$enabled = $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId("Music/$folder/cut.mp3"), 'projectId' => $this->projectId, 'newAsset' => true]);
+		self::assertSame(201, $enabled['status'], json_encode($enabled['data']));
+		return ["$folder/cut.mp3", $enabled['data']['assetId']];
+	}
+
+	private function removeFromTheStorage(string $folder): void {
+		@chmod("{$this->dir}/$folder", 0755);
+		array_map('unlink', glob("{$this->dir}/$folder/*") ?: []);
+		@rmdir("{$this->dir}/$folder");
+	}
+
+	/** @return array<string, string> the state of each file's Version in the Project, by name */
+	private function states(): array {
+		$assets = $this->member->ocs('GET', "/projects/{$this->projectId}")['data']['assets'];
+		return array_column(array_merge(...array_column($assets, 'versions')), 'state', 'name');
+	}
+
+	public function testAFileThatDoesNotFitIntoTheQuotaStaysAsTheTrashIsAtHome(): void {
+		try {
+			[$path, $assetId] = $this->onTheStorage('Mixes', 5000);
+			self::assertSame(200, $this->admin->ocsForm('PUT', "/ocs/v2.php/cloud/users/{$this->uid}", ['key' => 'quota', 'value' => '1 KB'])['status']);
+
+			$refused = $this->member->ocs('DELETE', "/assets/$assetId/files");
+			self::assertFileExists("{$this->dir}/$path");
+			self::assertSame(403, $refused['status']);
+			self::assertStringContainsString('cut.mp3', $refused['data']['message']);
+			self::assertSame('ready', $this->states()['cut.mp3'] ?? null);
+			self::assertSame(['cut.mp3'], $this->member->ocs('GET', "/projects/{$this->projectId}/files")['data']['kept'], 'told as well before a Project is deleted with its files');
+
+			// Room for it, or no limit: it goes to the trash
+			self::assertSame(200, $this->admin->ocsForm('PUT', "/ocs/v2.php/cloud/users/{$this->uid}", ['key' => 'quota', 'value' => 'none'])['status']);
+			self::assertSame(200, $this->member->ocs('DELETE', "/assets/$assetId/files")['status']);
+			self::assertFileDoesNotExist("{$this->dir}/$path");
+			$this->member->restoreFromTrash('cut.mp3');
+		} finally {
+			$this->removeFromTheStorage('Mixes');
+		}
+	}
+
+	public function testAnAssetWhoseFileTheStorageDoesNotLetGoStays(): void {
+		try {
+			[$path, $assetId] = $this->onTheStorage('Locked', 5);
+			// Files thinks it may be deleted, as it has not looked since
+			chmod("{$this->dir}/Locked", 0555);
+			$refused = $this->member->ocs('DELETE', "/assets/$assetId/files");
+			self::assertFileExists("{$this->dir}/$path");
+			self::assertSame(403, $refused['status'], 'not told it is deleted');
+			self::assertStringContainsString('cut.mp3', $refused['data']['message']);
+			self::assertSame('ready', $this->states()['cut.mp3'] ?? null, 'the Asset is still in its Project');
+			self::assertSame([], $this->member->ocs('GET', "/projects/{$this->projectId}/deleted-assets")['data']['assets']);
+		} finally {
+			$this->removeFromTheStorage('Locked');
+		}
+	}
+
 	public function testAStorageWithoutSharingIsOffTheLinksAndTheProjectSaysSo(): void {
 		self::assertSame([], $this->onNewLink()[1], 'Files does not let the Member share it, as Nextcloud would not reshare it');
 		self::assertSame([true], $this->offLinks(), 'the Project page still shows it, and says the links leave it out');

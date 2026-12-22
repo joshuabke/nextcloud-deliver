@@ -34,6 +34,17 @@ function onKeydown(event) {
 	}
 }
 
+/**
+ * NcModal's focus trap hands the focus back in a timer, which a busy page runs only after keys pressed since: a field
+ * entered meanwhile, by / say, keeps it
+ *
+ * @return {boolean} whether the focus goes back to where it was before the dialog
+ */
+function returnsFocus() {
+	const focused = document.activeElement
+	return !focused || focused === document.body || focused.closest('[aria-modal="true"]') !== null
+}
+
 /** The sheet's gesture or Escape: a field that saves on blur saves first, as in the dialog */
 function sheetClose() {
 	document.activeElement?.blur()
@@ -56,6 +67,7 @@ function sheetClose() {
 		v-bind="$attrs"
 		:name="name"
 		:noClose="noClose"
+		:setReturnFocus="returnsFocus"
 		@closing="emit('closing', $event)"
 		@keydown="onKeydown">
 		<template v-for="slot in Object.keys($slots)" :key="slot" #[slot]="slotProps">

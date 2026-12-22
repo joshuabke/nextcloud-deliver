@@ -13,11 +13,17 @@ use OCP\Server;
  */
 class GroupFolders {
 	private const MOUNT = 'OCA\\GroupFolders\\Mount\\GroupMountPoint';
+	private const STORAGE = 'OCA\\GroupFolders\\Mount\\GroupFolderStorage';
 	private const MANAGER = 'OCA\\GroupFolders\\Folder\\FolderManager';
 
 	/** Whether the node lies in a group folder, which belongs to nobody */
 	public function holds(Node $node): bool {
 		return is_a($node->getMountPoint(), self::MOUNT);
+	}
+
+	/** Whether the node goes to the trash of a group folder when deleted; one shared out of it does as well */
+	public function takesTrashOf(Node $node): bool {
+		return $node->getStorage()->instanceOfStorage(self::STORAGE);
 	}
 
 	/**
