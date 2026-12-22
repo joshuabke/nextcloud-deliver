@@ -58,6 +58,41 @@ class WorkerProcessTest extends TestCase {
 		self::assertFalse(WorkerProcess::gone('occ:elsewhere:' . getmypid()));
 	}
 
+	public function testANewStartLeavesNoStreamAndNoProgramOfTheOldOneBehind(): void {
+		$script = tempnam(sys_get_temp_dir(), 'deliver-worker-');
+		// As Nextcloud reads a file on SMB through the program smbclient: a stream that closes another, and a program that ends once its pipes are closed.
+		// One that does not end must not hold up the worker
+		file_put_contents($script, '<?php
+			require ' . var_export((new \ReflectionClass(WorkerProcess::class))->getFileName(), true) . ';
+			class Outer {
+				public $context;
+				private $inner;
+				public function stream_open() { return true; }
+				public function stream_write($data) { $this->inner = fopen("php://memory", "r+"); $GLOBALS["inner"] = $this->inner; return strlen($data); }
+				public function stream_close() { fclose($this->inner); }
+			}
+			if (!file_exists(__FILE__ . ".pid")) {
+				file_put_contents(__FILE__ . ".pid", getmypid());
+				stream_wrapper_register("outer", Outer::class);
+				$outer = fopen("outer://", "w");
+				fwrite($outer, "x");
+				fflush($outer);
+				$ends = proc_open(["cat"], [["pipe", "r"], ["pipe", "w"]], $pipes);
+				$stays = proc_open(["sleep", "60"], [], $none);
+				OCA\Deliver\Service\WorkerProcess::restart();
+			}
+			echo json_encode([$argv[1], getmypid() === (int)file_get_contents(__FILE__ . ".pid"), pcntl_waitpid(-1, $status, WNOHANG)]);
+		');
+		try {
+			$started = microtime(true);
+			exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, $script, 'an argument'])) . ' 2>&1', $output);
+			self::assertSame('["an argument",true,-1]', implode("\n", $output), 'the same process, with no child that runs or waits to be collected');
+			self::assertLessThan(20, microtime(true) - $started);
+		} finally {
+			array_map('unlink', glob("$script*") ?: []);
+		}
+	}
+
 	public function testAClaimFitsItsColumn(): void {
 		self::assertLessThanOrEqual(64, strlen(WorkerProcess::name()));
 	}

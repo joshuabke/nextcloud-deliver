@@ -53,6 +53,7 @@ class WorkerTest extends TestCase {
 		if (isset($this->fixture)) {
 			touch($this->fixture . '.go');
 		}
+		$this->occ('maintenance:mode --off');
 		if (isset($this->projectId)) {
 			$this->nc->ocs('PUT', '/admin/settings', ['ffmpegPath' => '', 'maxHeight' => 1080]);
 			$this->nc->deleteProject($this->projectId);
@@ -239,19 +240,57 @@ class WorkerTest extends TestCase {
 		self::assertSame([25, ['ready', 'ready', 'ready']], $this->made($id));
 	}
 
-	public function testAWorkerNoticesAnUpdateBeforeItTakesAnotherJob(): void {
-		preg_match('/deliver: (\S+)/', $this->occ('app:list --enabled --shipped=false'), $installed);
-		$log = $this->fixture . '.log';
-		$this->worker(log: $log);
+	public function testAWorkerThatHasAJobInMaintenanceModeGoesOnAfterwards(): void {
+		$this->ffmpegThatWaits();
+		$worker = $this->worker(log: $log = $this->fixture . '.log');
 		$this->nc->put("{$this->root}/master.mov", $this->master(1));
-		$this->made($this->versionId());
+		$id = $this->versionId();
+		$this->until(fn () => file_exists($this->fixture . '.running'), 'ffmpeg makes the Proxy');
+		$this->occ('maintenance:mode --on');
+		touch($this->fixture . '.go');
+		$this->until(fn () => $this->waits($log) === 1, 'the worker waits', 20);
+		sleep(3);
+		self::assertSame(['queued'], array_values(array_unique(array_column($this->jobs($id), 'state'))), 'no job starts meanwhile');
+		self::assertFileExists("/proc/$worker");
+		$this->occ('maintenance:mode --off');
+		self::assertSame([25, ['ready', 'ready', 'ready']], $this->made($id));
+		self::assertFileExists("/proc/$worker", 'the same process all along');
+
+		// One without a job notices too, and ends when told to
+		$this->looksAtTheQueue();
+		$this->occ('maintenance:mode --on');
+		$this->until(fn () => $this->waits($log) === 2, 'the worker waits', 20);
+		posix_kill($worker, SIGTERM);
+		$this->until(fn () => !posix_kill($worker, 0), 'the worker ends', 10);
+	}
+
+	public function testAWorkerGoesOnAfterAnUpdate(): void {
+		$installed = trim($this->occ('config:app:get deliver installed_version'));
+		$worker = $this->worker(log: $log = $this->fixture . '.log');
 		try {
-			self::assertStringNotContainsString('Deliver was updated', (string)file_get_contents($log));
-			// Only the version of an update, without its code: Nextcloud asks for an upgrade meanwhile, so the new process ends
-			$this->occ("config:app:set deliver installed_version --value={$installed[1]}.1");
-			$this->until(fn () => str_contains((string)file_get_contents($log), 'Deliver was updated, starting anew'), 'the worker starts anew', 15);
+			$this->looksAtTheQueue();
+			// As once the files of a new version are there
+			$this->occ('config:app:set deliver installed_version --value=0.0.1');
+			$this->until(fn () => $this->waits($log) === 1, 'the worker waits for the upgrade', 20);
+			self::assertStringContainsString('Deliver was updated, starting anew', (string)file_get_contents($log));
+			$this->occ('upgrade');
+			self::assertSame($installed, trim($this->occ('config:app:get deliver installed_version')));
+			$this->nc->put("{$this->root}/master.mov", $this->master(1));
+			self::assertSame([25, ['ready', 'ready', 'ready']], $this->made($this->versionId()));
+			self::assertFileExists("/proc/$worker", 'the same process all along');
 		} finally {
-			$this->occ("config:app:set deliver installed_version --value={$installed[1]}");
+			$this->occ("config:app:set deliver installed_version --value=$installed");
 		}
+	}
+
+	/** Waits until the worker has started and is not just about to start anew: it says so each time it comes to the queue */
+	private function looksAtTheQueue(): void {
+		$this->occ('config:app:delete deliver worker_until');
+		$this->until(fn () => $this->sql("SELECT configvalue FROM *PREFIX*appconfig WHERE appid = 'deliver' AND configkey = 'worker_until'") !== [], 'the worker comes to the queue');
+	}
+
+	/** How many times the worker said that it waits for Nextcloud */
+	private function waits(string $log): int {
+		return substr_count((string)file_get_contents($log), 'the worker goes on afterwards');
 	}
 }
