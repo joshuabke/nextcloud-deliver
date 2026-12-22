@@ -237,6 +237,27 @@ class ProjectApiTest extends TestCase {
 		self::assertSame(207, $asMember->davStatus('PROPFIND', 'spot/cut.mp4'));
 	}
 
+	public function testAFileAtHomeGoesToTheTrashOfAnOwnerWhoseQuotaIsUsedUp(): void {
+		$owner = $this->createUser();
+		$ownerId = end($this->users);
+		$asMember = $this->createUser();
+		$owner->mkdir('spot');
+		foreach (['mine.mp4', 'theirs.mp4'] as $name) {
+			$owner->put("spot/$name", str_repeat('x', 5000));
+		}
+		$projectId = $this->createProject($owner, $owner->fileId('spot'))['id'];
+		$owner->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => '/spot', 'shareType' => 0, 'shareWith' => end($this->users), 'permissions' => 31]);
+		self::assertSame(200, $this->nc->ocsForm('PUT', "/ocs/v2.php/cloud/users/$ownerId", ['key' => 'quota', 'value' => '1 KB'])['status']);
+		$ids = array_column($owner->ocs('GET', "/projects/$projectId")['data']['assets'], 'id', 'name');
+		// It is only moved there, by its owner and by whoever it is shared with
+		self::assertSame(200, $owner->ocs('DELETE', "/assets/{$ids['mine']}/files")['status']);
+		self::assertSame(200, $asMember->ocs('DELETE', "/assets/{$ids['theirs']}/files")['status']);
+		// Back needs room again
+		$this->nc->ocsForm('PUT', "/ocs/v2.php/cloud/users/$ownerId", ['key' => 'quota', 'value' => 'none']);
+		$owner->restoreFromTrash('mine.mp4');
+		$owner->restoreFromTrash('theirs.mp4');
+	}
+
 	public function testAnAssetOfAFileSharedOnItsOwnIsNotDeleted(): void {
 		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
 		$asMember = $this->createUser();

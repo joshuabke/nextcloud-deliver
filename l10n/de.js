@@ -250,6 +250,7 @@ OC.L10N.register(
 		"FCPXML for Final Cut Pro": "FCPXML für Final Cut Pro",
 		"Failed": "Fehlgeschlagen",
 		"Failures also go to the Nextcloud log, under the app deliver. For a bug report, attach the support report: versions, settings, the queue and its latest failures, and how many Projects, Versions and links there are. It holds no names, Comments or Reviewers, but ffmpeg errors can show file paths, so read it before you post it.": "Fehler landen auch im Nextcloud-Protokoll, unter der App deliver. Häng einem Fehlerbericht den Support-Bericht an: Versionen, Einstellungen, die Warteschlange mit ihren letzten Fehlern und wie viele Projekte, Versionen und Links es gibt. Er enthält keine Namen, Kommentare oder Reviewer, aber ffmpeg-Fehler können Dateipfade zeigen. Lies ihn also, bevor du ihn veröffentlichst.",
+		"Files did not move %s to the trash, so the Asset was not deleted.": "Dateien hat %s nicht in den Papierkorb verschoben, darum wurde das Asset nicht gelöscht.",
 		"Files does not let you share this file": "Dateien lässt dich diese Datei nicht teilen",
 		"Files in this Project are enabled one by one, in the Deliver tab of each file.": "Dateien in diesem Projekt werden einzeln freigegeben, im Deliver-Tab der jeweiligen Datei.",
 		"Fill": "Ausfüllen",

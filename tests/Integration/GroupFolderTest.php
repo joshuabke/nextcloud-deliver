@@ -177,4 +177,15 @@ class GroupFolderTest extends TestCase {
 		self::assertSame('view', $this->listed()[$this->dana]['level']);
 		self::assertSame('view', $this->asDana->ocs('GET', "/projects/{$this->projectId}")['data']['access']['level']);
 	}
+
+	public function testAFileGoesToTheGroupFoldersOwnTrashWhateverTheMembersTrashTakes(): void {
+		$limit = fn (string $code) => exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; \\OCP\\Server::get(\\OCP\\Config\\IUserConfig::class)->' . $code) . ' 2>&1', $output, $status);
+		$limit("setValueString('{$this->alice}', 'files_trashbin', 'trashbin_size', '10');");
+		self::assertSame([], $this->asAlice->ocs('GET', "/projects/{$this->projectId}/files")['data']['kept']);
+		$assetId = $this->asAlice->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['id'];
+		$deleted = $this->asAlice->ocs('DELETE', "/assets/$assetId/files");
+		self::assertSame(200, $deleted['status'], json_encode($deleted['data']));
+		$trash = $this->asAlice->request('PROPFIND', "/remote.php/dav/trashbin/{$this->alice}/trash", null, ['Depth: 1'])['body'];
+		self::assertStringContainsString('cut.mp4', $trash);
+	}
 }

@@ -1096,11 +1096,12 @@ class ProjectService {
 			// Released first, so that no lock stays behind on the file in the trash
 			$this->fileLock->release($version);
 			try {
-				$file->delete();
+				$this->files->toTrash($file);
 			} catch (\Throwable $e) {
+				$this->logger->warning('Deliver could not send a file of Asset ' . $assetId . ' to the trash', ['exception' => $e]);
 				// One that cannot go after all takes back what went before it
 				$this->bringBack($uid, $asset);
-				throw $e;
+				throw new AccessDeniedException($this->l->t('Files did not move %s to the trash, so the Asset was not deleted.', [$file->getName()]), previous: $e);
 			}
 		}
 	}
