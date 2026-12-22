@@ -27,13 +27,19 @@ class Version1034Date20261221000000 extends SimpleMigrationStep {
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
-		if ($schema->hasTable('deliver_resolutions')) {
-			return null;
-		}
+		// Each on its own: MySQL has no schema change in a transaction, so an upgrade stopped here leaves one without the other
 		$versions = $schema->getTable('deliver_versions');
-		// Null for none; the way back from a Source to its Excerpts goes through the index
-		$versions->addColumn('source_id', Types::BIGINT, ['notnull' => false]);
-		$versions->addIndex(['source_id'], 'deliver_ver_source_idx');
+		if (!$versions->hasColumn('source_id')) {
+			// Null for none
+			$versions->addColumn('source_id', Types::BIGINT, ['notnull' => false]);
+		}
+		if (!$versions->hasIndex('deliver_ver_source_idx')) {
+			// The way back from a Source to its Excerpts
+			$versions->addIndex(['source_id'], 'deliver_ver_source_idx');
+		}
+		if ($schema->hasTable('deliver_resolutions')) {
+			return $schema;
+		}
 
 		$t = $schema->createTable('deliver_resolutions');
 		$t->addColumn('id', Types::BIGINT, ['autoincrement' => true, 'notnull' => true]);
@@ -56,21 +62,15 @@ class Version1034Date20261221000000 extends SimpleMigrationStep {
 			// Taken over already
 			return;
 		}
-		$select = $this->db->getQueryBuilder();
-		$select->select('id', 'version_id')->from('deliver_comments')
-			->where($select->expr()->eq('resolved', $select->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
-			->andWhere($select->expr()->isNull('parent_id'));
-		$result = $select->executeQuery();
-		$insert = $this->db->getQueryBuilder();
-		$insert->insert('deliver_resolutions')->values([
-			'comment_id' => $insert->createParameter('comment'),
-			'version_id' => $insert->createParameter('version'),
-		]);
-		while (($row = $result->fetch()) !== false) {
-			$insert->setParameter('comment', (int)$row['id'], IQueryBuilder::PARAM_INT);
-			$insert->setParameter('version', (int)$row['version_id'], IQueryBuilder::PARAM_INT);
-			$insert->executeStatement();
-		}
-		$result->closeCursor();
+		// One statement, so all of them or none, and only those without one: an upgrade stopped before
+		// Nextcloud noted this step runs it again, and a second Resolution would break the unique index
+		$this->db->executeStatement(
+			'INSERT INTO `*PREFIX*deliver_resolutions` (`comment_id`, `version_id`)'
+			. ' SELECT `c`.`id`, `c`.`version_id` FROM `*PREFIX*deliver_comments` `c`'
+			. ' LEFT JOIN `*PREFIX*deliver_resolutions` `r` ON `r`.`comment_id` = `c`.`id` AND `r`.`version_id` = `c`.`version_id`'
+			. ' WHERE `c`.`resolved` = ? AND `c`.`parent_id` IS NULL AND `r`.`id` IS NULL',
+			[true],
+			[IQueryBuilder::PARAM_BOOL],
+		);
 	}
 }

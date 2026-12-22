@@ -9,10 +9,11 @@ import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import ReviewLinkDialog from './ReviewLinkDialog.vue'
-import { createReviewLink, errorMessage, getProject, linkApi, listReviewLinks } from '../api.js'
+import { addToLink } from '../addToLink.js'
+import { createReviewLink, errorMessage, getProject, listReviewLinks } from '../api.js'
 import { copyLink } from '../clipboard.js'
 import { t } from '../lib/l10n.js'
-import { linkChoices, withAsset } from '../lib/linkChoices.js'
+import { linkChoices } from '../lib/linkChoices.js'
 import { linkFacts } from '../lib/linkSummary.js'
 import { linkTitle } from '../lib/linkTitle.js'
 import { nodeRuns } from '../lib/nodeRuns.js'
@@ -140,7 +141,7 @@ function addLink() {
  */
 function addTo(link) {
 	return runs.run(async (current) => {
-		const updated = await linkApi(link).update({ assetIds: withAsset(link, props.assetId) })
+		const updated = await addToLink(props.projectId, link, props.assetId)
 		showSuccess(t('deliver', 'Added to "{link}"', { link: link.title }))
 		emit('changed')
 		if (current()) {

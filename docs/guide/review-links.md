@@ -26,7 +26,7 @@ Every Review Link opens the same dialog with three tabs: **Settings**, **Reviewe
 | **Deliver** tab of the Files sidebar | **Create Review Link** | Same short list, with **Add** for links that don't show the file yet |
 
 1. Create the link: it opens straight on **Settings**.
-2. Under **What the link shows**, keep the whole Project (grows automatically as Assets join) or pick specific Assets.
+2. Under **What the link shows**, keep the whole Project (grows automatically as Assets join) or pick specific Assets, at least one.
 3. Optional: add a **Description for Reviewers**, set a **Password** or **Expiry date** and adjust the permissions below.
 4. Click **Copy link** at the foot of the dialog.
 
