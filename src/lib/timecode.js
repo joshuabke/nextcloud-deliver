@@ -23,6 +23,18 @@ export function timeToFrame(seconds, fps) {
 }
 
 /**
+ * A Version's length in Frames. The server counted them; a browser rounds the
+ * duration, so without the server's count the nearest whole Frame is meant.
+ *
+ * @param {{durationFrames?: ?number, fps: {num: number, den: number}}} version - the Version
+ * @param {number} seconds - the duration its media element gives
+ * @return {number} how many Frames it has, 0 while nobody knows, as for a stream without an end
+ */
+export function lengthIn({ durationFrames, fps }, seconds) {
+	return durationFrames || (Number.isFinite(seconds) ? Math.round(seconds * fpsValue(fps)) : 0)
+}
+
+/**
  * The position to seek to for a frame: its middle, because seeking to its
  * start can land on the frame before.
  *

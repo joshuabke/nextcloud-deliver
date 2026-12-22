@@ -12,6 +12,9 @@ export const CLIP = join(FIXTURES, 'clip-25fps.webm')
 /** Twice the size of CLIP in each direction, as an original that has a smaller Proxy (story 192) */
 export const FRAME_MASTER = join(FIXTURES, 'master-640-25fps.webm')
 
+/** 280 Frames whose number is drawn into the picture, one box per bit; at 30 fps WebM's milliseconds round its duration down */
+export const CODED = join(FIXTURES, 'coded-30fps.webm')
+
 /** Long enough to skip ten seconds twice inside it */
 export const LONG = join(FIXTURES, 'long-25fps.webm')
 
@@ -66,6 +69,8 @@ export default function globalSetup() {
 	], { cwd: ROOT, stdio: 'inherit' })
 	make(CLIP, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=4', '-c:v', 'libvpx-vp9', '-b:v', '200k'])
 	make(FRAME_MASTER, ['-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=25:duration=4', '-c:v', 'libvpx-vp9', '-b:v', '400k'])
+	const bits = Array.from({ length: 9 }, (_, bit) => `drawbox=x=${bit * 35 + 2}:y=60:w=30:h=60:color=white:t=fill:enable='gte(mod(n,${2 ** (bit + 1)}),${2 ** bit})'`)
+	make(CODED, ['-f', 'lavfi', '-i', 'color=0x202020:size=320x180:rate=30', '-vf', bits.join(','), '-frames:v', '280', '-c:v', 'libvpx-vp9', '-b:v', '200k'])
 	make(LONG, ['-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=25:duration=30', '-c:v', 'libvpx-vp9', '-b:v', '50k'])
 	make(CLIP_SCRUB, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', '200k', '-g', '25', '-f', 'mp4'])
 	make(MIX, ['-f', 'lavfi', '-i', 'sine=duration=1', '-f', 'wav'])

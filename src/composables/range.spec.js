@@ -5,7 +5,7 @@ import { useRange } from './range.js'
 describe('useRange', () => {
 	it('marks in and out at the Frame the player stands on, an out before the in moving the in', () => {
 		const frame = ref(10)
-		const marks = useRange(frame)
+		const marks = useRange(() => frame.value)
 		marks.markIn()
 		frame.value = 40
 		marks.markOut()
@@ -23,7 +23,7 @@ describe('useRange', () => {
 
 	it('loops back to the in Frame only past the out Frame and only while Loop is on', () => {
 		const frame = ref(10)
-		const marks = useRange(frame)
+		const marks = useRange(() => frame.value)
 		marks.markIn()
 		frame.value = 40
 		marks.markOut()
@@ -41,7 +41,7 @@ describe('useRange', () => {
 
 	it('does not loop a Range shorter than a tenth of a second, which would buzz', () => {
 		const frame = ref(100)
-		const marks = useRange(frame)
+		const marks = useRange(() => frame.value)
 		marks.markOut()
 		marks.loop.value = true
 		expect(marks.wrapFrom(101, 25)).toBeNull()

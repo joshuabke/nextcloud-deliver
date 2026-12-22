@@ -23,6 +23,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import GuidesLayer from './GuidesLayer.vue'
 import NameText from './NameText.vue'
 import WaveformStage from './WaveformStage.vue'
+import { useFrameNow } from '../composables/frameNow.js'
 import { useFullscreen } from '../composables/fullscreen.js'
 import { useGuides } from '../composables/guides.js'
 import { useRange } from '../composables/range.js'
@@ -35,7 +36,7 @@ import { liveSeek } from '../lib/liveSeek.js'
 import { isStill } from '../lib/media.js'
 import { aboutWholeAsset } from '../lib/merge.js'
 import { keySkipFrames, SKIP_SECONDS, skipFrames } from '../lib/skip.js'
-import { formatAt, fpsValue, frameToTime, timeToFrame } from '../lib/timecode.js'
+import { formatAt, fpsValue, frameToTime, lengthIn, timeToFrame } from '../lib/timecode.js'
 import { fetchWaveform } from '../lib/waveform.js'
 import { overviewWindow, readSpan, writeSpan, zoomStep } from '../lib/waveWindow.js'
 
@@ -72,7 +73,9 @@ const durationFrames = ref(0)
 const playing = ref(false)
 /** Where the wipe divides, from 0 to 100 */
 const wipe = ref(50)
-const { outPoint, loop, range, loopsWhole, markIn, markOut, clearRange, wrapFrom } = useRange(frame)
+/** Side A leads, so its picture says which Frame shows */
+const { frameNow, clockFrame } = useFrameNow(videoA, { frame, fps: () => props.a.fps, durationFrames })
+const { outPoint, loop, range, loopsWhole, markIn, markOut, clearRange, wrapFrom } = useRange(frameNow)
 /** Both sides into one AudioContext, the one heard at a gain of 1 (A7); muting stands in until it runs */
 const { mixing, start: startMix, hear, together, level, late } = useSoundMix()
 /** M mutes both sides, ↑ and ↓ turn both up and down (#391): through the mix's way out once it runs, on the elements until then */
@@ -250,8 +253,9 @@ function startBoth() {
 	})
 }
 
-/** Both stop, and B lands exactly on A's Frame again; the shuttle's speed goes */
+/** Both stop on the Frame A shows, B exactly on it again; the shuttle's speed goes */
 function pause() {
+	frame.value = frameNow()
 	stopReverse()
 	speed.value = 1
 	playing.value = false
@@ -292,8 +296,7 @@ function onTimeUpdate() {
 	if (dragging) {
 		return
 	}
-	const at = timeToFrame(videoA.value.currentTime, props.a.fps)
-	frame.value = durationFrames.value ? Math.min(at, lastFrame.value) : at
+	frame.value = clockFrame()
 }
 
 /**
@@ -331,7 +334,7 @@ function pictureOf(side, element) {
 /** A's length decides the timeline */
 function onLoaded() {
 	pictureOf('a', videoA.value)
-	durationFrames.value = timeToFrame(videoA.value.duration, props.a.fps)
+	durationFrames.value = lengthIn(props.a, videoA.value.duration)
 	seekTo(frame.value)
 }
 
@@ -347,18 +350,20 @@ function wrap(target) {
 }
 
 /**
- * A plays out: a loop over the whole goes round again, otherwise both stop. A seek onto the last Frame may land on
+ * A plays out: a loop over the whole or over a Range that reaches the end goes round again, otherwise both stop. A seek onto the last Frame may land on
  * the very end and end it too, paused or while J walks back: that leaves both as they are, or pause() would seek
- * there again, end it again, and so on, and J could never start from the end
+ * there again, end it again, and so on, and J could never start from the end. Nor does it go round twice, where
+ * follow() saw the end first and A plays from the Range's start already
  */
 function onEnded() {
-	if (!playing.value || reverse !== null) {
+	if (!playing.value || reverse !== null || !videoA.value.ended) {
 		return
 	}
-	if (loopsWhole.value) {
-		wrap(0)
-	} else {
+	const target = loopsWhole.value ? 0 : wrapFrom(Infinity, fpsValue(props.a.fps))
+	if (target === null) {
 		pause()
+	} else {
+		wrap(target)
 	}
 }
 
@@ -515,7 +520,7 @@ function startWipe(event) {
  * @param {number} direction - -1 back, 1 forward
  */
 function skipByKey(direction) {
-	seekPlaying(frame.value + keySkipFrames(direction, props.a.audioOnly === true, fpsValue(props.a.fps)))
+	seekPlaying(frameNow() + keySkipFrames(direction, props.a.audioOnly === true, fpsValue(props.a.fps)))
 }
 
 /**
@@ -524,7 +529,7 @@ function skipByKey(direction) {
  * @param {number} direction - -1 back, 1 forward
  */
 function skipBy(direction) {
-	seekPlaying(frame.value + skipFrames(direction * SKIP_SECONDS, fpsValue(props.a.fps)))
+	seekPlaying(frameNow() + skipFrames(direction * SKIP_SECONDS, fpsValue(props.a.fps)))
 }
 
 /** What a key did, shown for a moment over the player, as in the Review view */
