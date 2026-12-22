@@ -98,7 +98,7 @@ const muted = ref(false)
 const volume = ref(1)
 /** On a phone the bar is shorter and the picture answers to fingers */
 const isMobile = useIsMobile()
-const { fullscreen, filling, toggle: toggleFullscreen, exit: leaveFullscreen } = useFullscreen(root)
+const { fullscreen, filling, menuHost, toggle: toggleFullscreen } = useFullscreen(root)
 const frame = ref(0)
 const durationFrames = ref(0)
 const playing = ref(false)
@@ -486,25 +486,27 @@ function onScrubSeeked() {
 const dragging = ref(false)
 /** Set while a drag holds playback, a finger's on the bar or one on the Waveform */
 let holding = false
-/** Whether it played when the drag began: it goes on when the drag lets go */
-let heldWhilePlaying = false
+/** The speed it played at when the drag began, 0 if it stood: it goes on at that when the drag lets go */
+let heldSpeed = 0
 
 /** A drag holds playback; a second finger on a drag that holds it already changes nothing */
 function hold() {
 	if (!holding) {
 		holding = true
-		heldWhilePlaying = playing.value
+		// Backwards goes on forwards at 1×
+		heldSpeed = playing.value ? (speed.value > 0 ? speed.value : 1) : 0
 	}
 	pause()
 }
 
 /** The drag lets go: playback goes on if it played, unless the drag went to the end, where it stays as the natural end does */
 function release() {
-	if (holding && heldWhilePlaying && frame.value < lastFrame.value) {
+	if (holding && heldSpeed && frame.value < lastFrame.value) {
+		speed.value = heldSpeed
 		play()
 	}
 	holding = false
-	heldWhilePlaying = false
+	heldSpeed = 0
 }
 
 /** The Frame a press on the bar came down on */
@@ -1042,12 +1044,9 @@ async function takePoster() {
 	}
 }
 
-/** C, or the Comment button: the Range if one is set, else the current Frame; the picture or the sound stops, audio too, and fullscreen ends, so the field shows */
-async function comment() {
+/** C, or the Comment button: the Range if one is set, else the current Frame; the picture or the sound stops, audio too */
+function comment() {
 	pause()
-	if (fullscreen.value) {
-		await leaveFullscreen()
-	}
 	emit('comment', range.value ?? { inFrame: frame.value, outFrame: null })
 }
 
@@ -1506,8 +1505,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 						<NcIconSvgWrapper :svg="muted ? mutedIcon : volumeIcon" />
 					</template>
 				</NcButton>
-				<!-- In the browser's own fullscreen only what is inside the player shows -->
-				<NcActions variant="tertiary" :container="fullscreen && !filling ? root : 'body'" :aria-label="t('deliver', 'Playback settings')">
+				<NcActions variant="tertiary" :container="menuHost" :aria-label="t('deliver', 'Playback settings')">
 					<template #icon>
 						<NcIconSvgWrapper :svg="moreIcon" />
 					</template>
@@ -1720,7 +1718,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 			<div class="deliver-player__group deliver-player__group--center">
 				<div class="deliver-player__timecode" :title="t('deliver', 'Position of {duration}', { duration })">
 					<span>{{ position }}</span>
-					<NcActions variant="tertiary" :aria-label="t('deliver', 'Time display')">
+					<NcActions variant="tertiary" :container="menuHost" :aria-label="t('deliver', 'Time display')">
 						<template #icon>
 							<NcIconSvgWrapper :svg="caretIcon" :size="18" />
 						</template>
@@ -1761,6 +1759,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 				<NcActions
 					v-if="!version.audioOnly"
 					variant="tertiary"
+					:container="menuHost"
 					class="deliver-player__guides"
 					:pressed="guidesShown(guides)"
 					:aria-label="t('deliver', 'Guides')"
@@ -1795,6 +1794,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 				<NcActions
 					v-if="captions.length"
 					variant="tertiary"
+					:container="menuHost"
 					class="deliver-player__captions"
 					:pressed="captionLanguage !== null"
 					:aria-label="t('deliver', 'Captions')"
@@ -1822,6 +1822,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 				<NcActions
 					v-if="original && proxy"
 					variant="tertiary"
+					:container="menuHost"
 					class="deliver-player__quality deliver-caret-after"
 					:menuName="currentSource.resolution ? currentSource.resolution + 'p' : currentSource.label"
 					:aria-label="t('deliver', 'Quality')">
@@ -1855,7 +1856,7 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					v-if="posterPicture || (canSetPoster && version.poster)"
 					variant="tertiary"
 					class="deliver-player__poster"
-					:container="fullscreen && !filling ? root : 'body'"
+					:container="menuHost"
 					:aria-label="t('deliver', 'Poster Frame')">
 					<template #icon>
 						<NcIconSvgWrapper :svg="posterIcon" />
