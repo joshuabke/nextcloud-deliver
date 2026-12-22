@@ -266,16 +266,6 @@ export function passOf(seen, missing) {
 export const PASS_MARK = 'deliver-pass:2'
 
 /**
- * The lightest file there is to decode for what a Version lacks (#168): its
- * Proxy, generated, from a browser or by hand, else the original. Never an
- * Outdated Proxy, whose pictures would be passed on.
- *
- * @param {{url: ?string, derived?: object, outdated?: string[]}} version - as GET /versions/{id} gives it
- * @return {?string} where it is served
- */
-export const lightest = (version) => (version.outdated?.includes('proxy') ? null : version.derived?.proxy?.url) ?? version.url
-
-/**
  * What the card offers for a Version that lacks derived media (#168): the
  * pass where this browser can make some of it, else the reason why not;
  * nothing where only the Scrub Proxy is missing, which every older Version

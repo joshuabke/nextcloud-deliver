@@ -274,12 +274,17 @@ class DerivedMedia {
 		if ($this->jobs->findPending($versionId, $kind) !== null) {
 			return;
 		}
+		$version = $this->versions->find($versionId);
+		// A Proxy or Scrub Proxy that is there stays: only an Outdated one is made anew, and only when asked; whoever wants another drops it first (forget)
+		if (self::holds($version, $kind) && !($asked && self::isOutdated($version, $kind))) {
+			return;
+		}
 		// A Proxy handed in keeps ffmpeg from making another until it is removed or dropped (ADR 0020)
-		if ($kind === Job::KIND_PROXY && ($version = $this->versions->find($versionId))?->getProxyHandedIn() && !($asked && $version->getProxyOutdated())) {
+		if ($kind === Job::KIND_PROXY && $version?->getProxyHandedIn() && !($asked && $version->getProxyOutdated())) {
 			return;
 		}
 		// A video's Thumbnail Strip and Waveform from a browser stay: ffmpeg makes no other, also on a retry (ADR 0023)
-		if (in_array($kind, [Job::KIND_THUMBS, Job::KIND_WAVEFORM], true) && ($version = $this->versions->find($versionId))?->getHasVideo()
+		if (in_array($kind, [Job::KIND_THUMBS, Job::KIND_WAVEFORM], true) && $version?->getHasVideo()
 			&& ($kind === Job::KIND_THUMBS ? $version->getThumbsState() : $version->getWaveformState()) === self::STATE_READY) {
 			return;
 		}
@@ -302,6 +307,9 @@ class DerivedMedia {
 		$version = $this->versions->find($job->getVersionId());
 		if ($version === null) {
 			$this->jobs->delete($job);
+			return;
+		}
+		if ($this->doneBefore($job)) {
 			return;
 		}
 		$this->mark($version->getId(), $job->getKind(), self::STATE_RUNNING);
@@ -335,6 +343,9 @@ class DerivedMedia {
 				$this->mark($version->getId(), $job->getKind(), self::STATE_QUEUED);
 				return;
 			}
+			if ($this->doneBefore($job)) {
+				return;
+			}
 			$error = $this->ffmpeg->tail($e->getMessage());
 			// Into Nextcloud's log too, where an admin without a shell looks first
 			$this->logger->warning('Deliver could not make the {kind} of Version {version}', ['kind' => $job->getKind(), 'version' => $version->getId(), 'exception' => $e]);
@@ -347,6 +358,34 @@ class DerivedMedia {
 		} finally {
 			$this->running = null;
 		}
+	}
+
+	/**
+	 * Ends a job for a Proxy or Scrub Proxy that another job made since it was
+	 * queued, as when two Members ask for the same Outdated Proxies at once:
+	 * what is there and right is neither taken out of play nor failed
+	 */
+	private function doneBefore(Job $job): bool {
+		$version = $this->versions->find($job->getVersionId());
+		$kind = (string)$job->getKind();
+		if (!self::holds($version, $kind) || self::isOutdated($version, $kind)) {
+			return false;
+		}
+		$this->jobs->delete($job);
+		return true;
+	}
+
+	/** Whether a Version has a Proxy, or a Scrub Proxy, that plays */
+	private static function holds(?Version $version, string $kind): bool {
+		return in_array($kind, [Job::KIND_PROXY, Job::KIND_SCRUB], true) && self::stateOf($version, $kind) === self::STATE_READY;
+	}
+
+	private static function isOutdated(?Version $version, string $kind): bool {
+		return (bool)match ($kind) {
+			Job::KIND_PROXY => $version?->getProxyOutdated(),
+			Job::KIND_SCRUB => $version?->getScrubOutdated(),
+			default => false,
+		};
 	}
 
 	/**
@@ -588,12 +627,12 @@ class DerivedMedia {
 		$version = $this->versions->find($version->getId()) ?? throw new \RuntimeException('The Version is gone');
 		$version->setScrubState(self::STATE_READY);
 		// A tab still open from before an update hands in one like those before
-		$version->setScrubOutdated(self::besideProxy($version) && $this->container->outdated($candidate));
+		$version->setScrubOutdated(self::besideProxy($version) && $this->container->outdated(fopen($candidate, 'rb')));
 		$this->versions->update($version);
 	}
 
 	/**
-	 * Versions whose Proxy handed in or Scrub Proxy nobody has looked at yet
+	 * Versions whose Proxy or Scrub Proxy nobody has looked at yet
 	 *
 	 * @param int $after only those past this id
 	 * @return Version[]
@@ -605,32 +644,53 @@ class DerivedMedia {
 	/**
 	 * Notes whether the Proxy and Scrub Proxy a Version has are Outdated Proxies
 	 * (ADR 0020), so that no later look reads a file. Those from ffmpeg or made
-	 * by hand are not; what is handed in from now on is noted as it comes.
+	 * by hand are not; what is made or handed in from now on is noted as it
+	 * comes, and never overwritten here. Whether the Proxy was handed in does
+	 * not matter: Deliver 0.11 took them from browsers without noting it.
+	 *
+	 * @return bool false when a file is there but could not be read, so that nothing is known of it yet
 	 */
-	public function lookIfOutdated(Version $version): void {
-		$fromBrowser = function (string $kind) use ($version): bool {
-			try {
-				$stream = $this->file($version, $kind)->read();
-			} catch (\Throwable $e) {
-				$this->logger->info('Deliver could not look at the {kind} of Version {version}', ['kind' => $kind, 'version' => $version->getId(), 'exception' => $e]);
+	public function lookIfOutdated(int $versionId): bool {
+		$version = $this->versions->find($versionId);
+		if ($version === null) {
+			return true;
+		}
+		if ($version->getProxyState() === self::STATE_READY && $version->getProxyOutdated() === null) {
+			$outdated = $this->looksOutdated($version, 'proxy');
+			// The Scrub Proxy waits with it, as it would be made anew from this Proxy
+			if ($outdated === null) {
 				return false;
 			}
-			if (!is_resource($stream)) {
-				return false;
-			}
-			try {
-				return ContainerProbe::fromBrowser($stream);
-			} finally {
-				fclose($stream);
-			}
-		};
-		if ($version->getProxyHandedIn() && $version->getProxyOutdated() === null) {
-			$version->setProxyOutdated($fromBrowser('proxy'));
+			$this->versions->noteOutdated($versionId, 'proxy', $outdated);
 		}
 		if ($version->getScrubState() === self::STATE_READY && $version->getScrubOutdated() === null) {
-			$version->setScrubOutdated(self::besideProxy($version) && $fromBrowser('scrub'));
+			$outdated = self::besideProxy($version) ? $this->looksOutdated($version, 'scrub') : false;
+			if ($outdated === null) {
+				return false;
+			}
+			$this->versions->noteOutdated($versionId, 'scrub', $outdated);
 		}
-		$this->versions->update($version);
+		return true;
+	}
+
+	/** @return ?bool null when the file is there but cannot be read now, as with app data on a storage that is away; false when it is gone */
+	private function looksOutdated(Version $version, string $kind): ?bool {
+		try {
+			$file = $this->file($version, $kind);
+		} catch (NotFoundException) {
+			return false;
+		}
+		try {
+			$stream = $file->read();
+			// Object storage may answer only once it is read from
+			if (!is_resource($stream) || (string)fread($stream, 1) === '') {
+				throw new \RuntimeException('Nothing to read');
+			}
+			return $this->container->outdated($stream);
+		} catch (\Throwable $e) {
+			$this->logger->info('Deliver could not look at the {kind} of Version {version}', ['kind' => $kind, 'version' => $version->getId(), 'exception' => $e]);
+			return null;
+		}
 	}
 
 	/** Whether the browser made the Scrub Proxy beside a Proxy, whose shifted pictures it then shares; without one it took each picture at its own time */
@@ -1364,7 +1424,7 @@ class DerivedMedia {
 		$version->setProxyHandedIn(true);
 		$version->setProxyState(self::STATE_READY);
 		// A tab still open from before an update hands in one like those before
-		$version->setProxyOutdated($converted && $this->container->outdated($candidate));
+		$version->setProxyOutdated($converted && $this->container->outdated(fopen($candidate, 'rb')));
 		// Should it go again, the Managers are told again
 		$version->setBrowserPassTold(null);
 		$this->versions->update($version);
@@ -1961,14 +2021,15 @@ class DerivedMedia {
 		if ($version === null || $kind === Job::KIND_LOUDNESS) {
 			return;
 		}
-		// An Outdated Proxy plays until its replacement is there, whatever becomes of that (ADR 0020); the job keeps an error for the admin
-		if ($state !== self::STATE_READY && self::stateOf($version, $kind) === self::STATE_READY
-			&& ($kind === Job::KIND_PROXY && $version->getProxyOutdated() || $kind === Job::KIND_SCRUB && $version->getScrubOutdated())) {
+		// A Proxy plays until its replacement is there, whatever becomes of that (ADR 0020); the job keeps an error for the admin
+		if ($state !== self::STATE_READY && self::holds($version, $kind)) {
 			return;
 		}
 		// Only ffmpeg's are marked ready here: what is handed in is written where it is taken
-		if ($state === self::STATE_READY && $kind === Job::KIND_PROXY && $version->getProxyOutdated()) {
-			$version->setProxyHandedIn(false);
+		if ($state === self::STATE_READY && $kind === Job::KIND_PROXY) {
+			if ($version->getProxyOutdated()) {
+				$version->setProxyHandedIn(false);
+			}
 			$version->setProxyOutdated(false);
 		} elseif ($state === self::STATE_READY && $kind === Job::KIND_SCRUB) {
 			$version->setScrubOutdated(false);

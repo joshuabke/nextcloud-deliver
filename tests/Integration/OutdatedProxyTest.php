@@ -82,6 +82,26 @@ class OutdatedProxyTest extends TestCase {
 		return implode("\n", $output);
 	}
 
+	private function sql(string $sql): void {
+		$this->inNextcloud('\OCP\Server::get(\OCP\IDBConnection::class)->executeStatement(' . var_export($sql, true) . ');');
+	}
+
+	/** Puts Versions back to where the update finds them */
+	private function neverNoted(int ...$ids): void {
+		$this->sql('UPDATE *PREFIX*deliver_versions SET proxy_outdated = NULL, scrub_outdated = NULL WHERE id IN (' . implode(', ', $ids) . ')');
+	}
+
+	/** One round of the look the update queues */
+	private function look(int $round = 1): void {
+		$this->inNextcloud('$jobs = \OCP\Server::get(\OCP\BackgroundJob\IJobList::class); $job = \OCP\Server::get(\OCA\Deliver\BackgroundJob\FindOutdatedProxies::class); $job->setArgument(["after" => 0, "round" => ' . $round . ']); $job->start($jobs);');
+	}
+
+	/** @return list<int> those of these Versions with something nobody has looked at */
+	private function unknown(int ...$ids): array {
+		$found = json_decode($this->inNextcloud('echo json_encode(array_map(fn ($version) => $version->getId(), \OCP\Server::get(\OCA\Deliver\Service\DerivedMedia::class)->neverLookedAt(0, 100000)));'), true, flags: JSON_THROW_ON_ERROR);
+		return array_values(array_intersect($ids, $found));
+	}
+
 	/** @return int the Version of a master, read without ffmpeg */
 	private function master(string $name = 'master.mov'): int {
 		$this->nc->put("{$this->root}/$name", $this->ffmpeg(self::PRORES));
@@ -132,13 +152,62 @@ class OutdatedProxyTest extends TestCase {
 		self::assertSame([['proxy', 'scrub'], [], []], [$this->card()['outdated'], $this->card('new')['outdated'], $this->card('hand')['outdated']], 'noted as they are handed in');
 
 		// As the update finds them, which before it nobody noted
-		$this->inNextcloud("\\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeStatement('UPDATE *PREFIX*deliver_versions SET proxy_outdated = NULL, scrub_outdated = NULL WHERE id IN ($old, $hand)');");
+		$this->neverNoted($old, $new, $hand);
 		self::assertSame([], $this->card()['outdated']);
-		$look = '$jobs = \\OCP\\Server::get(\\OCP\\BackgroundJob\\IJobList::class); $job = \\OCP\\Server::get(\\OCA\\Deliver\\BackgroundJob\\FindOutdatedProxies::class); $job->setArgument(0); $job->start($jobs);';
-		$this->inNextcloud($look);
-		self::assertSame(['proxy', 'scrub'], $this->card()['outdated']);
-		self::assertSame([], $this->card('hand')['outdated'], 'one made by hand is right');
-		self::assertSame('0', trim($this->inNextcloud("echo count(array_filter(\\OCP\\Server::get(\\OCA\\Deliver\\Service\\DerivedMedia::class)->neverLookedAt(0, 100000), fn (\$version) => in_array(\$version->getId(), [$old, $new, $hand], true)));")), 'no file is read twice');
+		$this->look();
+		self::assertSame([['proxy', 'scrub'], [], []], [$this->card()['outdated'], $this->card('new')['outdated'], $this->card('hand')['outdated']]);
+		self::assertSame([], $this->unknown($old, $new, $hand), 'no file is read twice');
+	}
+
+	/** Deliver 0.11 took Proxies from browsers before it noted which Proxies were handed in */
+	public function testThoseFromBeforeHandInsWereNotedAreFoundTooAndNothingIsMadeFromThem(): void {
+		$id = $this->master();
+		self::assertSame(200, $this->handIn($id, self::PROXY . self::BROWSER)['status']);
+		$this->neverNoted($id);
+		$this->sql("UPDATE *PREFIX*deliver_versions SET proxy_handed_in = false WHERE id = $id");
+		$source = fn (): string => $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0]['playUrl'];
+		self::assertStringContainsString('/remote.php/dav/', $source(), 'what nobody has looked at is not passed on');
+		$this->look();
+		self::assertSame(['proxy'], $this->card()['outdated']);
+		self::assertContains('scrub', $this->card()['derivedFromBrowser'], 'a Scrub Proxy came later, and is made from the original');
+		self::assertStringContainsString('/remote.php/dav/', $source());
+
+		// Looked at late, one that came meanwhile is not taken for the old one
+		self::assertSame(200, $this->handIn($id, self::PROXY . self::BROWSER . self::MARK)['status']);
+		$this->inNextcloud("\\OCP\\Server::get(\\OCA\\Deliver\\Db\\VersionMapper::class)->noteOutdated($id, 'proxy', true);");
+		self::assertSame([], $this->card()['outdated']);
+		self::assertStringContainsString('/media/proxy', $source());
+	}
+
+	public function testAFileThatCannotBeReadIsLookedAtAgainLater(): void {
+		$id = $this->withOldProxies();
+		$this->neverNoted($id);
+		$file = $this->inNextcloud("echo \\OC::\$SERVERROOT . '/data/' . \\OCP\\Server::get(\\OCP\\Files\\IRootFolder::class)->getAppDataDirectoryName() . '/deliver/$id/proxy.mp4';");
+		$again = fn (int $round): string => $this->inNextcloud("echo json_encode(\\OCP\\Server::get(\\OCP\\BackgroundJob\\IJobList::class)->has(\\OCA\\Deliver\\BackgroundJob\\FindOutdatedProxies::class, ['after' => 0, 'round' => $round]));");
+		chmod($file, 0);
+		try {
+			$this->look();
+			self::assertSame([[], [$id], 'true'], [$this->card()['outdated'], $this->unknown($id), $again(2)], 'nothing is known of it, nor of its Scrub Proxy');
+			$this->look(7);
+			self::assertSame('false', $again(8), 'but not for ever');
+		} finally {
+			chmod($file, 0644);
+		}
+		$this->look(2);
+		self::assertSame([['proxy', 'scrub'], []], [$this->card()['outdated'], $this->unknown($id)]);
+	}
+
+	public function testAnArchivedProjectAsksOnceItIsInUseAgain(): void {
+		$id = $this->withOldProxies();
+		$this->sql("UPDATE *PREFIX*deliver_versions SET proxy_handed_in = false WHERE id = $id");
+		$old = $this->plays($id);
+		$this->withFfmpeg(true);
+		self::assertSame(200, $this->nc->ocs('POST', "/projects/{$this->projectId}/archive", ['trashFiles' => false])['status']);
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
+		$this->worker();
+		$project = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data'];
+		self::assertSame([true, false, ['proxy', 'scrub']], [$project['manages'], $project['keepOutdated'], $this->card()['outdated']]);
+		self::assertSame($old, $this->plays($id), 'and nothing is made unasked');
 	}
 
 	public function testTheOldOnePlaysUntilABrowserHandsInTheNext(): void {
@@ -205,6 +274,37 @@ class OutdatedProxyTest extends TestCase {
 		$this->worker();
 		self::assertSame([[], false, 'ready'], [$this->card()['outdated'], $this->card()['proxyHandedIn'], $this->plays($id)['state']]);
 		self::assertNotSame($old['bytes'], $this->plays($id)['bytes']);
+	}
+
+	public function testWhatIsMadeAnewStaysInPlayWhateverIsLeftOfOtherTries(): void {
+		$id = $this->withOldProxies();
+		$this->withFfmpeg(true);
+		$remake = fn (): int => $this->nc->ocs('POST', "/projects/{$this->projectId}/outdated-proxies")['status'];
+		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['extraArgs' => '-no-such-option'])['status']);
+		self::assertSame(200, $remake());
+		$this->worker();
+		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['extraArgs' => ''])['status']);
+		self::assertSame(200, $remake());
+		$this->worker();
+		$new = $this->plays($id);
+		self::assertSame([[], 'ready'], [$this->card()['outdated'], $new['state']]);
+
+		// The failed first try is still there for the admin to repeat
+		self::assertSame(200, $this->nc->ocs('POST', '/admin/jobs/retry')['status']);
+		self::assertSame($new, $this->plays($id), 'not taken out of play for another');
+
+		// Two Members asked at the same moment, so a second job was queued before the first was done; this one would fail
+		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['extraArgs' => '-no-such-option'])['status']);
+		$this->inNextcloud("\$job = new \\OCA\\Deliver\\Db\\Job(); \$job->setKind('proxy'); \$job->setVersionId($id); \$job->setState('queued'); \$job->setCreatedAt(1); \\OCP\\Server::get(\\OCA\\Deliver\\Db\\JobMapper::class)->insert(\$job);");
+		$this->worker();
+		self::assertSame([$new, false, false], [$this->plays($id), $this->card()['processingFailed'], $this->card()['remaking']]);
+
+		// Whoever wants another still gets it
+		self::assertSame(200, $this->nc->ocs('PUT', '/admin/settings', ['extraArgs' => ''])['status']);
+		self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/regenerate")['status']);
+		self::assertSame('none', $this->plays($id)['state']);
+		$this->worker();
+		self::assertSame('ready', $this->plays($id)['state']);
 	}
 
 	public function testWhoManagesTheProjectLeavesThemAndIsAskedAgainOnlyFromItsMenu(): void {

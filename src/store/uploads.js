@@ -5,7 +5,7 @@ import { chunkSizeFor, decodeInTurn, enableFile, errorMessage, getVersion, giveA
 import { n, t } from '../lib/l10n.js'
 import { mediaKind, reviewable, stackKind } from '../lib/media.js'
 import { cannotConvert, clearProxies, convertInTurn, dropProxy, handInPass, inspect, uploadProxy } from '../lib/proxy.js'
-import { atUpload, lightest, passOf } from '../lib/proxyPlan.js'
+import { atUpload, passOf } from '../lib/proxyPlan.js'
 import { refusal } from '../lib/unsupported.js'
 import { browserEnv, current, folderOf, goesOn, HEARTBEAT, retrying, sameFile, uploadFile } from '../lib/upload.js'
 import { ACTIVE, mergeBoard, totals } from '../lib/uploadBoard.js'
@@ -617,7 +617,7 @@ export const useUploadsStore = defineStore('uploads', {
 		/**
 		 * The action on the Asset card (#168), and what follows a Proxy by hand
 		 * (ADR 0020): makes what a Version on the server lacks in one pass of
-		 * this browser and hands it in, from the lightest file there is, over
+		 * this browser and hands it in, from the lightest file there is (its playUrl), over
 		 * range requests, or from the hand Proxy this browser still holds.
 		 * Never starts on its own.
 		 *
@@ -636,7 +636,7 @@ export const useUploadsStore = defineStore('uploads', {
 				// Another tab or Member may have made some of it since this view was read
 				const now = (await getVersion(version.id).catch(() => null))?.versions.find((each) => each.id === version.id)
 				const missing = [...(now?.derivedFromBrowser ?? []), ...(again && now ? now.outdated : [])]
-				const source = file ?? (now && lightest(now))
+				const source = file ?? now?.playUrl
 				if (!missing.length || !source) {
 					return { state: 'skipped', error: t('deliver', 'Another browser is making the derived media, or they are there already.') }
 				}

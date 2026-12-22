@@ -40,6 +40,6 @@ class Version1037Date20261222000000 extends SimpleMigrationStep {
 	}
 
 	public function postSchemaChange(IOutput $output, Closure $schemaClosure, array $options): void {
-		$this->jobs->add(FindOutdatedProxies::class, 0);
+		$this->jobs->add(FindOutdatedProxies::class, ['after' => 0, 'round' => 1]);
 	}
 }

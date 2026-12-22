@@ -51,25 +51,20 @@ class ContainerProbe {
 	private $file;
 
 	/**
-	 * Whether the start of a Proxy or Scrub Proxy says that a browser wrote it:
-	 * Mediabunny names its tracks' handlers after itself, whatever wrote one by
-	 * hand does not
+	 * Whether a browser made this MP4 with an earlier Deliver, which could show
+	 * the next picture on a Frame. Mediabunny names its tracks' handlers after
+	 * itself, whatever wrote one by hand does not; what a browser makes since
+	 * carries the mark of its pass.
 	 *
-	 * @param resource $stream
+	 * @param resource|false $file the opened MP4, which is closed
 	 */
-	public static function fromBrowser($stream): bool {
-		return str_contains((string)stream_get_contents($stream, self::HEAD), 'Mediabunny');
-	}
-
-	/** Whether a browser made this MP4 with an earlier Deliver, which could show the next picture on a Frame: what it makes since carries its mark */
-	public function outdated(string $path): bool {
-		$file = @fopen($path, 'rb');
+	public function outdated($file): bool {
 		if ($file === false) {
 			return false;
 		}
 		$this->file = $file;
 		try {
-			if (!self::fromBrowser($file)) {
+			if (!str_contains($this->at(0, self::HEAD), 'Mediabunny')) {
 				return false;
 			}
 			$moov = $this->child(0, $this->size(), 'moov');

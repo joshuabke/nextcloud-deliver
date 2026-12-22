@@ -948,7 +948,21 @@ class ProjectService {
 				// Read again before a browser makes what the Version lacks, its Proxy too (ADR 0019), as another may have meanwhile (#168)
 				'derivedFromBrowser' => $file === null ? [] : $this->media->fromBrowser($version, $bytes),
 				'outdated' => $file === null ? [] : $this->media->outdated($version, $bytes),
+				'playUrl' => $this->playUrl($version, $file === null ? null : $this->davUrl($uid, $file)),
 			];
+	}
+
+	/**
+	 * The lightest file there is, which the browser reads to make what is
+	 * missing (#168); never an Outdated Proxy, nor one nobody has looked at
+	 * yet, as its pictures would be passed on and count as right (ADR 0020)
+	 *
+	 * @param ?string $original where the Version's file is served, null while Missing
+	 */
+	private function playUrl(Version $version, ?string $original): ?string {
+		return $version->getProxyState() === DerivedMedia::STATE_READY && $version->getProxyOutdated() === false
+			? $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => 'proxy'])
+			: $original;
 	}
 
 	/** Who delivered the Version, for Members only; null when nobody's request did */
@@ -1849,7 +1863,6 @@ class ProjectService {
 					$path = $this->pathOf($file, $folder, $home);
 				}
 				$bytes = $file === null ? 0 : (int)$file->getSize();
-				$outdated = $file === null ? [] : $this->media->outdated($version, $bytes);
 				$anew = $remaking[$version->getId()] ?? null;
 				$versions[] = [
 					'id' => $version->getId(),
@@ -1869,10 +1882,7 @@ class ProjectService {
 					'comments' => $commentCounts[$version->getId()] ?? 0,
 					'unseen' => $unseen[$version->getId()] ?? 0,
 					'approvals' => $approvalCounts[$version->getId()],
-					// The lightest file there is, which the browser reads to make what is missing (#168); never an Outdated Proxy, whose pictures are not to be passed on
-					'playUrl' => $version->getProxyState() === DerivedMedia::STATE_READY && !in_array('proxy', $outdated, true)
-						? $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => 'proxy'])
-						: ($file === null ? null : $this->davUrl($uid, $file)),
+					'playUrl' => $this->playUrl($version, $file === null ? null : $this->davUrl($uid, $file)),
 					// Once ready, the card scrubs through it, and takes from it the still Nextcloud does not render (#169)
 					'scrubUrl' => $version->getScrubState() === DerivedMedia::STATE_READY
 						? $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => 'scrub'])
@@ -1901,7 +1911,7 @@ class ProjectService {
 					'takesProxy' => $file !== null && $this->media->takesProxy($version, $bytes),
 					'proxyHandedIn' => (bool)$version->getProxyHandedIn(),
 					// What an earlier Deliver made in a browser and may show the next picture (ADR 0020), and whether ffmpeg makes it anew right now
-					'outdated' => $outdated,
+					'outdated' => $file === null ? [] : $this->media->outdated($version, $bytes),
 					'remaking' => $anew !== null,
 				];
 			}
