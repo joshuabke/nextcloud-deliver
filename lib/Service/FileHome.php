@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace OCA\Deliver\Service;
 
+use OC\User\NoUserException;
 use OCP\Files\Cache\IFileAccess;
+use OCP\Files\Config\ICachedMountFileInfo;
 use OCP\Files\Config\ICachedMountInfo;
 use OCP\Files\Config\IUserMountCache;
 use OCP\Files\IRootFolder;
@@ -29,6 +31,11 @@ class FileHome {
 	) {
 	}
 
+	/** Whether it is in this account's own files or trash, also of an account just deleted that Nextcloud still knows a home of */
+	public function isInHomeOf(string $uid, int $fileId): bool {
+		return array_filter($this->mounts->getMountsForFileId($fileId, $uid), self::isHome(...)) !== [];
+	}
+
 	/** Whether it is there at all, in a trash or on a storage out of reach too: false once deleted for good */
 	public function exists(int $fileId): bool {
 		return $this->files->getByFileId($fileId) !== null;
@@ -45,7 +52,7 @@ class FileHome {
 		// It answers whoever of those it is mounted for still finds its top
 		foreach ($file === null ? [] : $this->mounts->getMountsForStorageId($file->getStorageId()) as $mount) {
 			$uid = $mount->getUser()->getUID();
-			if (self::isHome($mount) || ($this->users->userExists($uid) && $this->nodeFor($uid, $mount->getRootId()) !== null)) {
+			if ($this->users->userExists($uid) && (self::isHome($mount) || $this->nodeFor($uid, $mount->getRootId()) !== null)) {
 				return false;
 			}
 		}
@@ -61,7 +68,7 @@ class FileHome {
 	 */
 	public function node(int $fileId): ?Node {
 		$uids = [];
-		foreach ($this->mounts->getMountsForFileId($fileId) as $mount) {
+		foreach ($this->mountsOf($fileId) as $mount) {
 			$uid = $mount->getUser()->getUID();
 			if (self::isHome($mount)) {
 				$uids = [$uid];
@@ -82,11 +89,20 @@ class FileHome {
 		return null;
 	}
 
-	/** The node as this person has it among their files; null in the trash, or where an external storage does not answer or takes no login */
+	/** The node as this person has it among their files; null in the trash, where an external storage does not answer or takes no login, or without such an account */
 	public function nodeFor(string $uid, int $fileId): ?Node {
-		$node = Access::nodeIn($this->root->getUserFolder($uid), $fileId);
+		try {
+			$node = Access::nodeIn($this->root->getUserFolder($uid), $fileId);
+		} catch (NoUserException) {
+			return null;
+		}
 		// Nextcloud, asked for a node in /<uid>/files, also takes one from /<uid>/files_trashbin that it has seen before
 		return $node !== null && Access::isOwnersCopy($node) ? $node : null;
+	}
+
+	/** @return list<ICachedMountFileInfo> where Nextcloud knows it to be mounted, not for an account that is gone, whose mounts it may still know */
+	private function mountsOf(int $fileId): array {
+		return array_values(array_filter($this->mounts->getMountsForFileId($fileId), fn (ICachedMountInfo $mount) => $this->users->userExists($mount->getUser()->getUID())));
 	}
 
 	private static function isHome(ICachedMountInfo $mount): bool {

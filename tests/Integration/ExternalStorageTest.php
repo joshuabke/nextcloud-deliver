@@ -463,4 +463,75 @@ class ExternalStorageTest extends TestCase {
 			}
 		}
 	}
+
+	/**
+	 * Nextcloud may still know the mounts of an account just deleted, and one
+	 * of its Projects may not let itself be deleted; whoever gets the user id
+	 * next still inherits nothing.
+	 */
+	public function testANewAccountInheritsNothingThoughHandingOverAProjectFails(): void {
+		[$gone, $asGone] = $this->another($this->storageId);
+		mkdir("{$this->dir}/Mixes");
+		file_put_contents("{$this->dir}/Mixes/first.mp3", 'not really audio');
+		foreach (['Music/', 'Music/Mixes/'] as $path) {
+			self::assertSame(207, $asGone->request('PROPFIND', "/remote.php/dav/files/$gone/$path", null, ['Depth: 1'])['status']);
+		}
+		$stuck = $asGone->ocs('POST', '/projects', ['name' => 'Stuck'])['data']['id'];
+		$asGone->put('own.mp3', 'not really audio');
+		self::assertSame(201, $asGone->ocs('POST', '/assets', ['fileId' => $asGone->fileId('own.mp3'), 'projectId' => $stuck, 'newAsset' => true])['status']);
+		$shared = $asGone->ocs('POST', '/projects', ['folderId' => $asGone->fileId('Music/Mixes')])['data']['id'];
+		$version = $asGone->ocs('GET', "/projects/$shared")['data']['assets'][0]['versions'][0]['id'];
+		self::assertSame(201, $asGone->ocs('POST', "/versions/$version/comments", ['inFrame' => 1, 'body' => 'mine'])['status']);
+		// Noted as a Member from before, and with an entry, on a Project of someone else
+		self::assertSame(200, $this->member->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => 'none'])['status']);
+		self::assertSame(200, $this->member->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => $gone, 'level' => 'manage', 'share' => false, 'approve' => false])['status']);
+		try {
+			// The account's mounts are back before Deliver hears of it, and the notifications of its Versions cannot be dismissed
+			$this->inNextcloud('
+				class Stuck implements \OCP\Notification\IApp {
+					public function notify(\OCP\Notification\INotification $notification): void {}
+					public function getCount(\OCP\Notification\INotification $notification): int { return 0; }
+					public function markProcessed(\OCP\Notification\INotification $notification): void {
+						if ($notification->getApp() === "deliver") { throw new \RuntimeException("stuck"); }
+					}
+				}
+				$db = \OCP\Server::get(\OCP\IDBConnection::class);
+				$select = $db->getQueryBuilder();
+				$mounts = $select->select("*")->from("mounts")->where($select->expr()->eq("user_id", $select->createNamedParameter("' . $gone . '")))->executeQuery()->fetchAll();
+				if ($mounts === []) { exit(1); }
+				\OCP\Server::get(\OCP\EventDispatcher\IEventDispatcher::class)->addListener(\OCP\User\Events\UserDeletedEvent::class, function () use ($db, $mounts) {
+					foreach ($mounts as $mount) { unset($mount["id"]); $db->insertIfNotExist("*PREFIX*mounts", $mount, ["user_id", "root_id", "mount_point_hash"]); }
+				}, 1000);
+				\OCP\Server::get(\OCP\Notification\IManager::class)->registerApp(Stuck::class);
+				if (!\OCP\Server::get(\OCP\IUserManager::class)->get("' . $gone . '")->delete()) { exit(1); }
+			');
+			$rows = json_decode($this->inNextcloud('
+				$db = \OCP\Server::get(\OCP\IDBConnection::class);
+				$count = [];
+				foreach ([["deliver_projects", "owner_uid"], ["deliver_members", "principal_id"], ["deliver_members_seen", "principal_id"], ["deliver_seen", "user_id"], ["deliver_comments", "user_id"], ["deliver_assets", "enabled_by"], ["deliver_versions", "delivered_by"], ["mounts", "user_id"]] as [$table, $column]) {
+					$qb = $db->getQueryBuilder();
+					$count[$table] = (int)$qb->select($qb->func()->count("*"))->from($table)->where($qb->expr()->eq($column, $qb->createNamedParameter("' . $gone . '")))->executeQuery()->fetchOne();
+				}
+				echo json_encode($count);
+			'), true);
+			self::assertGreaterThan(0, $rows['mounts'], 'Nextcloud still knows them');
+			unset($rows['mounts']);
+			self::assertSame(array_map(static fn () => 0, $rows), $rows);
+
+			$password = 'Member-' . bin2hex(random_bytes(8));
+			self::assertSame(200, $this->admin->ocsForm('POST', '/ocs/v2.php/cloud/users', ['userid' => $gone, 'password' => $password])['status']);
+			$again = $this->admin->withUser($gone, $password);
+			self::assertSame([], $again->ocs('GET', '/projects')['data']);
+			foreach ([$stuck, $shared, $this->projectId] as $id) {
+				self::assertSame(404, $again->ocs('GET', "/projects/$id")['status']);
+			}
+			self::assertSame(200, $this->member->ocs('GET', "/projects/$shared")['status'], 'whoever else has the folder has the Project');
+		} finally {
+			$this->member->deleteProject($shared);
+			// Nobody is left to delete it
+			$this->inNextcloud('$projects = \OCP\Server::get(\OCA\Deliver\Db\ProjectMapper::class); foreach ($projects->findAll() as $project) { if ($project->getId() === ' . $stuck . ') { \OCP\Server::get(\OCA\Deliver\Service\StackService::class)->deleteProject($project, "a test made it"); } }');
+			unlink("{$this->dir}/Mixes/first.mp3");
+			rmdir("{$this->dir}/Mixes");
+		}
+	}
 }

@@ -9,6 +9,11 @@ namespace OC\Hooks {
 	}
 }
 
+namespace OC\User {
+	class NoUserException extends \Exception {
+	}
+}
+
 namespace OCA\Files\Event {
 	class LoadSidebar extends \OCP\EventDispatcher\Event {
 	}

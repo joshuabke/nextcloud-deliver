@@ -287,7 +287,7 @@ class Access {
 		if (array_key_exists($project->getId(), $this->owners)) {
 			return $this->owners[$project->getId()];
 		}
-		$owner = $project->getOwnerUid();
+		$owner = $project->getOwnerUid() === '' ? null : $project->getOwnerUid();
 		if ($project->getFolderId() !== null) {
 			foreach (self::reached(fn () => $this->root->getById($project->getFolderId())) ?? [] as $node) {
 				if (!self::isOwnersCopy($node)) {

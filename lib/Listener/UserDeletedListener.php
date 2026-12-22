@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Deliver\Listener;
 
 use OCA\Deliver\Db\MemberMapper;
+use OCA\Deliver\Db\Project;
 use OCA\Deliver\Db\ProjectMapper;
 use OCA\Deliver\Db\ResolutionMapper;
 use OCA\Deliver\Db\ReviewerMapper;
@@ -17,14 +18,17 @@ use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\IDBConnection;
 use OCP\User\Events\UserDeletedEvent;
+use Psr\Log\LoggerInterface;
 
 /**
  * Nextcloud hands a deleted account's user id to whoever is created under it
  * next, so nothing of Deliver may stay tied to it. A Folder Project passes to
- * whoever owns the folder, to nobody for now while its storage does not answer, any other Project is deleted for good, as nobody
- * else could restore it (story 152), the links the account made go, and so do
- * its Reviewers on No Project; those of a Project stay with it (ADR 0017). Its
- * Comments, Approvals, Reactions and Resolutions stay, by a Deleted user.
+ * whoever owns the folder, or to nobody while no one else reaches it, as on a
+ * storage that does not answer; any other Project is deleted for good, as
+ * nobody else could restore it (story 152), the links the account made go, and
+ * so do its Reviewers on No Project; those of a Project stay with it
+ * (ADR 0017). Its Comments, Approvals, Reactions and Resolutions stay, by a
+ * Deleted user.
  *
  * @template-implements IEventListener<UserDeletedEvent>
  */
@@ -39,6 +43,7 @@ class UserDeletedListener implements IEventListener {
 		private FileHome $home,
 		private IDBConnection $db,
 		private ResolutionMapper $resolutions,
+		private LoggerInterface $logger,
 	) {
 	}
 
@@ -51,16 +56,16 @@ class UserDeletedListener implements IEventListener {
 			if ($project->getOwnerUid() !== $uid) {
 				continue;
 			}
-			$folderId = $project->getFolderId();
-			// The account's own files are gone by now, and their folders with them
-			if ($folderId === null || !$this->home->exists($folderId)) {
-				$this->stacks->deleteProject($project, 'its owner\'s account was deleted');
-			} else {
-				// Nobody while no one reaches the folder, as on a storage that does not answer
-				$project->setOwnerUid($this->home->node($folderId)?->getOwner()?->getUID() ?? '');
-				$this->projects->update($project);
+			// One that fails holds up neither the others nor what is forgotten of the account below, its owner's column among it
+			try {
+				$this->handOver($project, $uid);
+			} catch (\Throwable $e) {
+				$this->logger->error('Could not hand over Project ' . $project->getId() . ' of a deleted account', ['exception' => $e]);
 			}
 		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->update('deliver_projects')->set('owner_uid', $qb->createNamedParameter(''))
+			->where($qb->expr()->eq('owner_uid', $qb->createNamedParameter($uid)))->executeStatement();
 		foreach ($this->linkRecords->findByOwner($uid) as $link) {
 			$this->linkRecords->forget($link);
 		}
@@ -79,5 +84,18 @@ class UserDeletedListener implements IEventListener {
 			$qb->update($table)->set($column, $qb->createNamedParameter(null))
 				->where($qb->expr()->eq($column, $qb->createNamedParameter($uid)))->executeStatement();
 		}
+	}
+
+	private function handOver(Project $project, string $uid): void {
+		$folderId = $project->getFolderId();
+		// The account's own files go with it, and their folders with them, even while Nextcloud still knows them
+		if ($folderId === null || !$this->home->exists($folderId) || $this->home->isInHomeOf($uid, $folderId)) {
+			$this->stacks->deleteProject($project, 'its owner\'s account was deleted');
+			return;
+		}
+		// Nobody's where no one else reaches the folder, as on a storage that does not answer
+		$owner = $this->home->node($folderId)?->getOwner()?->getUID();
+		$project->setOwnerUid($owner === null || $owner === $uid ? '' : $owner);
+		$this->projects->update($project);
 	}
 }
