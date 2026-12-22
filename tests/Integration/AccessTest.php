@@ -258,6 +258,44 @@ class AccessTest extends TestCase {
 		self::assertSame(403, $member->ocs('POST', "/files/$fileId/rename", ['name' => 'renamed.mp4'])['status'], 'the file is read-only for them');
 	}
 
+	public function testAFileInReviewChangesItsAssetOnlyWithManageInItsProject(): void {
+		[$user, $member] = $this->member(15);
+		$member->put('mine.mp4', 'not really a video');
+		$mine = $member->ocs('POST', '/assets', ['fileId' => $member->fileId('mine.mp4'), 'projectId' => 0])['data']['assetId'];
+		$this->admin->put("{$this->root}/cut_v2.mp4", 'not really a video');
+		$fileId = $this->admin->fileId("{$this->root}/cut_v2.mp4");
+		$enable = static fn (array $how) => $member->ocs('POST', '/assets', ['fileId' => $fileId] + $how);
+		// Asset id and Versions of each Asset of the Project
+		$stacks = fn () => array_map(
+			static fn (array $asset) => [$asset['id'], array_column($asset['versions'], 'id')],
+			$this->admin->ocs('GET', "/projects/{$this->projectId}")['data']['assets'],
+		);
+		$before = $stacks();
+		self::assertSame([2], array_map(static fn (array $stack) => count($stack[1]), $before), 'Auto Intake stacked it');
+
+		foreach (['none', 'view', 'comment'] as $level) {
+			self::assertSame(200, $this->setLevel('user', $user, $level)['status']);
+			foreach ([['assetId' => $mine], ['newAsset' => true], ['assetId' => $before[0][0]]] as $how) {
+				$refused = $enable($how);
+				self::assertSame(403, $refused['status'], "$level, " . json_encode($how));
+				self::assertStringStartsWith('This file is already in review in a Project you do not manage', $refused['data']['message']);
+			}
+			self::assertSame($before, $stacks(), "with $level it stays as it was");
+		}
+		// So does one they brought themselves, once Auto Intake took it in there
+		$member->put("{$this->root}/brought.mp4", 'not really a video');
+		self::assertSame(403, $member->ocs('POST', '/assets', ['fileId' => $member->fileId("{$this->root}/brought.mp4"), 'assetId' => $mine])['status']);
+		self::assertCount(2, $stacks());
+
+		self::assertSame(200, $this->setLevel('user', $user, 'manage')['status']);
+		$alone = $enable(['newAsset' => true]);
+		self::assertSame([201, $this->projectId], [$alone['status'], $alone['data']['projectId'] ?? null], json_encode($alone['data']));
+		self::assertCount(3, $stacks());
+		$moved = $enable(['assetId' => $mine]);
+		self::assertSame([201, $mine], [$moved['status'], $moved['data']['assetId'] ?? null], json_encode($moved['data']));
+		self::assertCount(2, $stacks());
+	}
+
 	public function testRenamingAndReplacingNeedFilesWriteAndManageInTheProject(): void {
 		$fileId = $this->admin->fileId("{$this->root}/cut.mp4");
 		$this->admin->put("{$this->root}/.deliver-replace-1", 'the new cut');

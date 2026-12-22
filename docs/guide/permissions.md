@@ -60,4 +60,5 @@ Members without **Manage** see no tabs, only **Mute notifications** and **Open i
 Deliver never bypasses Nextcloud Files permissions:
 
 - **Editing actual files:** Uploading, renaming or deleting a file in Deliver always requires **write access in Files**, even if a Member has **Manage**.
+- **Files already in review:** Moving a file onto another Asset, or out of its Version Stack, requires **Manage** in the Project it is in. That includes a file you upload into a folder where another Project's Auto Intake picks it up first.
 - **Files you cannot share externally:** A Review Link only shows files its creator is allowed to share in Files. Files shared with you **without resharing** — or stored on external storage without **Enable sharing** — stay visible in your Project but never appear on your Review Links. Affected cards show **Not on your Review Links**.
