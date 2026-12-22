@@ -20,8 +20,15 @@ describe('recordThreads', () => {
 
 	it('marks the Comments made before the file was overwritten, those of the same second too (ADR 0018)', () => {
 		const comments = [comment(1, 0, 100), comment(2, 5, 200), comment(3, 9, 201), { ...comment(4, 0, 300), parentId: 1 }]
-		expect(recordThreads(comments, 200).map((thread) => [thread.id, thread.beforeOverwrite])).toEqual([[1, true], [2, true], [3, false]])
-		expect(recordThreads(comments).every((thread) => !thread.beforeOverwrite)).toBe(true)
+		expect(recordThreads(comments, 200).map((thread) => [thread.id, thread.overwrittenAt])).toEqual([[1, 200], [2, 200], [3, null]])
+		expect(recordThreads(comments).every((thread) => thread.overwrittenAt === null)).toBe(true)
+	})
+
+	it('marks a Comment of a Source or an Excerpt by its own file, not the one shown (ADR 0026)', () => {
+		const from = (overwrittenAt) => ({ from: { versionId: 9, overwrittenAt } })
+		const comments = [comment(1, 0, 100), comment(2, 1, 100, from(null)), comment(3, 2, 100, from(300)), comment(4, 3, 400, from(300))]
+		expect(recordThreads(comments, 200).map((thread) => thread.overwrittenAt)).toEqual([200, null, 300, null])
+		expect(recordThreads(comments).map((thread) => thread.overwrittenAt)).toEqual([null, null, 300, null])
 	})
 
 	it('keeps Internal Comments with their Replies, marked, as only Members open the record (story 196)', () => {

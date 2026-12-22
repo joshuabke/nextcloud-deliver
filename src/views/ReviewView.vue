@@ -197,6 +197,14 @@ async function reload() {
 	context.value = await getVersion(props.id)
 }
 
+// Linked elsewhere, or a file read again with another start, while the view is open: the Comments came anew with it,
+// and the start, the length and the Source shown here are this context's (ADR 0026)
+watch(() => store.placing, (now, before) => {
+	if (now !== undefined && before !== undefined) {
+		reload().catch(() => {})
+	}
+})
+
 useMissingWaveforms(() => [version.value], reload)
 
 /**
