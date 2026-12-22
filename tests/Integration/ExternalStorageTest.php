@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Deliver\Tests\Integration;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -174,6 +175,105 @@ class ExternalStorageTest extends TestCase {
 			self::assertSame([null, false], $this->folderAndIntake($id), 'deleted on the storage, it is gone for good (story 11)');
 		} finally {
 			$this->member->deleteProject($id);
+			array_map('unlink', glob("{$this->dir}/Mixes/*") ?: []);
+			@rmdir("{$this->dir}/Mixes");
+		}
+	}
+
+	/** Mounts a folder of the admin's as /Cloud for the Member through WebDAV, as another server would be */
+	private function mountCloud(string $folder): int {
+		$user = getenv('DELIVER_TEST_USER') ?: 'admin';
+		$created = $this->occ('files_external:create /Cloud dav password::password -c host=localhost -c secure=false -c user=' . escapeshellarg($user)
+			. ' -c password=' . escapeshellarg(getenv('DELIVER_TEST_PASSWORD') ?: 'adminadmin123') . ' -c root=' . escapeshellarg("/remote.php/dav/files/$user/$folder"));
+		self::assertSame(1, preg_match('/id (\d+)/', $created, $m), $created);
+		$this->occ("files_external:applicable {$m[1]} --add-user " . escapeshellarg($this->uid));
+		self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/", null, ['Depth: 1'])['status']);
+		return (int)$m[1];
+	}
+
+	/** A directory that is gone, which Nextcloud notes as unavailable, and a server that takes the login no longer, which it does not */
+	#[TestWith(['local'])]
+	#[TestWith(['webdav'])]
+	public function testDeliverOpensWhileAStorageIsOutOfReach(string $kind): void {
+		$source = "deliver-test-{$this->uid}";
+		$cloud = null;
+		$folderProject = null;
+		try {
+			if ($kind === 'webdav') {
+				$this->admin->mkdir($source);
+				$this->admin->mkdir("$source/Mixes");
+				$this->admin->put("$source/track.mp3", 'not really audio');
+				$this->admin->put("$source/Mixes/first.mp3", 'not really audio');
+				$cloud = $this->mountCloud($source);
+				$password = escapeshellarg(getenv('DELIVER_TEST_PASSWORD') ?: 'adminadmin123');
+				[$mount, $out, $back] = ['Cloud', fn () => $this->occ("files_external:config $cloud password wrong"), fn () => $this->occ("files_external:config $cloud password $password")];
+			} else {
+				mkdir("{$this->dir}/Mixes");
+				file_put_contents("{$this->dir}/Mixes/first.mp3", 'not really audio');
+				[$mount, $out, $back] = ['Music', fn () => rename($this->dir, "{$this->dir}-offline"), fn () => rename("{$this->dir}-offline", $this->dir)];
+			}
+			$storageId = $cloud ?? $this->storageId;
+			$this->occ("files_external:option $storageId enable_sharing true");
+			$this->occ("files_external:option $storageId filesystem_check_changes 1");
+			foreach ([$mount, "$mount/Mixes"] as $path) {
+				self::assertSame(207, $this->member->davStatus('PROPFIND', "$path/"));
+			}
+			$folderProject = $this->member->ocs('POST', '/projects', ['folderId' => $this->member->fileId("$mount/Mixes")])['data']['id'];
+			// Besides the Folder Project, one of picked files
+			if ($kind === 'webdav') {
+				self::assertSame(201, $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('Cloud/track.mp3'), 'projectId' => $this->projectId, 'newAsset' => true])['status']);
+			}
+			$asked = ['/projects' => fn () => $this->member->ocs('GET', '/projects')];
+			foreach ([$folderProject, $this->projectId] as $id) {
+				$assets = $this->member->ocs('GET', "/projects/$id")['data']['assets'];
+				$versionId = max(array_map(static fn (array $asset) => $asset['versions'][0]['id'], $assets));
+				self::assertSame(201, $this->member->ocs('POST', "/versions/$versionId/comments", ['inFrame' => 1, 'body' => 'note'])['status']);
+				$link = $this->member->ocs('POST', "/projects/$id/links")['data'];
+				$reviewer = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
+				foreach (['', '/members', '/links', '/files', '/deleted-assets'] as $part) {
+					$asked["/projects/$id$part"] = fn () => $this->member->ocs('GET', "/projects/$id$part");
+				}
+				$asked["the page of link $id"] = fn () => $this->member->request('GET', "/index.php/apps/deliver/s/{$link['token']}");
+				$asked["the Assets of link $id"] = fn () => $reviewer->call('GET', '/api/assets');
+				$asked["/versions/$versionId"] = fn () => $this->member->ocs('GET', "/versions/$versionId");
+				$asked["/versions/$versionId/comments"] = fn () => $this->member->ocs('GET', "/versions/$versionId/comments");
+				$asked["the Comments of link $id"] = fn () => $reviewer->call('GET', "/api/versions/$versionId/comments");
+			}
+			$answers = static fn () => array_map(static fn (callable $ask) => $ask()['status'], $asked);
+			$whole = array_map(static fn () => 200, $asked);
+			self::assertSame($whole, $answers());
+
+			$out();
+			try {
+				foreach (['at once', 'once the hourly scan has looked'] as $when) {
+					foreach ($answers() as $what => $status) {
+						// A Version is out of reach with its file, everything else opens without it
+						self::assertContains($status, preg_match('#^/versions|Comments#', $what) === 1 ? [200, 404] : [200], "$what, $when");
+					}
+					self::assertContains($folderProject, array_column($this->member->ocs('GET', '/projects')['data'], 'id'), $when);
+					$this->scan();
+				}
+				self::assertTrue($this->folderAndIntake($folderProject)[1]);
+			} finally {
+				$back();
+			}
+			// Listing what is above it first sets its mount up again
+			foreach (['', "$mount/", "$mount/Mixes/"] as $path) {
+				self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/$path", null, ['Depth: 1'])['status']);
+			}
+			$versions = $this->member->ocs('GET', "/projects/$folderProject")['data']['assets'][0]['versions'];
+			self::assertSame(['ready', 1], [$versions[0]['state'], $versions[0]['comments']], 'back with its Comments');
+			self::assertSame($whole, $answers());
+		} finally {
+			if ($folderProject !== null) {
+				$this->member->deleteProject($folderProject);
+			}
+			if ($cloud !== null) {
+				$this->occ("files_external:delete -y $cloud");
+			}
+			if ($kind === 'webdav') {
+				$this->admin->delete($source);
+			}
 			array_map('unlink', glob("{$this->dir}/Mixes/*") ?: []);
 			@rmdir("{$this->dir}/Mixes");
 		}

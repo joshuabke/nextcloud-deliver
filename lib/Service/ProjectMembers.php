@@ -334,7 +334,7 @@ class ProjectMembers {
 			if ($project->getFolderId() === $node->getId() && $node instanceof Folder) {
 				$folderNode = $node;
 			}
-			foreach (array_keys($this->shares->getAccessList($node, true, true)['users'] ?? []) as $uid) {
+			foreach (array_keys((Access::reached(fn () => $this->shares->getAccessList($node, true, true)) ?? [])['users'] ?? []) as $uid) {
 				$users[(string)$uid] = true;
 			}
 			foreach ($this->mounts->getMountsForFileId($node->getId()) as $mount) {
@@ -375,7 +375,7 @@ class ProjectMembers {
 			}
 			$this->addGroups($groups, array_filter($shares, static fn (IShare $share) => $share->getShareType() === IShare::TYPE_GROUP));
 		}
-		foreach ($folder->getDirectoryListing() as $child) {
+		foreach (Access::listingOf($folder) as $child) {
 			if ($child instanceof Folder) {
 				$this->sharesBelow($owner, $child, $users, $groups);
 			}
@@ -394,7 +394,12 @@ class ProjectMembers {
 
 	private function parent(Node $node): ?Node {
 		try {
-			return $node->getParent();
+			// Its id is what a share asks for, which reads the folder
+			return Access::reached(static function () use ($node): Node {
+				$parent = $node->getParent();
+				$parent->getId();
+				return $parent;
+			});
 		} catch (NotFoundException) {
 			return null;
 		}

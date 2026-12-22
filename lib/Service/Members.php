@@ -72,7 +72,7 @@ class Members {
 		if ($node === null) {
 			return [];
 		}
-		$access = $this->shares->getAccessList($node, true, true);
+		$access = Access::reached(fn () => $this->shares->getAccessList($node, true, true)) ?? [];
 		$members = array_map('strval', array_keys($access['users'] ?? []));
 		$owner = $node->getOwner()?->getUID();
 		if ($owner !== null) {

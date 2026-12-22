@@ -574,7 +574,7 @@ class ProjectService {
 			throw new NotFoundException('Version not found');
 		}
 		$home = $this->root->getUserFolder($uid);
-		$file = $home->getFirstNodeById($version->getFileId());
+		$file = Access::nodeIn($home, $version->getFileId());
 		if ($file instanceof File) {
 			return [$version, $file, $this->access->grantOfFile($uid, $project, $file), null];
 		}
@@ -583,7 +583,7 @@ class ProjectService {
 			throw new NotFoundException('Version not found');
 		}
 		foreach ($this->versions->findByAsset($version->getAssetId()) as $sibling) {
-			$other = $home->getFirstNodeById($sibling->getFileId());
+			$other = Access::nodeIn($home, $sibling->getFileId());
 			if ($other instanceof File) {
 				return [$version, null, $this->access->grantOfFile($uid, $project, $other), $other];
 			}
@@ -896,7 +896,7 @@ class ProjectService {
 	/** A Member plays the original through their own WebDAV, which serves ranges */
 	public function versionPayload(Version $version, string $uid, ?Grant $grant = null): array {
 		$grant ??= $this->reachVersion($uid, $version->getId())[2];
-		$file = $this->root->getUserFolder($uid)->getFirstNodeById($version->getFileId());
+		$file = Access::nodeIn($this->root->getUserFolder($uid), $version->getFileId());
 		$file = $file instanceof File ? $file : null;
 		$media = $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => '__kind__']);
 		$bytes = $file === null ? 0 : (int)$file->getSize();
@@ -1711,7 +1711,7 @@ class ProjectService {
 
 	/** @return \Generator<File> */
 	private function mediaFiles(Folder $folder): \Generator {
-		foreach ($folder->getDirectoryListing() as $node) {
+		foreach (Access::listingOf($folder) as $node) {
 			if ($node instanceof Folder) {
 				if ($this->projects->findByFolderId($node->getId()) === null) {
 					yield from $this->mediaFiles($node);
@@ -1768,7 +1768,7 @@ class ProjectService {
 		$opens = [];
 		foreach ($versions as $version) {
 			if ($nodes) {
-				$file = $home->getFirstNodeById($version->getFileId());
+				$file = Access::nodeIn($home, $version->getFileId());
 				if ($file instanceof File) {
 					$files[$version->getId()] = $file;
 					$opens[$version->getId()] = true;
