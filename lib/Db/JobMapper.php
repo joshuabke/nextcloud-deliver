@@ -122,6 +122,28 @@ class JobMapper extends Mapper {
 			->executeStatement();
 	}
 
+	/** @return Job[] the jobs `occ deliver:worker` runs, tried at most $attempts times */
+	public function findRunningInWorkers(int $attempts): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('state', $qb->createNamedParameter(Job::STATE_RUNNING)))
+			->andWhere($qb->expr()->like('claimed_by', $qb->createNamedParameter('occ:%')))
+			->andWhere($qb->expr()->lte('attempts', $qb->createNamedParameter($attempts, IQueryBuilder::PARAM_INT)));
+		return $this->findEntities($qb);
+	}
+
+	/** Puts back a job whose worker died, unless another put it back first and it has been claimed since */
+	public function release(Job $job): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('state', $qb->createNamedParameter(Job::STATE_QUEUED))
+			->set('claimed_by', $qb->createNamedParameter(null))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($job->getId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('state', $qb->createNamedParameter(Job::STATE_RUNNING)))
+			->andWhere($qb->expr()->eq('claimed_by', $qb->createNamedParameter($job->getClaimedBy())))
+			->executeStatement();
+	}
+
 	/** Puts a claimed job back for whoever works the queue next; written directly, as the entity still holds the state from before its claim */
 	public function requeue(int $jobId): void {
 		$qb = $this->db->getQueryBuilder();

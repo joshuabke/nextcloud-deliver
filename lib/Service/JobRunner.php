@@ -20,6 +20,8 @@ class JobRunner {
 	private const STALE_AFTER = 2 * 3600;
 	/** A job a request claimed has lost its request after this long: the probe gives up after two minutes, a Waveform in a request after seconds */
 	private const REQUEST_STALE_AFTER = 5 * 60;
+	/** How many tries of a job releaseDead takes back: one that kills every worker would otherwise have them start over without end; it waits to go stale then */
+	private const RELEASES = 3;
 	/** Until when a running `occ deliver:worker` said it comes back to the queue */
 	private const WORKER_UNTIL = 'worker_until';
 	/** When cron's turn at the queue started, the last time and the time before, so a page can tell how often cron runs (#328) */
@@ -32,6 +34,15 @@ class JobRunner {
 		private IAppConfig $config,
 		private ITimeFactory $time,
 	) {
+	}
+
+	/** Puts back what workers on this machine were at when they died: after a crash or an update the queue goes on at once, not when the job goes stale */
+	public function releaseDead(): void {
+		foreach ($this->jobs->findRunningInWorkers(self::RELEASES) as $job) {
+			if (WorkerProcess::gone((string)$job->getClaimedBy())) {
+				$this->jobs->release($job);
+			}
+		}
 	}
 
 	/** @return bool whether a job ran; false when the queue is empty or the cap is reached */
@@ -109,7 +120,7 @@ class JobRunner {
 	 */
 	public function waitsFor(): array {
 		$now = $this->time->getTime();
-		// ponytail: a job whose worker died counts as running until STALE_AFTER requeues it, so for up to two hours no "cron seems not to run"; a job heartbeat would narrow that
+		// ponytail: a job whose worker died and did not start again counts as running until STALE_AFTER requeues it, so for up to two hours no "cron seems not to run"; a job heartbeat would narrow that
 		$running = $this->jobs->countRunningOnServer() > 0;
 		// ponytail: a worker inside one job beats no more, so after two minutes of a long one this says cron's wait; beat from the job's progress if that misleads
 		if ($this->config->getValueInt(Application::APP_ID, self::WORKER_UNTIL, lazy: true) >= $now) {
