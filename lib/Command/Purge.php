@@ -6,9 +6,11 @@ namespace OCA\Deliver\Command;
 
 use OCA\Deliver\AppInfo\Application;
 use OCA\Deliver\BackgroundJob\AskBrowserPass;
+use OCA\Deliver\BackgroundJob\FindOutdatedProxies;
 use OCA\Deliver\BackgroundJob\ProcessDerivedMedia;
 use OCA\Deliver\BackgroundJob\RemindDueDates;
 use OCA\Deliver\BackgroundJob\ScanProjects;
+use OCA\Deliver\BackgroundJob\SendDigests;
 use OCA\Deliver\Db\Tables;
 use OCA\Deliver\Db\VersionMapper;
 use OCA\Deliver\Service\FileLock;
@@ -36,7 +38,15 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
  * The files in review stay as they are; only Deliver's locks on them go.
  */
 class Purge extends Command {
-	private const JOBS = [ProcessDerivedMedia::class, ScanProjects::class, RemindDueDates::class, AskBrowserPass::class];
+	/** Every class in lib/BackgroundJob, with those only code adds (tests/Unit/PurgeJobsTest.php) */
+	private const JOBS = [
+		AskBrowserPass::class,
+		FindOutdatedProxies::class,
+		ProcessDerivedMedia::class,
+		RemindDueDates::class,
+		ScanProjects::class,
+		SendDigests::class,
+	];
 
 	/** Seconds the web server may go on taking Deliver for enabled: Nextcloud keeps the app config in its local cache for 3 */
 	private const WEB_SERVER_LAG = 4;
@@ -97,7 +107,7 @@ class Purge extends Command {
 		} catch (NotFoundException) {
 			// Nothing was ever stored
 		}
-		$output->writeln("Deleted $folders folder(s) of derived media, Captions and attachments");
+		$output->writeln("Deleted $folders folder(s) of derived media, Captions, attachments and Branding");
 
 		foreach (self::JOBS as $job) {
 			$this->jobList->remove($job);
