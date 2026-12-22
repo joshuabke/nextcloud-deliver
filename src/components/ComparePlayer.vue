@@ -233,8 +233,12 @@ function play() {
 	startBoth()
 }
 
+/** Counts the starts and stops: a play() that a later one of them interrupted has nothing left to stop */
+let turn = 0
+
 /** Both from the same Frame, at once, at the shuttle's speed */
 function startBoth() {
+	const mine = ++turn
 	for (const element of elements()) {
 		if (element) {
 			element.playbackRate = Math.abs(speed.value) || 1
@@ -246,12 +250,15 @@ function startBoth() {
 	}).catch((error) => {
 		// Safari may refuse a play() that is no longer in the gesture: then, for the rest of the page, the sides start within it (unmeasured)
 		late.refused ||= error?.name === 'NotAllowedError'
-		pause()
+		if (mine === turn) {
+			pause()
+		}
 	})
 }
 
 /** Both stop, and B lands exactly on A's Frame again; the shuttle's speed goes */
 function pause() {
+	turn++
 	stopReverse()
 	speed.value = 1
 	playing.value = false
