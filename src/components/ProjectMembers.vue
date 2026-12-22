@@ -8,7 +8,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { listProjectMembers, resetProjectMember, setProjectMember } from '../api.js'
 import { useBusy } from '../composables/busy.js'
-import { afterReset, approveLocked, clampSwitches, shareLocked } from '../lib/access.js'
+import { afterReset, approveLocked, clampSwitches, givable, shareLocked } from '../lib/access.js'
 import { t } from '../lib/l10n.js'
 import { useProjectsStore } from '../store/projects.js'
 
@@ -49,8 +49,8 @@ const shown = computed(() => {
 	const needle = search.value.trim().toLowerCase()
 	return needle === '' ? members.value : members.value.filter((each) => each.name.toLowerCase().includes(needle) || each.id.toLowerCase().includes(needle))
 })
-/** What I have myself bounds what I give */
-const mine = computed(() => props.project.access)
+/** What I have myself bounds what I give, but for Share where nobody owns the Project */
+const mine = computed(() => givable(props.project, members.value))
 
 /**
  *
@@ -81,6 +81,10 @@ function change(member, fields) {
 		try {
 			const saved = await setProjectMember(props.project.id, { type: member.type, principal: member.id, ...next })
 			members.value = members.value.map((each) => each.type === member.type && each.id === member.id ? saved : each)
+			// Mine too, by myself or a group of mine: the Project's Review Links come with it
+			if ('share' in fields) {
+				await store.fetchAccess(props.project.id)
+			}
 		} catch (e) {
 			// The row goes back to what the server has
 			await load()

@@ -50,6 +50,7 @@ class ReviewLink {
 		private IHasher $hasher,
 		private IURLGenerator $urls,
 		private ITimeFactory $time,
+		private Access $access,
 	) {
 	}
 
@@ -72,12 +73,13 @@ class ReviewLink {
 		return $this->link->getOwnerUid();
 	}
 
-	/** Live while not paused, through its expiry day, and while its Project is there, neither deleted nor archived (ADR 0015, 0024) */
+	/** Live while not paused, through its expiry day, and while its Project is there, neither deleted nor archived (ADR 0015, 0024) nor without anybody who could close it (ADR 0016) */
 	public function isLive(): bool {
 		$expires = $this->link->getExpireDate();
+		$project = $this->project();
 		return $this->link->getReview() === true
 			&& ($expires === null || $expires >= $this->time->getDateTime()->format('Y-m-d'))
-			&& ($this->link->getProjectId() === null || $this->project()?->isClosed() === false);
+			&& ($this->link->getProjectId() === null || ($project !== null && !$project->isClosed() && !$this->access->isOwnerless($project)));
 	}
 
 	public function passwordHash(): ?string {

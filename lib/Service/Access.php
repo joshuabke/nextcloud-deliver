@@ -26,8 +26,10 @@ use OCP\IUserManager;
  * entry or its default), and else what Files gives (read Comment, write Manage,
  * Approve for Manage only) or, for someone who got access after the Project's
  * newcomers setting was last changed, what the Project says. An Archived
- * Project is only read, by its owner too (ADR 0024). Which Assets they
- * see is not decided here: that follows the files (ADR 0009).
+ * Project is only read, by its owner too (ADR 0024), and one without an owner
+ * whose folder is gone or moved to somebody who may not have it is nobody's
+ * to manage or share. Which Assets they see is not decided here: that follows
+ * the files (ADR 0009).
  */
 class Access {
 	/** @var array<int, array<string, Grant>> what was set, by Project and MemberMapper::key(), for this request */
@@ -36,7 +38,7 @@ class Access {
 	private array $seen = [];
 	/** @var array<string, list<string>> */
 	private array $groups = [];
-	/** @var array<int, ?string> */
+	/** @var array<int, array{?string, bool}> who owns a Folder Project, and whether somebody who may not has its folder */
 	private array $owners = [];
 	/** @var array<string, bool> */
 	private array $reshares = [];
@@ -50,7 +52,7 @@ class Access {
 		private IGroupManager $groupManager,
 		private IUserManager $users,
 		private IRootFolder $root,
-		private GroupFolders $groupFolders,
+		private FileHome $home,
 		private VersionMapper $versions,
 	) {
 	}
@@ -65,6 +67,9 @@ class Access {
 			return new Grant($write ? Grant::MANAGE : Grant::COMMENT, true, $write);
 		}
 		$grant = $this->ownerOf($project) === $uid ? new Grant(Grant::MANAGE, true, true) : $this->standing($uid, $project, $write);
+		if ($this->isOwnerless($project)) {
+			$grant = $grant->withoutManage();
+		}
 		if ($this->archives && $project->isArchived()) {
 			return $grant->readOnly();
 		}
@@ -105,12 +110,17 @@ class Access {
 	public function keepsArchive(string $uid, Project $project): bool {
 		return $project->isArchived()
 			&& ($project->getArchivedBy() === $uid || (in_array($uid, $project->keepers(), true) && $this->managesByEntry($uid, $project)))
-			&& array_filter($this->versions->findByProject($project->getId()), static fn (Version $version) => $version->getState() === Version::STATE_READY) === [];
+			&& !$this->hasFiles($project);
+	}
+
+	/** Whether a file of the Project is there, not in the trash or gone */
+	public function hasFiles(Project $project): bool {
+		return array_filter($this->versions->findByProject($project->getId()), static fn (Version $version) => $version->getState() === Version::STATE_READY) !== [];
 	}
 
 	/** Whether an entry, their own or a group's, or owning it gives them Manage, whatever Files gives them and an archive aside */
 	public function managesByEntry(string $uid, Project $project): bool {
-		return $this->asInUse(fn () => $this->grant($uid, $project, false, static fn () => false))->manages();
+		return $this->ownerOf($project) === $uid || $this->standing($uid, $project, false)->manages();
 	}
 
 	/** What they may do in the Project as a whole: with Files' write access to its folder they manage it, else they comment */
@@ -152,9 +162,14 @@ class Access {
 		return $folder instanceof Folder ? $folder : null;
 	}
 
-	/** The node as its owner has it, not as a share of it and not in the trash */
+	/** The node as its owner has it, or a share or mount among a user's files, and not in a trash */
 	public static function isOwnersCopy(Node $node): bool {
-		return preg_match('#^/[^/]+/files(/|$)#', $node->getPath()) === 1;
+		return self::inFiles($node->getPath());
+	}
+
+	/** Whether a path, as from Nextcloud's root, is among someone's files */
+	public static function inFiles(string $path): bool {
+		return preg_match('#^/[^/]+/files(/|$)#', $path) === 1;
 	}
 
 	public static function canWrite(Node $node): bool {
@@ -176,7 +191,7 @@ class Access {
 	public function byDefault(Project $project, string $type, string $id, bool $write): Grant {
 		$seen = $this->seen($project);
 		$key = MemberMapper::key($type, $id);
-		return $this->startingWith(array_key_exists($key, $seen) ? $seen[$key] : $project->getNewcomers(), $write);
+		return $this->startingWith($project, array_key_exists($key, $seen) ? $seen[$key] : $project->getNewcomers(), $write);
 	}
 
 	/**
@@ -199,7 +214,7 @@ class Access {
 		foreach ($this->groupsOf($uid) as $gid) {
 			$key = MemberMapper::key(MemberMapper::GROUP, $gid);
 			$set = $set || isset($entries[$key]);
-			$grant = $entries[$key] ?? (array_key_exists($key, $seen) ? $this->startingWith($seen[$key], $write) : null);
+			$grant = $entries[$key] ?? (array_key_exists($key, $seen) ? $this->startingWith($project, $seen[$key], $write) : null);
 			if ($grant !== null) {
 				$merged = $merged?->merge($grant) ?? $grant;
 			}
@@ -211,7 +226,9 @@ class Access {
 		return $merged?->merge($default) ?? $default;
 	}
 
-	private function startingWith(?string $newcomers, bool $write): Grant {
+	private function startingWith(Project $project, ?string $newcomers, bool $write): Grant {
+		// Whoever has a folder that was not theirs to have shares it on with all of Files' permissions
+		$write = $write && !$this->isTaken($project);
 		return match ($newcomers) {
 			Grant::NONE, Grant::VIEW => new Grant($newcomers, false, false),
 			default => new Grant($write ? Grant::MANAGE : Grant::COMMENT, false, $write),
@@ -276,28 +293,124 @@ class Access {
 
 	/** Forget what was read, after the entries changed */
 	public function forget(Project $project): void {
-		unset($this->entries[$project->getId()], $this->seen[$project->getId()]);
+		unset($this->entries[$project->getId()], $this->seen[$project->getId()], $this->owners[$project->getId()]);
 	}
 
 	/**
 	 * Who owns the Project: the folder's owner for a Folder Project, whoever
-	 * made any other; nobody for a Folder Project in a group folder.
+	 * made any other; nobody for a Folder Project in a group folder or on an
+	 * external storage. The same for whoever asks (FileHome). With its folder
+	 * in the trash or deleted for good it stays whose it was, and also with
+	 * its folder moved by or to somebody who had less than Manage (FolderMoves).
 	 */
 	public function ownerOf(Project $project): ?string {
-		if (array_key_exists($project->getId(), $this->owners)) {
-			return $this->owners[$project->getId()];
+		return $this->ownership($project)[0];
+	}
+
+	/**
+	 * Whether nobody manages or shares the Project, and its Review Links are
+	 * closed: nobody owned its folder, which is gone for good or was moved to
+	 * somebody who may not have the Project, and nobody has it instead
+	 * (ADR 0016). While the folder is where nobody owns it, or in a trash
+	 * straight from there, its Members run the Project.
+	 */
+	public function isOwnerless(Project $project): bool {
+		[$owner, $moved] = $this->ownership($project);
+		return $owner === null && ($moved || $project->getFolderId() === null);
+	}
+
+	/** @return array{?string, bool} */
+	private function ownership(Project $project): array {
+		return $this->owners[$project->getId()] ??= $this->readOwnership($project);
+	}
+
+	/** @return array{?string, bool} */
+	private function readOwnership(Project $project): array {
+		$last = $project->getOwnerUid() === '' ? null : $project->getOwnerUid();
+		$folderId = $project->getFolderId();
+		if ($folderId === null) {
+			// Deleted for good while somebody had it who may not have the Project
+			return [$last, $last === null && $project->getTakenFrom() !== null];
 		}
-		$owner = $project->getOwnerUid() === '' ? null : $project->getOwnerUid();
-		if ($project->getFolderId() !== null) {
-			foreach (self::reached(fn () => $this->root->getById($project->getFolderId())) ?? [] as $node) {
-				if (!self::isOwnersCopy($node)) {
-					continue;
+		$taken = $project->getTakenFrom() !== null;
+		// Once taken, its owner has it again only with the folder among their files, not while that is in a trash or where nobody owns it
+		$holder = $this->home->ownerOf($folderId, $taken ? null : $last);
+		if ($holder === null) {
+			return [$taken ? $last : null, $taken];
+		}
+		if ($holder === $last) {
+			return [$last, false];
+		}
+		// What was set for them says it, also where it was passed on without a move (occ files:transfer-ownership)
+		$entry = $this->entries($project)[MemberMapper::key(MemberMapper::USER, $holder)] ?? null;
+		// Its owner's account is gone: whoever they or a Member with Manage gave the folder to has the Project
+		$given = $last === null && $holder === $project->getGivenTo();
+		$taken = $entry === null ? $taken && !$given : !$entry->manages();
+		return [$taken ? $last : $holder, $taken];
+	}
+
+	/** Whether its folder is with somebody who may not have the Project, so that writing it in Files gives nobody Manage */
+	public function isTaken(Project $project): bool {
+		return $this->ownership($project)[1];
+	}
+
+	/**
+	 * What somebody has in the Project by owning it, by what is set for them
+	 * or by Files, an archive and the want of an owner aside; None where they
+	 * reach nothing of it and nothing is set for them themselves.
+	 */
+	public function holds(string $uid, Project $project): Grant {
+		if ($this->ownerOf($project) === $uid) {
+			return new Grant(Grant::MANAGE, true, true);
+		}
+		$own = $this->entries($project)[MemberMapper::key(MemberMapper::USER, $uid)] ?? null;
+		if ($own !== null) {
+			return $own;
+		}
+		$folder = $project->getFolderId() === null ? null : $this->home->nodeFor($uid, $project->getFolderId());
+		if ($folder === null && array_filter($this->versions->findByProject($project->getId()), fn (Version $version) => $this->home->nodeFor($uid, $version->getFileId()) !== null) === []) {
+			return new Grant(Grant::NONE, false, false);
+		}
+		$grant = $this->standing($uid, $project, $folder !== null && self::canWrite($folder));
+		return $folder !== null && ($folder->getPermissions() & Constants::PERMISSION_SHARE) !== 0 ? $grant : $grant->withoutShare();
+	}
+
+	/**
+	 * Whose a Project without an owner becomes (isOwnerless()): the first set
+	 * of those with Manage by an entry of their own who still open one of its
+	 * files, else, with its folder deleted where it belonged and not after it
+	 * was moved away, whoever has all of them among their own files, unless
+	 * less than Manage was set for them. Nobody by having made, deleted or
+	 * archived it, by a share or by a file in their trash, and nobody while a
+	 * storage that does not answer may hide who comes first.
+	 *
+	 * @param list<int> $fileIds the files left in it, those of its Deleted Assets too
+	 */
+	public function heirOf(Project $project, array $fileIds): ?string {
+		foreach ($this->entries($project) as $key => $entry) {
+			[$type, $uid] = explode('/', $key, 2);
+			if ($type !== MemberMapper::USER || !$entry->manages() || !$this->isActive($uid)) {
+				continue;
+			}
+			foreach ($fileIds as $fileId) {
+				if ($this->home->nodeFor($uid, $fileId) !== null) {
+					return $uid;
 				}
-				$owner = $this->groupFolders->holds($node) ? null : ($node->getOwner()?->getUID() ?? $owner);
-				break;
+			}
+			if (array_filter($fileIds, $this->home->outOfReach(...)) !== []) {
+				return null;
 			}
 		}
-		return $this->owners[$project->getId()] = $owner;
+		if ($project->getFolderId() !== null || $this->isTaken($project)) {
+			return null;
+		}
+		$owners = array_values(array_unique(array_map(fn (int $fileId) => $this->home->ownerOf($fileId), $fileIds)));
+		$owner = count($owners) === 1 ? $owners[0] : null;
+		return $owner !== null && $this->isActive($owner) && $this->standing($owner, $project, true)->manages() ? $owner : null;
+	}
+
+	private function isActive(string $uid): bool {
+		return $this->users->get($uid)?->isEnabled() === true;
 	}
 
 	/** @return list<string> */

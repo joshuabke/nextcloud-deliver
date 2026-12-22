@@ -38,12 +38,20 @@ if ($argv[1] === 'write') {
 		$comment('open', ['annotation' => [['tool' => 'arrow', 'color' => '#ff0000', 'points' => [[0.1, 0.1], [0.5, 0.4]]]]]);
 		$call('PUT', "$path/approval", ['status' => $i === 0 ? 'changes' : 'approved']);
 	}
+	// A folder on an external storage is nobody's, so its Project loses its owner with the update to 0.26 (ADR 0016)
+	$nc->request('PROPFIND', '/remote.php/dav/files/admin/Storage/', null, ['Depth: 1']);
+	$project = $call('POST', '/projects', ['folderId' => $nc->fileId('Storage/Job')])['id'];
+	$call('POST', "/projects/$project/links");
 	exit(0);
 }
 
 $pick = static fn (array $row, array $keys): array => array_intersect_key($row, array_flip($keys));
 $shown = [];
 foreach ($call('GET', '/projects') as $project) {
+	if ($project['id'] === null) {
+		continue;
+	}
+	$shown[] = $pick($call('GET', "/projects/{$project['id']}"), ['id', 'name', 'access']) + ['links' => count($call('GET', "/projects/{$project['id']}/links")['links'])];
 	foreach ($versions($project['id']) as $version) {
 		$review = $call('GET', "/versions/{$version['id']}/comments");
 		$shown[] = $pick($version, ['id', 'number', 'name']) + [

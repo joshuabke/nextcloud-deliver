@@ -20,8 +20,9 @@ Its Proxies and Scrub Proxies are deleted 30 days after it was archived, so that
 
 ## Consequences
 
-- Once its files are gone, an Archived Project is seen by whoever reaches its folder, whoever made it, whoever archived it, and whoever reached it in Files as it was archived and has Manage by an entry of their own or their group's (noted then); a Member who saw it by one of its files alone no longer does. While any of its files is there, Files decides as for any Project, so access taken away in Files stays taken away, and an entry kept for someone who no longer reached it brings nothing back.
+- Once its files are gone, an Archived Project is seen by whoever reaches its folder, its owner (ADR 0016; not whoever made it any more, changed 2026-12-22), whoever archived it, and whoever reached it in Files as it was archived and has Manage by an entry of their own or their group's (noted then); a Member who saw it by one of its files alone no longer does. While any of its files is there, Files decides as for any Project, so access taken away in Files stays taken away, and an entry kept for someone who no longer reached it brings nothing back.
 - Files shows a locked file as locked by Deliver and no more, so the Deliver tab of its sidebar says why: the Version has Comments or Approvals, in an Archived Project or not.
 - Without ffmpeg the Proxies a browser made are gone after the 30 days, and a browser has to make them again (ADR 0019).
 - Exports take Manage, so a Project is unarchived first for one.
 - An Archived Project can be deleted; restored, it is archived as before. Deleted for good, all of it goes.
+- One whose folder nobody owned, as in a group folder, has no owner once that is gone, unless one is found among its files (ADR 0016, added 2026-12-22): it stays as a record, read by whom the first consequence names, and nobody can unarchive or delete it.

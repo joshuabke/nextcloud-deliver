@@ -163,6 +163,91 @@ class FilesInReviewTest extends TestCase {
 		self::assertSame('Deliver', $this->nc->lockedBy("{$this->root}/other.mp4"), 'and on locks what has Comments now');
 	}
 
+	/**
+	 * A Project without a folder that the owner made, with one file of theirs in it, shared on its own to the Member
+	 *
+	 * @return array{int, int} the Project and the file's Version
+	 */
+	private function looseProject(int $permissions): array {
+		$this->nc->put('loose.mp4', 'not really a video');
+		$projectId = $this->nc->ocs('POST', '/projects', ['name' => 'Loose cuts'])['data']['id'];
+		$asset = $this->nc->ocs('POST', '/assets', ['fileId' => $this->nc->fileId('loose.mp4'), 'projectId' => $projectId]);
+		self::assertSame(201, $asset['status'], json_encode($asset['data']));
+		$this->shareFile($this->nc, 'loose.mp4', $permissions);
+		return [$projectId, $asset['data']['versionId']];
+	}
+
+	private function shareFile(NextcloudClient $from, string $file, int $permissions, ?string $with = null): void {
+		$shared = $from->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
+			'path' => "/$file", 'shareType' => 0, 'shareWith' => $with ?? $this->user, 'permissions' => $permissions,
+		]);
+		self::assertSame(200, $shared['status'], json_encode($shared['data']));
+	}
+
+	public function testAReadersCommentLocksAFileSharedOnItsOwn(): void {
+		[$projectId, $versionId] = $this->looseProject(1);
+		$comment = $this->member->ocs('POST', "/versions/$versionId/comments", ['inFrame' => 1, 'body' => 'warmer please']);
+		self::assertSame(201, $comment['status'], json_encode($comment['data']));
+		self::assertSame('Deliver', $this->nc->lockedBy('loose.mp4'));
+		self::assertSame(423, $this->nc->davStatus('PUT', 'loose.mp4', 'another cut'));
+
+		self::assertSame(200, $this->member->ocs('DELETE', "/comments/{$comment['data']['id']}")['status']);
+		self::assertNull($this->nc->lockedBy('loose.mp4'), 'and taking it back frees the file');
+		$this->nc->deleteProject($projectId);
+	}
+
+	public function testAMemberWithManageSwitchesTheLocksOfFilesTheyOnlyReadOrCannotOpen(): void {
+		[$projectId, $versionId] = $this->looseProject(1);
+		$this->nc->put('unshared.mp4', 'not really a video');
+		$unshared = $this->nc->ocs('POST', '/assets', ['fileId' => $this->nc->fileId('unshared.mp4'), 'projectId' => $projectId])['data']['versionId'];
+		foreach ([$versionId, $unshared] as $id) {
+			self::assertSame(201, $this->nc->ocs('POST', "/versions/$id/comments", ['inFrame' => 1, 'body' => 'hm'])['status']);
+		}
+		$locked = fn () => [$this->nc->lockedBy('loose.mp4'), $this->nc->lockedBy('unshared.mp4')];
+		self::assertSame(['Deliver', 'Deliver'], $locked());
+		self::assertSame(200, $this->nc->ocs('PUT', "/projects/$projectId/members", ['type' => 'user', 'principal' => $this->user, 'level' => 'manage'])['status']);
+
+		self::assertSame(200, $this->member->ocs('PUT', "/projects/$projectId", ['lockFiles' => false])['status']);
+		self::assertSame([null, null], $locked());
+		self::assertSame(200, $this->member->ocs('PUT', "/projects/$projectId", ['lockFiles' => true])['status']);
+		self::assertSame(['Deliver', 'Deliver'], $locked());
+		$this->nc->deleteProject($projectId);
+	}
+
+	public function testADeletedProjectWhoseFilesAreInTheTrashIsForItsOwnerAndTheMemberWhoDeletedIt(): void {
+		[$projectId] = $this->looseProject(1);
+		self::assertSame(200, $this->nc->ocs('PUT', "/projects/$projectId/members", ['type' => 'user', 'principal' => $this->user, 'level' => 'manage'])['status']);
+		self::assertSame(200, $this->member->ocs('DELETE', "/projects/$projectId")['status']);
+		$this->nc->delete('loose.mp4');
+		self::assertSame(200, $this->member->ocs('POST', "/deleted-projects/$projectId/restore")['status'], 'taken back by who did it');
+
+		$this->nc->restoreFromTrash('loose.mp4');
+		foreach ($this->nc->ocsForm('GET', '/ocs/v2.php/apps/files_sharing/api/v1/shares?path=/loose.mp4')['data'] as $share) {
+			self::assertSame(200, $this->nc->ocsForm('DELETE', "/ocs/v2.php/apps/files_sharing/api/v1/shares/{$share['id']}")['status']);
+		}
+		self::assertSame(404, $this->member->ocs('GET', "/projects/$projectId")['status']);
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/$projectId", ['trashFiles' => true])['status']);
+		self::assertNotContains($projectId, array_column($this->member->ocs('GET', '/deleted-projects')['data']['projects'], 'id'), 'the trash gives nobody back what Files took from them');
+		self::assertSame(404, $this->member->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
+		self::assertSame(404, $this->member->ocs('DELETE', "/deleted-projects/$projectId")['status']);
+		self::assertSame(200, $this->nc->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
+	}
+
+	public function testAProjectRestoredByAMemberWhoCannotOpenEveryFileIsWhole(): void {
+		[$projectId] = $this->looseProject(1);
+		$this->nc->put('unshared.mp4', 'not really a video');
+		$unshared = $this->nc->ocs('POST', '/assets', ['fileId' => $this->nc->fileId('unshared.mp4'), 'projectId' => $projectId])['data']['versionId'];
+		self::assertSame(201, $this->nc->ocs('POST', "/versions/$unshared/comments", ['inFrame' => 1, 'body' => 'hm'])['status']);
+		self::assertSame(200, $this->nc->ocs('PUT', "/projects/$projectId/members", ['type' => 'user', 'principal' => $this->user, 'level' => 'manage'])['status']);
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/$projectId")['status']);
+
+		self::assertSame(200, $this->member->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
+		self::assertSame('Deliver', $this->nc->lockedBy('unshared.mp4'), 'the file they cannot open is there, and locked again');
+		self::assertSame(404, $this->member->ocs('GET', "/versions/$unshared/comments")['status'], 'and stays closed to them');
+		self::assertSame([], $this->subjects($this->nc), 'nobody is told it went Missing');
+		$this->nc->deleteProject($projectId);
+	}
+
 	public function testDeletingTheProjectReleasesTheLockAndRestoringSetsItAgain(): void {
 		$path = "{$this->root}/cut.mp4";
 		$this->comment();

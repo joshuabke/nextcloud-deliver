@@ -17,7 +17,8 @@ You never maintain a separate user list for a Project:
 
 - **Automatic membership:** Anyone with access to a file in Nextcloud Files is automatically a **Member** of its Project.
 - **Starting Access levels:** Read access in Files starts as **Comment**; write access in Files starts as **Manage**.
-- **Project owner:** The folder's owner (for a Folder Project) or the person who created the Project always keeps **Manage**, **Share**, and **Approve**. A Folder Project inside a Team folder (group folder) has no single owner.
+- **Project owner:** The folder's owner (for a Folder Project) or the person who created the Project always keeps **Manage**, **Share**, and **Approve**. If you turn a folder shared with you into a Project, it belongs to the folder's owner; you are a Member like any other, for as long as the folder is shared with you.
+- **Projects without an owner:** A Folder Project inside a Team folder (group folder) or on external storage has no owner. Any Member with **Manage** can switch on **Share** there, for themselves too, and the last Member with **Manage** cannot be lowered. If you made Review Links there before Deliver 0.26, you get **Share** after the update, as long as you still have **Manage**.
 
 ## Project Access levels
 
@@ -45,7 +46,7 @@ Members without **Manage** see no tabs, only **Mute notifications** and **Open i
 | **View** | — | Watch Versions and read Comments |
 | **Comment** | Read access | View, plus write Comments, Replies and Reactions |
 | **Manage** | Write access | Comment, plus stack/number Versions, resolve or delete any Comment, export markers, and change Project settings & Members |
-| **Share** *(switch)* | Project owner only | Create and manage Review Links and Reviewers (requires reshare permission in Files) |
+| **Share** *(switch)* | Project owner only (nobody in a Team folder or on external storage until a Member with **Manage** switches it on) | Create and manage Review Links and Reviewers (requires reshare permission in Files) |
 | **Approve** *(switch)* | Manage only | Approve Versions or request changes (available from Comment up) |
 
 ## Groups, overrides and newcomers

@@ -61,7 +61,8 @@ class ProjectMembers {
 
 	/**
 	 * Sets what a person or a group has in the Project, never above what the
-	 * Member setting it has themselves.
+	 * Member setting it has themselves, but for Share where nobody owns the
+	 * Project: there it starts with whoever manages it (ADR 0016).
 	 *
 	 * @return array<string, mixed> the row as it is now
 	 * @throws AccessDeniedException the owner, or a switch the Member does not have themselves
@@ -77,7 +78,7 @@ class ProjectMembers {
 		$row = $this->row($project, $type, $principal);
 		$mine = $this->access->grantFor($uid, $project);
 		// Never above their own: a switch they lack stays as it is for the other
-		if (($grant->share && !$mine->share && !$row['share']) || ($grant->approve && !$mine->approve && !$row['approve'])) {
+		if (($grant->share && !$mine->share && !$row['share'] && $this->access->ownerOf($project) !== null) || ($grant->approve && !$mine->approve && !$row['approve'])) {
 			throw new AccessDeniedException('A Member cannot give what they do not have themselves');
 		}
 		if ($grant->share && !$row['canShare']) {

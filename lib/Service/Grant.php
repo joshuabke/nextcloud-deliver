@@ -55,6 +55,11 @@ final class Grant {
 		return new self($this->level, false, $this->approve);
 	}
 
+	/** In a Project whose folder is gone and that nobody owns, nobody manages or shares (ADR 0016) */
+	public function withoutManage(): self {
+		return new self($this->manages() ? self::COMMENT : $this->level, false, $this->approve);
+	}
+
 	/** In an Archived Project, whoever sees it only reads it (ADR 0024) */
 	public function readOnly(): self {
 		return new self($this->sees() ? self::VIEW : self::NONE, false, false);

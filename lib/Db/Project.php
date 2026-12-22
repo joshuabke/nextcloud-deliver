@@ -13,6 +13,10 @@ use OCP\AppFramework\Db\Entity;
  * @method void setName(?string $name)
  * @method string getOwnerUid()
  * @method void setOwnerUid(string $ownerUid)
+ * @method ?int getTakenFrom()
+ * @method void setTakenFrom(?int $takenFrom)
+ * @method ?string getGivenTo()
+ * @method void setGivenTo(?string $givenTo)
  * @method ?bool getAutoIntake()
  * @method void setAutoIntake(bool $autoIntake)
  * @method ?bool getAllowOlder()
@@ -61,7 +65,12 @@ class Project extends Entity {
 	/** Set for a Folder Project only (ADR 0009) */
 	protected ?int $folderId = null;
 	protected ?string $name = null;
-	protected string $ownerUid = '';
+	/** Who owns it; of a Folder Project its folder's owner as last looked, who counts once the folder is in the trash or gone, as Access::ownerOf() reads it from Files until then. '' for nobody. Null only before it is set, so that '' reaches the INSERT */
+	protected ?string $ownerUid = null;
+	/** Where its folder lay (FileHome::placeOf()) before it was moved by or to somebody who had less than Manage: until it is back, the Project stays with ownerUid wherever the folder is (ADR 0016). Null for one that was not */
+	protected ?int $takenFrom = null;
+	/** Who has had its folder since a Member with Manage last moved it to them, while takenFrom is set: the Project's, once its owner's account is deleted (ADR 0016) */
+	protected ?string $givenTo = null;
 	/** Null and false mean the same thing; Entity setters skip values equal to the default */
 	protected ?bool $autoIntake = null;
 	protected ?bool $allowOlder = null;
@@ -103,6 +112,7 @@ class Project extends Entity {
 		$this->addType('brandLogoAt', 'integer');
 		$this->addType('brandTint', 'integer');
 		$this->addType('brandGrain', 'integer');
+		$this->addType('takenFrom', 'integer');
 		$this->addType('autoIntake', 'boolean');
 		$this->addType('allowOlder', 'boolean');
 		$this->addType('lockFiles', 'boolean');

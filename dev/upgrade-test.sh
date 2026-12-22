@@ -53,13 +53,18 @@ docker cp -q tests/Integration/NextcloudClient.php "$name-nextcloud:/tmp/"
 docker cp -q dev/upgrade-test.php "$name-nextcloud:/tmp/"
 
 app "$work/old/deliver"
-occ app:enable deliver
+occ app:enable deliver files_external
+docker exec -u www-data "$name-nextcloud" mkdir -p /tmp/storage/Job
+storage=$(occ files_external:create /Storage local null::null -c datadir=/tmp/storage | grep -o '[0-9]*$')
+occ files_external:option "$storage" enable_sharing true
 restart
 review write
 review show > "$work/before.json"
 app "$work/new"
 occ upgrade --no-interaction
 restart
+# What the update leaves to Cron
+occ background-job:worker --once 'OCA\Deliver\BackgroundJob\KeepLinkMakersSharing'
 review show > "$work/after.json"
 diff "$work/before.json" "$work/after.json"
-echo "Updated from $from, the review shows as before"
+echo "Updated from $from, the review and its Projects show as before"

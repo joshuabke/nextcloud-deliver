@@ -309,28 +309,19 @@ class StackService {
 	 * the file (stories 18 to 20). Deleting a folder from the trash fires no
 	 * event per file, so this is how those Versions go.
 	 *
-	 * A web request finds files only through the mounts of whoever asks, so a
-	 * file shared with them that its owner put in their own trash is not
-	 * found at all (#381): only the file cache, which knows every user's
-	 * files, tells that apart from a file deleted for good.
+	 * Looked at where its owner has it, whoever asks (FileHome): a file they
+	 * cannot open is not Missing for that, and one in its owner's trash is not
+	 * deleted for good (#381).
 	 */
 	public function check(Version $version): void {
-		$nodes = Access::reached(fn () => $this->root->getById($version->getFileId())) ?? [];
-		if ($nodes === []) {
-			if (!$this->home->exists($version->getFileId())) {
-				$this->fileGone($version, 'its file is gone from the file cache');
-			} else {
-				$this->markMissing($version, 'its file is in the file cache but out of reach, as in its owner\'s trash');
-			}
-			return;
+		$file = $this->home->node($version->getFileId());
+		if ($file instanceof File) {
+			$this->follow($version, $file);
+		} elseif ($this->home->exists($version->getFileId())) {
+			$this->markMissing($version, 'its file is in the file cache but out of everyone\'s reach, as in its owner\'s trash');
+		} else {
+			$this->fileGone($version, 'its file is gone from the file cache');
 		}
-		foreach ($nodes as $node) {
-			if ($node instanceof File && preg_match('#^/[^/]+/files/#', $node->getPath()) === 1) {
-				$this->follow($version, $node);
-				return;
-			}
-		}
-		$this->markMissing($version, 'its file lies outside the users\' files, in a trash');
 	}
 
 	/**

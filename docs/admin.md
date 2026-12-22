@@ -132,6 +132,8 @@ Files on Nextcloud External Storage (`files_external`) appear on Review Links on
 
 > [!NOTE]
 > Nextcloud caches external mounts per user for up to 5 minutes (`fs_mount_cache_duration`). Opening the user's root folder in Files refreshes mounts immediately.
+>
+> **Update to 0.26:** Projects on external storage no longer have an owner. Whoever made a Review Link in one and still has **Manage** gets **Share** from the next Cron run. If the storage does not answer then, Cron tries again every day for a month. It cannot do this for a storage whose login is only saved in the session; there a Member with **Manage** switches **Share** on in the Project settings to see or close the links.
 
 ## Live updates
 

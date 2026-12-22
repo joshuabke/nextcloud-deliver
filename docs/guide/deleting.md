@@ -28,7 +28,9 @@ The same two entries, with the same lines, act on all ticked Assets in the selec
 
 - **In the Files trash:** The Version becomes **Missing**, while its Comments stay intact. Restoring the file in Files brings the Version right back.
 - **Permanently deleted from Files:** Removes the Version and its Comments — **except** inside a Deleted Project, Archived Project, or Deleted Asset, where the Version stays **Missing** with its Comments preserved.
-- **Folder deleted permanently:** A Folder Project keeps its remaining Assets, turning into a regular Project without a folder or Auto Intake. An external storage that is only offline deletes nothing: until it is back, its Versions cannot be opened and show as **Missing** or not at all, and a Folder Project on it can be missing from the Project list. The Project keeps its folder, Auto Intake, Comments and Members.
+- **Folder deleted permanently:** A Folder Project keeps its remaining Assets, turning into a regular Project without a folder or Auto Intake. In a Team folder or on external storage it had no owner. Within the hour the first person who was given **Manage** in the Project's Members and still opens one of its files becomes the owner, or whoever owns all the files left in it. Until there is one, everyone who opens the files can still read and comment, but nobody has **Manage** or **Share** and its Review Links do not open. Only a Project with nothing left in it is deleted.
+- **Storage offline:** An external storage that is only offline deletes nothing: until it is back, its Versions cannot be opened and show as **Missing** or not at all, and a Folder Project on it can be missing from the Project list. The Project keeps its folder, Auto Intake, Comments and Members.
+- **Folder moved into someone else's files:** The Project goes with it if they have **Manage** in it. Otherwise it stays with its owner, or, from a Team folder or external storage, is without one as if the folder were deleted. Once the folder is moved back, everyone has the level they had before. If you move it without having **Manage** yourself, you and the person it goes to each keep your level, whatever Files allows.
 
 ## Deleted Projects
 
@@ -36,7 +38,7 @@ The same two entries, with the same lines, act on all ticked Assets in the selec
 
 1. Open the Project menu (or settings) and click **Delete Project**.
 2. Optional: turn on the switch to also move its Version files to the Files trash (off by default; unrelated folder files and files you may not delete stay untouched).
-3. To restore or purge early, open **Deleted Projects** at the bottom of the Project list (visible to Members with **Manage**, or to whoever deleted it if its folder is no longer reachable).
+3. To restore or purge early, open **Deleted Projects** at the bottom of the Project list (visible to its owner and to Members with **Manage** who still open its folder or one of its files; without a folder and with all files in the trash, to its owner and the Member with **Manage** who deleted it).
 
 ![Delete Project confirmation dialog](../screenshots/guide/delete-project-dialog.png "Delete Project confirmation dialog")
 
@@ -76,6 +78,6 @@ While a Project is archived:
 
 ## Deleted user accounts
 
-- **Folder Projects** created by that account transfer to the folder's owner.
+- **Folder Projects** created by that account transfer to the folder's owner. If the folder was moved to someone else before, that is the person a Member with **Manage** moved it to, unless they were set below **Manage** in the Project. In a Team folder or on external storage they stay with their Members.
 - **Other Projects** created by that account are deleted permanently right away.
 - **Comments, Approvals and Reactions** in other Projects remain, attributed to a Deleted user.
