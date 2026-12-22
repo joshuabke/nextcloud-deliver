@@ -23,6 +23,8 @@ class ExternalStorageTest extends TestCase {
 	private int $projectId;
 	/** Whether this test switched files_external on, to switch it off again for the rest of the run */
 	private bool $enabledApp = false;
+	/** @var list<string> */
+	private array $others = [];
 
 	protected function setUp(): void {
 		$this->admin = new NextcloudClient(
@@ -71,8 +73,8 @@ class ExternalStorageTest extends TestCase {
 		if (isset($this->storageId)) {
 			$this->occ("files_external:delete -y {$this->storageId}");
 		}
-		if (isset($this->uid)) {
-			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/{$this->uid}");
+		foreach (isset($this->uid) ? [$this->uid, ...$this->others] : [] as $uid) {
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$uid");
 		}
 		if ($this->enabledApp) {
 			$this->admin->ocsForm('DELETE', '/ocs/v2.php/cloud/apps/files_external');
@@ -137,9 +139,9 @@ class ExternalStorageTest extends TestCase {
 		self::assertSame([true], array_values(array_column(array_filter($project['data']['assets'], static fn (array $each) => $each['id'] !== $assetId), 'offLinks')), 'the Asset of the storage alone stays marked');
 	}
 
-	/** The hourly scan, in a process of its own as cron runs it */
+	/** The whole hourly scan, in a process of its own as cron runs it; whatever stops it fails the test */
 	private function scan(): void {
-		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectService::class)->scanAll();');
+		$this->inNextcloud('$job = \\OCP\\Server::get(\\OCA\\Deliver\\BackgroundJob\\ScanProjects::class); (new \\ReflectionMethod($job, "run"))->invoke($job, null);');
 	}
 
 	/** Runs PHP inside this Nextcloud and returns what it prints */
@@ -302,6 +304,163 @@ class ExternalStorageTest extends TestCase {
 			}
 			array_map('unlink', glob("{$this->dir}/Mixes/*") ?: []);
 			@rmdir("{$this->dir}/Mixes");
+		}
+	}
+
+	/** @return array{string, NextcloudClient} someone else, whom the storage is for as well */
+	private function another(int $storageId): array {
+		$uid = $this->uid . '-' . count($this->others);
+		$password = 'Member-' . bin2hex(random_bytes(8));
+		$made = $this->admin->ocsForm('POST', '/ocs/v2.php/cloud/users', ['userid' => $uid, 'password' => $password]);
+		self::assertSame(200, $made['status'], json_encode($made['data']));
+		$this->others[] = $uid;
+		$this->occ("files_external:applicable $storageId --add-user " . escapeshellarg($uid));
+		$client = $this->admin->withUser($uid, $password);
+		$this->comeBy($uid, $client);
+		return [$uid, $client];
+	}
+
+	/** Lists their files, so that Nextcloud sets up all their mounts and remembers which there are */
+	private function comeBy(string $uid, NextcloudClient $client): void {
+		self::assertSame(207, $client->request('PROPFIND', "/remote.php/dav/files/$uid/", null, ['Depth: 1'])['status']);
+	}
+
+	/** As Nextcloud notes a storage that did not answer: nobody's mounts have it until it is looked at again */
+	private function noteAvailable(int $fileId, bool $available): void {
+		$this->inNextcloud('$file = \\OCP\\Server::get(\\OCP\\Files\\Cache\\IFileAccess::class)->getByFileId(' . $fileId . ');'
+			. '$db = \\OCP\\Server::get(\\OCP\\IDBConnection::class)->getQueryBuilder();'
+			. '$db->update("storages")->set("available", $db->createNamedParameter(' . (int)$available . ', \\OCP\\DB\\QueryBuilder\\IQueryBuilder::PARAM_INT))->set("last_checked", $db->createNamedParameter(time()))'
+			. '->where($db->expr()->eq("numeric_id", $db->createNamedParameter($file->getStorageId())))->executeStatement();');
+	}
+
+	/**
+	 * An outage shows in three ways: a file is not found, as Nextcloud noted
+	 * the storage as unavailable; asking for it fails; or it is found, from
+	 * what Nextcloud knows, and only reading the folder above it fails.
+	 */
+	#[TestWith(['noted'])]
+	#[TestWith(['gone'])]
+	#[TestWith(['refused'])]
+	public function testNobodyLosesTheirPlaceInAProjectOverAnOutage(string $kind): void {
+		$source = "deliver-test-{$this->uid}";
+		$cloud = null;
+		$other = null;
+		$password = escapeshellarg(getenv('DELIVER_TEST_PASSWORD') ?: 'adminadmin123');
+		try {
+			// A file in a folder of the storage, not at its top
+			if ($kind === 'refused') {
+				$this->admin->mkdir($source);
+				$this->admin->mkdir("$source/Mixes");
+				$this->admin->put("$source/Mixes/first.mp3", 'not really audio');
+				$cloud = $this->mountCloud($source);
+			} else {
+				mkdir("{$this->dir}/Mixes");
+				file_put_contents("{$this->dir}/Mixes/first.mp3", 'not really audio');
+			}
+			$mount = $kind === 'refused' ? 'Cloud' : 'Music';
+			$this->occ('files_external:option ' . ($cloud ?? $this->storageId) . ' filesystem_check_changes 1');
+			foreach (["$mount/", "$mount/Mixes/"] as $path) {
+				self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/$path", null, ['Depth: 1'])['status']);
+			}
+			$fileId = $this->member->fileId("$mount/Mixes/first.mp3");
+			[$out, $back] = match ($kind) {
+				'noted' => [fn () => $this->noteAvailable($fileId, false), fn () => $this->noteAvailable($fileId, true)],
+				'gone' => [fn () => rename($this->dir, "{$this->dir}-offline"), fn () => rename("{$this->dir}-offline", $this->dir)],
+				'refused' => [fn () => $this->occ("files_external:config $cloud password wrong"), fn () => $this->occ("files_external:config $cloud password $password")],
+			};
+			[$cara, $asCara] = $this->another($cloud ?? $this->storageId);
+			[$dana, $asDana] = $this->another($cloud ?? $this->storageId);
+
+			// One file at home, which Cara does not reach, and one on the storage, which she does
+			$project = $this->member->ocs('POST', '/projects', ['name' => 'Both'])['data']['id'];
+			$this->member->put('home.mp3', 'not really audio');
+			foreach (['home.mp3', "$mount/Mixes/first.mp3"] as $path) {
+				self::assertSame(201, $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId($path), 'projectId' => $project, 'newAsset' => true])['status']);
+			}
+			// Looked at after it: a Project that Dana lost, whom the same scan forgets
+			$other = $this->member->ocs('POST', '/projects', ['name' => 'Home alone'])['data']['id'];
+			$this->member->put('other.mp3', 'not really audio');
+			self::assertSame(201, $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('other.mp3'), 'projectId' => $other, 'newAsset' => true])['status']);
+			$share = fn () => $this->member->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => '/other.mp3', 'shareType' => 0, 'shareWith' => $dana, 'permissions' => 1])['data'];
+			$shared = $share();
+			$level = static fn (NextcloudClient $client, int $id) => $client->ocs('GET', "/projects/$id")['data']['access']['level'] ?? null;
+			foreach ([$project, $other] as $id) {
+				self::assertSame(200, $this->member->ocs('PUT', "/projects/$id", ['newcomers' => 'none'])['status']);
+			}
+			$caras = $level($asCara, $project);
+			self::assertContains($caras, ['comment', 'manage'], 'there before the setting changed');
+			self::assertSame('comment', $level($asDana, $other));
+			self::assertSame(200, $this->member->ocsForm('DELETE', "/ocs/v2.php/apps/files_sharing/api/v1/shares/{$shared['id']}")['status']);
+
+			$out();
+			try {
+				$this->scan();
+				$this->comeBy($cara, $asCara);
+				$members = $this->member->ocs('GET', "/projects/$project/members");
+				self::assertSame(200, $members['status'], json_encode($members['data']));
+				// Who reaches the file on the storage cannot be told now, so nobody becomes a newcomer by it
+				$changed = $this->member->ocs('PUT', "/projects/$project", ['newcomers' => 'view', 'timecodeMode' => 'frames']);
+				self::assertSame(409, $changed['status'], json_encode($changed['data']));
+				$now = $this->member->ocs('GET', "/projects/$project")['data'];
+				self::assertSame(['none', 'smpte'], [$now['newcomers'], $now['timecodeMode']], 'all of it or nothing');
+				$this->scan();
+			} finally {
+				$back();
+			}
+			// Before Cara comes by again, whose mounts Nextcloud remembers without the storage
+			$this->scan();
+			$this->comeBy($cara, $asCara);
+			self::assertSame($caras, $level($asCara, $project), 'in the Project as before');
+			self::assertSame(200, $this->member->ocs('PUT', "/projects/$project", ['newcomers' => 'view'])['status']);
+
+			$share();
+			self::assertNull($level($asDana, $other), 'the scan went on to the other Projects: a newcomer now, under None');
+		} finally {
+			foreach (array_filter([$project ?? null, $other]) as $id) {
+				$this->member->deleteProject($id);
+			}
+			if ($cloud !== null) {
+				$this->occ("files_external:delete -y $cloud");
+				$this->admin->delete($source);
+			}
+			array_map('unlink', glob("{$this->dir}/Mixes/*") ?: []);
+			@rmdir("{$this->dir}/Mixes");
+		}
+	}
+
+	public function testAFolderProjectOutlastsWhoMadeItAndAnAssetStaysRemovedOverAnOutage(): void {
+		$this->occ("files_external:option {$this->storageId} filesystem_check_changes 1");
+		foreach (['Mixes', 'Stems'] as $folder) {
+			mkdir("{$this->dir}/$folder");
+			file_put_contents("{$this->dir}/$folder/first.mp3", 'not really audio');
+		}
+		[$gone, $asGone] = $this->another($this->storageId);
+		$list = fn (string $path) => self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/$path", null, ['Depth: 1'])['status']);
+		array_map($list, ['Music/', 'Music/Mixes/', 'Music/Stems/']);
+		$made = $asGone->ocs('POST', '/projects', ['folderId' => $asGone->fileId('Music/Mixes')])['data']['id'];
+		$own = $this->member->ocs('POST', '/projects', ['folderId' => $stems = $this->member->fileId('Music/Stems')])['data']['id'];
+		try {
+			$asset = $this->member->ocs('GET', "/projects/$own")['data']['assets'][0]['id'];
+			$this->noteAvailable($stems, false);
+			try {
+				self::assertSame(200, $this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$gone")['status']);
+				$this->scan();
+				self::assertSame(200, $this->member->ocs('DELETE', "/assets/$asset")['status']);
+			} finally {
+				$this->noteAvailable($stems, true);
+			}
+			array_map($list, ['', 'Music/', 'Music/Mixes/', 'Music/Stems/']);
+			$this->scan();
+			self::assertSame(['first'], array_column($this->member->ocs('GET', "/projects/$made")['data']['assets'], 'name'), 'nobody deleted its folder');
+			self::assertSame([], $this->member->ocs('GET', "/projects/$own")['data']['assets'], 'removed, Auto Intake leaves it out (story 132)');
+		} finally {
+			foreach ([$made, $own] as $id) {
+				$this->member->deleteProject($id);
+			}
+			foreach (['Mixes', 'Stems'] as $folder) {
+				unlink("{$this->dir}/$folder/first.mp3");
+				rmdir("{$this->dir}/$folder");
+			}
 		}
 	}
 }
