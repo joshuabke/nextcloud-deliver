@@ -774,6 +774,10 @@ test.describe('Review view', () => {
 						return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
 					})).toBe(true)
 				}
+				// They go with the field left, and come back with it: under the list the panel would cut them off
+				await field.blur()
+				await expect(option).toHaveCount(0)
+				await field.click()
 				await option.click()
 				await expect(field).toHaveValue(`look @${MATE} `)
 			} finally {

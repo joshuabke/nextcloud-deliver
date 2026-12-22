@@ -235,11 +235,12 @@ function startWriting() {
 	}
 }
 
-/** Leaving the field ends it, but only once a tap on Send or Attach has landed */
+/** Leaving the field ends it, and closes the Members suggested, but only once a tap on Send or Attach has landed */
 function stopWriting() {
 	setTimeout(() => {
 		if (!form.value?.contains(document.activeElement)) {
 			sheet.writing.value = false
+			typedMention.value = null
 		}
 	}, 150)
 }
