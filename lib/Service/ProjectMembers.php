@@ -267,6 +267,8 @@ class ProjectMembers {
 		$rows = [];
 		$via = [];
 		foreach ($groupPerms as $gid => $permissions) {
+			// PHP makes an int of a group id of digits alone as an array key
+			$gid = (string)$gid;
 			$group = $this->groups->get($gid);
 			if ($group === null) {
 				continue;
