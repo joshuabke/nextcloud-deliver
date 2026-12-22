@@ -8122,6 +8122,34 @@ test.describe('Comparing sound', () => {
 		await page.keyboard.press('k')
 	})
 
+	test('J right after L or Play walks back in Compare, before the browser has started the sides', async () => {
+		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
+		const videos = page.locator('.deliver-compare video')
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		await page.locator('.deliver-layout__bar h2').click()
+		const times = () => videos.evaluateAll((all) => all.map((video) => video.currentTime))
+		const paused = () => videos.evaluateAll((all) => all.map((video) => video.paused))
+		// The first Play waits for the AudioContext; from the second on, the sides start at once
+		await page.keyboard.press('Space')
+		await expect.poll(async () => (await times())[0]).toBeGreaterThan(0)
+		await page.keyboard.press('Space')
+		await expect.poll(paused).toEqual([true, true])
+		const bar = await page.locator('.deliver-compare__timeline').boundingBox()
+		for (const start of ['l', ' ']) {
+			await page.mouse.click(bar.x + bar.width * 0.5, bar.y + bar.height / 2)
+			await expect.poll(async () => (await times())[0]).toBeCloseTo(10, 0)
+			// Both keys in one task, so play() is still pending when J stops the sides
+			await page.evaluate((key) => {
+				for (const each of [key, 'j']) {
+					document.body.dispatchEvent(new KeyboardEvent('keydown', { key: each, bubbles: true, cancelable: true }))
+				}
+			}, start)
+			await expect.poll(async () => (await times())[0]).toBeLessThan(9)
+			expect(await paused()).toEqual([true, true])
+			await page.keyboard.press('k')
+		}
+	})
+
 	test('a looped Range alternating A and B plays A, then B, then A, switching at each wrap', async () => {
 		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
 		const videos = page.locator('.deliver-compare video')
