@@ -37,7 +37,7 @@ const items = computed(() => props.versions.map((each) => ({
 
 <template>
 	<div class="deliver-version-picker">
-		<span v-if="label && !isMobile" class="deliver-version-picker__label">{{ label }}</span>
+		<span v-if="label && !isMobile" class="deliver-version-picker__label deliver-layout__label">{{ label }}</span>
 		<span v-if="versions.length < 2" class="deliver-version-picker__pill">v{{ number }}</span>
 		<template v-else-if="isMobile">
 			<NcButton
