@@ -11,24 +11,25 @@
  *
  * @param {number} atOnce - how many run side by side, below six so that the page keeps connections of its own
  * @param {number} patience - milliseconds one may take
- * @return {{add: (key: string, check: (signal: AbortSignal) => Promise<object>) => Promise<?object>, first: (key: string) => void}}
- *   add() gives what the check found, null when it failed or was given up; first() has a waiting one start next
+ * @return {{add: (key: string, check: (signal: AbortSignal) => Promise<object>) => Promise<?object>, first: (keys: string[]) => void, stop: () => void}}
+ *   add() gives what the check found, null when it failed or was given up; first() has those of them that wait start
+ *   before all others; stop() gives up all, running or waiting
  */
 export function checkQueue(atOnce, patience) {
-	const waiting = []
-	let running = 0
+	let waiting = []
+	const running = new Set()
 	/** Starts the next one waiting, if there is room for it */
 	async function next() {
-		if (running === atOnce || waiting.length === 0) {
+		if (running.size === atOnce || waiting.length === 0) {
 			return
 		}
 		const { check, done } = waiting.shift()
-		running++
 		const given = new AbortController()
+		running.add(given)
 		const timer = setTimeout(() => given.abort(), patience)
 		const found = await check(given.signal).catch(() => null)
 		clearTimeout(timer)
-		running--
+		running.delete(given)
 		done(found)
 		next()
 	}
@@ -37,11 +38,14 @@ export function checkQueue(atOnce, patience) {
 			waiting.push({ key, check, done: resolve })
 			next()
 		}),
-		first: (key) => {
-			const index = waiting.findIndex((each) => each.key === key)
-			if (index > 0) {
-				waiting.unshift(...waiting.splice(index, 1))
-			}
+		first: (keys) => {
+			const wanted = new Set(keys)
+			waiting = [...waiting.filter(({ key }) => wanted.has(key)), ...waiting.filter(({ key }) => !wanted.has(key))]
+		},
+		stop: () => {
+			waiting.forEach(({ done }) => done(null))
+			waiting = []
+			running.forEach((given) => given.abort())
 		},
 	}
 }
