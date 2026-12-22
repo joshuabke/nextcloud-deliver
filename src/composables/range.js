@@ -7,10 +7,10 @@ export const LEAST_LOOP = 0.1
  * The Range a player marks with I and O (story 107) and its loop, for the
  * Review view's player and for Compare alike.
  *
- * @param {import('vue').Ref<number>} frame - the Frame the player stands on
+ * @param {() => number} frameNow - the Frame the player shows at this moment
  * @return {object} the Range's state and what changes it
  */
-export function useRange(frame) {
+export function useRange(frameNow) {
 	const inPoint = ref(null)
 	const outPoint = ref(null)
 	const loop = ref(false)
@@ -20,16 +20,17 @@ export function useRange(frame) {
 
 	/** I, or the Range button: the Range starts here */
 	function markIn() {
-		inPoint.value = frame.value
-		if (outPoint.value !== null && outPoint.value < frame.value) {
+		inPoint.value = frameNow()
+		if (outPoint.value !== null && outPoint.value < inPoint.value) {
 			outPoint.value = null
 		}
 	}
 
 	/** O, or the Range button again: the Range ends here */
 	function markOut() {
-		outPoint.value = Math.max(frame.value, inPoint.value ?? 0)
-		inPoint.value ??= frame.value
+		const at = frameNow()
+		outPoint.value = Math.max(at, inPoint.value ?? 0)
+		inPoint.value ??= at
 	}
 
 	/** Escape, or the Range's ✕ */
@@ -40,7 +41,7 @@ export function useRange(frame) {
 	}
 
 	/**
-	 * @param {number} at - the Frame playing now
+	 * @param {number} at - the Frame playing now, Infinity once the element has played out
 	 * @param {number} perSecond - Frames a second
 	 * @return {number|null} where a looped Range goes back to once played past its out Frame; null to play on, as past one too short to loop
 	 */

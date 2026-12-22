@@ -104,6 +104,8 @@ class ProjectService {
 				'activity' => $this->activity($project, $stacks, $uid),
 				// For whoever may restore them, under the Project's menu (story 202)
 				'deletedAssets' => $listed['manages'] ? $deleted[$project->getId()] ?? 0 : 0,
+				// Its Managers left them; its menu asks again (ADR 0020)
+				'keptOutdated' => $listed['manages'] && $project->getKeepOutdated() && array_filter(array_merge(...array_values($stacks[0])), static fn (Version $version) => $version->getProxyOutdated() || $version->getScrubOutdated()) !== [],
 			];
 		}
 		$none = $this->visibleStacks(null, $uid, $home, false);
@@ -325,6 +327,7 @@ class ProjectService {
 		?string $timecodeMode = null,
 		?string $name = null,
 		?bool $lockFiles = null,
+		?bool $keepOutdated = null,
 		array $look = [],
 	): array {
 		[$project, $folder] = $this->editable($uid, $id);
@@ -353,6 +356,9 @@ class ProjectService {
 		}
 		if ($lockFiles !== null) {
 			$project->setLockFiles($lockFiles);
+		}
+		if ($keepOutdated !== null) {
+			$project->setKeepOutdated($keepOutdated);
 		}
 		if ($fpsNum !== null) {
 			$project->setFpsNum($fpsNum);
@@ -705,6 +711,32 @@ class ProjectService {
 		return $this->versionPayload($this->versions->find($versionId) ?? $version, $uid);
 	}
 
+	/**
+	 * Has ffmpeg make the Outdated Proxies of a Project anew, or takes that back
+	 * (ADR 0020): of every Version whose file is there and that this Member
+	 * manages, as each is made or handed in alone
+	 *
+	 * @throws ProjectConflictException the server has no ffmpeg: a browser makes them
+	 */
+	public function remakeOutdated(string $uid, int $id, bool $remake): array {
+		[$project] = $this->editable($uid, $id);
+		foreach ($this->versions->findByProject($project->getId()) as $version) {
+			if (!$version->getProxyOutdated() && !$version->getScrubOutdated()) {
+				continue;
+			}
+			try {
+				[$version, $file, $grant] = $this->reachVersion($uid, $version->getId());
+			} catch (NotFoundException) {
+				continue;
+			}
+			if (!$file instanceof File || !$grant->manages()) {
+				continue;
+			}
+			$remake ? $this->media->remake($version, (int)$file->getSize()) : $this->media->stopRemaking($version);
+		}
+		return [];
+	}
+
 	/** How far the uploading browser has got with a Proxy, where the server has no ffmpeg (ADR 0019) */
 	public function proxyProgress(string $uid, int $versionId, int $percent): array {
 		$version = $this->writableVersion($uid, $versionId);
@@ -916,7 +948,22 @@ class ProjectService {
 				'createdAt' => $version->getCreatedAt(),
 				// Read again before a browser makes what the Version lacks, its Proxy too (ADR 0019), as another may have meanwhile (#168)
 				'derivedFromBrowser' => $file === null ? [] : $this->media->fromBrowser($version, $bytes),
+				'outdated' => $file === null ? [] : $this->media->outdated($version, $bytes),
+				'playUrl' => $this->playUrl($version, $file === null ? null : $this->davUrl($uid, $file)),
 			];
+	}
+
+	/**
+	 * The lightest file there is, which the browser reads to make what is
+	 * missing (#168); never an Outdated Proxy, nor one nobody has looked at
+	 * yet, as its pictures would be passed on and count as right (ADR 0020)
+	 *
+	 * @param ?string $original where the Version's file is served, null while Missing
+	 */
+	private function playUrl(Version $version, ?string $original): ?string {
+		return $version->getProxyState() === DerivedMedia::STATE_READY && $version->getProxyOutdated() === false
+			? $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => 'proxy'])
+			: $original;
 	}
 
 	/** Who delivered the Version, for Members only; null when nobody's request did */
@@ -1053,20 +1100,35 @@ class ProjectService {
 	 * review data, out of sight but under Deleted Assets of its Project,
 	 * rather than staying behind as Missing (stories 141 and 202, ADR 0025).
 	 *
-	 * @throws AccessDeniedException a file of it this user may not delete
+	 * @throws AccessDeniedException a file of it would not go to the trash
+	 * @throws InvalidRequestException its files are to go to a trash there is none of
 	 */
 	public function deleteAsset(string $uid, int $assetId): void {
 		$asset = $this->assets->find($assetId) ?? throw new NotFoundException('Asset not found');
 		$this->writableAsset($uid, $asset);
 		$home = $this->root->getUserFolder($uid);
-		$doomed = [];
+		$doomed = $kept = [];
+		$unseen = 0;
 		// Every file is checked before anything goes, so a refusal leaves the Asset whole
 		foreach ($this->versions->findByAsset($assetId) as $version) {
-			$file = $version->getState() === Version::STATE_MISSING ? null : $home->getFirstNodeById($version->getFileId());
-			if ($version->getState() !== Version::STATE_MISSING && ($file === null || !$file->isDeletable())) {
-				throw new AccessDeniedException('You may not delete every file of this Asset');
+			$file = null;
+			if ($version->getState() !== Version::STATE_MISSING) {
+				$this->assertTrash($uid, true);
+				$file = $home->getFirstNodeById($version->getFileId());
+				if (!$file instanceof File) {
+					// Named only to whoever can open it (ADR 0009)
+					$unseen++;
+				} elseif (!$this->files->goesToTrash($file, $uid)) {
+					$kept[] = $file->getName();
+				}
 			}
 			$doomed[] = [$version, $file];
+		}
+		if ($unseen > 0) {
+			$kept[] = $this->l->n('%n file you cannot open', '%n files you cannot open', $unseen);
+		}
+		if ($kept !== []) {
+			throw new AccessDeniedException($this->l->t('Nothing was deleted, as these files cannot go to the trash: %s. You may not delete them, someone else has locked them, or they are too large for the trash. "Remove" takes the Asset out of Deliver with its Comments and keeps the files.', [implode(', ', $kept)]));
 		}
 		// Deleted first, so that the trash tells nobody of each file and finds nothing to lock or make
 		$asset->setDeletedAt($this->time->getTime());
@@ -1083,11 +1145,12 @@ class ProjectService {
 			// Released first, so that no lock stays behind on the file in the trash
 			$this->fileLock->release($version);
 			try {
-				$file->delete();
+				$this->files->toTrash($file);
 			} catch (\Throwable $e) {
+				$this->logger->warning('Deliver could not send a file of Asset ' . $assetId . ' to the trash', ['exception' => $e]);
 				// One that cannot go after all takes back what went before it
 				$this->bringBack($uid, $asset);
-				throw $e;
+				throw new AccessDeniedException($this->l->t('Files did not move %s to the trash, so the Asset was not deleted.', [$file->getName()]), previous: $e);
 			}
 		}
 	}
@@ -1302,7 +1365,7 @@ class ProjectService {
 	/** @throws InvalidRequestException files are to go to the trash and Files has none, so they would be gone for good */
 	private function assertTrash(string $uid, bool $trashFiles): void {
 		if ($trashFiles && !$this->files->trashAvailable($uid)) {
-			throw new InvalidRequestException('There is no trash in Files to send the files to');
+			throw new InvalidRequestException($this->l->t('There is no trash in Files to send the files to.'));
 		}
 	}
 
@@ -1820,6 +1883,7 @@ class ProjectService {
 		$approvalCounts = $this->approvals->countByVersions($versionIds);
 		$unseen = $this->comments->countUnseenByVersions($versionIds, $uid);
 		$latestComments = $this->comments->latestByVersions($versionIds);
+		$remaking = $this->media->remaking(array_merge(...array_values($versionsByAsset)));
 		$result = [];
 		foreach ($this->assets->findByIds(array_keys($versionsByAsset)) as $asset) {
 			$stack = $versionsByAsset[$asset->getId()];
@@ -1833,6 +1897,7 @@ class ProjectService {
 					$path = $this->pathOf($file, $folder, $home);
 				}
 				$bytes = $file === null ? 0 : (int)$file->getSize();
+				$anew = $remaking[$version->getId()] ?? null;
 				$versions[] = [
 					'id' => $version->getId(),
 					'number' => $version->getNumber(),
@@ -1851,10 +1916,7 @@ class ProjectService {
 					'comments' => $commentCounts[$version->getId()] ?? 0,
 					'unseen' => $unseen[$version->getId()] ?? 0,
 					'approvals' => $approvalCounts[$version->getId()],
-					// The lightest file there is, which the browser reads to make what is missing (#168)
-					'playUrl' => $version->getProxyState() === DerivedMedia::STATE_READY
-						? $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => 'proxy'])
-						: ($file === null ? null : $this->davUrl($uid, $file)),
+					'playUrl' => $this->playUrl($version, $file === null ? null : $this->davUrl($uid, $file)),
 					// Once ready, the card scrubs through it, and takes from it the still Nextcloud does not render (#169)
 					'scrubUrl' => $version->getScrubState() === DerivedMedia::STATE_READY
 						? $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => 'scrub'])
@@ -1865,7 +1927,7 @@ class ProjectService {
 					'processing' => array_intersect(
 						[$version->getProxyState(), $version->getThumbsState(), $version->getWaveformState()],
 						[DerivedMedia::STATE_QUEUED, DerivedMedia::STATE_RUNNING],
-					) === [] && !$this->unread($version) ? null : [
+					) === [] && !$this->unread($version) ? $anew : [
 						'progress' => $this->progress($version),
 						'running' => in_array(DerivedMedia::STATE_RUNNING, [$version->getProxyState(), $version->getThumbsState(), $version->getWaveformState()], true),
 					],
@@ -1882,6 +1944,9 @@ class ProjectService {
 					// A Member with Manage may hand in a Proxy where it gets one, and remove one handed in (ADR 0020)
 					'takesProxy' => $file !== null && $this->media->takesProxy($version, $bytes),
 					'proxyHandedIn' => (bool)$version->getProxyHandedIn(),
+					// What an earlier Deliver made in a browser and may show the next picture (ADR 0020), and whether ffmpeg makes it anew right now
+					'outdated' => $file === null ? [] : $this->media->outdated($version, $bytes),
+					'remaking' => $anew !== null,
 				];
 			}
 			$newestFile = $files[$newestByAsset[$asset->getId()]->getId()] ?? null;
@@ -2007,6 +2072,8 @@ class ProjectService {
 			'autoIntake' => (bool)$project->getAutoIntake(),
 			'allowOlder' => (bool)$project->getAllowOlder(),
 			'lockFiles' => $project->locksFiles(),
+			// Whether its Outdated Proxies are left as they are, so that nobody is asked about them (ADR 0020)
+			'keepOutdated' => (bool)$project->getKeepOutdated(),
 			// The setting means something only where Nextcloud can lock
 			'lockAvailable' => $this->fileLock->available(),
 			'fps' => ['num' => $project->getFpsNum(), 'den' => $project->getFpsDen()],
@@ -2038,6 +2105,7 @@ class ProjectService {
 			'allowOlder' => false,
 			// No Project always locks files in review
 			'lockFiles' => true,
+			'keepOutdated' => false,
 			'lockAvailable' => false,
 			'fps' => ['num' => $defaults->getFpsNum(), 'den' => $defaults->getFpsDen()],
 			'timecodeMode' => $defaults->getTimecodeMode(),

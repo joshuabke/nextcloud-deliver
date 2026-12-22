@@ -58,6 +58,7 @@
 		"Alternate A/B": "A/B abwechseln",
 		"Alternate A/B on every pass of the loop": "A/B bei jedem Durchlauf der Schleife abwechseln",
 		"Alternate A/B: every pass of the loop plays the other side": "A/B abwechseln: Jeder Durchlauf der Schleife spielt die andere Seite",
+		"An earlier version of Deliver made Proxies for them in a browser, the lighter copies they play from. Those can show the next picture on some Frames, so a Comment may point one Frame too early. Deliver cannot tell which of them are wrong.": "Eine frühere Version von Deliver hat für sie in einem Browser Proxies erzeugt, die leichteren Kopien, die abgespielt werden. Diese können auf manchen Frames schon das nächste Bild zeigen, ein Kommentar sitzt dann womöglich einen Frame zu früh. Deliver kann nicht erkennen, welche davon falsch sind.",
 		"Anonymous": "Anonym",
 		"Another browser is making the derived media, or they are there already.": "Ein anderer Browser erzeugt die abgeleiteten Medien schon, oder sie sind schon da.",
 		"Appearance": "Darstellung",
@@ -250,6 +251,7 @@
 		"FCPXML for Final Cut Pro": "FCPXML für Final Cut Pro",
 		"Failed": "Fehlgeschlagen",
 		"Failures also go to the Nextcloud log, under the app deliver. For a bug report, attach the support report: versions, settings, the queue and its latest failures, and how many Projects, Versions and links there are. It holds no names, Comments or Reviewers, but ffmpeg errors can show file paths, so read it before you post it.": "Fehler landen auch im Nextcloud-Protokoll, unter der App deliver. Häng einem Fehlerbericht den Support-Bericht an: Versionen, Einstellungen, die Warteschlange mit ihren letzten Fehlern und wie viele Projekte, Versionen und Links es gibt. Er enthält keine Namen, Kommentare oder Reviewer, aber ffmpeg-Fehler können Dateipfade zeigen. Lies ihn also, bevor du ihn veröffentlichst.",
+		"Files did not move %s to the trash, so the Asset was not deleted.": "Dateien hat %s nicht in den Papierkorb verschoben, darum wurde das Asset nicht gelöscht.",
 		"Files does not let you share this file": "Dateien lässt dich diese Datei nicht teilen",
 		"Files in this Project are enabled one by one, in the Deliver tab of each file.": "Dateien in diesem Projekt werden einzeln freigegeben, im Deliver-Tab der jeweiligen Datei.",
 		"Fill": "Ausfüllen",
@@ -291,6 +293,7 @@
 		"Hourly": "Stündlich",
 		"How often": "Wie oft",
 		"How the Review Links of this Project look to Reviewers.": "So sehen Reviewer die Review-Links dieses Projekts.",
+		"If you leave them, nobody is asked again in this Project. You can still do it later from its menu in the Project list.": "Lässt du sie, wird in diesem Projekt niemand mehr gefragt. Du kannst es später über sein Menü in der Projektliste nachholen.",
 		"In each user's Files. A new Project gets its folder there, unless the user picks another place.": "In den Dateien jedes Nutzers. Ein neues Projekt bekommt dort seinen Ordner, wenn kein anderer Ort gewählt wird.",
 		"In timeline order": "In Timeline-Reihenfolge",
 		"In your contacts": "In deinen Kontakten",
@@ -314,6 +317,7 @@
 		"Keep": "Behalten",
 		"Keep deleted Projects and Assets, in days": "Gelöschte Projekte und Assets aufbewahren, in Tagen",
 		"Keep the extension {extension}.": "Behalte die Endung {extension} bei.",
+		"Keep this tab open until it is done. Each old Proxy stays until its new one is there.": "Lass diesen Tab offen, bis alles fertig ist. Jeder alte Proxy bleibt, bis sein neuer da ist.",
 		"Keyboard shortcuts": "Tastaturkürzel",
 		"Keyboard shortcuts (?)": "Tastaturkürzel (?)",
 		"L": "G",
@@ -324,6 +328,7 @@
 		"Layout": "Anordnung",
 		"Leave a Comment…": "Kommentar schreiben …",
 		"Leave fullscreen": "Vollbild verlassen",
+		"Leave them as they are": "So lassen",
 		"Light": "Hell",
 		"Link copied": "Link kopiert",
 		"Link is live": "Link ist aktiv",
@@ -355,8 +360,11 @@
 		"Mails go to {email}": "Mails gehen an {email}",
 		"Make missing derived media from a file on this computer": "Fehlende abgeleitete Medien aus einer Datei auf diesem Computer erzeugen",
 		"Make missing derived media in this browser": "Fehlende abgeleitete Medien in diesem Browser erzeugen",
+		"Make old Proxies again…": "Alte Proxies neu erzeugen…",
 		"Make the Frame the Poster Frame": "Frame als Vorschaubild verwenden",
+		"Make them again": "Neu erzeugen",
 		"Make this folder a Project": "Diesen Ordner zum Projekt machen",
+		"Making the Proxies again": "Proxies werden neu erzeugt",
 		"Manage": "Verwalten",
 		"Manage Versions": "Versionen verwalten",
 		"Mark all as seen": "Alle als gesehen markieren",
@@ -423,6 +431,7 @@
 		"Nothing is left of this Version that plays.": "Von dieser Version lässt sich nichts mehr abspielen.",
 		"Nothing resolved yet.": "Noch nichts erledigt.",
 		"Nothing to review here": "Hier gibt es nichts zu reviewen",
+		"Nothing was deleted, as these files cannot go to the trash: %s. You may not delete them, someone else has locked them, or they are too large for the trash. \"Remove\" takes the Asset out of Deliver with its Comments and keeps the files.": "Es wurde nichts gelöscht, weil diese Dateien nicht in den Papierkorb können: %s. Du darfst sie nicht löschen, jemand anders hat sie gesperrt oder sie sind zu groß für den Papierkorb. „Entfernen“ nimmt das Asset mit seinen Kommentaren aus Deliver und behält die Dateien.",
 		"Notify me again": "Benachrichtige mich wieder",
 		"Off": "Aus",
 		"Offset in Frames": "Versatz in Frames",
@@ -623,6 +632,7 @@
 		"Start or end of the Range": "Anfang oder Ende des Bereichs",
 		"Start reviewing": "Review beginnen",
 		"Status": "Status",
+		"Stop": "Anhalten",
 		"Stopped": "Angehalten",
 		"Strength": "Stärke",
 		"Supported formats": "Unterstützte Formate",
@@ -655,6 +665,8 @@
 		"The owner of a Project keeps Manage, Share and Approve.": "Wer das Projekt besitzt, behält Verwalten, Teilen und Abnehmen.",
 		"The password is not right. Please try again.": "Das Passwort stimmt nicht. Bitte versuche es noch einmal.",
 		"The pencil points at a spot on the picture": "Mit dem Stift zeigst du auf eine Stelle im Bild",
+		"The server can make them again from the original files. Nothing is deleted first: each old Proxy stays until its new one is there, and you can stop at any time.": "Der Server kann sie aus den Originaldateien neu erzeugen. Vorher wird nichts gelöscht: Jeder alte Proxy bleibt, bis sein neuer da ist, und du kannst jederzeit anhalten.",
+		"The server could not make some of the Proxies again. The old ones are still there, and an administrator finds the reason in the administration settings.": "Der Server konnte einige Proxies nicht neu erzeugen. Die alten sind noch da, und den Grund findet die Administration in den Verwaltungseinstellungen.",
 		"The test encode failed, so Proxies are made in software until the setting works:": "Die Testkodierung ist fehlgeschlagen, deshalb werden Proxies in Software erzeugt, bis die Einstellung funktioniert:",
 		"The test encode worked. Proxies are made with {encoder}.": "Die Testkodierung hat funktioniert. Proxies werden mit {encoder} erzeugt.",
 		"The whole Project, with every Asset that joins it": "Das ganze Projekt, mit jedem Asset, das dazukommt",
@@ -662,6 +674,7 @@
 		"Their Personal Links stop working and they leave the list. Their Comments stay theirs.": "Die persönlichen Links funktionieren dann nicht mehr, und die Person verschwindet aus der Liste. Die Kommentare bleiben erhalten.",
 		"Their share in Files does not allow resharing.": "Die Freigabe in Dateien erlaubt kein Weiterteilen.",
 		"Then they are deleted for good with all their review data. The files stay untouched.": "Danach werden sie mit allen Review-Daten endgültig gelöscht. Die Dateien bleiben unverändert.",
+		"There is no trash in Files to send the files to.": "Dateien hat keinen Papierkorb, in den die Dateien kommen könnten.",
 		"These stay, as they cannot go to the trash: {files}": "Diese bleiben, weil sie nicht in den Papierkorb können: {files}",
 		"They do not see the Project.": "Sie sehen das Projekt nicht.",
 		"This Nextcloud sends no email, so Reviewers are not mailed when someone replies to them.": "Diese Nextcloud verschickt keine E-Mails, daher bekommen Reviewer keine Mail, wenn jemand ihnen antwortet.",
@@ -672,6 +685,7 @@
 		"This belongs to a deleted Project": "Das gehört zu einem gelöschten Projekt",
 		"This belongs to the deleted Project \"%s\". Restore it, or delete it for good to start afresh.": "Das gehört zum gelöschten Projekt „%s“. Stelle es wieder her oder lösche es endgültig, um neu anzufangen.",
 		"This browser": "Dieser Browser",
+		"This browser can make them again from the original files, one after the other, while this tab stays open. Nothing is deleted first: each old Proxy stays until its new one is there, and you can stop at any time.": "Dieser Browser kann sie nacheinander aus den Originaldateien neu erzeugen, solange dieser Tab offen bleibt. Vorher wird nichts gelöscht: Jeder alte Proxy bleibt, bis sein neuer da ist, und du kannst jederzeit anhalten.",
 		"This browser cannot play this file. Open it in another browser, such as Chrome or Firefox.": "Dieser Browser kann diese Datei nicht abspielen. Öffne sie in einem anderen Browser, etwa Chrome oder Firefox.",
 		"This browser could not make the derived media.": "Dieser Browser konnte die abgeleiteten Medien nicht erzeugen.",
 		"This browser could not take a picture of the Frame.": "Dieser Browser konnte kein Bild des Frames aufnehmen.",
@@ -788,6 +802,7 @@
 		"Written by": "Geschrieben von",
 		"Yes": "Ja",
 		"You are now \"{name}\"": "Du heißt jetzt „{name}“",
+		"You can leave this page. Each old Proxy stays until its new one is there.": "Du kannst diese Seite verlassen. Jeder alte Proxy bleibt, bis sein neuer da ist.",
 		"You can read the feedback on this Version, but not add to it.": "Du kannst das Feedback zu dieser Version lesen, aber nichts hinzufügen.",
 		"You cannot give what you do not have yourself.": "Du kannst nichts vergeben, was du selbst nicht hast.",
 		"You get these mails because you asked for them in the review. The menu under your name there changes that.": "Du bekommst diese Mails, weil du sie im Review angefordert hast. Im Menü unter deinem Namen dort änderst du das.",
@@ -854,6 +869,10 @@
 			"%n Datei, die du nicht öffnen kannst, bleibt.",
 			"%n Dateien, die du nicht öffnen kannst, bleiben."
 		],
+		"_%n file you cannot open_::_%n files you cannot open_": [
+			"%n Datei, die du nicht öffnen kannst",
+			"%n Dateien, die du nicht öffnen kannst"
+		],
 		"_%n folder_::_%n folders_": [
 			"%n Ordner",
 			"%n Ordner"
@@ -893,6 +912,14 @@
 		"_%n upload_::_%n uploads_": [
 			"%n Upload",
 			"%n Uploads"
+		],
+		"_%n video may show the wrong picture_::_%n videos may show the wrong picture_": [
+			"%n Video zeigt womöglich das falsche Bild",
+			"%n Videos zeigen womöglich das falsche Bild"
+		],
+		"_%n video to go_::_%n videos to go_": [
+			"Noch %n Video",
+			"Noch %n Videos"
 		],
 		"_Approved by %n_::_Approved by %n_": [
 			"Von %n abgenommen",
@@ -963,6 +990,7 @@
 		"{codec} is not supported in {browser}. Please use another browser.": "{codec} wird in {browser} nicht unterstützt. Bitte nutze einen anderen Browser.",
 		"{codec} is not supported on this device.": "{codec} wird auf diesem Gerät nicht unterstützt.",
 		"{count} unseen": "{count} ungesehen",
+		"{done} of {total} done": "{done} von {total} fertig",
 		"{file} was stacked as Version {number} of {asset}, going by its name": "{file} wurde anhand des Namens als Version {number} von {asset} gestapelt",
 		"{hours} h {minutes} min left": "noch {hours} h {minutes} min",
 		"{index} of {count}": "{index} von {count}",

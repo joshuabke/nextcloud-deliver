@@ -12,6 +12,12 @@ export const CLIP = join(FIXTURES, 'clip-25fps.webm')
 /** Twice the size of CLIP in each direction, as an original that has a smaller Proxy (story 192) */
 export const FRAME_MASTER = join(FIXTURES, 'master-640-25fps.webm')
 
+/** 280 Frames whose number is drawn into the picture, one box per bit; at 30 fps WebM's milliseconds round its duration down */
+export const CODED = join(FIXTURES, 'coded-30fps.webm')
+
+/** The same, its pictures 13 ms after the grid of its Frames, as in a file whose sound needs a run-up */
+export const LATE = join(FIXTURES, 'coded-30fps-late.webm')
+
 /** Long enough to skip ten seconds twice inside it */
 export const LONG = join(FIXTURES, 'long-25fps.webm')
 
@@ -47,6 +53,9 @@ export const NUMBERED = [
 export const DNXHR = join(FIXTURES, 'master-dnxhr.mov')
 /** A Proxy of it as an editor renders it, with its Frames (ADR 0020) */
 export const HAND_PROXY = join(FIXTURES, 'master-dnxhr-proxy.mp4')
+/** The Proxy and Scrub Proxy an earlier Deliver made in a browser of the last of NUMBERED: its handler name, no mark (ADR 0020) */
+export const OLD_PROXY = join(FIXTURES, 'numbered-late-25fps-old-proxy.mp4')
+export const OLD_SCRUB = join(FIXTURES, 'numbered-late-25fps-old-scrub.mp4')
 
 /**
  * Generates the media the browser tests play; committed fixtures would be binary noise.
@@ -76,6 +85,9 @@ export default function globalSetup() {
 	], { cwd: ROOT, stdio: 'inherit' })
 	make(CLIP, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=4', '-c:v', 'libvpx-vp9', '-b:v', '200k'])
 	make(FRAME_MASTER, ['-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=25:duration=4', '-c:v', 'libvpx-vp9', '-b:v', '400k'])
+	const bits = Array.from({ length: 9 }, (_, bit) => `drawbox=x=${bit * 35 + 2}:y=60:w=30:h=60:color=white:t=fill:enable='gte(mod(n,${2 ** (bit + 1)}),${2 ** bit})'`)
+	make(CODED, ['-f', 'lavfi', '-i', 'color=0x202020:size=320x180:rate=30', '-vf', bits.join(','), '-frames:v', '280', '-c:v', 'libvpx-vp9', '-b:v', '200k'])
+	make(LATE, ['-itsoffset', '0.013', '-i', relative(ROOT, CODED), '-c', 'copy'])
 	make(LONG, ['-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=25:duration=30', '-c:v', 'libvpx-vp9', '-b:v', '50k'])
 	make(CLIP_SCRUB, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', '200k', '-g', '25', '-f', 'mp4'])
 	make(MIX, ['-f', 'lavfi', '-i', 'sine=duration=1', '-f', 'wav'])
@@ -92,5 +104,8 @@ export default function globalSetup() {
 		make(file, ['-itsoffset', String(late), '-f', 'lavfi', '-i', `color=black:size=16x9:rate=${rate},format=gray,geq=lum='255*mod(floor(N/pow(2,X)),2)',scale=640:360:flags=neighbor,format=yuv420p`, '-f', 'lavfi', '-i', "aevalsrc=exprs='if(lt(mod(t,1),0.01),0.8*sin(2*PI*1000*t),0)':s=48000:d=20", '-frames:v', String(frames), '-shortest', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '500k', '-c:a', 'pcm_s16le', '-f', 'matroska'])
 	}
 	make(DNXHR, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=1', '-c:v', 'dnxhd', '-profile:v', 'dnxhr_lb', '-pix_fmt', 'yuv422p', '-f', 'mov'])
+	for (const [file, size, sound] of [[OLD_PROXY, '640x360', ['-f', 'lavfi', '-i', 'sine=duration=3', '-c:a', 'aac']], [OLD_SCRUB, '320x180', []]]) {
+		make(file, ['-f', 'lavfi', '-i', `testsrc=size=${size}:rate=25:duration=3`, ...sound, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', '200k', '-g', '25', '-movflags', '+faststart', '-metadata:s:v', 'handler_name=MediabunnyVideoHandler', '-f', 'mp4'])
+	}
 	make(HAND_PROXY, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-f', 'mp4'])
 }

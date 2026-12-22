@@ -30,6 +30,7 @@ class ProjectFiles {
 		private FileLock $fileLock,
 		private IUserConfig $userConfig,
 		private IAppConfig $appConfig,
+		private GroupFolders $groupFolders,
 		private LoggerInterface $logger,
 	) {
 	}
@@ -65,19 +66,28 @@ class ProjectFiles {
 	public function trash(string $uid, int $projectId): array {
 		$files = $this->sort($uid, $projectId)[0];
 		foreach ($files as $index => $file) {
-			$path = $file->getPath();
 			try {
-				$file->delete();
-				// Files can fail to delete one without a word
-				if ($this->root->nodeExists($path)) {
-					throw new \RuntimeException('The file is still there');
-				}
+				$this->toTrash($file);
 			} catch (\Throwable $e) {
 				$this->logger->warning('Deliver could not send a file of Project ' . $projectId . ' to the trash', ['exception' => $e]);
 				return array_map(static fn (File $left) => $left->getName(), array_slice($files, $index));
 			}
 		}
 		return [];
+	}
+
+	/**
+	 * Sends one file to the trash, asked with goesToTrash() before
+	 *
+	 * @throws \Throwable Files did not let it go
+	 */
+	public function toTrash(File $file): void {
+		$path = $file->getPath();
+		$file->delete();
+		// Files can fail to delete one without a word
+		if ($this->root->nodeExists($path)) {
+			throw new \RuntimeException('The file is still there');
+		}
 	}
 
 	/**
@@ -119,7 +129,7 @@ class ProjectFiles {
 			$file = Access::nodeIn($home, $version->getFileId());
 			if (!$file instanceof File) {
 				$unseen++;
-			} elseif (self::deletable($file) && !$this->fileLock->heldByAnother($file, $uid) && $this->fitsTheTrash($file, $uid)) {
+			} elseif ($this->goesToTrash($file, $uid)) {
 				$deletable[] = $file;
 			} else {
 				$kept[] = $file;
@@ -128,9 +138,32 @@ class ProjectFiles {
 		return [$deletable, $kept, $unseen];
 	}
 
-	/** Files deletes for good at once what is as large as the size an admin or its owner set for their trash */
+	/** Whether deleting the file as this Member puts it into the trash of Files, which has to be there (trashAvailable()): they may delete it, nobody else has locked it and the trash has room for it */
+	public function goesToTrash(File $file, string $uid): bool {
+		return self::deletable($file) && !$this->fileLock->heldByAnother($file, $uid) && $this->fitsTheTrash($file, $uid);
+	}
+
+	/**
+	 * Files deletes for good at once what is as large as the size an admin or
+	 * its owner set for their trash, and what lies on another storage and is
+	 * as large as the room their quota leaves: the trash is in their home, so
+	 * it is copied there, while a file of their home only moves.
+	 */
 	private function fitsTheTrash(File $file, string $uid): bool {
-		$limit = $this->userConfig->getValueString($file->getOwner()?->getUID() ?? $uid, 'files_trashbin', 'trashbin_size', '-1');
+		// A group folder keeps a trash of its own, which knows neither limit
+		if ($this->groupFolders->takesTrashOf($file)) {
+			return true;
+		}
+		$owner = $file->getOwner()?->getUID() ?? $uid;
+		$home = $this->root->getUserFolder($owner);
+		if ($file->getMountPoint()->getNumericStorageId() !== $home->getMountPoint()->getNumericStorageId()) {
+			// Negative or none where Files does not know it or sets no limit
+			$free = $home->getFreeSpace();
+			if (is_numeric($free) && $free >= 0 && $file->getSize() >= $free) {
+				return false;
+			}
+		}
+		$limit = $this->userConfig->getValueString($owner, 'files_trashbin', 'trashbin_size', '-1');
 		if (!is_numeric($limit) || $limit < 0) {
 			$limit = $this->appConfig->getValueString('files_trashbin', 'trashbin_size', '-1');
 		}

@@ -176,6 +176,42 @@ class VersionMapper extends Mapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return Version[] the next Versions after an id whose Proxy or Scrub Proxy nobody has looked at yet (DerivedMedia::lookIfOutdated) */
+	public function findNeverLookedAt(int $after, int $limit): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->gt('id', $qb->createNamedParameter($after, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->andX(
+					$qb->expr()->eq('proxy_state', $qb->createNamedParameter('ready')),
+					$qb->expr()->isNull('proxy_outdated'),
+				),
+				$qb->expr()->andX(
+					$qb->expr()->eq('scrub_state', $qb->createNamedParameter('ready')),
+					$qb->expr()->isNull('scrub_outdated'),
+				),
+			))
+			->orderBy('id')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * Notes whether the Proxy or Scrub Proxy a look has read is outdated, unless
+	 * another came meanwhile: whatever stores one notes it in the same write
+	 *
+	 * @param 'proxy'|'scrub' $kind
+	 */
+	public function noteOutdated(int $id, string $kind, bool $outdated): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set($kind . '_outdated', $qb->createNamedParameter($outdated, IQueryBuilder::PARAM_BOOL))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull($kind . '_outdated'))
+			->andWhere($qb->expr()->eq($kind . '_state', $qb->createNamedParameter('ready')))
+			->executeStatement();
+	}
+
 	/**
 	 * Notes that the Managers were told a browser has to make the Proxy of this content of the file, unless the
 	 * Proxy came meanwhile: its hand-in cleared the note, and writing it back would keep a later one from being told

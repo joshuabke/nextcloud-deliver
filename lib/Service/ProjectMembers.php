@@ -157,6 +157,7 @@ class ProjectMembers {
 		?string $timecodeMode = null,
 		?string $name = null,
 		?bool $lockFiles = null,
+		?bool $keepOutdated = null,
 		array $look = [],
 	): array {
 		if ($newcomers !== null && !in_array($newcomers, self::NEWCOMERS, true)) {
@@ -166,7 +167,7 @@ class ProjectMembers {
 			$this->assertMembersKnown($this->projects->editable($uid, $id)[0], $newcomers);
 		}
 		// The rest is checked before anything is saved, so the newcomers go last: a refused setting leaves them as they were
-		$settings = $this->projects->updateSettings($uid, $id, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $look);
+		$settings = $this->projects->updateSettings($uid, $id, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $keepOutdated, $look);
 		if ($newcomers === null) {
 			return $settings;
 		}

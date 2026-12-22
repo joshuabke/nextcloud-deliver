@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUDIO_MODES, formatAt, formatLength, formatRange, frameToTime, MODES, modesFor, runtime, smpte, stepOf, timeToFrame } from './timecode.js'
+import { AUDIO_MODES, formatAt, formatLength, formatRange, fpsValue, frameToTime, lengthIn, MODES, modesFor, runtime, smpte, stepOf, stopTime, timeToFrame } from './timecode.js'
 
 const PAL = { num: 25, den: 1 }
 const FILM = { num: 24000, den: 1001 }
@@ -17,6 +17,32 @@ describe('frames and seconds', () => {
 		expect(frameToTime(0, PAL)).toBeCloseTo(0.02)
 		expect(timeToFrame(frameToTime(37, PAL), PAL)).toBe(37)
 		expect(timeToFrame(frameToTime(37, FILM), FILM)).toBe(37)
+	})
+
+	it('never seeks a stopped element to where it stands, and leaves the middle of the Frame by next to nothing', () => {
+		for (const fps of [FILM, PAL, NTSC, { num: 60000, den: 1001 }, { num: 120, den: 1 }]) {
+			for (const frame of [0, 1, 87, 1797, 215783]) {
+				const middle = frameToTime(frame, fps)
+				// The clock right on the middle, some microseconds beside it, anywhere in the Frame and in the ones around
+				for (const off of [0, 1e-6, -1e-6, 4e-5, -4e-5, 6e-5, -6e-5, 1e-4, -1e-4, ...Array.from({ length: 81 }, (_, i) => (i - 40) / 20 / fpsValue(fps))]) {
+					const to = stopTime(frame, fps, middle + off)
+					expect(Math.abs(to - middle - off)).toBeGreaterThan(4e-5)
+					// Pictures that start after sound with a run-up may change less than a millisecond from the middle
+					expect(Math.abs(to - middle)).toBeLessThan(2e-4)
+				}
+			}
+		}
+		// Anywhere else it is the middle, as for any seek
+		expect(stopTime(87, PAL, 3.51)).toBe(frameToTime(87, PAL))
+	})
+
+	it('takes the length the server counted, else the nearest whole Frame of a rounded duration', () => {
+		expect(lengthIn({ durationFrames: 100, fps: PAL }, 4.02)).toBe(100)
+		// 100 Frames at 30 fps as WebM rounds them, and 97 at 23.976 as MP4 does
+		expect(lengthIn({ durationFrames: null, fps: { num: 30, den: 1 } }, 3.333)).toBe(100)
+		expect(lengthIn({ durationFrames: null, fps: FILM }, 4.045708)).toBe(97)
+		// A recording that never got its length
+		expect(lengthIn({ durationFrames: null, fps: PAL }, Infinity)).toBe(0)
 	})
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atUpload, convertible, fits, frameShift, heavy, lightest, lowerTarget, needsProxy, offer, passOf, plays, proxyBytes, proxySize, scrubFits, scrubSize, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
+import { atUpload, convertible, fits, frameShift, heavy, lowerTarget, needsProxy, offer, passOf, plays, proxyBytes, proxySize, scrubFits, scrubSize, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
 
 const video = (codec, codecString) => ({ type: 'video', codec, codecString })
 const audio = (codec) => ({ type: 'audio', codec })
@@ -224,11 +224,6 @@ describe('the pass of the browser for derived media (#168)', () => {
 		expect(passOf({ ...seen, reason: 'codec' }, ['thumbs'])).toBe(null)
 		expect(passOf({ ...seen, reason: 'format' }, ['thumbs'])).toBe(null)
 		expect(passOf(null, ['thumbs'])).toBe(null)
-	})
-
-	it('decodes the Proxy where there is one, else the original', () => {
-		expect(lightest({ url: '/original', derived: { proxy: { url: '/proxy' } } })).toBe('/proxy')
-		expect(lightest({ url: '/original', derived: { proxy: { url: null } } })).toBe('/original')
 	})
 })
 

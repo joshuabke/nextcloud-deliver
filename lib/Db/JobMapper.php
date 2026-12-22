@@ -15,7 +15,7 @@ class JobMapper extends Mapper {
 
 	/**
 	 * @param ?string $kind only jobs of this kind
-	 * @return Job[] probes first, then the Waveforms of audio, which take seconds and make a fresh upload of audio reviewable, then the rest, the oldest first, then Scrub Proxies, the newest Version's first; a Deleted Project's or Deleted Asset's waits until it is restored (ADR 0015, 0025)
+	 * @return Job[] probes first, then the Waveforms of audio, which take seconds and make a fresh upload of audio reviewable, then the rest, the oldest first, then Scrub Proxies, the newest Version's first, and the Proxies made anew for Outdated ones, which hold up no new upload; a Deleted Project's or Deleted Asset's waits until it is restored (ADR 0015, 0025)
 	 */
 	public function findQueued(int $limit, ?string $kind = null): array {
 		$qb = $this->db->getQueryBuilder();
@@ -27,7 +27,7 @@ class JobMapper extends Mapper {
 			->andWhere($qb->expr()->isNull('p.deleted_at'))
 			->andWhere($qb->expr()->isNull('a.deleted_at'))
 			// The Waveform of audio before the rest; a video's reads the whole master, so it keeps its place
-			->orderBy($qb->createFunction('CASE WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_PROBE) . ' THEN 0 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_WAVEFORM) . ' AND v.has_video = ' . $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL) . ' THEN 1 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_SCRUB) . ' THEN 3 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_LOUDNESS) . ' THEN 4 ELSE 2 END'))
+			->orderBy($qb->createFunction('CASE WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_PROBE) . ' THEN 0 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_WAVEFORM) . ' AND v.has_video = ' . $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL) . ' THEN 1 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_SCRUB) . ' THEN 3 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_PROXY) . ' AND v.proxy_outdated = ' . $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL) . ' THEN 3 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_LOUDNESS) . ' THEN 4 ELSE 2 END'))
 			// A fresh upload's before the batch of older Versions (DerivedMedia::queueMissingScrubs)
 			->addOrderBy($qb->createFunction('CASE WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_SCRUB) . ' THEN j.version_id ELSE 0 END'), 'DESC')
 			->addOrderBy('j.id')
@@ -48,6 +48,24 @@ class JobMapper extends Mapper {
 				IQueryBuilder::PARAM_STR_ARRAY,
 			)));
 		return $this->findEntities($qb)[0] ?? null;
+	}
+
+	/**
+	 * @param list<int> $versionIds
+	 * @return Job[] the queued and running Proxies and Scrub Proxies of these Versions
+	 */
+	public function findPendingProxies(array $versionIds): array {
+		$found = [];
+		// Databases cap the length of an IN list
+		foreach (array_chunk($versionIds, 1000) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('*')->from($this->getTableName())
+				->where($qb->expr()->in('version_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+				->andWhere($qb->expr()->in('kind', $qb->createNamedParameter([Job::KIND_PROXY, Job::KIND_SCRUB], IQueryBuilder::PARAM_STR_ARRAY)))
+				->andWhere($qb->expr()->in('state', $qb->createNamedParameter([Job::STATE_QUEUED, Job::STATE_RUNNING], IQueryBuilder::PARAM_STR_ARRAY)));
+			array_push($found, ...$this->findEntities($qb));
+		}
+		return $found;
 	}
 
 	/** Claims a queued job; false when another worker claimed it first */
@@ -78,13 +96,20 @@ class JobMapper extends Mapper {
 			->executeStatement();
 	}
 
-	/** Deletes a pending job unless it is storing what it made (reserve); false when it is, or is gone */
-	public function withdraw(Job $job): bool {
+	/**
+	 * Deletes every pending job of a kind for a Version, as requests at the same
+	 * moment can queue more than one; what is storing what it made stays (reserve)
+	 *
+	 * @return int how many
+	 */
+	public function withdraw(int $versionId, string $kind): int {
 		$qb = $this->db->getQueryBuilder();
 		return $qb->delete($this->getTableName())
-			->where($qb->expr()->eq('id', $qb->createNamedParameter($job->getId(), IQueryBuilder::PARAM_INT)))
+			->where($qb->expr()->eq('version_id', $qb->createNamedParameter($versionId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind)))
+			->andWhere($qb->expr()->in('state', $qb->createNamedParameter([Job::STATE_QUEUED, Job::STATE_RUNNING], IQueryBuilder::PARAM_STR_ARRAY)))
 			->andWhere($qb->expr()->isNull('finished_at'))
-			->executeStatement() === 1;
+			->executeStatement();
 	}
 
 	/** @return array<string, int> how many jobs sit in each state */
@@ -119,6 +144,28 @@ class JobMapper extends Mapper {
 			->where($qb->expr()->eq('state', $qb->createNamedParameter(Job::STATE_RUNNING)))
 			->andWhere($qb->expr()->lt('started_at', $qb->createNamedParameter($startedBefore, IQueryBuilder::PARAM_INT)))
 			->andWhere($this->onServer($qb))
+			->executeStatement();
+	}
+
+	/** @return Job[] the jobs `occ deliver:worker` runs, tried at most $attempts times */
+	public function findRunningInWorkers(int $attempts): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('state', $qb->createNamedParameter(Job::STATE_RUNNING)))
+			->andWhere($qb->expr()->like('claimed_by', $qb->createNamedParameter('occ:%')))
+			->andWhere($qb->expr()->lte('attempts', $qb->createNamedParameter($attempts, IQueryBuilder::PARAM_INT)));
+		return $this->findEntities($qb);
+	}
+
+	/** Puts back a job whose worker died, unless another put it back first and it has been claimed since */
+	public function release(Job $job): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('state', $qb->createNamedParameter(Job::STATE_QUEUED))
+			->set('claimed_by', $qb->createNamedParameter(null))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($job->getId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('state', $qb->createNamedParameter(Job::STATE_RUNNING)))
+			->andWhere($qb->expr()->eq('claimed_by', $qb->createNamedParameter($job->getClaimedBy())))
 			->executeStatement();
 	}
 

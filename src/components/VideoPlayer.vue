@@ -34,6 +34,7 @@ import DrawToolbar from './DrawToolbar.vue'
 import GuidesLayer from './GuidesLayer.vue'
 import WaveformStage from './WaveformStage.vue'
 import ZoomPill from './ZoomPill.vue'
+import { useFrameNow } from '../composables/frameNow.js'
 import { useFullscreen } from '../composables/fullscreen.js'
 import { useGestures } from '../composables/gestures.js'
 import { useGuides } from '../composables/guides.js'
@@ -51,7 +52,7 @@ import { loupeFrame, loupePart, openLoupe } from '../lib/loupe.js'
 import { hoverSource } from '../lib/media.js'
 import { stripTile } from '../lib/reviewRecord.js'
 import { keySkipFrames, SKIP_SECONDS, skipFrames } from '../lib/skip.js'
-import { formatAt, formatLength, fpsValue, frameToTime, modesFor, stepOf, timeToFrame } from '../lib/timecode.js'
+import { formatAt, formatLength, fpsValue, frameToTime, lengthIn, modesFor, stepOf, stopTime, timeToFrame } from '../lib/timecode.js'
 import { watermarkTile } from '../lib/watermark.js'
 import { fetchWaveform, overview, waveformPoints } from '../lib/waveform.js'
 import { circleLook, circlesOf, isWhole, overviewWindow, readSpan, writeSpan, zoomStep } from '../lib/waveWindow.js'
@@ -103,7 +104,8 @@ const durationFrames = ref(0)
 const playing = ref(false)
 /** Playback rate; negative while J walks backwards */
 const speed = ref(1)
-const { outPoint, loop, range, loopsWhole, markIn, markOut, clearRange, wrapFrom } = useRange(frame)
+const { running, frameNow, clockFrame } = useFrameNow(video, { frame, fps: () => props.version.fps, durationFrames })
+const { outPoint, loop, range, loopsWhole, markIn, markOut, clearRange, wrapFrom } = useRange(frameNow)
 /** Set when the browser could not play the source */
 const unplayable = ref(false)
 /** Steps backwards while J is held, because media elements refuse a negative rate */
@@ -116,8 +118,6 @@ const proxy = computed(() => props.version.derived?.proxy?.url ?? null)
 /** The original by default; the Proxy is the lighter choice next to it, or the only one (ADR 0003) */
 const useProxy = ref(false)
 const source = computed(() => (useProxy.value ? proxy.value : original.value) ?? proxy.value ?? original.value)
-/** Where to go once the other source has loaded, so switching keeps the Frame */
-let resumeAt = null
 const proxyPending = computed(() => ['queued', 'running'].includes(props.version.derived?.proxy?.state))
 /** Nothing plays and nothing will: its file is gone, or no browser plays it and its Project is archived (ADR 0024) */
 const gone = computed(() => source.value === null && !proxyPending.value && (props.version.state === 'missing' || props.version.archived === true))
@@ -299,7 +299,6 @@ const { zoom, touched, panning, reset: resetZoom, step: stepZoom, release: relea
 watch(() => props.version.id, async (id) => {
 	pause()
 	useProxy.value = false
-	resumeAt = null
 	frame.value = 0
 	picture.value = { width: 0, height: 0 }
 	// The server knows the length already; the media element confirms it once it loads
@@ -721,12 +720,12 @@ onBeforeUnmount(() => {
 	clearTimeout(flashTimer)
 })
 
-/** Follows the media element, and sends a looped Range back to its in Frame */
+/** Follows the media element, and sends a looped Range back to its in Frame; one that loads another source says 0 until it is there */
 function onTimeUpdate() {
-	if (dragging.value) {
+	if (dragging.value || video.value.readyState === 0) {
 		return
 	}
-	frame.value = timeToFrame(video.value.currentTime, fps.value)
+	frame.value = clockFrame()
 	const wrap = wrapFrom(frame.value, fpsValue(fps.value))
 	if (wrap !== null) {
 		seekTo(wrap)
@@ -768,14 +767,17 @@ function play() {
 	})
 }
 
-/** Stops, and drops any shuttle speed */
+/** Stops on the Frame on screen, which C, entering the Comment field and typing pin, and drops any shuttle speed */
 function pause() {
 	stopReverse()
+	const ran = running()
+	frame.value = frameNow()
 	video.value?.pause()
 	playing.value = false
-	// timeupdate comes only a few times a second, so the Frame on screen is read now: C, entering the Comment field and typing pin it
-	if (video.value) {
-		frame.value = timeToFrame(video.value.currentTime, fps.value)
+	// It stops anywhere within a Frame, where it may show the next one yet; after a seek it stays on this one. Not through
+	// seekTo(), which lets go of a pinned place, and never from the end or a stand, where the seek could end it over and over
+	if (ran && !props.version.audioOnly) {
+		video.value.currentTime = stopTime(frame.value, fps.value, video.value.currentTime)
 	}
 	if (Math.abs(speed.value) > 2 || speed.value < 0) {
 		speed.value = 1
@@ -791,11 +793,25 @@ function skip(direction) {
 	seekTo(frameNow() + skipFrames(direction * SKIP_SECONDS, fpsValue(fps.value)))
 }
 
-/**
- * @return {number} the Frame playing right now: timeupdate comes only a few times a second
- */
-function frameNow() {
-	return video.value ? timeToFrame(video.value.currentTime, fps.value) : frame.value
+/** The element stopped by itself; one that played out goes on to onEnded */
+function onPause() {
+	if (!video.value.ended) {
+		playing.value = reverse !== null
+	}
+}
+
+/** It played out: a looped Range that reaches the end goes round again. A seek onto the end can end it too, paused or while J walks back, and changes nothing */
+function onEnded() {
+	if (!playing.value || reverse !== null) {
+		return
+	}
+	const wrap = wrapFrom(Infinity, fpsValue(fps.value))
+	if (wrap === null) {
+		pause()
+	} else {
+		seekTo(wrap)
+		play()
+	}
 }
 
 /** Space and K */
@@ -823,6 +839,7 @@ function shuttle(direction) {
 		play()
 		return
 	}
+	frame.value = frameNow()
 	video.value.pause()
 	stopReverse()
 	playing.value = true
@@ -1044,13 +1061,12 @@ function commentAt(inFrame) {
 	emit('comment', { inFrame, outFrame: null })
 }
 
-/** The media element knows the length once its metadata is in */
+/** The media element knows its picture, and a length the server does not, once its metadata is in; another source goes on at the same Frame */
 function onLoaded() {
-	durationFrames.value = timeToFrame(video.value.duration, fps.value)
+	durationFrames.value = lengthIn(props.version, video.value.duration)
 	picture.value = { width: video.value.videoWidth, height: video.value.videoHeight }
-	if (resumeAt !== null) {
-		seekTo(resumeAt)
-		resumeAt = null
+	if (timeToFrame(video.value.currentTime, fps.value) !== frame.value) {
+		video.value.currentTime = frameToTime(frame.value, fps.value)
 	}
 }
 
@@ -1112,7 +1128,6 @@ function sourceLabel(each) {
  */
 function pickSource(wanted) {
 	if (wanted !== useProxy.value) {
-		resumeAt = frame.value
 		pause()
 		useProxy.value = wanted
 	}
@@ -1201,8 +1216,8 @@ onBeforeUnmount(() => controlsResized.disconnect())
 					@timeupdate="onTimeUpdate"
 					@seeked="live.settled()"
 					@play="playing = true"
-					@pause="playing = reverse !== null"
-					@ended="pause"
+					@pause="onPause"
+					@ended="onEnded"
 					@error="unplayable = true"
 					@click="onVideoClick">
 					<track
