@@ -133,7 +133,7 @@ const unplacedLinks = computed(() => unplaced(version.value))
  * @param {number} sourceId - the newest Version of the Asset picked
  */
 async function link(sourceId) {
-	context.value = await setSource(props.id, sourceId)
+	await show(setSource(props.id, sourceId))
 	await store.reload()
 }
 
@@ -167,11 +167,17 @@ const { player, panel, inline, composing, startComment, closeInline, mode, clock
 watch(() => props.id, async (id) => {
 	error.value = null
 	try {
-		context.value = await getVersion(id)
+		await reload()
+		if (props.id !== id) {
+			return
+		}
 		await store.open(id)
+		if (props.id !== id) {
+			return
+		}
 		// A Comment's link opens at it once (#394); the address then names the Version alone
 		const linked = commentOf(window.location.href)
-		if (linked !== null && props.id === id) {
+		if (linked !== null) {
 			await openComment(linked)
 			router.replace({ query: { ...router.currentRoute.value.query, comment: undefined } })
 		}
@@ -182,7 +188,9 @@ watch(() => props.id, async (id) => {
 			projects.fetch(context.value.project.id).catch(() => {})
 		}
 	} catch (e) {
-		error.value = errorMessage(e)
+		if (props.id === id) {
+			error.value = errorMessage(e)
+		}
 	}
 }, { immediate: true })
 
@@ -192,9 +200,22 @@ watch(() => version.value?.durationFrames ?? null, (frames) => {
 	store.durationFrames = frames
 }, { immediate: true })
 
-/** Reloads the Version Stack after stacking, renumbering, a drop upload or new derived media */
+/**
+ * Shows what the server says about the Version open, unless another one was opened before the answer came
+ *
+ * @param {Promise<object>} answer - the Version with its Version Stack
+ */
+async function show(answer) {
+	const id = props.id
+	const answered = await answer
+	if (props.id === id) {
+		context.value = answered
+	}
+}
+
+/** Loads the Version, and again after stacking, renumbering, a drop upload or new derived media */
 async function reload() {
-	context.value = await getVersion(props.id)
+	await show(getVersion(props.id))
 }
 
 // Linked elsewhere, or a file read again with another start, while the view is open: the Comments came anew with it,

@@ -8892,6 +8892,65 @@ test.describe('Keyboard shortcuts', () => {
 		await visitor.close()
 	})
 
+	test('the answer about an Asset left again before it came changes nothing on the Asset open now, in the Review view and on a Review Link', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
+		await api.dispose()
+		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+		/**
+		 * From the long clip to the other, away before the server has answered about that, and back
+		 *
+		 * @param {import('@playwright/test').Page} view - the view, the long clip open
+		 * @param {RegExp} question - what the view asks about the other clip
+		 * @param {() => Promise<void>} back - opens the long clip again
+		 */
+		const leave = async (view, question, back) => {
+			const title = view.locator('.deliver-layout__title')
+			const video = view.locator('video.deliver-player__video')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect(view.locator('.deliver-comment')).toHaveCount(2)
+			await title.click()
+			let answer
+			const held = new Promise((resolve) => {
+				answer = resolve
+			})
+			await view.route(question, async (route) => {
+				const response = await route.fetch()
+				await held
+				await route.fulfill({ response })
+			})
+			const asked = view.waitForRequest(question)
+			await view.keyboard.press(']')
+			await asked
+			await back()
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect(view.locator('.deliver-comment')).toHaveCount(2)
+			const answered = view.waitForResponse(question)
+			answer()
+			await (await answered).finished()
+			await view.waitForTimeout(500)
+			await expect(title).toContainText('a-long')
+			await expect(video).toHaveJSProperty('readyState', 4)
+			await expect(view.locator('.deliver-comment')).toHaveCount(2)
+			await view.unroute(question)
+		}
+		try {
+			await openLong()
+			await leave(page, new RegExp(`/api/v1/versions/${clipId}(\\?|$)`), async () => {
+				await page.goBack()
+			})
+
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${longId}`)
+			await leave(reviewer, new RegExp(`/s/${link.token}/context.*${clipId}`), async () => {
+				await reviewer.getByRole('button', { name: 'All Assets' }).click()
+				await reviewer.locator('.deliver-landing__name', { hasText: 'a-long' }).click()
+			})
+		} finally {
+			await visitor.close()
+		}
+	})
+
 	test('Shift+↓ and Shift+↑ walk the Comment list, Shift+R replies, [ and ] step through the Assets', async () => {
 		const video = await openLong()
 		const frame = () => video.evaluate((element) => Math.floor(element.currentTime * 25 + 0.001))
