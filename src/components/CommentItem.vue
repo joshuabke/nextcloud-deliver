@@ -171,10 +171,14 @@ function saveEdit() {
 
 /** Posts the Reply under this Comment */
 function saveReply() {
+	const isOpen = store.still()
 	return run(async () => {
 		await store.add({ inFrame: props.comment.inFrame, body: reply.value, parentId: props.comment.id })
-		reply.value = ''
-		replying.value = false
+		// Opened anew meanwhile, the Version may hold another Reply half written
+		if (isOpen()) {
+			reply.value = ''
+			replying.value = false
+		}
 	})
 }
 </script>

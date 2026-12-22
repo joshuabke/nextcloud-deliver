@@ -102,11 +102,12 @@ watch(current, async (versionId) => {
 	}
 	error.value = null
 	try {
-		await reload()
-		await store.open(versionId)
+		if (!await store.open(versionId, reload, version.value !== null)) {
+			return
+		}
 		// A Comment's link opens at it once (#394); the address then names the Version alone
 		const linked = commentOf(window.location.href)
-		if (linked !== null && current.value === versionId) {
+		if (linked !== null) {
 			await openComment(linked)
 			window.history.replaceState(window.history.state, '', withoutComment(window.location.href))
 		}
@@ -138,12 +139,18 @@ watch(reviewerName, (now, before) => {
 })
 
 /**
- * Loads what the link shows of this Version.
+ * Loads what the link shows of this Version, unless another one was opened before the answer came.
  *
  * @param {boolean} again - it is open already and asks for derived media made since, which is no new view in the link's activity
  */
 async function reload(again = false) {
-	context.value = await getPublicContext(again ? { versionId: current.value, again } : { versionId: current.value })
+	const versionId = current.value
+	const isOpen = store.still()
+	const answered = await getPublicContext(again ? { versionId, again } : { versionId })
+	if (!isOpen()) {
+		return
+	}
+	context.value = answered
 	// A Member's preview of a Version names no Reviewer, even where they review another Version as one
 	reviewer.value = context.value.me?.type === 'reviewer' ? context.value.me : null
 }
@@ -195,7 +202,8 @@ async function claim({ name, email, mail }) {
 
 <template>
 	<div class="deliver-public">
-		<NcNoteCard v-if="error && !context" type="error">
+		<!-- Only where an Asset is open: the overview shows whatever went wrong with one before -->
+		<NcNoteCard v-if="error && !context && current !== null" type="error">
 			{{ error }}
 		</NcNoteCard>
 		<NcEmptyContent

@@ -24,6 +24,7 @@ import { frameOnA } from '../lib/compare.js'
 import { t } from '../lib/l10n.js'
 import { derivedPending, isStill } from '../lib/media.js'
 import { aboutWholeAsset } from '../lib/merge.js'
+import { openings } from '../lib/openings.js'
 import { formatAt } from '../lib/timecode.js'
 
 const props = defineProps({
@@ -38,6 +39,8 @@ const panelOpen = usePanelOpen()
 /** A phone has no keyboard, so no button for its shortcuts */
 const isMobile = useIsMobile()
 const context = ref(null)
+/** An answer about a pair left since is dropped; Compare keeps its Comments itself, apart from the store */
+const opening = openings()
 const error = ref(null)
 /** Each side's Comments, without their Replies */
 const comments = ref({})
@@ -68,15 +71,34 @@ const commentsA = computed(() => comments.value[props.a] ?? [])
 const commentsB = computed(() => comments.value[props.b] ?? [])
 const shown = computed(() => listed.value === 'a' ? commentsA.value : commentsB.value)
 
+/** Loads the pair's Versions, and again once more of their derived media is there */
+async function reload() {
+	const isOpen = opening.still()
+	const answered = await getVersion(props.a)
+	if (isOpen()) {
+		context.value = answered
+	}
+}
+
 watch(() => [props.a, props.b], async ([a, b]) => {
+	opening.end()
+	const isOpen = opening.still()
 	error.value = null
 	try {
-		context.value = await getVersion(a)
+		await reload()
+		if (!isOpen()) {
+			return
+		}
 		const [listA, listB] = await Promise.all([listComments(a), listComments(b)])
+		if (!isOpen()) {
+			return
+		}
 		const topLevel = (list) => list.comments.filter((comment) => comment.parentId === null)
 		comments.value = { [a]: topLevel(listA), [b]: topLevel(listB) }
 	} catch (e) {
-		error.value = errorMessage(e)
+		if (isOpen()) {
+			error.value = errorMessage(e)
+		}
 	}
 }, { immediate: true })
 
@@ -85,24 +107,13 @@ let recheck = null
 watch(() => [versionA.value?.derived, versionB.value?.derived], () => {
 	clearTimeout(recheck)
 	if (derivedPending(versionA.value) || derivedPending(versionB.value)) {
-		const a = props.a
-		recheck = setTimeout(() => getVersion(a).then((fresh) => {
-			if (props.a === a) {
-				context.value = fresh
-			}
-		}).catch(() => {}), DERIVED_RECHECK)
+		recheck = setTimeout(() => reload().catch(() => {}), DERIVED_RECHECK)
 	}
 })
 onBeforeUnmount(() => clearTimeout(recheck))
 
 // A side without its Waveform gets it from this browser, as in the Review view
-useMissingWaveforms(() => [versionA.value, versionB.value], async () => {
-	const a = props.a
-	const fresh = await getVersion(a)
-	if (props.a === a) {
-		context.value = fresh
-	}
-})
+useMissingWaveforms(() => [versionA.value, versionB.value], reload)
 
 /**
  * @param {number} a - the leading Version

@@ -133,8 +133,11 @@ const unplacedLinks = computed(() => unplaced(version.value))
  * @param {number} sourceId - the newest Version of the Asset picked
  */
 async function link(sourceId) {
-	context.value = await setSource(props.id, sourceId)
-	await store.reload()
+	const isOpen = store.still()
+	await show(setSource(props.id, sourceId))
+	if (isOpen()) {
+		await store.reload()
+	}
 }
 
 /**
@@ -143,9 +146,12 @@ async function link(sourceId) {
 async function unlink(excerptId) {
 	error.value = null
 	try {
+		const isOpen = store.still()
 		await removeSource(excerptId)
-		await reload()
-		await store.reload()
+		if (isOpen()) {
+			await reload()
+			await store.reload()
+		}
 	} catch (e) {
 		error.value = errorMessage(e)
 	}
@@ -167,16 +173,19 @@ const { player, panel, inline, composing, startComment, closeInline, mode, clock
 watch(() => props.id, async (id) => {
 	error.value = null
 	try {
-		context.value = await getVersion(id)
-		await store.open(id)
+		if (!await store.open(id, load, version.value !== null)) {
+			return
+		}
 		// A Comment's link opens at it once (#394); the address then names the Version alone
 		const linked = commentOf(window.location.href)
-		if (linked !== null && props.id === id) {
+		if (linked !== null) {
 			await openComment(linked)
 			router.replace({ query: { ...router.currentRoute.value.query, comment: undefined } })
 		}
 		listMembers(id).then((list) => {
-			members.value = list
+			if (props.id === id) {
+				members.value = list
+			}
 		}).catch(() => {})
 		if (!projects.details[context.value.project.id]) {
 			projects.fetch(context.value.project.id).catch(() => {})
@@ -192,9 +201,32 @@ watch(() => version.value?.durationFrames ?? null, (frames) => {
 	store.durationFrames = frames
 }, { immediate: true })
 
-/** Reloads the Version Stack after stacking, renumbering, a drop upload or new derived media */
+/**
+ * Shows what the server says about the Version open, unless another one was opened before the answer came
+ *
+ * @param {Promise<object>} answer - the Version with its Version Stack
+ */
+async function show(answer) {
+	const isOpen = store.still()
+	const answered = await answer
+	if (isOpen()) {
+		context.value = answered
+	}
+}
+
+/** Loads the Version */
+async function load() {
+	await show(getVersion(props.id))
+}
+
+/**
+ * Loads the Version on screen again, after a change to it or new derived media. While another Asset opens, the one before is
+ * still there with its Comments: its opening alone brings the new one, so both change together
+ */
 async function reload() {
-	context.value = await getVersion(props.id)
+	if (store.versionId === props.id) {
+		await load()
+	}
 }
 
 // Linked elsewhere, or a file read again with another start, while the view is open: the Comments came anew with it,

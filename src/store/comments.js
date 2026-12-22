@@ -14,14 +14,19 @@ import {
 import { filterComments, NO_FILTER } from '../lib/commentFilter.js'
 import { asShown, clipped, rightsOn } from '../lib/excerpts.js'
 import { aboutWholeAsset, lacksAny, mergeComments } from '../lib/merge.js'
+import { openings } from '../lib/openings.js'
 import { numbersOf } from '../lib/reviewRecord.js'
 
 /** How often the Review view asks for changes, in ms; a hidden tab asks less often */
 const POLL_INTERVAL = 5000
 const POLL_INTERVAL_HIDDEN = 30000
 
+/** Which Version is open is the store's to say, for every view: an answer about one left since changes nothing */
+const opening = openings()
+
 export const useCommentsStore = defineStore('comments', {
 	state: () => ({
+		/** The Version whose Comments these are, which whatever is written goes to; null while none is open */
 		versionId: null,
 		comments: [],
 		manages: false,
@@ -118,27 +123,64 @@ export const useCommentsStore = defineStore('comments', {
 		},
 	},
 	actions: {
-		async open(versionId) {
-			this.stop()
-			this.versionId = versionId
-			this.comments = []
-			this.approvals = []
-			this.selected = null
-			this.replies = {}
-			this.replyTo = null
-			this.placing = undefined
-			await this.reload()
-			if (this.versionId !== versionId) {
-				// Another Version was opened while this one loaded
-				return
+		/**
+		 * Opens a Version: its Comments come with what the view shows of it, so what is written always goes to the Version on screen
+		 *
+		 * @param {number} versionId - the Version
+		 * @param {() => Promise<void>} load - loads what the view shows of it
+		 * @param {boolean} shown - whether the view shows it already, as another Version of the same Asset
+		 * @return {Promise<boolean>} whether it is still open once all is there; an error about one left meanwhile is dropped
+		 */
+		async open(versionId, load, shown) {
+			this.end()
+			let isOpen = opening.still()
+			try {
+				if (!shown) {
+					await load()
+					if (!isOpen()) {
+						return false
+					}
+					// Until now the Asset before was on screen, and what was written went there
+					this.end()
+					isOpen = opening.still()
+				}
+				this.versionId = versionId
+				this.comments = []
+				this.approvals = []
+				this.selected = null
+				this.replies = {}
+				this.replyTo = null
+				this.placing = undefined
+				await Promise.all([shown && load(), this.reload()])
+			} catch (e) {
+				if (isOpen()) {
+					throw e
+				}
+			}
+			if (!isOpen()) {
+				return false
 			}
 			this.retime()
 			document.addEventListener('visibilitychange', this.retime)
+			return true
 		},
+		/** The view is left: nothing is open any more */
 		stop() {
+			this.end()
+			this.versionId = null
+		},
+		/** Stops asking for changes and drops every answer still on its way */
+		end() {
+			opening.end()
 			clearInterval(this.timer)
 			this.timer = null
 			document.removeEventListener('visibilitychange', this.retime)
+		},
+		/**
+		 * @return {() => boolean} whether what is open now still is, to ask once an answer is there
+		 */
+		still() {
+			return opening.still()
 		},
 		/** A hidden tab polls less often (spec: API) */
 		retime() {
@@ -146,9 +188,12 @@ export const useCommentsStore = defineStore('comments', {
 			this.timer = setInterval(() => this.poll(), document.hidden ? POLL_INTERVAL_HIDDEN : POLL_INTERVAL)
 		},
 		async reload() {
-			const versionId = this.versionId
-			const answer = await listComments(versionId, true)
-			if (this.versionId !== versionId) {
+			if (this.versionId === null) {
+				return
+			}
+			const isOpen = opening.still()
+			const answer = await listComments(this.versionId, true)
+			if (!isOpen()) {
 				return
 			}
 			this.comments = mergeComments([], answer.comments, null)
@@ -168,9 +213,10 @@ export const useCommentsStore = defineStore('comments', {
 		},
 		async poll() {
 			const versionId = this.versionId
+			const isOpen = opening.still()
 			try {
 				const answer = await commentChanges(versionId, this.now, true)
-				if (this.versionId !== versionId) {
+				if (!isOpen()) {
 					return
 				}
 				let comments = mergeComments(this.comments, answer.comments, answer.ids)
@@ -178,7 +224,7 @@ export const useCommentsStore = defineStore('comments', {
 					// Linking a Source, moving a start or overwriting the other side's file changes no Comment, so the answer above lacks them. Only the list
 					// is read anew: reload() would take the Unseen badges off
 					const list = await listComments(versionId, true)
-					if (this.versionId !== versionId) {
+					if (!isOpen()) {
 						return
 					}
 					comments = mergeComments([], list.comments, null)
@@ -200,6 +246,23 @@ export const useCommentsStore = defineStore('comments', {
 			}
 		},
 		/**
+		 * Sends something about a Comment and puts the answer into the list, unless its Version was left meanwhile
+		 *
+		 * @param {Promise<object>} sent - the Comment as the server answers about it
+		 * @param {() => boolean} isOpen - whether its Version is still open
+		 * @return {Promise<object>} the same as this Version shows it
+		 */
+		async take(sent, isOpen = opening.still()) {
+			const answer = await sent
+			if (!isOpen()) {
+				return answer
+			}
+			// Editing, reacting and attaching answer as on the Comment's own Version (ADR 0026)
+			const comment = asShown(answer, this.comments.find((each) => each.id === answer.id))
+			this.comments = mergeComments(this.comments, [comment], null)
+			return comment
+		},
+		/**
 		 * Posts a Comment, then attaches its files one by one (story 92)
 		 *
 		 * @param {object} fields - the Comment
@@ -214,30 +277,22 @@ export const useCommentsStore = defineStore('comments', {
 		 */
 		async add({ inFrame, outFrame = null, body, parentId = null, annotation = null, files = [], internal = false }) {
 			// A Reply to a Comment of the Source or an Excerpt goes into its one thread, on its own Version, and is answered as shown here (ADR 0026)
-			let comment = await createComment(this.versionId, { inFrame, outFrame, body, parentId, annotation, internal })
-			this.comments = mergeComments(this.comments, [comment], null)
+			const isOpen = opening.still()
+			let comment = await this.take(createComment(this.versionId, { inFrame, outFrame, body, parentId, annotation, internal }), isOpen)
 			for (const file of files) {
 				try {
-					comment = this.shown(await attachFile(comment.id, file))
+					comment = await this.take(attachFile(comment.id, file), isOpen)
 				} catch (e) {
 					// The Comment stands; sending again would post it twice
 					e.commentPosted = true
 					e.fileName = file.name
 					throw e
 				}
-				this.comments = mergeComments(this.comments, [comment], null)
 			}
 			return comment
 		},
 		async edit(id, body) {
-			this.comments = mergeComments(this.comments, [this.shown(await updateComment(id, body))], null)
-		},
-		/**
-		 * @param {object} answer - a Comment as the server answered about it
-		 * @return {object} the same as this Version shows it (asShown)
-		 */
-		shown(answer) {
-			return asShown(answer, this.comments.find((each) => each.id === answer.id))
+			await this.take(updateComment(id, body))
 		},
 		async remove(id) {
 			await deleteComment(id)
@@ -246,7 +301,7 @@ export const useCommentsStore = defineStore('comments', {
 		},
 		async react(id, emoji, on) {
 			// On the Version shown, whose rights count for a Comment shown across (ADR 0026)
-			this.comments = mergeComments(this.comments, [this.shown(await reactComment(id, emoji, on, this.versionId))], null)
+			await this.take(reactComment(id, emoji, on, this.versionId))
 		},
 		/**
 		 * A Comment resolved lets go of the selection, so its Drawing leaves the picture and the open ones stand out again.
@@ -256,7 +311,7 @@ export const useCommentsStore = defineStore('comments', {
 		 * @param {boolean} resolved - whether it is resolved now
 		 */
 		async setResolved(id, resolved) {
-			this.comments = mergeComments(this.comments, [this.shown(await resolveComment(id, resolved, this.versionId))], null)
+			await this.take(resolveComment(id, resolved, this.versionId))
 			if (resolved && this.selected === id) {
 				this.selected = null
 			}
@@ -265,7 +320,11 @@ export const useCommentsStore = defineStore('comments', {
 		 * @param {string|null} status - approved, changes, or null to take my decision back
 		 */
 		async decide(status) {
-			this.approvals = await decideVersion(this.versionId, status)
+			const isOpen = opening.still()
+			const approvals = await decideVersion(this.versionId, status)
+			if (isOpen()) {
+				this.approvals = approvals
+			}
 		},
 		/** Clears the Unseen badges on screen */
 		clearUnseen() {
