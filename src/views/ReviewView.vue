@@ -435,12 +435,13 @@ function upload(event) {
 				v-if="mayShare && !upright"
 				:variant="isMobile ? 'tertiary' : undefined"
 				:aria-label="t('deliver', 'Share')"
+				:title="t('deliver', 'Share')"
 				@click="sharing = true">
 				<template #icon>
 					<NcIconSvgWrapper :svg="shareIcon" />
 				</template>
 				<template v-if="!isMobile">
-					{{ t('deliver', 'Share') }}
+					<span class="deliver-layout__label">{{ t('deliver', 'Share') }}</span>
 				</template>
 			</NcButton>
 		</template>
