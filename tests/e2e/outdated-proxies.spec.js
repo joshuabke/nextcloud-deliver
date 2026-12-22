@@ -14,7 +14,8 @@ const ADMIN_PASSWORD = process.env.DELIVER_TEST_PASSWORD ?? 'adminadmin123'
 const USER = 'deliver-e2e'
 /** The same per run as in review.spec.js, drawn in globalSetup (#337) */
 const PASSWORD = 'deliver-e2e-' + (process.env.DELIVER_E2E_PASSWORD ?? randomBytes(12).toString('hex'))
-const MATE = 'deliver-e2e-mate'
+/** Its own, as review.spec.js gives deliver-e2e-mate a name only where it makes the account */
+const MATE = 'deliver-e2e-outdated-mate'
 const MATE_PASSWORD = 'mate-' + (process.env.DELIVER_E2E_MATE_PASSWORD ?? randomBytes(12).toString('hex'))
 const CDP = process.env.DELIVER_CDP ?? 'http://127.0.0.1:9222'
 const BROWSER_URL = process.env.DELIVER_BROWSER_URL ?? URL
