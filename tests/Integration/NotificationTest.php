@@ -372,6 +372,28 @@ class NotificationTest extends TestCase {
 		self::assertMatchesRegularExpression('/\/versions\/' . $this->versionId . '\?r=[^&\s]+&comment=' . $reply['id'] . '\b/', $mail['Text'], 'at the Reply (#394)');
 	}
 
+	/** A Nextcloud installed from environment variables has overwrite.cli.url on localhost, as the dev instance does */
+	public function testAMailLinksToTheAddressOfTheRequestWhereTheConfiguredOneIsLocalhost(): void {
+		$token = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data']['token'];
+		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
+		$reviewer = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $token);
+		$reviewer->call('POST', '/api/reviewer', ['name' => 'Mara', 'email' => $email]);
+		$question = $reviewer->call('POST', "/api/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'final grade?'])['data'];
+
+		exec('php /var/www/html/occ config:system:set trusted_domains 99 --value cloud.example.test');
+		try {
+			$reply = $this->nc->request('POST', "/ocs/v2.php/apps/deliver/api/v1/versions/{$this->versionId}/comments?format=json",
+				json_encode(['inFrame' => 3, 'body' => 'yes, final', 'parentId' => $question['id']]),
+				['Host: cloud.example.test', 'Content-Type: application/json']);
+		} finally {
+			exec('php /var/www/html/occ config:system:delete trusted_domains 99');
+		}
+		self::assertSame(201, $reply['status'], $reply['body']);
+		$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:$email")), true);
+		$mail = json_decode((string)file_get_contents('http://mail:8025/api/v1/message/' . $found['messages'][0]['ID']), true);
+		self::assertStringContainsString("http://cloud.example.test/apps/deliver/s/$token/versions/{$this->versionId}?r=", $mail['Text']);
+	}
+
 	public function testNoMailLeadsAReviewerIntoAnotherProject(): void {
 		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
 		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';

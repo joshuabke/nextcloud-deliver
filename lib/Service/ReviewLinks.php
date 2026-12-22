@@ -393,12 +393,27 @@ class ReviewLinks {
 			: ReviewLink::withKey($this->instanceUrl($this->urls->linkToRoute('deliver.Public.showVersion', ['token' => $token, 'versionId' => $version->getId()])), $on[$token]['key']);
 	}
 
-	/** An absolute URL that works from a background job too, where the request knows no host */
+	/**
+	 * An absolute URL that works from a background job too, where the request
+	 * knows no host: on overwrite.cli.url, whichever address the request came
+	 * through. A Nextcloud installed from environment variables has that on
+	 * localhost, which opens for no Reviewer; there a request from elsewhere
+	 * knows better.
+	 *
+	 * @param string $path as linkToRoute() returns it
+	 */
 	public function instanceUrl(string $path): string {
 		$base = parse_url($this->config->getSystemValueString('overwrite.cli.url'));
-		if (!isset($base['scheme'], $base['host'])) {
-			return $this->urls->getAbsoluteURL($path);
+		$request = parse_url($this->urls->getBaseUrl());
+		if (!isset($base['scheme'], $base['host']) || (self::isLocal($base['host']) && !self::isLocal($request['host'] ?? 'localhost'))) {
+			$base = $request;
 		}
-		return $base['scheme'] . '://' . $base['host'] . (isset($base['port']) ? ':' . $base['port'] : '') . $path;
+		// The path holds the folder Nextcloud runs in already, unless this is the command line, which knows it from overwritewebroot alone
+		$folder = $this->urls->getWebroot() === '' ? rtrim($base['path'] ?? '', '/') : '';
+		return ($base['scheme'] ?? 'http') . '://' . ($base['host'] ?? 'localhost') . (isset($base['port']) ? ':' . $base['port'] : '') . $folder . $path;
+	}
+
+	private static function isLocal(string $host): bool {
+		return in_array($host, ['localhost', '127.0.0.1', '[::1]'], true);
 	}
 }

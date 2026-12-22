@@ -97,8 +97,9 @@ class ToldWhenReadyTest extends TestCase {
 		self::fail('no Version of file ' . $fileId);
 	}
 
-	private function worker(): void {
-		exec('php /var/www/html/occ deliver:worker --once 2>&1', $output, $code);
+	/** @param string $env variables for this run alone, as the Nextcloud image reads its configuration */
+	private function worker(string $env = ''): void {
+		exec("$env php /var/www/html/occ deliver:worker --once 2>&1", $output, $code);
 		self::assertSame(0, $code, implode("\n", $output));
 	}
 
@@ -149,6 +150,22 @@ class ToldWhenReadyTest extends TestCase {
 		$this->deliver('master.mov', str_replace('duration=2', 'duration=3', self::PRORES));
 		$this->worker();
 		self::assertSame($once, $this->told(), 'nor written again in place');
+	}
+
+	/** The worker and cron know no request, only the configured address */
+	public function testAMailFromTheWorkerLinksIntoTheFolderNextcloudRunsIn(): void {
+		foreach ([
+			'cloud.mp4' => ['OVERWRITECLIURL=https://example.com', 'https://example.com'],
+			'folder.mp4' => ['OVERWRITECLIURL=https://example.com:8443/nextcloud/', 'https://example.com:8443/nextcloud'],
+			'webroot.mp4' => ['OVERWRITECLIURL=https://example.com/nextcloud OVERWRITEWEBROOT=/nextcloud', 'https://example.com/nextcloud'],
+		] as $name => [$env, $address]) {
+			$id = $this->versionOf($this->deliver($name, self::H264));
+			$this->worker($env);
+			$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:{$this->email}")), true)['messages'][0];
+			self::assertSame("Version 1 of $name is ready for review", $found['Subject']);
+			$mail = json_decode((string)file_get_contents('http://mail:8025/api/v1/message/' . $found['ID']), true);
+			self::assertMatchesRegularExpression('#\s' . preg_quote($address, '#') . "(/index\.php)?/apps/deliver/s/\w+/versions/$id\?r=#", $mail['Text'], $env);
+		}
 	}
 
 	public function testAVersionWrittenAgainBeforeItIsReadyIsToldOnceForTheNewContent(): void {
