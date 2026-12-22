@@ -80,4 +80,26 @@ class PublicClient {
 			'type' => (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE),
 		];
 	}
+
+	/**
+	 * Sends a form as a browser does, without following where it leads.
+	 *
+	 * @return array{status: int, body: string, location: string}
+	 */
+	public function form(string $path, array $fields): array {
+		$ch = curl_init($this->baseUrl . '/apps/deliver/s/' . $this->token . $path);
+		curl_setopt_array($ch, [
+			CURLOPT_POST => true,
+			CURLOPT_POSTFIELDS => http_build_query($fields),
+			CURLOPT_RETURNTRANSFER => true,
+			CURLOPT_COOKIEJAR => $this->jar,
+			CURLOPT_COOKIEFILE => $this->jar,
+		]);
+		$body = (string)curl_exec($ch);
+		return [
+			'status' => (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE),
+			'body' => $body,
+			'location' => (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL),
+		];
+	}
 }

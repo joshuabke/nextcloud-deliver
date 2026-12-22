@@ -8,7 +8,7 @@
 import axios from '@nextcloud/axios'
 import { chunkSizeFor, errorMessage, getVersion, giveProxy, giveScrub, giveThumbs, giveWaveform, reportPass, reportProxy, uploadsUrl } from '../api.js'
 import { t } from './l10n.js'
-import { AUDIO_BITRATE, fits, lowerTarget, needsProxy, plays, proxyBytes, proxySize, SCRUB_BITRATE, scrubFits, scrubSize, THUMB_WIDTH, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
+import { AUDIO_BITRATE, fits, frameShift, lowerTarget, needsProxy, plays, proxyBytes, proxySize, SCRUB_BITRATE, scrubFits, scrubSize, THUMB_WIDTH, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
 import { unsupported } from './unsupported.js'
 import { browserEnv, uploadFile } from './upload.js'
 import { advance, passReport } from './uploadStatus.js'
@@ -361,10 +361,14 @@ async function convert(source, { maxHeight, maxBitrate, thumbCap }, want, { onPr
 				format: new Mp4OutputFormat({ fastStart: 'reserve' }),
 				target: new StreamTarget(writable, { chunked: true }),
 			})
+			// Where the file begins, as Mediabunny takes it, and what brings each picture to the middle of its Frame
+			const begin = Math.max(await input.getFirstTimestamp([video, await input.getPrimaryAudioTrack()]), 0)
+			const shift = frameShift(Math.max(await video.getFirstTimestamp() - begin, 0), { frames, seconds })
 			const conversion = await Conversion.init({
 				input,
 				output,
 				tracks: 'primary',
+				trim: { start: begin - shift },
 				// The original's own average rate, unrounded: the server checks the Proxy against it
 				video: {
 					codec: 'avc',
@@ -376,6 +380,10 @@ async function convert(source, { maxHeight, maxBitrate, thumbCap }, want, { onPr
 					forceTranscode: true,
 					// The picture, already at the Proxy's size, also goes into the Thumbnail Strip and the Scrub Proxy
 					process: async (sample) => {
+						// A last picture shorter than half a Frame would come after the last Frame
+						if (first !== null && sample.timestamp - first > seconds - seconds / frames / 2) {
+							return null
+						}
 						await see(sample)
 						return sample
 					},
@@ -384,8 +392,15 @@ async function convert(source, { maxHeight, maxBitrate, thumbCap }, want, { onPr
 					codec: 'aac',
 					bitrate: AUDIO_BITRATE,
 					process: async (sample) => {
-						await hear(sample)
-						return sample
+						sample.setTimestamp(sample.timestamp - shift)
+						// The earlier start lets in what an encoder put before the file's own
+						const early = Math.max(0, Math.round(-sample.timestamp * sample.sampleRate))
+						if (early >= sample.numberOfFrames) {
+							return null
+						}
+						const sound = early > 0 ? sample.trim(early) : sample
+						await hear(sound)
+						return sound
 					},
 				},
 				tags: {},

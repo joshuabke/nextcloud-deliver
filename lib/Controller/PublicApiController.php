@@ -483,7 +483,7 @@ class PublicApiController extends PublicShareController {
 			$version = $this->links->version($link, $this->comments->versionIdOfAttachment($id));
 			// Not one of an Internal Comment (story 196)
 			[$file, $attachment] = $this->comments->attachment($this->viewer($link, $version), $version, $id);
-			return AttachmentResponse::of($file, $attachment);
+			return AttachmentResponse::of($file, $attachment, $this->request->getHeader('Range'));
 		} catch (NotFoundException) {
 			return new Response(Http::STATUS_NOT_FOUND);
 		}

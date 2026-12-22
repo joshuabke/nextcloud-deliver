@@ -13,6 +13,12 @@ mkdir -p data && sudo chown 33:33 data   # www-data in the image
 docker compose up -d --build
 ```
 
+Links in mails lead to `https://` and the `NEXTCLOUD_DOMAIN` from `.env`: `compose.yml` sets
+Nextcloud's `overwrite.cli.url` to it (`OVERWRITECLIURL`) for the web server, cron and the
+worker. If people reach Nextcloud under another port or in a subfolder, put the full address there.
+In a setup of your own set it too: installed from environment variables, Nextcloud has
+`http://localhost` there, and mails from cron lead nowhere.
+
 The image holds no Team folders app (groupfolders); install it from the app
 store if you want it.
 

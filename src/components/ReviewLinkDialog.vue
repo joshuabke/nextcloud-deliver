@@ -1,6 +1,7 @@
 <script setup>
 import copyIcon from '@mdi/svg/svg/content-copy.svg?raw'
 import deleteIcon from '@mdi/svg/svg/trash-can-outline.svg?raw'
+import { showError } from '@nextcloud/dialogs'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, ref, useId, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -16,6 +17,7 @@ import { copyLink } from '../clipboard.js'
 import { useBusy } from '../composables/busy.js'
 import { confirmLinkDeletion } from '../confirm.js'
 import { t } from '../lib/l10n.js'
+import { linkPicks } from '../lib/linkPicks.js'
 import { linkTitle } from '../lib/linkTitle.js'
 
 // One Review Link, wherever it opens (the Project's navigation, an Asset's menu, Share in the Review view, the Files sidebar): its settings, its Reviewers and its Activity on tabs (story 206)
@@ -35,7 +37,13 @@ const emit = defineEmits(['update', 'close', 'deleted'])
 const { busy, error, run } = useBusy()
 /** A link on No Project shows picked Assets only, never all of it */
 const onNoProject = computed(() => props.link.projectId === 0)
-const pickError = ref(null)
+const picks = linkPicks(props.link)
+const { picked } = picks
+const pickError = computed(() => picks.error.value && errorMessage(picks.error.value))
+// The link was read again meanwhile, such as once the list it was opened from has loaded
+watch(() => props.link.assetIds, picks.follow)
+/** Whether the dialog was closed, with a save perhaps still running */
+let closed = false
 /** On a phone the dialog is a sheet: its name on top, copying and deleting as rows of the Settings tab (#343) */
 const isMobile = useIsMobile()
 const reviewersTab = ref(null)
@@ -62,17 +70,27 @@ const tabs = computed(() => [
 const panel = (id) => ({ id: `${idBase}-panel-${id}`, role: 'tabpanel', 'aria-labelledby': `${idBase}-tab-${id}`, tabindex: 0 })
 
 /**
- * The whole Project, or only the Assets picked (story 120); a link on No Project keeps at least one
+ * The whole Project, or only the Assets picked (story 120). What the server refuses once the
+ * dialog is closed is said in a message
  *
  * @param {number[]|null} assetIds - the picked Assets, null for the whole Project
  */
 async function pick(assetIds) {
-	pickError.value = null
-	try {
-		emit('update', await linkApi(props.link).update({ assetIds }))
-	} catch (e) {
-		pickError.value = errorMessage(e)
+	const { link } = props
+	await picks.pick(assetIds, async (ids) => {
+		const updated = await linkApi(link).update({ assetIds: ids })
+		emit('update', updated)
+		return updated.assetIds
+	})
+	if (closed && pickError.value) {
+		showError(t('deliver', 'What "{link}" shows was not saved: {error}', { link: link.title ?? linkTitle(link), error: pickError.value }))
 	}
+}
+
+/** Closes at once; a running save goes on */
+function close() {
+	closed = true
+	emit('close')
 }
 
 /** Deletes the link: it stops working for everyone, Personal Links through it too */
@@ -91,7 +109,7 @@ async function remove() {
 		:name="link.title ?? linkTitle(link)"
 		size="normal"
 		sheet
-		@closing="emit('close')">
+		@closing="close">
 		<div class="deliver-link-dialog">
 			<TabBar
 				v-model="tab"
@@ -110,7 +128,7 @@ async function remove() {
 				<section v-if="assets.length > 0" class="deliver-link-dialog__section">
 					<h3>{{ t('deliver', 'What the link shows') }}</h3>
 					<AssetPicker
-						:modelValue="link.assetIds"
+						:modelValue="picked"
 						:assets="assets"
 						:onNoProject="onNoProject"
 						:name="`${idBase}-content`"
