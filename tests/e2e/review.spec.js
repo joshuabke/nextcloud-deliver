@@ -3972,6 +3972,38 @@ test.describe('The bar on a phone', () => {
 		await api.dispose()
 	})
 
+	test('on a desktop the arrows to the other Assets stay clear of the decision and the other buttons, in German too, and the name keeps room', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const decide = (status) => api.put(`/ocs/v2.php/apps/deliver/api/v1/versions/${versions[0].id}/approval?format=json`, { data: { status } })
+		expect((await decide('changes')).ok()).toBe(true)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1440, height: 900 } })
+		try {
+			const page = await desktop.newPage()
+			await login(page)
+			for (const [language, label] of [['en', 'Changes requested'], ['de', 'Änderungen gewünscht']]) {
+				await page.setViewportSize({ width: 1440, height: 900 })
+				await page.goto(`/apps/deliver/versions/${versions[0].id}?forceLanguage=${language}`)
+				await expect(page.locator('.deliver-approval__menu')).toContainText(label)
+				for (const width of [1024, 1100, 1280, 1366, 1440]) {
+					await page.setViewportSize({ width, height: 800 })
+					const at = await page.evaluate(() => {
+						const box = (selector) => document.querySelector(`.deliver-layout__bar ${selector}`).getBoundingClientRect()
+						return { due: box('.deliver-due').right, name: box('.deliver-review__title').width, stepper: box('.deliver-stepper'), approval: box('.deliver-approval').left, last: box('.deliver-layout__end > :last-child').right }
+					})
+					const where = `${language} at ${width} px: ${JSON.stringify(at)}`
+					expect(at.due, where).toBeLessThanOrEqual(at.stepper.left)
+					expect(at.stepper.right, where).toBeLessThanOrEqual(at.approval)
+					expect(at.last, where).toBeLessThanOrEqual(width)
+					expect(at.name, where).toBeGreaterThanOrEqual(80)
+				}
+			}
+		} finally {
+			await desktop.close()
+			await decide(null)
+			await api.dispose()
+		}
+	})
+
 	test('a Reviewer\'s link and Compare keep their bar sideways, with the Comments button in it (#285)', async () => {
 		const guest = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: { width: 852, height: 393 } })
 		const reviewer = await guest.newPage()

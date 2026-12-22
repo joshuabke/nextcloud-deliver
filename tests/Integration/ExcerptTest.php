@@ -360,6 +360,53 @@ class ExcerptTest extends TestCase {
 		self::assertSame([$own['id']], array_keys($this->shown($loose)));
 	}
 
+	/** An open Review view lists the Comments again when a poll's `placing` is another, or its `ids` name one it lacks */
+	public function testAPollTellsThatTheOtherSidesCommentsCameOrMoved(): void {
+		$note = $this->comment($this->concert, 3500, 'the second note is late');
+		$list = fn () => $this->nc->ocs('GET', "/versions/{$this->piece}/comments?across=1")['data'];
+		$poll = fn () => $this->nc->ocs('GET', "/versions/{$this->piece}/changes?since=" . $this->secondAfter($note['updatedAt']) . '&across=1')['data'];
+		$unlinked = $list();
+		self::assertSame($unlinked['placing'], $poll()['placing']);
+
+		$this->link($this->piece, $this->concert);
+		$linked = $poll();
+		self::assertSame([[], [$note['id']]], [$linked['comments'], $linked['ids']], 'linking changed no Comment');
+		self::assertNotSame($unlinked['placing'], $linked['placing']);
+		$before = $list();
+		self::assertSame([$linked['placing'], 500], [$before['placing'], $before['comments'][0]['inFrame']]);
+
+		// Delivered again, cut from a second earlier
+		$this->deliver('piece', 3, 102.0, $this->rootOf($this->piece));
+		$moved = $poll();
+		self::assertSame([[], [$note['id']]], [$moved['comments'], $moved['ids']], 'nor did the new start');
+		self::assertNotSame($before['placing'], $moved['placing']);
+		$after = $list();
+		self::assertSame([$moved['placing'], 1500], [$after['placing'], $after['comments'][0]['inFrame']]);
+		self::assertArrayNotHasKey('placing', $this->nc->ocs('GET', "/versions/{$this->piece}/changes?since=0")['data'], 'only with across');
+	}
+
+	public function testACommentShownAcrossTellsOfTheOverwriteOfItsOwnFile(): void {
+		$note = $this->comment($this->concert, 3500, 'the second note is late');
+		$own = $this->comment($this->piece, 1000, 'the hall hum is back');
+		$this->link($this->piece, $this->concert);
+		self::assertNull($this->shown($this->concert)[$own['id']]['from']['overwrittenAt']);
+		$placing = fn () => $this->nc->ocs('GET', "/versions/{$this->concert}/changes?since=0&across=1")['data']['placing'];
+		$before = $placing();
+
+		$root = $this->rootOf($this->piece);
+		$this->nc->put("$root/.deliver-replace-1", $this->nc->get("$root/piece.flac"));
+		$replaced = $this->nc->ocs('POST', "/versions/{$this->piece}/replace", ['fileId' => $this->nc->fileId("$root/.deliver-replace-1"), 'confirm' => true]);
+		self::assertSame(200, $replaced['status'], json_encode($replaced['data']));
+		exec('php /var/www/html/occ deliver:worker --once 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+
+		$at = $this->nc->ocs('GET', "/versions/{$this->piece}/comments")['data']['overwrittenAt'];
+		self::assertGreaterThanOrEqual($own['createdAt'], $at);
+		self::assertSame($at, $this->shown($this->concert)[$own['id']]['from']['overwrittenAt'], 'the piece\'s, on the concert');
+		self::assertNotSame($before, $placing(), 'an open Review view of the concert lists the Comments again, though the start is the same');
+		self::assertNull($this->shown($this->piece)[$note['id']]['from']['overwrittenAt'], 'the concert\'s file is as it was');
+	}
+
 	public function testAVersionThatGoesTakesItsLinksAndResolutionsAlong(): void {
 		$note = $this->comment($this->concert, 3500, 'the second note is late');
 		$this->link($this->piece, $this->concert);

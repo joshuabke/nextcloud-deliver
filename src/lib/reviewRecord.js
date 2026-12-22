@@ -1,3 +1,4 @@
+import { overwrittenSince } from './excerpts.js'
 import { t } from './l10n.js'
 import { isStill } from './media.js'
 import { aboutWholeAsset } from './merge.js'
@@ -37,7 +38,7 @@ export function numbersOf(threads) {
  *
  * @param {Array<object>} comments - the Comments and Replies of a Version, as the API lists them
  * @param {?number} overwrittenAt - when the Version's file was overwritten under its Comments, or null
- * @return {Array<object>} its top-level Comments in timeline order, those about the whole Asset first (story 195), each with its number (none for an Internal one), its Replies as written and whether it was made before the overwrite, so perhaps about another picture than the one beside it (ADR 0018; the same second counts, as the Review view has it)
+ * @return {Array<object>} its top-level Comments in timeline order, those about the whole Asset first (story 195), each with its number (none for an Internal one), its Replies as written and when its file was overwritten after it was made, or null (overwrittenSince)
  */
 export function recordThreads(comments, overwrittenAt = null) {
 	const threads = comments.filter((comment) => comment.parentId === null)
@@ -46,7 +47,7 @@ export function recordThreads(comments, overwrittenAt = null) {
 		.map((thread) => ({
 			...thread,
 			number: numbers.get(thread.id),
-			beforeOverwrite: overwrittenAt !== null && thread.createdAt <= overwrittenAt,
+			overwrittenAt: overwrittenSince(thread, overwrittenAt),
 			internal: thread.internal === true,
 			replies: comments.filter((reply) => reply.parentId === thread.id).sort(byWriting),
 		}))
