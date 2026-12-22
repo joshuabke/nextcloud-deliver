@@ -2,7 +2,7 @@
 import checkIcon from '@mdi/svg/svg/check.svg?raw'
 import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionInput from '@nextcloud/vue/components/NcActionInput'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -32,7 +32,7 @@ const props = defineProps({
 	problem: { type: String, default: null },
 })
 
-const emit = defineEmits(['open', 'changed'])
+const emit = defineEmits(['open', 'changed', 'menu'])
 
 const { busy, error, run: runBusy } = useBusy()
 /** A phone drops no files (Out of Scope); it uploads a new Version from the Asset's menu */
@@ -78,6 +78,8 @@ async function renumber(version) {
 
 /** The Version whose ⋯ is open, on a phone as a sheet from below (#343): only then its file's headers are read for what this browser can make of it */
 const menuFor = ref(null)
+// Before its entries are drawn, so that they are of a fresh check where the last could not read the file
+watch(menuFor, (version) => version && emit('menu'))
 
 /**
  * @param {object} version - a Version of the Stack

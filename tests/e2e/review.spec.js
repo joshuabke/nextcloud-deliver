@@ -10024,6 +10024,20 @@ test.describe('Uploads without ffmpeg', () => {
 			}
 			await card(page, 'clip').click({ button: 'right' })
 			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toBeEnabled()
+
+			// The ⋯ of a Version under Manage Versions checks again too, in the same dialog
+			await page.route('**/clip.webm', (route) => route.fulfill({ status: 500 }))
+			await page.reload()
+			await card(page, 'clip').click({ button: 'right' })
+			await page.getByRole('menuitem', { name: 'Manage Versions' }).click()
+			const more = page.locator('.deliver-stack__item').getByRole('button', { name: 'Actions' })
+			await more.click()
+			await expect(page.getByRole('button', { name: 'Could not read the file.' })).toBeDisabled()
+			await more.click()
+			await expect(page.getByRole('button', { name: 'Could not read the file.' })).toHaveCount(0)
+			await page.unroute('**/clip.webm')
+			await more.click()
+			await expect(page.getByRole('button', { name: 'Make missing derived media in this browser' })).toBeEnabled()
 		} finally {
 			await context.close()
 			await browser.close()

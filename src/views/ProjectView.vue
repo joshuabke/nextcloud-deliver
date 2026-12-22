@@ -1330,6 +1330,7 @@ function dropped(event) {
 					:folderUrl="davFolder(managed.path)"
 					:missingOf="(version) => missingEntries(managed, version)"
 					:problem="error"
+					@menu="forgetUnread"
 					@open="router.push(`/versions/${$event}`)"
 					@changed="store.fetch(props.id)" />
 			</DeliverDialog>
