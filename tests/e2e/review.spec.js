@@ -9999,6 +9999,39 @@ test.describe('Uploads without ffmpeg', () => {
 			await api.dispose()
 		}
 	})
+
+	test('an Asset whose file could not be read for a moment is checked again by the next menu, not taken for an unknown format', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const id = (await created.json()).ocs.data.id
+		// From a sync client: no browser made anything of it
+		expect((await api.fetch(`${dav}/clip.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		const page = await context.newPage()
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${id}`)
+			for (const status of [500, 503]) {
+				await page.route('**/clip.webm', (route) => route.fulfill({ status }))
+				await card(page, 'clip').click({ button: 'right' })
+				await expect(page.getByRole('menuitem', { name: 'Could not read the file.' })).toBeDisabled()
+				await page.keyboard.press('Escape')
+				await page.unroute('**/clip.webm')
+			}
+			await card(page, 'clip').click({ button: 'right' })
+			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toBeEnabled()
+		} finally {
+			await context.close()
+			await browser.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
 	test('ticked Assets get their missing derived media made in this browser from one menu', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`

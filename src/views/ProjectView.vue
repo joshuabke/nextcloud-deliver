@@ -560,6 +560,7 @@ function davFolder(path) {
 function openMenu(event, asset) {
 	const many = selected.value.length > 1 && selected.value.includes(asset.id)
 	menuFor = many ? null : asset
+	forgetUnread()
 	menu.value = {
 		x: event.clientX,
 		y: event.clientY,
@@ -598,7 +599,7 @@ function assetHead(asset) {
 	}
 }
 
-/** What this browser can do for a Version, by Version id, what the card plays and what it lacks: null while it reads the headers, then offer()'s answer */
+/** What this browser can do for a Version, by Version id, what the card plays and what it lacks: null while it reads the headers, then offer()'s answer, `unread` where it could not read them */
 const proxyChecks = ref({})
 
 /**
@@ -607,6 +608,11 @@ const proxyChecks = ref({})
  */
 function checkKey(version) {
 	return [version.id, version.playUrl, ...version.derivedFromBrowser].join(' ')
+}
+
+/** What could not be read is looked at again when a menu opens: it may have been the connection or the storage */
+function forgetUnread() {
+	proxyChecks.value = Object.fromEntries(Object.entries(proxyChecks.value).filter(([, check]) => !check?.unread))
 }
 
 /**
@@ -623,7 +629,7 @@ function checkOf(version) {
 		// A few range requests for the headers, not the whole file; what the card plays is the lightest file there is
 		inspect(version.playUrl, 0, proxySettings).catch(() => null).then((seen) => {
 			const offered = offer(seen, version.derivedFromBrowser)
-			proxyChecks.value[key] = offered === 'cannot' ? { reason: cannotConvert(seen) } : { offered }
+			proxyChecks.value[key] = { unread: seen === null, ...(offered === 'cannot' ? { reason: cannotConvert(seen) } : { offered }) }
 			if (menu.value && menuFor?.versions[0].id === version.id) {
 				menu.value.items = assetItems(menuFor).filter(Boolean)
 			} else if (menu.value?.selection) {
