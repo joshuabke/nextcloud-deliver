@@ -23,7 +23,6 @@ use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception as DbException;
-use OCP\Files\Cache\IFileAccess;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
@@ -52,7 +51,7 @@ class StackService {
 		private MemberMapper $members,
 		private RemovedMapper $removed,
 		private IRootFolder $root,
-		private IFileAccess $fileCache,
+		private FileHome $home,
 		private ITimeFactory $time,
 		private IDBConnection $db,
 		private AttachmentStore $attachmentFiles,
@@ -316,9 +315,9 @@ class StackService {
 	 * files, tells that apart from a file deleted for good.
 	 */
 	public function check(Version $version): void {
-		$nodes = $this->root->getById($version->getFileId());
+		$nodes = Access::reached(fn () => $this->root->getById($version->getFileId())) ?? [];
 		if ($nodes === []) {
-			if ($this->fileCache->getByFileId($version->getFileId()) === null) {
+			if (!$this->home->exists($version->getFileId())) {
 				$this->fileGone($version, 'its file is gone from the file cache');
 			} else {
 				$this->markMissing($version, 'its file is in the file cache but out of reach, as in its owner\'s trash');

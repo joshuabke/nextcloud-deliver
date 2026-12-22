@@ -10,19 +10,18 @@ use OCA\Deliver\Db\ResolutionMapper;
 use OCA\Deliver\Db\ReviewerMapper;
 use OCA\Deliver\Db\ReviewLinkMapper;
 use OCA\Deliver\Db\Scope;
+use OCA\Deliver\Service\FileHome;
 use OCA\Deliver\Service\ReviewerService;
 use OCA\Deliver\Service\StackService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
-use OCP\Files\Config\IUserMountCache;
-use OCP\Files\IRootFolder;
 use OCP\IDBConnection;
 use OCP\User\Events\UserDeletedEvent;
 
 /**
  * Nextcloud hands a deleted account's user id to whoever is created under it
  * next, so nothing of Deliver may stay tied to it. A Folder Project passes to
- * whoever owns the folder, any other Project is deleted for good, as nobody
+ * whoever owns the folder, to nobody for now while its storage does not answer, any other Project is deleted for good, as nobody
  * else could restore it (story 152), the links the account made go, and so do
  * its Reviewers on No Project; those of a Project stay with it (ADR 0017). Its
  * Comments, Approvals, Reactions and Resolutions stay, by a Deleted user.
@@ -37,8 +36,7 @@ class UserDeletedListener implements IEventListener {
 		private ReviewerMapper $reviewerMapper,
 		private ReviewerService $reviewers,
 		private StackService $stacks,
-		private IRootFolder $root,
-		private IUserMountCache $mounts,
+		private FileHome $home,
 		private IDBConnection $db,
 		private ResolutionMapper $resolutions,
 	) {
@@ -53,11 +51,13 @@ class UserDeletedListener implements IEventListener {
 			if ($project->getOwnerUid() !== $uid) {
 				continue;
 			}
-			$owner = $this->folderOwner($project->getFolderId(), $uid);
-			if ($owner === null) {
+			$folderId = $project->getFolderId();
+			// The account's own files are gone by now, and their folders with them
+			if ($folderId === null || !$this->home->exists($folderId)) {
 				$this->stacks->deleteProject($project, 'its owner\'s account was deleted');
 			} else {
-				$project->setOwnerUid($owner);
+				// Nobody while no one reaches the folder, as on a storage that does not answer
+				$project->setOwnerUid($this->home->node($folderId)?->getOwner()?->getUID() ?? '');
 				$this->projects->update($project);
 			}
 		}
@@ -79,21 +79,5 @@ class UserDeletedListener implements IEventListener {
 			$qb->update($table)->set($column, $qb->createNamedParameter(null))
 				->where($qb->expr()->eq($column, $qb->createNamedParameter($uid)))->executeStatement();
 		}
-	}
-
-	/**
-	 * Whoever owns the folder, found through anyone who still mounts it: the
-	 * account's own files are gone by now, and the root folder only knows the
-	 * mounts of the request's user.
-	 */
-	private function folderOwner(?int $folderId, string $deleted): ?string {
-		foreach ($folderId === null ? [] : $this->mounts->getMountsForFileId($folderId) as $mount) {
-			$uid = $mount->getUser()->getUID();
-			$owner = $uid === $deleted ? null : $this->root->getUserFolder($uid)->getFirstNodeById($folderId)?->getOwner()?->getUID();
-			if ($owner !== null) {
-				return $owner;
-			}
-		}
-		return null;
 	}
 }

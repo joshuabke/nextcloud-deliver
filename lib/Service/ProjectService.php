@@ -18,7 +18,6 @@ use OCA\Deliver\Db\VersionMapper;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception as DbException;
-use OCP\Files\Cache\IFileAccess;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -57,7 +56,6 @@ class ProjectService {
 		private DerivedMedia $media,
 		private Captions $captions,
 		private IRootFolder $root,
-		private IFileAccess $fileCache,
 		private IURLGenerator $urls,
 		private ITimeFactory $time,
 		private Members $members,
@@ -75,6 +73,7 @@ class ProjectService {
 		private Branding $branding,
 		private FrameStill $stills,
 		private Posters $posters,
+		private FileHome $home,
 	) {
 	}
 
@@ -1038,9 +1037,10 @@ class ProjectService {
 		$this->writableAsset($uid, $asset);
 		foreach ($this->versions->findByAsset($assetId) as $version) {
 			// Removed, its files stay out of the Auto Intake of the Folder Project they lie in, whichever Project held them (story 132)
-			$file = $this->root->getFirstNodeById($version->getFileId());
-			$above = $file === null ? null : $this->projects->findAbove($file);
-			if ($above !== null) {
+			$file = Access::nodeIn($this->root, $version->getFileId());
+			// One out of reach lies in a folder nobody can tell now, most likely its own Project's
+			$above = $file === null ? $this->projectOf($asset) : $this->projects->findAbove($file);
+			if ($above?->getFolderId() !== null) {
 				$this->removed->mark($above->getId(), $version->getFileId());
 			}
 			$this->stacks->purge($version, 'its Asset was taken out of Deliver');
@@ -1512,41 +1512,53 @@ class ProjectService {
 		$this->purgeDeleted();
 		$this->purgeDeletedAssets();
 		$this->dropArchivedProxies();
+		// One that fails waits for the next run, and holds up neither the others nor what the scan does next
 		foreach ($this->projects->findAll() as $project) {
-			$folderId = $project->getFolderId();
-			if ($folderId === null) {
-				continue;
-			}
-			$nodes = $this->root->getById($folderId);
-			if ($nodes === []) {
-				// Out of reach is not deleted: an external storage that does not answer, or one cron cannot log in to, is still in the file cache
-				if ($this->fileCache->getByFileId($folderId) !== null) {
-					continue;
-				}
-				$project->setFolderId(null);
-				$project->setAutoIntake(false);
-				$this->projects->update($project);
-				continue;
-			}
-			foreach ($nodes as $folder) {
-				// The owner's own copy of the folder, not a share of it and not the trash
-				if ($folder instanceof Folder && Access::isOwnersCopy($folder)) {
-					if ($project->getName() !== $folder->getName()) {
-						$project->setName($folder->getName());
-						$this->projects->update($project);
-					}
-					if ($project->takesIn()) {
-						$this->intakeFolder($project, $folder);
-					}
-					break;
-				}
+			try {
+				$this->scanFolder($project);
+			} catch (\Throwable $e) {
+				$this->logger->error('Could not look at the folder of Project ' . $project->getId(), ['exception' => $e]);
 			}
 		}
 		$versions = $this->versions->findAll();
 		foreach ($versions as $version) {
-			$this->stacks->check($version);
+			try {
+				$this->stacks->check($version);
+			} catch (\Throwable $e) {
+				$this->logger->error('Could not look at the file of Version ' . $version->getId(), ['exception' => $e]);
+			}
 		}
 		$this->fileLock->lockExisting($versions);
+	}
+
+	private function scanFolder(Project $project): void {
+		$folderId = $project->getFolderId();
+		if ($folderId === null) {
+			return;
+		}
+		$nodes = Access::reached(fn () => $this->root->getById($folderId)) ?? [];
+		if ($nodes === []) {
+			// Out of reach is not deleted: an external storage that does not answer, or one cron cannot log in to, is still in the file cache
+			if (!$this->home->exists($folderId)) {
+				$project->setFolderId(null);
+				$project->setAutoIntake(false);
+				$this->projects->update($project);
+			}
+			return;
+		}
+		foreach ($nodes as $folder) {
+			// The owner's own copy of the folder, not a share of it and not the trash
+			if ($folder instanceof Folder && Access::isOwnersCopy($folder)) {
+				if ($project->getName() !== $folder->getName()) {
+					$project->setName($folder->getName());
+					$this->projects->update($project);
+				}
+				if ($project->takesIn()) {
+					$this->intakeFolder($project, $folder);
+				}
+				return;
+			}
+		}
 	}
 
 	/**
@@ -1688,7 +1700,7 @@ class ProjectService {
 		$prefix = $folder->getPath() . '/';
 		foreach ($this->projects->findAll() as $other) {
 			$otherFolderId = $other->getFolderId();
-			$node = $otherFolderId === null ? null : $top->getFirstNodeById($otherFolderId);
+			$node = $otherFolderId === null ? null : Access::nodeIn($top, $otherFolderId);
 			if ($node !== null && str_starts_with($node->getPath(), $prefix)) {
 				$refused = $this->l->t('This folder contains a Project already');
 				throw $other->isDeleted() ? $this->deletedConflict($other, $uid, $refused) : new ProjectConflictException($refused);
