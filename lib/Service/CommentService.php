@@ -33,6 +33,8 @@ class CommentService {
 	public const REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🙏'];
 	/** One emoji, skin tones, flags and joined families included; no letters, digits or markup */
 	private const EMOJI = '/^(?=.*\p{Extended_Pictographic}|.*\p{Regional_Indicator})[^\p{L}\p{N}\s<>&"\']{1,16}$/u';
+	/** The last Frame a Comment can be on: far past the end of any file, and small enough to be multiplied by either part of a frame rate, which are below 2^31 too; by both at once is Timecode::scaled()'s */
+	public const LAST_FRAME = 2 ** 31 - 1;
 	/** Attachments per Comment (story 92) */
 	public const MAX_ATTACHMENTS = 5;
 	/** What one person may attach on one Version in all, in MB, unless the admin sets another (`attachment_mb`), so an open link cannot fill the server */
@@ -65,21 +67,29 @@ class CommentService {
 	 * Source and Excerpts that lie where both overlap (ADR 0026)
 	 */
 	public function list(Viewer $viewer, Version $version, bool $across = false): array {
+		$now = $this->time->getTime();
 		$sides = $across ? $this->excerpts->sides($viewer, $version) : null;
-		return $this->payload($viewer, $version, $this->visible($viewer, $this->comments->findByVersion($version->getId())), $sides === null ? null : $this->across($version, $sides));
+		return $this->payload($viewer, $version, $now, $this->visible($viewer, $this->comments->findByVersion($version->getId())), $sides, $sides === null ? null : $this->across($version, $sides));
 	}
 
 	/**
 	 * The Comments written or changed since a timestamp, plus the ids of all
-	 * that still exist, so the client can drop what someone else deleted.
+	 * that still exist, so the client can drop what someone else deleted. An
+	 * id it does not know, or another `placing` than its list came with, tells
+	 * it to list them all again: linking a Source, moving a start or
+	 * overwriting the other side's file changes what shows here without
+	 * touching a Comment (ADR 0026).
 	 */
 	public function changes(Viewer $viewer, Version $version, int $since, bool $across = false): array {
+		$now = $this->time->getTime();
 		$sides = $across ? $this->excerpts->sides($viewer, $version) : null;
 		$shownAcross = $sides === null ? null : $this->across($version, $sides);
 		$payload = $this->payload(
 			$viewer,
 			$version,
+			$now,
 			$this->visible($viewer, $this->comments->findChangedSince($version->getId(), $since)),
+			$sides,
 			$shownAcross === null ? null : array_values(array_filter($shownAcross, static fn (array $each) => $each['comment']->getUpdatedAt() >= $since)),
 		);
 		$payload['ids'] = array_map(
@@ -94,7 +104,7 @@ class CommentService {
 	 * @param ?int $outFrame the out Frame of a Range, inclusive; null for a single Frame
 	 * @param bool $internal only Members see it (story 196); a Reply takes it from its Comment whatever is asked
 	 * @throws AccessDeniedException commenting is not allowed here, or a Reviewer asked for an Internal Comment
-	 * @throws InvalidRequestException the body is empty, the anchor is backwards, a Reply would nest, or a Comment without a Frame carries a Range or a drawing
+	 * @throws InvalidRequestException the body is empty, the anchor is backwards, a Frame lies past LAST_FRAME, a Reply would nest, or a Comment without a Frame carries a Range or a drawing
 	 * @throws ProjectConflictException the Version is an older one and Comments on older Versions are off
 	 * @throws NotFoundException the Comment replied to is neither this Version's nor shown here across; a Reply to one shown across goes to its own Version
 	 */
@@ -136,6 +146,9 @@ class CommentService {
 		}
 		if ($inFrame !== null && ($inFrame < 0 || ($outFrame !== null && $outFrame < $inFrame))) {
 			throw new InvalidRequestException('A Range runs from its in Frame to its out Frame');
+		}
+		if (max($inFrame, $outFrame) > self::LAST_FRAME) {
+			throw new InvalidRequestException('A Frame is at most ' . self::LAST_FRAME);
 		}
 
 		$now = $this->time->getTime();
@@ -450,13 +463,15 @@ class CommentService {
 	}
 
 	/**
+	 * @param int $now the server's time before the Comments were read: what is written after that is in the next `since`
 	 * @param Comment[] $comments its own
+	 * @param ?list<OtherSide> $sides its Source and Excerpts, when asked for
 	 * @param ?list<array{comment: Comment, side: OtherSide, inFrame: int, outFrame: ?int}> $across the other side's shown there, when asked for
 	 * @return array<string, mixed>
 	 */
-	private function payload(Viewer $viewer, Version $version, array $comments, ?array $across = null): array {
+	private function payload(Viewer $viewer, Version $version, int $now, array $comments, ?array $sides, ?array $across): array {
 		$seen = $this->seenFor($viewer, $version->getId());
-		return [
+		return ($sides === null ? [] : ['placing' => self::placing($version, $sides)]) + [
 			'versionId' => $version->getId(),
 			'state' => $version->getState(),
 			// Comments made before it are marked (ADR 0018)
@@ -472,11 +487,24 @@ class CommentService {
 			'seenUntil' => $seen?->getSeenUntil() ?? 0,
 			// In the same shape as a Comment's author, so the client can spot its own
 			'me' => $viewer->identity(),
-			'now' => $this->time->getTime(),
+			'now' => $now,
 			'comments' => $this->serializeAll($version, $comments, $across, $viewer),
 			// Few and small, so every answer carries them all
 			'approvals' => $this->approvals->list($version),
 		];
+	}
+
+	/**
+	 * What places and marks the other side's Comments on the Version shown, as
+	 * one value that is another once any of it is: a file read again with
+	 * another start moves them, one overwritten marks them, and none of them
+	 * changes (ADR 0026, 0018)
+	 *
+	 * @param list<OtherSide> $sides
+	 */
+	private static function placing(Version $shown, array $sides): string {
+		$at = static fn (Version $version) => [$version->getId(), $version->getStartFrame(), $version->getFpsNum(), $version->getFpsDen()];
+		return $sides === [] ? '' : md5(json_encode([$at($shown), ...array_map(static fn (OtherSide $side) => [...$at($side->version), $side->version->getOverwrittenAt()], $sides)], JSON_THROW_ON_ERROR));
 	}
 
 	/**
@@ -616,6 +644,8 @@ class CommentService {
 				'inFrame' => $each['inFrame'],
 				'outFrame' => $each['outFrame'],
 				'from' => $side->ref + [
+					// Its own file's, which marks the Comments made before it (ADR 0018)
+					'overwrittenAt' => $side->version->getOverwrittenAt(),
 					'canReply' => $replies[$side->version->getId()],
 					'canEditOwn' => $side->viewer->mayEditOwn(),
 					'manages' => $side->viewer->manages,

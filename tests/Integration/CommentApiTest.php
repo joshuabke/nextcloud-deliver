@@ -130,6 +130,36 @@ class CommentApiTest extends TestCase {
 		}
 	}
 
+	public function testAnAttachedVideoPlaysAndSeeksInTheBrowser(): void {
+		$comment = $this->comment($this->nc, ['inFrame' => 7, 'body' => 'cut it like this']);
+		// Apache cuts a range out of a small answer by itself, so the file has to be a larger one
+		$content = random_bytes(1024 * 1024);
+		$open = function (string $name, array $headers = []) use ($comment, $content): array {
+			$attached = $this->nc->upload("/comments/{$comment['id']}/attachments", $name, $content);
+			self::assertSame(201, $attached['status'], json_encode($attached['data']));
+			return $this->nc->request('GET', '/index.php/apps/deliver/attachments/' . array_column($attached['data']['attachments'], 'id', 'name')[$name], null, $headers);
+		};
+
+		// The browser's player loads the file as media from the page the file itself is, and asks for the part it seeks to
+		$whole = $open('take.webm');
+		self::assertSame([200, md5($content)], [$whole['status'], md5($whole['body'])]);
+		self::assertStringStartsWith('inline;', $whole['headers']['content-disposition']);
+		self::assertStringContainsString("media-src 'self'", $whole['headers']['content-security-policy']);
+		$part = $open('take.mp3', ['Range: bytes=900000-900003']);
+		self::assertSame([206, 'bytes 900000-900003/1048576'], [$part['status'], $part['headers']['content-range'] ?? null]);
+		self::assertSame(bin2hex(substr($content, 900000, 4)), bin2hex($part['body']));
+		self::assertStringStartsWith('inline;', $part['headers']['content-disposition']);
+
+		// Files that could carry a script stay downloads, and nothing but media may load
+		foreach (['logo.svg', 'page.html', 'notes.unknown'] as $name) {
+			$other = $open($name);
+			self::assertStringStartsWith('attachment;', $other['headers']['content-disposition'], $name);
+			self::assertSame('nosniff', $other['headers']['x-content-type-options'], $name);
+			self::assertStringContainsString("default-src 'none'", $other['headers']['content-security-policy'], $name);
+			self::assertDoesNotMatchRegularExpression('/(script|style|object|frame|connect|img)-src|unsafe/', $other['headers']['content-security-policy'], $name);
+		}
+	}
+
 	public function testAttachmentsLiveInAppDataNotInFiles(): void {
 		$comment = $this->comment($this->nc, ['inFrame' => 7, 'body' => 'like this']);
 		$attached = $this->nc->upload("/comments/{$comment['id']}/attachments", 'reference.png', 'not really a picture');
@@ -177,6 +207,17 @@ class CommentApiTest extends TestCase {
 		self::assertSame(400, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 10, 'body' => '  '])['status'], 'an empty body is refused');
 		self::assertSame(400, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 400, 'outFrame' => 200, 'body' => 'backwards'])['status'], 'a Range runs forwards');
 		self::assertSame(404, $this->nc->ocs('POST', '/versions/999999/comments', ['inFrame' => 1, 'body' => 'nowhere'])['status']);
+	}
+
+	public function testAFrameHasAnUpperLimit(): void {
+		$post = fn (int $in, ?int $out = null) => $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => $in, 'outFrame' => $out, 'body' => 'far out'])['status'];
+		$last = 2 ** 31 - 1;
+		self::assertSame([400, 400], [$post($last + 1), $post(0, $last + 1)]);
+		// The browser's length of a file may be a Frame or so off ffprobe's, so the file's end is no limit
+		self::assertSame([201, 201], [$post($last), $post(0, $last)]);
+		foreach (['csv', 'edl', 'fcpxml', 'fcpx'] as $format) {
+			self::assertSame(200, $this->nc->request('GET', "/apps/deliver/versions/{$this->versionId}/export/$format")['status'], $format);
+		}
 	}
 
 	public function testACommentAboutTheWholeAssetHasNoFrame(): void {

@@ -201,7 +201,7 @@ class ExportService {
 	/** The timecode of a Frame, counted from the clip's start */
 	private static function tc(array $clip, int $frame): string {
 		[$num, $den] = $clip['timecode'] ?? [$clip['num'], $clip['den']];
-		$at = intdiv(($clip['start'] + $frame) * $num * $clip['den'], $den * $clip['num']);
+		$at = Timecode::scaled($clip['start'] + $frame, $num * $clip['den'], $den * $clip['num']);
 		return Timecode::format($at, $num, $den, $clip['dropFrame']);
 	}
 
@@ -307,7 +307,8 @@ class ExportService {
 	 * original file; a resolved Comment is a completed to-do marker (story 86).
 	 */
 	public static function fcpx(array $clip, array $markers): string {
-		// FCPXML counts time in rational seconds, so every value is Frames × den / num
+		// FCPXML counts time in rational seconds, so every value is Frames × den / num. An integer holds the product:
+		// a Frame and den are each below 2^31, and a start is hours × 3600 × num / den, which den cancels
 		$time = static function (int $frames) use ($clip): string {
 			$numerator = $frames * $clip['den'];
 			$divisor = self::gcd($numerator, $clip['num']);

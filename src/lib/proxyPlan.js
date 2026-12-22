@@ -149,6 +149,24 @@ export function fits(proxy, original) {
 		&& Math.abs(proxy.seconds - original.seconds) <= original.seconds / original.frames / 2
 }
 
+/**
+ * How much earlier than the file itself its conversion begins. Mediabunny
+ * puts each picture into the last Frame begun at its time, and a time from
+ * the container (or a product of two floats) often lies a hair before its
+ * Frame: the picture would fall into the Frame before, which then shows the
+ * next one. Begun this much earlier, every picture lies in the middle of its
+ * Frame, also where the first one shows between two Frames after the sound
+ * began. The sound is put back by as much.
+ *
+ * @param {number} lead - seconds from the start of the file to its first picture
+ * @param {{frames: number, seconds: number}} original - what the original has
+ * @return {number} seconds, a Frame at most
+ */
+export function frameShift(lead, { frames, seconds }) {
+	const frame = seconds / frames
+	return (Math.round(lead / frame) + 0.5) * frame - lead
+}
+
 /** The width of each picture of a Thumbnail Strip (DerivedMedia::THUMB_WIDTH) */
 export const THUMB_WIDTH = 160
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Which CI jobs a change needs. `node dev/ci-jobs.mjs <base> [head]` prints
-// frontend=, php=, integration= and browser= lines for $GITHUB_OUTPUT.
+// frontend=, php=, integration=, browser= and upgrade= lines for $GITHUB_OUTPUT.
 // frontend and php take a minute and read across the tree (Vitest checks the
 // strings in lib/, Unit tests read src/), so any change beyond text runs both;
 // the rules choose only the instance jobs. Without a base (a push on main)
@@ -17,7 +17,7 @@ const show = (rev, path) => {
 }
 
 const [base, head = 'HEAD'] = process.argv.slice(2)
-const ALL = ['frontend', 'php', 'integration', 'browser']
+const ALL = ['frontend', 'php', 'integration', 'browser', 'upgrade']
 const INSTANCE = ['integration', 'browser']
 const jobs = new Set()
 
@@ -64,7 +64,8 @@ const translations = (path) => {
 // null marks text, which needs no job at all, and a path no rule matches runs everything
 const rules = [
 	[/^(.*\.md|docs\/.*|LICENSE|\.gitignore|cliff\.toml|\.github\/ISSUE_TEMPLATE\/.*|\.github\/workflows\/(pr-title|release|docs)\.yml|dev\/(release\.sh|screenshots\.mjs|e2e\.sh))$/, null],
-	[/^(\.github\/workflows\/ci\.yml|dev\/ci-jobs\.mjs)$/, INSTANCE],
+	[/^(\.github\/workflows\/ci\.yml|dev\/ci-jobs\.mjs)$|^lib\/Migration\//, [...INSTANCE, 'upgrade']],
+	[/^dev\/upgrade-test\.(sh|php)$/, ['upgrade']],
 	[/^appinfo\/info\.xml$/, infoXml],
 	[/^l10n\/[^/]+\.json$/, translations],
 	// The server loads the app icons (Notifier, AdminSection)

@@ -12,6 +12,9 @@ x-nextcloud: &nextcloud
   volumes:
     - nextcloud:/var/www/html
     - ${DATA_DIR:-./data}:/var/www/html/data
+  # Every container needs this one: links in mails from cron and the worker point to it
+  environment: &environment
+    OVERWRITECLIURL: https://${NEXTCLOUD_DOMAIN:?set NEXTCLOUD_DOMAIN in .env}
   # The GPU for hardware-encoded Proxies. Remove on hosts without one;
   # ffmpeg then encodes in software.
   devices:
@@ -26,6 +29,7 @@ services:
     ports:
       - 127.0.0.1:${HTTP_PORT:-8080}:80
     environment:
+      <<: *environment
       POSTGRES_HOST: db
       POSTGRES_DB: nextcloud
       POSTGRES_USER: nextcloud

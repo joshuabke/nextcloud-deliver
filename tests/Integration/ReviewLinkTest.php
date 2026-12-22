@@ -54,6 +54,12 @@ class ReviewLinkTest extends TestCase {
 		return new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
 	}
 
+	/** The CSRF token a page hands its forms */
+	private static function requestToken(string $page): string {
+		self::assertSame(1, preg_match('/name="requesttoken" value="([^"]+)"/', $page, $match), 'the form carries a request token');
+		return html_entity_decode($match[1]);
+	}
+
 	/** @return array<string, int> Asset name → newest Version id */
 	private function assets(): array {
 		$assets = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'];
@@ -120,8 +126,11 @@ class ReviewLinkTest extends TestCase {
 		self::assertCount(2, $visitor->call('GET', '/api/assets')['data'], 'back to the whole Project');
 
 		$this->change($link['id'], ['assetIds' => [$cut['id']]]);
-		self::assertNull($this->change($link['id'], ['assetIds' => []])['assetIds'], 'unpicking the last Asset is the whole Project again');
-		self::assertCount(2, $visitor->call('GET', '/api/assets')['data']);
+		$this->change($link['id'], ['assetIds' => []], 400);
+		self::assertSame([$cut['id']], array_column($visitor->call('GET', '/api/assets')['data'], 'assetId'), 'an empty selection changes nothing: only null is the whole Project');
+		self::assertSame(400, $this->nc->ocs('POST', "/projects/{$this->projectId}/links", ['assetIds' => []])['status'], 'nor does a new link take one');
+		self::assertSame(400, $this->nc->ocs('POST', "/projects/{$this->projectId}/invitations", ['name' => 'Kim', 'assetIds' => []])['status'], 'nor an invitation');
+		self::assertCount(1, $this->nc->ocs('GET', "/projects/{$this->projectId}/links")['data']['links'], 'and neither leaves a link behind');
 		self::assertNull($this->change($link['id'], ['assetIds' => [$cut['id'], $teaser['id']]])['assetName'], 'several are counted');
 	}
 
@@ -130,13 +139,30 @@ class ReviewLinkTest extends TestCase {
 		$visitor = $this->visitor($link);
 		$versionId = $this->assets()['cut'];
 
-		$protected = $this->change($link['id'], ['password' => 'Review-' . bin2hex(random_bytes(6)), 'expireDate' => '2099-12-31']);
+		$password = 'Review-' . bin2hex(random_bytes(6));
+		$protected = $this->change($link['id'], ['password' => $password, 'expireDate' => '2099-12-31']);
 		self::assertSame([true, '2099-12-31'], [$protected['hasPassword'], $protected['expireDate']]);
 		self::assertSame(303, $visitor->raw('')['status'], 'core asks for the password');
 		self::assertSame(404, $visitor->call('GET', "/api/context?versionId=$versionId")['status'], 'the API answers nothing until the password is given');
 
+		// The form core asks on, which a Review Link brings itself: core's own needs a Files share
+		$form = $visitor->raw('/authenticate/showshare');
+		self::assertSame(200, $form['status'], 'the password form opens');
+		self::assertStringContainsString('name="password"', $form['body']);
+		$wrong = $visitor->form('/authenticate/showshare', ['password' => 'not-the-password', 'requesttoken' => self::requestToken($form['body'])]);
+		self::assertSame(200, $wrong['status'], 'a wrong password shows the form again');
+		self::assertStringContainsString('role="alert"', $wrong['body']);
+		self::assertSame(404, $visitor->call('GET', "/api/context?versionId=$versionId")['status'], 'and opens nothing');
+		self::assertSame(404, $visitor->raw("/media/$versionId/original")['status'], 'the file itself neither');
+		$given = $visitor->form('/authenticate/showshare', ['password' => $password, 'requesttoken' => self::requestToken($wrong['body'])]);
+		self::assertSame(303, $given['status'], 'the right password leads on to the review page');
+		self::assertSame(200, $visitor->call('GET', "/api/context?versionId=$versionId")['status'], 'and opens the API to this browser');
+		self::assertSame([200, 'not really a video'], array_values(array_slice($visitor->raw("/media/$versionId/original"), 0, 2)), 'and the file');
+		self::assertSame(404, $visitor->otherDevice()->call('GET', "/api/context?versionId=$versionId")['status'], 'but not to another one');
+
 		$this->change($link['id'], ['password' => '', 'expireDate' => '']);
 		self::assertSame(200, $visitor->raw('')['status']);
+		self::assertSame(303, $visitor->otherDevice()->raw('/authenticate/showshare')['status'], 'without a password there is none to ask for');
 		$this->change($link['id'], ['expireDate' => '2001-01-01'], 400);
 
 		self::assertFalse($this->change($link['id'], ['review' => false])['review']);
@@ -146,6 +172,61 @@ class ReviewLinkTest extends TestCase {
 
 		self::assertSame(200, $this->nc->ocs('DELETE', "/links/{$link['id']}")['status']);
 		self::assertSame(404, $visitor->raw('')['status']);
+	}
+
+	public function testThePasswordOfOneLinkOpensNoOther(): void {
+		$versionId = $this->assets()['cut'];
+		$first = $this->link();
+		$second = $this->link();
+		$passwords = [];
+		foreach ([$first, $second] as $link) {
+			$passwords[$link['token']] = 'Review-' . bin2hex(random_bytes(6));
+			$this->change($link['id'], ['password' => $passwords[$link['token']]]);
+		}
+		$browser = $this->visitor($first);
+		$enter = static function (PublicClient $on, string $password): int {
+			$form = $on->raw('/authenticate/showshare');
+			return $on->form('/authenticate/showshare', ['password' => $password, 'requesttoken' => self::requestToken($form['body'])])['status'];
+		};
+		$media = "/media/$versionId/original";
+
+		self::assertSame(303, $enter($browser, $passwords[$first['token']]));
+		self::assertSame(200, $browser->raw($media)['status']);
+
+		$other = $browser->through($second['token']);
+		self::assertSame(303, $other->raw('')['status'], 'the second link asks for its own password');
+		self::assertSame(404, $other->raw($media)['status']);
+		self::assertSame(200, $enter($other, $passwords[$first['token']]), 'which the first one is not');
+		self::assertSame(404, $other->raw($media)['status']);
+		self::assertSame(303, $enter($other, $passwords[$second['token']]));
+		self::assertSame(200, $other->raw($media)['status']);
+		self::assertSame(200, $browser->raw($media)['status'], 'and the first link stays open');
+	}
+
+	/** Core remembers one page per session to lead on to, whichever link asked for a password last */
+	public function testThePasswordLeadsToItsOwnLinkWhateverWasOpenedMeanwhile(): void {
+		$versionId = $this->assets()['cut'];
+		$link = $this->link();
+		$other = $this->link();
+		$password = 'Review-' . bin2hex(random_bytes(6));
+		$this->change($link['id'], ['password' => $password]);
+		$this->change($other['id'], ['password' => 'Review-' . bin2hex(random_bytes(6))]);
+		$browser = $this->visitor($link);
+		$fields = ['password' => $password, 'requesttoken' => self::requestToken($browser->raw('/authenticate/showshare')['body'])];
+
+		foreach (['asked for it', 'open already'] as $state) {
+			self::assertSame(303, $browser->through($other['token'])->raw("/versions/$versionId?r=someone")['status']);
+			$given = $browser->form('/authenticate/showshare', $fields);
+			self::assertSame(303, $given['status'], $state);
+			self::assertStringEndsWith('/apps/deliver/s/' . $link['token'], $given['location'], $state);
+			self::assertSame(200, $browser->raw("/media/$versionId/original")['status'], $state);
+		}
+
+		// Its own page is still where the password leads, with what came along
+		$fresh = $browser->otherDevice();
+		self::assertSame(303, $fresh->raw("/versions/$versionId?r=someone")['status']);
+		$given = $fresh->form('/authenticate/showshare', ['requesttoken' => self::requestToken($fresh->raw('/authenticate/showshare')['body'])] + $fields);
+		self::assertStringEndsWith("/apps/deliver/s/{$link['token']}/versions/$versionId?r=someone", $given['location']);
 	}
 
 	public function testOnlyTheNewestVersionAndTheDescription(): void {

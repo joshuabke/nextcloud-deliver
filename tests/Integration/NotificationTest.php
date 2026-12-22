@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\Deliver\Tests\Integration;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -370,6 +371,51 @@ class NotificationTest extends TestCase {
 		$base = rtrim((string)shell_exec('php /var/www/html/occ config:system:get overwrite.cli.url'));
 		self::assertStringContainsString("$base/apps/deliver/s/{$link['data']['token']}/versions/{$this->versionId}?r=", $mail['Text'], 'straight into the Review view, as that Reviewer');
 		self::assertMatchesRegularExpression('/\/versions\/' . $this->versionId . '\?r=[^&\s]+&comment=' . $reply['id'] . '\b/', $mail['Text'], 'at the Reply (#394)');
+	}
+
+	/**
+	 * A Nextcloud installed from environment variables has overwrite.cli.url on localhost, as the dev instance does.
+	 *
+	 * @return array<string, array{array<string, string>, string, ?string}> system settings, the host of the request, the address linked to, or null for the configured one
+	 */
+	public static function addresses(): array {
+		return [
+			'the request came to a trusted domain' => [['trusted_domains 99' => 'cloud.example.test'], 'cloud.example.test', 'http://cloud.example.test'],
+			'every domain is trusted' => [['trusted_domains 99' => '*'], 'other.example.test', null],
+			'overwritehost names the address' => [
+				['overwritehost' => 'cloud.example.test:8443', 'overwriteprotocol' => 'https', 'overwritecondaddr' => '^192\.0\.2\.1$'],
+				'other.example.test',
+				'https://cloud.example.test:8443',
+			],
+		];
+	}
+
+	/** @param array<string, string> $settings */
+	#[DataProvider('addresses')]
+	public function testAMailLinksToAnAddressTheAdminNamed(array $settings, string $host, ?string $address): void {
+		$address ??= rtrim((string)shell_exec('php /var/www/html/occ config:system:get overwrite.cli.url'));
+		$token = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data']['token'];
+		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
+		$reviewer = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $token);
+		$reviewer->call('POST', '/api/reviewer', ['name' => 'Mara', 'email' => $email]);
+		$question = $reviewer->call('POST', "/api/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'final grade?'])['data'];
+
+		try {
+			foreach ($settings as $key => $value) {
+				exec("php /var/www/html/occ config:system:set $key --value " . escapeshellarg($value));
+			}
+			$reply = $this->nc->request('POST', "/ocs/v2.php/apps/deliver/api/v1/versions/{$this->versionId}/comments?format=json",
+				json_encode(['inFrame' => 3, 'body' => 'yes, final', 'parentId' => $question['id']]),
+				["Host: $host", 'Content-Type: application/json']);
+		} finally {
+			foreach (array_keys($settings) as $key) {
+				exec("php /var/www/html/occ config:system:delete $key");
+			}
+		}
+		self::assertSame(201, $reply['status'], $reply['body']);
+		$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:$email")), true);
+		$mail = json_decode((string)file_get_contents('http://mail:8025/api/v1/message/' . $found['messages'][0]['ID']), true);
+		self::assertStringContainsString(" $address/apps/deliver/s/$token/versions/{$this->versionId}?r=", $mail['Text']);
 	}
 
 	public function testNoMailLeadsAReviewerIntoAnotherProject(): void {

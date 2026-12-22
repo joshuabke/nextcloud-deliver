@@ -19,7 +19,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { errorMessage } from '../api.js'
 import { useBusy } from '../composables/busy.js'
-import { sheet } from '../composables/panel.js'
+import { landscape, sheet } from '../composables/panel.js'
 import { fitting } from '../lib/attachments.js'
 import { n, t } from '../lib/l10n.js'
 import { insertMention, mentionAt } from '../lib/mentions.js'
@@ -54,6 +54,8 @@ const emit = defineEmits(['posted', 'left', 'draw', 'range', 'clearRange'])
 const store = useCommentsStore()
 /** A phone has no keyboard shortcuts to hint at */
 const isMobile = useIsMobile()
+/** Beside the picture below 1024 px, the field being written in stands at the panel's top, not at its bottom */
+const atTop = computed(() => !props.inline && isMobile.value && landscape.value)
 const fieldId = computed(() => props.inline ? 'deliver-comment-body-inline' : 'deliver-comment-body')
 const body = computed({
 	get: () => store.draft.body,
@@ -113,8 +115,8 @@ function toggleWhole() {
 function pickFiles(event) {
 	const picked = [...event.target.files]
 	event.target.value = ''
-	// The server counts all of one person's attachments on the Version, those already sent and those waiting here
-	const used = [...store.comments.filter((comment) => store.mine(comment)).flatMap((comment) => comment.attachments ?? []), ...files.value]
+	// The server counts all of one person's attachments on the Version, those already sent and those waiting here; what they sent on the other side counts there (ADR 0026)
+	const used = [...store.comments.filter((comment) => store.mine(comment) && !comment.from).flatMap((comment) => comment.attachments ?? []), ...files.value]
 		.reduce((sum, file) => sum + file.size, 0)
 	const { fit, left } = fitting(picked.slice(0, MAX_FILES - files.value.length), used, store.attachmentLimit)
 	if (left.length) {
@@ -233,11 +235,12 @@ function startWriting() {
 	}
 }
 
-/** Leaving the field ends it, but only once a tap on Send or Attach has landed */
+/** Leaving the field ends it, and closes the Members suggested, but only once a tap on Send or Attach has landed */
 function stopWriting() {
 	setTimeout(() => {
 		if (!form.value?.contains(document.activeElement)) {
 			sheet.writing.value = false
+			typedMention.value = null
 		}
 	}, 150)
 }
@@ -313,7 +316,7 @@ function onKeydown(event) {
 	<div
 		ref="root"
 		class="deliver-comments__composer"
-		:class="{ 'deliver-comments__composer--inline': inline }"
+		:class="{ 'deliver-comments__composer--inline': inline, 'deliver-comments__composer--clipped': inline || isMobile, 'deliver-comments__composer--top': atTop }"
 		@focusout="onFocusout">
 		<NcNoteCard v-if="error" type="error">
 			{{ error }}
@@ -728,9 +731,15 @@ function onKeydown(event) {
 	border-top: none;
 }
 
-/* The card scrolls and would cut off a list over the field: there it stands in the flow above it, and the card grows */
-.deliver-comments__composer--inline .deliver-comments__mentions {
+/* The card at the Waveform scrolls, and below 1024 px the panel is no higher than the field while writing: either would cut off
+   the Members over the field, so there they stand in the flow above it, and the card or the panel grows */
+.deliver-comments__composer--clipped .deliver-comments__mentions {
 	position: static;
 	order: -1;
+}
+
+/* Under a field at the top they do not push it down behind a phone's keyboard */
+.deliver-comments__composer--top .deliver-comments__mentions {
+	order: 0;
 }
 </style>

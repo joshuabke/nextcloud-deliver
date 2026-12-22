@@ -50,7 +50,7 @@ occ deliver:regenerate --project-id=1  # rebuild derived media (or --version-id=
 
 ### Without ffmpeg (browser processing)
 
-Deliver remains usable on shared hosting without `ffmpeg`:
+Deliver remains usable on shared hosting without `ffmpeg`, or where the PHP settings forbid starting it (`disable_functions` with `proc_open`):
 
 - **Browser pass on upload (HTTPS):** Uploading a video in Deliver (or in Files into a Folder Project with Auto Intake) lets the browser generate the Thumbnail Strip, Waveform, Scrub Proxy and (where decodable, including ProRes) Proxy in one pass. Open-source Chromium without an H.264 encoder still produces Thumbnail Strips and Waveforms for directly playable videos.
 - **Sync-client fallback:** Videos uploaded outside a browser can be processed afterwards by a Member with **Manage** via **Make missing derived media in this browser** (over HTTPS; keep the tab open).
@@ -139,6 +139,11 @@ Files on Nextcloud External Storage (`files_external`) appear on Review Links on
 
 ## Mail to Reviewers
 
+- **Address in the links:** Set `overwrite.cli.url` to the address people reach Nextcloud under, with the subfolder if it runs in one; links in mails lead there. Cron and the worker have nothing else to go by, and a Docker instance installed from environment variables starts with `http://localhost`:
+  ```sh
+  occ config:system:set overwrite.cli.url --value https://cloud.example.com
+  ```
+  With the Nextcloud Docker image, set the environment variable `OVERWRITECLIURL` instead, for every container; a volume from before the end of 2021 keeps its old `reverse-proxy.config.php`, which does not read it, so use `occ` there.
 - **Frequency:** Reviewers choose *at once*, *hourly Digest*, or *daily Digest* in their avatar menu.
 - **Schedule:** Hourly Digests go out every hour; daily Digests and Due Date reminders run from **08:00** in Nextcloud's `default_timezone` (UTC if unset). Failed Digests retry on the next run.
 - **Members:** Receive standard Nextcloud notifications and Nextcloud's own notification email summaries.
@@ -152,6 +157,7 @@ Every check below works through the web UI without SSH access (including on host
 | Slow derived media or late reminders/Digests | *Administration → Overview* | Switch background jobs from AJAX to **Cron** |
 | Failed media jobs | *Administration → Deliver → Status* | Inspect the last job's `ffmpeg` output, fix the cause, and click **Retry failed jobs** |
 | Large uploads fail behind a proxy (e.g. Cloudflare 100 MB cap) | Nextcloud system config | Lower chunk size: `occ config:system:set files.chunked_upload.max_size --value 52428800 --type integer` |
+| Links in mails lead to `localhost` or a wrong address | Nextcloud system config | Set `overwrite.cli.url` (see [Mail to Reviewers](#mail-to-reviewers)) |
 | Missing Reviewer emails or job errors | *Administration → Logging* | Filter log entries under app `deliver` |
 | Reporting a bug | *Administration → Deliver → Troubleshooting* | Click **Download support report** (JSON with versions, settings, queue and last 10 errors; check ffmpeg output for file paths before sharing) |
 

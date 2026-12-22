@@ -60,6 +60,34 @@ class ExcerptTest extends TestCase {
 	 * @return int its Version
 	 */
 	private function deliver(string $name, int $seconds, ?float $start, ?string $root = null): int {
+		$tag = $start === null ? '' : ' -metadata ' . escapeshellarg('DELIVER_TIME_REFERENCE=' . (int)round($start * 44100));
+		$version = $this->enable("$name.flac", ["-f lavfi -i sine=duration=$seconds -ar 44100 -c:a flac$tag"], $root);
+		self::assertSame($start === null ? 0 : (int)round($start * 1000), $version['startFrame'], "$name starts where its file says");
+		return $version['id'];
+	}
+
+	/**
+	 * A video whose Frames differ in length, so its rate is a fraction of two
+	 * large numbers: `$ticks` of 1/90000 s each, all but the first `$late` more behind
+	 *
+	 * @return array<string, mixed> its Version
+	 */
+	private function deliverVariable(string $name, int $frames, int $ticks, int $late, string $timecode, ?string $root = null): array {
+		return $this->enable("$name.mov", [
+			"-f lavfi -i testsrc=size=64x36:rate=30 -frames:v $frames -vf " . escapeshellarg("settb=1/90000,setpts='N*$ticks+$late*gte(N,1)'")
+				. ' -fps_mode passthrough -enc_time_base 1/90000 -video_track_timescale 90000 -c:v libx264 -bf 0 -preset ultrafast -pix_fmt yuv420p',
+			// The timecode track takes the rate of a finished file
+			"-i {} -c copy -video_track_timescale 90000 -timecode $timecode",
+		], $root);
+	}
+
+	/**
+	 * A file made with ffmpeg, as the only one of a Project of its own unless it goes into one, read by the worker
+	 *
+	 * @param list<string> $steps ffmpeg's arguments, {} for what the step before made
+	 * @return array<string, mixed> its Version
+	 */
+	private function enable(string $file, array $steps, ?string $root): array {
 		if ($root === null) {
 			$root = 'deliver-test-' . bin2hex(random_bytes(4));
 			$this->nc->mkdir($root);
@@ -68,18 +96,19 @@ class ExcerptTest extends TestCase {
 			self::assertSame(201, $created['status'], json_encode($created['data']));
 			$this->projects[] = $created['data']['id'];
 		}
-		$fixture = sys_get_temp_dir() . '/deliver-excerpt-' . bin2hex(random_bytes(4)) . '.flac';
-		$tag = $start === null ? '' : ' -metadata ' . escapeshellarg('DELIVER_TIME_REFERENCE=' . (int)round($start * 44100));
-		exec("ffmpeg -v error -y -f lavfi -i sine=duration=$seconds -ar 44100 -c:a flac$tag " . escapeshellarg($fixture) . ' 2>&1', $output, $code);
-		self::assertSame(0, $code, implode("\n", $output));
-		$this->nc->put("$root/$name.flac", (string)file_get_contents($fixture));
-		unlink($fixture);
+		$made = [];
+		foreach ($steps as $step) {
+			$fixture = sys_get_temp_dir() . '/deliver-excerpt-' . bin2hex(random_bytes(4)) . '-' . basename($file);
+			exec('ffmpeg -v error -y ' . str_replace('{}', escapeshellarg((string)end($made)), $step) . ' ' . escapeshellarg($fixture) . ' 2>&1', $output, $code);
+			self::assertSame(0, $code, implode("\n", $output));
+			$made[] = $fixture;
+		}
+		$this->nc->put("$root/$file", (string)file_get_contents((string)end($made)));
+		array_map('unlink', $made);
 		exec('php /var/www/html/occ deliver:worker --once 2>&1', $output, $code);
 		self::assertSame(0, $code, implode("\n", $output));
-		$id = $this->nc->ocs('GET', '/files/' . $this->nc->fileId("$root/$name.flac") . '/asset')['data']['versionId'];
-		$version = $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0];
-		self::assertSame($start === null ? 0 : (int)round($start * 1000), $version['startFrame'], "$name starts where its file says");
-		return $id;
+		$id = $this->nc->ocs('GET', '/files/' . $this->nc->fileId("$root/$file") . '/asset')['data']['versionId'];
+		return $this->nc->ocs('GET', "/versions/$id")['data']['versions'][0];
 	}
 
 	/** @return array<string, mixed> the Comment as written */
@@ -358,6 +387,80 @@ class ExcerptTest extends TestCase {
 		$source = $this->link($loose, $this->concert)['versions'][0]['source'];
 		self::assertSame([$this->concert, false], [$source['versionId'], $source['placed']]);
 		self::assertSame([$own['id']], array_keys($this->shown($loose)));
+	}
+
+	/** Their rates are fractions of large numbers: 8100000/270089 and 16200000/270179 */
+	public function testVideosOfVariableFrameRatePlaceAndExportToTheFrame(): void {
+		$long = $this->deliverVariable('variable', 90, 3001, 32, '10:00:00:00');
+		$cut = $this->deliverVariable('variable cut', 180, 1501, 7, '09:59:48:00', $this->rootOf($long['id']));
+		self::assertSame([['num' => 8_100_000, 'den' => 270089], ['num' => 16_200_000, 'den' => 270179]], [$long['fps'], $cut['fps']]);
+		self::assertSame([1_080_000, 2_159_280], [$long['startFrame'], $cut['startFrame']]);
+		$this->link($cut['id'], $long['id']);
+		$note = $this->comment($long['id'], 45, 'he blinks');
+		$own = $this->comment($cut['id'], 100, 'the hall hum is back');
+		$far = $this->comment($long['id'], 5_000_000, 'past the end', ['outFrame' => 2 ** 31 - 1]);
+
+		// Worked out with integers of any size
+		$shown = $this->shown($cut['id']);
+		self::assertSame([90, null], [$shown[$note['id']]['inFrame'], $shown[$note['id']]['outFrame']]);
+		self::assertArrayNotHasKey($far['id'], $shown);
+		self::assertSame(49, $this->shown($long['id'])[$own['id']]['inFrame']);
+		$changes = $this->nc->ocs('GET', "/versions/{$cut['id']}/changes?since=0&across=1");
+		self::assertSame([200, [$own['id'], $note['id']]], [$changes['status'], $changes['data']['ids']]);
+
+		foreach ([$long['id'], $cut['id']] as $id) {
+			foreach (['csv', 'edl', 'fcpxml', 'fcpx', 'reaper', 'midi'] as $format) {
+				self::assertSame(200, $this->nc->request('GET', "/apps/deliver/versions/$id/export/$format")['status'], "$format of $id");
+			}
+		}
+		self::assertStringContainsString('90,,09:59:49:30,,admin,', $this->nc->request('GET', "/apps/deliver/versions/{$cut['id']}/export/csv")['body']);
+	}
+
+	/** An open Review view lists the Comments again when a poll's `placing` is another, or its `ids` name one it lacks */
+	public function testAPollTellsThatTheOtherSidesCommentsCameOrMoved(): void {
+		$note = $this->comment($this->concert, 3500, 'the second note is late');
+		$list = fn () => $this->nc->ocs('GET', "/versions/{$this->piece}/comments?across=1")['data'];
+		$poll = fn () => $this->nc->ocs('GET', "/versions/{$this->piece}/changes?since=" . $this->secondAfter($note['updatedAt']) . '&across=1')['data'];
+		$unlinked = $list();
+		self::assertSame($unlinked['placing'], $poll()['placing']);
+
+		$this->link($this->piece, $this->concert);
+		$linked = $poll();
+		self::assertSame([[], [$note['id']]], [$linked['comments'], $linked['ids']], 'linking changed no Comment');
+		self::assertNotSame($unlinked['placing'], $linked['placing']);
+		$before = $list();
+		self::assertSame([$linked['placing'], 500], [$before['placing'], $before['comments'][0]['inFrame']]);
+
+		// Delivered again, cut from a second earlier
+		$this->deliver('piece', 3, 102.0, $this->rootOf($this->piece));
+		$moved = $poll();
+		self::assertSame([[], [$note['id']]], [$moved['comments'], $moved['ids']], 'nor did the new start');
+		self::assertNotSame($before['placing'], $moved['placing']);
+		$after = $list();
+		self::assertSame([$moved['placing'], 1500], [$after['placing'], $after['comments'][0]['inFrame']]);
+		self::assertArrayNotHasKey('placing', $this->nc->ocs('GET', "/versions/{$this->piece}/changes?since=0")['data'], 'only with across');
+	}
+
+	public function testACommentShownAcrossTellsOfTheOverwriteOfItsOwnFile(): void {
+		$note = $this->comment($this->concert, 3500, 'the second note is late');
+		$own = $this->comment($this->piece, 1000, 'the hall hum is back');
+		$this->link($this->piece, $this->concert);
+		self::assertNull($this->shown($this->concert)[$own['id']]['from']['overwrittenAt']);
+		$placing = fn () => $this->nc->ocs('GET', "/versions/{$this->concert}/changes?since=0&across=1")['data']['placing'];
+		$before = $placing();
+
+		$root = $this->rootOf($this->piece);
+		$this->nc->put("$root/.deliver-replace-1", $this->nc->get("$root/piece.flac"));
+		$replaced = $this->nc->ocs('POST', "/versions/{$this->piece}/replace", ['fileId' => $this->nc->fileId("$root/.deliver-replace-1"), 'confirm' => true]);
+		self::assertSame(200, $replaced['status'], json_encode($replaced['data']));
+		exec('php /var/www/html/occ deliver:worker --once 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+
+		$at = $this->nc->ocs('GET', "/versions/{$this->piece}/comments")['data']['overwrittenAt'];
+		self::assertGreaterThanOrEqual($own['createdAt'], $at);
+		self::assertSame($at, $this->shown($this->concert)[$own['id']]['from']['overwrittenAt'], 'the piece\'s, on the concert');
+		self::assertNotSame($before, $placing(), 'an open Review view of the concert lists the Comments again, though the start is the same');
+		self::assertNull($this->shown($this->piece)[$note['id']]['from']['overwrittenAt'], 'the concert\'s file is as it was');
 	}
 
 	public function testAVersionThatGoesTakesItsLinksAndResolutionsAlong(): void {
