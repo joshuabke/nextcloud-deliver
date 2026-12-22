@@ -10193,6 +10193,65 @@ test.describe('Uploads without ffmpeg', () => {
 			await api.dispose()
 		}
 	})
+
+	test('an Asset whose file could not be read for a moment is checked again by the next menu, not taken for an unknown format', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const dav = `/remote.php/dav/files/${USER}/deliver-e2e-${randomBytes(4).toString('hex')}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const created = await api.post('/ocs/v2.php/apps/deliver/api/v1/projects?format=json', { data: { folderId: await fileId(api, dav), autoIntake: true } })
+		const id = (await created.json()).ocs.data.id
+		// From a sync client: no browser made anything of them
+		for (const name of ['clip', 'other']) {
+			expect((await api.fetch(`${dav}/${name}.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		execFileSync('docker', ['compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', 'deliver:worker', '--once'], { stdio: 'inherit' })
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		const page = await context.newPage()
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${id}`)
+			for (const status of [500, 503]) {
+				await page.route('**/clip.webm', (route) => route.fulfill({ status }))
+				await card(page, 'clip').click({ button: 'right' })
+				await expect(page.getByRole('menuitem', { name: 'Could not read the file.' })).toBeDisabled()
+				await page.keyboard.press('Escape')
+				await page.unroute('**/clip.webm')
+			}
+			await card(page, 'clip').click({ button: 'right' })
+			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toBeEnabled()
+
+			// Among several ticked it is left out, but the action says so
+			await page.route('**/clip.webm', (route) => route.fulfill({ status: 503 }))
+			await page.reload()
+			await card(page, 'clip').getByRole('checkbox', { name: 'Select clip' }).check()
+			await card(page, 'other').getByRole('checkbox', { name: 'Select other' }).check()
+			await card(page, 'clip').click({ button: 'right' })
+			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toContainText('For 1 Asset, 1 could not be read')
+			await page.keyboard.press('Escape')
+			await page.unroute('**/clip.webm')
+
+			// The ⋯ of a Version under Manage Versions checks again too, in the same dialog
+			await page.route('**/clip.webm', (route) => route.fulfill({ status: 500 }))
+			await page.reload()
+			await card(page, 'clip').click({ button: 'right' })
+			await page.getByRole('menuitem', { name: 'Manage Versions' }).click()
+			const more = page.locator('.deliver-stack__item').getByRole('button', { name: 'Actions' })
+			await more.click()
+			await expect(page.getByRole('button', { name: 'Could not read the file.' })).toBeDisabled()
+			await more.click()
+			await expect(page.getByRole('button', { name: 'Could not read the file.' })).toHaveCount(0)
+			await page.unroute('**/clip.webm')
+			await more.click()
+			await expect(page.getByRole('button', { name: 'Make missing derived media in this browser' })).toBeEnabled()
+		} finally {
+			await context.close()
+			await browser.close()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
 	test('ticked Assets get their missing derived media made in this browser from one menu', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
