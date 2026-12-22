@@ -85,7 +85,8 @@ class Ffmpeg {
 	 */
 	public function run(string $binary, array $args, int $timeout = 3600, ?callable $onStdout = null): array {
 		$descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-		$process = @proc_open([$binary, ...$args], $descriptors, $pipes);
+		// Shared hosting may forbid it, and a forbidden function is an undefined one: then there is no ffmpeg
+		$process = function_exists('proc_open') ? @proc_open([$binary, ...$args], $descriptors, $pipes) : false;
 		if (!is_resource($process)) {
 			return ['code' => 127, 'stdout' => '', 'stderr' => "$binary not found"];
 		}

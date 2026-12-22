@@ -79,6 +79,30 @@ class WithoutFfmpegTest extends TestCase {
 		return $this->nc->request('GET', "/apps/deliver/versions/$versionId/export/edl")['body'];
 	}
 
+	public function testDeliverOpensWhereThePhpSettingsForbidStartingProcesses(): void {
+		$this->make('-f lavfi -i testsrc=size=320x180:rate=25:duration=1 -c:v libx264 -pix_fmt yuv420p -f mp4');
+		$versionId = $this->upload('cut.mp4')['id'];
+		// The same Nextcloud as such hosting serves it, on a freshly installed Deliver that has not looked for ffmpeg yet
+		$forget = 'php /var/www/html/occ config:app:delete deliver ffmpeg_version 2>&1';
+		$server = proc_open(['php', '-d', 'disable_functions=proc_open', '-S', 'localhost:8099', '-t', '/var/www/html'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+		try {
+			$hosted = new NextcloudClient('http://localhost:8099', getenv('DELIVER_TEST_USER') ?: 'admin', getenv('DELIVER_TEST_PASSWORD') ?: 'adminadmin123');
+			for ($i = 0; $i < 50 && !@file_get_contents('http://localhost:8099/status.php'); $i++) {
+				usleep(100_000);
+			}
+			$statuses = [];
+			foreach (['/index.php/apps/deliver/', "/ocs/v2.php/apps/deliver/api/v1/projects/{$this->projectId}?format=json", "/ocs/v2.php/apps/deliver/api/v1/versions/$versionId?format=json", '/ocs/v2.php/apps/deliver/api/v1/admin/settings?format=json'] as $path) {
+				exec($forget);
+				$statuses[$path] = $hosted->request('GET', $path)['status'];
+			}
+			self::assertSame([200, 200, 200, 200], array_values($statuses), json_encode($statuses));
+		} finally {
+			proc_terminate($server);
+			proc_close($server);
+			exec($forget);
+		}
+	}
+
 	public function testAMovFromTheEditKeepsItsFrameRateAndStartTimecode(): void {
 		$this->make('-f lavfi -i testsrc=size=320x180:rate=24000/1001:duration=2 -c:v libx264 -pix_fmt yuv420p -timecode 01:00:00:00 -f mov');
 		$version = $this->upload('cut.mov');
