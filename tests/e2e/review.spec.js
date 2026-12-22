@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { DOUBLE_TAP_MS } from '../../src/lib/gestures.js'
-import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, FRAME_MASTER, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B, TAKE } from './fixtures.js'
+import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, FRAME_MASTER, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B, NUMBERED, TAKE } from './fixtures.js'
 
 const URL = process.env.DELIVER_TEST_URL ?? 'http://localhost:8080'
 const ADMIN = process.env.DELIVER_TEST_USER ?? 'admin'
@@ -743,6 +743,46 @@ test.describe('Review view', () => {
 		await page.getByRole('menuitemradio', { name: 'Approve this Version' }).click()
 		await expect(page.locator('.deliver-approval__people li')).toHaveCount(1)
 		await expect(page.locator('.deliver-approval__menu button')).toContainText('Approved')
+	})
+
+	test('plays an attached video and sound in a tab of their own, for a Member and on a Review Link', async ({ playwright }) => {
+		test.setTimeout(120000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const comment = (await (await api.post(`${ocs}/versions/${versionId}/comments?format=json`, { data: { inFrame: 0, body: 'move it like this' } })).json()).ocs.data
+		const link = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`)).json()).ocs.data
+		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
+		try {
+			for (const [name, mimeType, path] of [['moves.webm', 'video/webm', LONG], ['sounds.wav', 'audio/wav', MIX]]) {
+				expect((await api.post(`${ocs}/comments/${comment.id}/attachments?format=json`, { multipart: { file: { name, mimeType, buffer: readFileSync(path) } } })).status()).toBe(201)
+			}
+			await page.goto(`/apps/deliver/versions/${versionId}`)
+			const reviewer = await visitor.newPage()
+			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${versionId}`)
+			await reviewer.locator('#deliver-reviewer-name').fill('Mara')
+			await reviewer.getByRole('button', { name: 'Start reviewing' }).click()
+			for (const on of [page, reviewer]) {
+				for (const [name, seconds] of [['moves.webm', 20], ['sounds.wav', 0.5]]) {
+					const [tab] = await Promise.all([
+						on.context().waitForEvent('page'),
+						on.locator('.deliver-comment__attachments a').filter({ hasText: name }).click(),
+					])
+					const player = tab.locator('video, audio')
+					await expect.poll(() => player.evaluate((media) => media.readyState)).toBe(4)
+					await player.evaluate((media, to) => {
+						media.pause()
+						media.currentTime = to
+					}, seconds)
+					await expect.poll(() => player.evaluate((media) => media.seeking ? null : media.currentTime)).toBe(seconds)
+					await tab.close()
+				}
+			}
+		} finally {
+			await visitor.close()
+			await api.delete(`${ocs}/comments/${comment.id}?format=json`)
+			await api.delete(`${ocs}/links/${link.id}?format=json`)
+			await api.dispose()
+		}
 	})
 
 	test('filters the Comment list by who wrote, attachments and Drawing, sorts it by author, and so on a phone and a Review Link (#395)', async ({ playwright }) => {
@@ -3932,6 +3972,38 @@ test.describe('The bar on a phone', () => {
 		await api.dispose()
 	})
 
+	test('on a desktop the arrows to the other Assets stay clear of the decision and the other buttons, in German too, and the name keeps room', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const decide = (status) => api.put(`/ocs/v2.php/apps/deliver/api/v1/versions/${versions[0].id}/approval?format=json`, { data: { status } })
+		expect((await decide('changes')).ok()).toBe(true)
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1440, height: 900 } })
+		try {
+			const page = await desktop.newPage()
+			await login(page)
+			for (const [language, label] of [['en', 'Changes requested'], ['de', 'Änderungen gewünscht']]) {
+				await page.setViewportSize({ width: 1440, height: 900 })
+				await page.goto(`/apps/deliver/versions/${versions[0].id}?forceLanguage=${language}`)
+				await expect(page.locator('.deliver-approval__menu')).toContainText(label)
+				for (const width of [1024, 1100, 1280, 1366, 1440]) {
+					await page.setViewportSize({ width, height: 800 })
+					const at = await page.evaluate(() => {
+						const box = (selector) => document.querySelector(`.deliver-layout__bar ${selector}`).getBoundingClientRect()
+						return { due: box('.deliver-due').right, name: box('.deliver-review__title').width, stepper: box('.deliver-stepper'), approval: box('.deliver-approval').left, last: box('.deliver-layout__end > :last-child').right }
+					})
+					const where = `${language} at ${width} px: ${JSON.stringify(at)}`
+					expect(at.due, where).toBeLessThanOrEqual(at.stepper.left)
+					expect(at.stepper.right, where).toBeLessThanOrEqual(at.approval)
+					expect(at.last, where).toBeLessThanOrEqual(width)
+					expect(at.name, where).toBeGreaterThanOrEqual(80)
+				}
+			}
+		} finally {
+			await desktop.close()
+			await decide(null)
+			await api.dispose()
+		}
+	})
+
 	test('a Reviewer\'s link and Compare keep their bar sideways, with the Comments button in it (#285)', async () => {
 		const guest = await browser.newContext({ baseURL: BROWSER_URL, ...PHONE, viewport: { width: 852, height: 393 } })
 		const reviewer = await guest.newPage()
@@ -5439,6 +5511,85 @@ test.describe('Menus on a phone', () => {
 			await api.dispose()
 		}
 	})
+	test('Ticking Assets in a link\'s settings keeps every tick, however slow the server, and never leaves the selection empty', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const assets = (await (await api.get(`${ocs}/projects/${projectId}?format=json`)).json()).ocs.data.assets
+		const [one, two] = assets
+		const link = (await (await api.post(`${ocs}/projects/${projectId}/links?format=json`, { data: { assetIds: [one.id] } })).json()).ocs.data
+		const label = `Picked ${randomBytes(3).toString('hex')}`
+		expect((await api.put(`${ocs}/links/${link.id}?format=json`, { data: { label } })).ok()).toBe(true)
+		const shown = async () => (await (await api.get(`${ocs}/projects/${projectId}/links?format=json`)).json()).ocs.data.links.find((each) => each.id === link.id).assetIds?.toSorted()
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.locator('.app-navigation').getByText(label).click()
+			const dialog = page.getByRole('dialog', { name: label })
+			const box = (asset) => dialog.getByRole('checkbox', { name: asset.name, exact: true })
+			const click = (asset) => dialog.locator('.deliver-asset-picker .checkbox-radio-switch').filter({ has: page.getByRole('checkbox', { name: asset.name, exact: true }) }).locator('.checkbox-content').click()
+			const sent = []
+			let refuse = false
+			await page.route(new RegExp(`/links/${link.id}(\\?|$)`), async (route) => {
+				sent.push(route.request().postDataJSON().assetIds)
+				await new Promise((resolve) => setTimeout(resolve, 500))
+				return refuse ? route.fulfill({ status: 400, json: { ocs: { data: { message: 'Not now' } } } }) : route.continue()
+			})
+
+			// The only Asset it shows stays ticked, and the link as it is
+			await expect(box(one)).toBeChecked()
+			await click(one)
+			await expect(box(one)).toBeChecked()
+
+			// The next click before the server has answered the first builds on it: one Asset swapped for the other, and back
+			await click(two)
+			await click(one)
+			await expect.poll(shown).toEqual([two.id])
+			await click(one)
+			await click(two)
+			await expect.poll(shown).toEqual([one.id])
+			await expect(box(one)).toBeChecked()
+			await expect(box(two)).not.toBeChecked()
+			await expect(dialog.getByRole('radio', { name: 'Only the Assets picked here' })).toBeChecked()
+			expect(sent.every((assetIds) => assetIds?.length > 0)).toBe(true)
+
+			// What the server refuses is said, and the ticks show what the link shows
+			refuse = true
+			await click(two)
+			await expect(dialog.getByText('Not now')).toBeVisible()
+			await expect(box(two)).not.toBeChecked()
+			await expect(box(one)).toBeChecked()
+
+			// Closed before the first save is answered and opened again, the dialog has the last ticks, not those it was opened with
+			refuse = false
+			const reopened = async () => {
+				await page.keyboard.press('Escape')
+				await expect(dialog).toHaveCount(0)
+				await page.locator('.app-navigation').getByText(label).click()
+				await expect(dialog).toBeVisible()
+			}
+			await click(two)
+			await click(one)
+			await reopened()
+			await expect(box(two)).toBeChecked()
+			await expect(box(one)).not.toBeChecked()
+			await expect.poll(shown).toEqual([two.id])
+			await expect(box(two)).toBeChecked()
+			await expect(box(one)).not.toBeChecked()
+
+			// Refused after closing, it is said all the same
+			refuse = true
+			await click(one)
+			await page.keyboard.press('Escape')
+			await expect(dialog).toHaveCount(0)
+			await expect(page.getByText(`What "${label}" shows was not saved: Not now`)).toBeVisible()
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/links/${link.id}?format=json`)
+			await api.dispose()
+		}
+	})
 	test('Share in the Review view lists the Asset\'s Review Links in short, adds it to another, and opens each with its Settings, Reviewers and Activity on tabs (#391)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
@@ -5539,6 +5690,72 @@ test.describe('Menus on a phone', () => {
 		}
 	})
 
+	test('An Asset added to a Review Link joins what it shows by then, also what someone else or the click before just added', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-add-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const NAMES = ['one', 'two', 'three', 'four', 'five']
+		for (const clip of NAMES) {
+			expect((await api.fetch(`${dav}/${clip}.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			const assets = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets
+			const [one, two, three, four, five] = NAMES.map((clip) => assets.find((asset) => asset.versions[0].name === `${clip}.webm`))
+			const make = async (label) => {
+				const made = (await (await api.post(`${ocs}/projects/${id}/links?format=json`, { data: { assetIds: [one.id] } })).json()).ocs.data
+				expect((await api.put(`${ocs}/links/${made.id}?format=json`, { data: { label } })).ok()).toBe(true)
+				return made
+			}
+			const elsewhere = async (link, ids) => expect((await api.put(`${ocs}/links/${link.id}?format=json`, { data: { assetIds: ids } })).ok()).toBe(true)
+			const shown = async (link) => (await (await api.get(`${ocs}/projects/${id}/links?format=json`)).json()).ocs.data.links.find((each) => each.id === link.id).assetIds.toSorted()
+			const sorted = (...picked) => picked.map((asset) => asset.id).toSorted()
+			const [client, agency] = [await make('Client'), await make('Agency')]
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(page.locator('.app-navigation').getByText('Client')).toBeVisible()
+			const add = async (clip) => {
+				await page.getByRole('button', { name: new RegExp(`^Actions for ${clip}`) }).click()
+				await page.getByRole('menu').getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+				await page.getByRole('menu').getByRole('menuitem', { name: 'Client' }).click()
+				await expect(page.getByRole('menu')).toHaveCount(0)
+			}
+
+			// From an Asset's menu, after another Member added one of their own
+			await elsewhere(client, [one.id, two.id])
+			await add('three')
+			await expect(page.getByText('Added to "Client"')).toBeVisible()
+			expect(await shown(client)).toEqual(sorted(one, two, three))
+
+			// Two in a row, the server slow to save the first
+			await page.route(new RegExp(`/links/${client.id}(\\?|$)`), async (route) => {
+				await new Promise((resolve) => setTimeout(resolve, 2000))
+				return route.continue()
+			})
+			await add('four')
+			await add('five')
+			await expect.poll(() => shown(client)).toEqual(sorted(one, two, three, four, five))
+
+			// The same from Share in the Review view
+			await page.goto(`/apps/deliver/versions/${three.versions[0].id}`)
+			await page.getByRole('button', { name: 'Share', exact: true }).click()
+			const button = page.getByRole('button', { name: 'Add to "Agency"' })
+			await expect(button).toBeVisible()
+			await elsewhere(agency, [one.id, two.id])
+			await button.click()
+			await expect(page.getByRole('button', { name: /^Agency/ })).toContainText('3 Assets')
+			expect(await shown(agency)).toEqual(sorted(one, two, three))
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
 	test('the Files sidebar lists a file\'s Review Links and opens each in the link\'s dialog (#391)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
@@ -9161,6 +9378,102 @@ test.describe('Uploads without ffmpeg', () => {
 		} finally {
 			await api.dispose()
 			await context.close()
+		}
+	})
+
+	test('a Proxy and Scrub Proxy made in this browser show on every Frame the picture of the original, with its sound in place', async ({ playwright }) => {
+		test.setTimeout(180000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		const page = await context.newPage()
+		try {
+			// Open-source Chromium encodes no H.264, so this stands in for its encoder: it notes the number each picture
+			// carries and when it shows, and gives a chunk that has the headers of H.264 only
+			await page.addInitScript(() => {
+				window.encoded = []
+				window.VideoEncoder = class {
+					static isConfigSupported = async (config) => ({ supported: config.codec.startsWith('avc1'), config })
+					state = 'unconfigured'
+					encodeQueueSize = 0
+					constructor({ output }) {
+						this.output = output
+					}
+
+					configure(config) {
+						this.state = 'configured'
+						this.config = config
+						this.pictures = []
+						this.context = new OffscreenCanvas(config.width, config.height).getContext('2d', { willReadFrequently: true })
+						window.encoded.push({ width: config.width, pictures: this.pictures })
+					}
+
+					encode(frame, { keyFrame = false } = {}) {
+						const { width, height } = this.config
+						this.context.drawImage(frame, 0, 0, width, height)
+						const row = this.context.getImageData(0, height / 2, width, 1).data
+						const number = Array.from({ length: 16 }, (_, bit) => row[Math.floor((bit + 0.5) * width / 16) * 4] > 127 ? 2 ** bit : 0).reduce((sum, value) => sum + value)
+						this.pictures.push({ number, time: frame.timestamp / 1e6 })
+						const key = keyFrame || this.pictures.length === 1
+						this.output(
+							new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: frame.timestamp, duration: frame.duration, data: new Uint8Array([0, 0, 0, 2, key ? 0x65 : 0x41, 0x80]) }),
+							{ decoderConfig: { codec: this.config.codec, codedWidth: width, codedHeight: height, description: new Uint8Array([1, 0x42, 0, 0x1E, 0xFF, 0xE1, 0, 4, 0x67, 0x42, 0, 0x1E, 1, 0, 2, 0x68, 0xCE]) } },
+						)
+					}
+
+					async flush() {}
+					close() {
+						this.state = 'closed'
+					}
+				}
+			})
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: 'Upload', exact: true }).click()
+			const uploads = page.getByRole('dialog', { name: 'Uploads' })
+			for (const { file, rate, frames, late } of NUMBERED) {
+				await page.evaluate(() => {
+					window.encoded = []
+				})
+				await uploads.locator('input[type=file][multiple]').setInputFiles(file)
+				const derived = async () => {
+					const { assets } = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data
+					const version = assets.map((asset) => asset.versions[0]).find(({ name }) => name === basename(file))
+					return version && (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${version.id}?format=json`)).json()).ocs.data.versions[0].derived
+				}
+				await expect.poll(async () => {
+					const made = await derived()
+					return [made?.proxy.state, made?.scrub.state]
+				}, { timeout: 60000 }).toEqual(['ready', 'ready'])
+
+				const [count, per = 1] = rate.split('/').map(Number)
+				// Mediabunny first tries the encoder on a single picture
+				const encoded = (await page.evaluate(() => window.encoded)).filter(({ pictures }) => pictures.length > 1)
+				expect(encoded.map(({ width }) => width).sort()).toEqual([320, 640])
+				for (const { pictures } of encoded) {
+					expect(pictures).toHaveLength(frames)
+					const [{ time: first }] = pictures
+					expect(pictures.filter(({ number, time }, frame) => number !== frame || Math.abs((time - first) * count / per - frame) > 0.1)).toEqual([])
+				}
+				// The Proxy keeps the picture as late as it was, to half a Frame, and the click of each second in its place
+				const { pictures: [{ time: start }] } = encoded.find(({ width }) => width === 640)
+				expect(Math.abs(start - late)).toBeLessThanOrEqual(per / count / 2 + 0.001)
+				const proxy = await api.get((await derived()).proxy.url)
+				const sound = execFileSync('docker', ['compose', 'exec', '-T', 'nextcloud', 'ffmpeg', '-loglevel', 'fatal', '-i', '-', '-map', '0:a', '-af', 'aresample=48000:async=1:first_pts=0', '-ac', '1', '-f', 'f32le', '-'], { input: await proxy.body(), maxBuffer: 2 ** 27 })
+				const level = (at) => Math.abs(sound.readFloatLE(at * 4))
+				const clicks = []
+				for (let at = 0; at < sound.length / 4; at++) {
+					if (level(at) > 0.2) {
+						clicks.push(at / 48000)
+						at += 24000
+					}
+				}
+				expect(clicks.length).toBeGreaterThanOrEqual(3)
+				expect(clicks.filter((time, second) => Math.abs(time - second) > 0.002)).toEqual([])
+			}
+		} finally {
+			await context.close()
+			await api.dispose()
 		}
 	})
 

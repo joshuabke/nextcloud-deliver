@@ -6,6 +6,7 @@ namespace OCA\Deliver\Controller;
 
 use OCA\Deliver\Db\Attachment;
 use OCA\Deliver\Http\RangeFileResponse;
+use OCP\AppFramework\Http\EmptyContentSecurityPolicy;
 use OCP\Files\SimpleFS\ISimpleFile;
 
 /**
@@ -15,8 +16,12 @@ use OCP\Files\SimpleFS\ISimpleFile;
 final class AttachmentResponse {
 	private const INLINE = '#^(image/(png|jpeg|gif|webp)|video/|audio/|application/pdf$)#';
 
-	public static function of(ISimpleFile $file, Attachment $attachment): RangeFileResponse {
-		$response = RangeFileResponse::ofSimpleFile($file, null);
+	/** @param ?string $range the request's Range header */
+	public static function of(ISimpleFile $file, Attachment $attachment, ?string $range): RangeFileResponse {
+		$response = RangeFileResponse::ofSimpleFile($file, $range);
+		// The browser's own player loads the file it was opened with as media, so that is all the page may load. The
+		// Empty policy, since Nextcloud widens any other by its defaults.
+		$response->setContentSecurityPolicy((new EmptyContentSecurityPolicy())->addAllowedMediaDomain("'self'"));
 		$inline = preg_match(self::INLINE, $file->getMimeType()) === 1;
 		$response->addHeader('Content-Disposition', self::disposition($inline ? 'inline' : 'attachment', $attachment->getName()));
 		$response->addHeader('X-Content-Type-Options', 'nosniff');

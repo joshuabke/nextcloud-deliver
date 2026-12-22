@@ -29,7 +29,7 @@ make occ ARGS="deliver:worker --once"  # any occ command inside the dev containe
 make down
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks on every pull request that is not a draft (so a PR stays a draft until its review approves and CI runs once), then starts the dev instance with `.github/compose.ci.yml` (no GPU, bound to localhost only) for the integration and browser tests. Beyond text, a pull request always runs the front-end and PHP checks, which take a minute, and only the instance jobs its files need (`dev/ci-jobs.mjs`): store text in `appinfo/info.xml` needs neither, a front-end change whose translations the server does not use only the browser tests, and a file no rule knows, a change to the CI itself and every push to `main` run everything. A new kind of file gets its rule there.
+CI (`.github/workflows/ci.yml`) runs the same checks on every pull request that is not a draft (so a PR stays a draft until its review approves and CI runs once), then starts the dev instance with `.github/compose.ci.yml` (no GPU, bound to localhost only) for the integration and browser tests. Beyond text, a pull request always runs the front-end and PHP checks, which take a minute, and only the instance jobs its files need (`dev/ci-jobs.mjs`): a migration runs the update test besides the integration and browser tests, store text in `appinfo/info.xml` needs none of them, a front-end change whose translations the server does not use only the browser tests, and a file no rule knows, a change to the CI itself and every push to `main` run everything. A new kind of file gets its rule there.
 
 `docker/` holds the instance data and is gitignored. Every mail the instance sends lands in a Mailpit container instead of going out; its inbox is on port 8025, bound like Nextcloud. `dev/opcache.ini` makes the container pick up PHP edits immediately.
 
@@ -72,6 +72,8 @@ services:
 ```
 
 The tests read `DELIVER_CDP` (the browser), `DELIVER_BROWSER_URL` (Nextcloud as the browser sees it) and `DELIVER_TEST_URL` (Nextcloud for their own API calls, default `http://localhost:8080`); `npm run test:e2e` runs them with whatever these say. The media fixtures are generated on first run by the ffmpeg of the dev container into the gitignored `tests/e2e/media/`; they are WebM because open-source Chromium builds carry no H.264 decoder.
+
+`dev/upgrade-test.sh` updates a throwaway Nextcloud on MariaDB from Deliver 0.25.0 (`FROM=0.24.1` for another release) to the checkout and compares the Comments, Replies, Reactions, Drawings, Resolved and Approvals its API shows before and after. CI runs it for a change to a migration, as every other test starts from an empty instance. A migration that moves data the script does not write yet gets it added there.
 
 `npm run test:unit` is vitest on pure client logic only (timecode math, the keyboard map, the polling merge, the filename convention). Component rendering is covered by the browser tests instead; `vitest.config.js` keeps it to `src/`.
 
