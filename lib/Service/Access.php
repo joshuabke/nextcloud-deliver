@@ -151,32 +151,6 @@ class Access {
 		return $folder instanceof Folder ? $folder : null;
 	}
 
-	/** A file or folder as this Member reaches it; null out of reach, as on an external storage that does not answer, where Nextcloud throws */
-	public static function nodeIn(Folder $home, int $fileId): ?Node {
-		return self::reached(static fn () => $home->getFirstNodeById($fileId));
-	}
-
-	/** @return list<Node> what lies in a folder; nothing where nodeIn() finds none, as Nextcloud may know a folder its storage no longer shows */
-	public static function listingOf(Folder $folder): array {
-		return array_values(self::reached(static fn () => $folder->getDirectoryListing()) ?? []);
-	}
-
-	/**
-	 * What Files says, asked in a way that may touch the storage
-	 *
-	 * @template T
-	 * @param \Closure(): T $read
-	 * @return ?T null where an external storage does not answer or takes no login
-	 */
-	public static function reached(\Closure $read): mixed {
-		try {
-			return $read();
-		} catch (StorageNotAvailableException|StorageInvalidException) {
-			self::$outOfReach = true;
-			return null;
-		}
-	}
-
 	/** The node as its owner has it, not as a share of it and not in the trash */
 	public static function isOwnersCopy(Node $node): bool {
 		return preg_match('#^/[^/]+/files(/|$)#', $node->getPath()) === 1;
@@ -330,5 +304,31 @@ class Access {
 			$this->groups[$uid] = $user === null ? [] : array_map('strval', $this->groupManager->getUserGroupIds($user));
 		}
 		return $this->groups[$uid];
+	}
+
+	/** A file or folder as this Member reaches it; null out of reach, as on an external storage that does not answer, where Nextcloud throws */
+	public static function nodeIn(Folder $home, int $fileId): ?Node {
+		return self::reached(static fn () => $home->getFirstNodeById($fileId));
+	}
+
+	/** @return list<Node> what lies in a folder; nothing where nodeIn() finds none, as Nextcloud may know a folder its storage no longer shows */
+	public static function listingOf(Folder $folder): array {
+		return array_values(self::reached(static fn () => $folder->getDirectoryListing()) ?? []);
+	}
+
+	/**
+	 * What Files says, asked in a way that may touch the storage
+	 *
+	 * @template T
+	 * @param \Closure(): T $read
+	 * @return ?T null where an external storage does not answer or takes no login
+	 */
+	public static function reached(\Closure $read): mixed {
+		try {
+			return $read();
+		} catch (StorageNotAvailableException|StorageInvalidException) {
+			self::$outOfReach = true;
+			return null;
+		}
 	}
 }
