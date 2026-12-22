@@ -149,6 +149,7 @@ class WorkerTest extends TestCase {
 
 		self::assertSame(200, $this->nc->ocs('POST', "/versions/$id/regenerate")['status']);
 		self::assertSame([50, $ready], $this->made($id), 'regenerated');
+		$this->looksAtTheQueue();
 		$open = count(glob("/proc/$worker/fd/*") ?: []);
 
 		// A setting saved while the worker waits counts for its next job
@@ -158,8 +159,9 @@ class WorkerTest extends TestCase {
 		file_put_contents($this->fixture . '-proxy', $this->nc->request('GET', $this->version($id)['derived']['proxy']['url'])['body']);
 		self::assertSame('720', trim((string)shell_exec('ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 ' . escapeshellarg($this->fixture . '-proxy'))));
 
+		$this->looksAtTheQueue();
 		self::assertFileExists("/proc/$worker", 'the same process all along, for whatever watches over it');
-		self::assertStringContainsString('precision=9', (string)file_get_contents("/proc/$worker/cmdline"), 'with the options PHP was started with');
+		$this->until(fn () => str_contains((string)file_get_contents("/proc/$worker/cmdline"), 'precision=9'), 'with the options PHP was started with', 10);
 		self::assertLessThanOrEqual($open + 1, count(glob("/proc/$worker/fd/*") ?: []), 'it keeps no file or connection open of its earlier jobs');
 	}
 
