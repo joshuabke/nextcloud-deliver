@@ -209,6 +209,17 @@ class CommentApiTest extends TestCase {
 		self::assertSame(404, $this->nc->ocs('POST', '/versions/999999/comments', ['inFrame' => 1, 'body' => 'nowhere'])['status']);
 	}
 
+	public function testAFrameHasAnUpperLimit(): void {
+		$post = fn (int $in, ?int $out = null) => $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => $in, 'outFrame' => $out, 'body' => 'far out'])['status'];
+		$last = 2 ** 31 - 1;
+		self::assertSame([400, 400], [$post($last + 1), $post(0, $last + 1)]);
+		// The browser's length of a file may be a Frame or so off ffprobe's, so the file's end is no limit
+		self::assertSame([201, 201], [$post($last), $post(0, $last)]);
+		foreach (['csv', 'edl', 'fcpxml', 'fcpx'] as $format) {
+			self::assertSame(200, $this->nc->request('GET', "/apps/deliver/versions/{$this->versionId}/export/$format")['status'], $format);
+		}
+	}
+
 	public function testACommentAboutTheWholeAssetHasNoFrame(): void {
 		$late = $this->comment($this->nc, ['inFrame' => 40, 'body' => 'cut is late']);
 		$first = $this->comment($this->nc, ['inFrame' => 0, 'body' => 'black first frame']);

@@ -745,6 +745,47 @@ test.describe('Review view', () => {
 		await expect(page.locator('.deliver-approval__menu button')).toContainText('Approved')
 	})
 
+	for (const [where, options] of [
+		['a phone upright', PHONE],
+		['a phone sideways', { ...PHONE, viewport: { width: 844, height: 390 } }],
+		['a narrow window', { viewport: { width: 1000, height: 800 } }],
+	]) {
+		test(`typing @ shows the Members to pick from beside the field, on ${where}`, async () => {
+			const small = await browser.newContext({ baseURL: BROWSER_URL, ...options })
+			try {
+				const member = await small.newPage()
+				await login(member)
+				await member.goto(`/apps/deliver/versions/${versionId}`)
+				await expect(member.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+				// Beside the picture the list opens first, the field with it
+				const list = member.getByRole('button', { name: 'Show Comments' })
+				if (await list.count()) {
+					await list.click()
+				}
+				const field = member.locator('#deliver-comment-body')
+				await field.click()
+				await field.pressSequentially('look @Ma')
+				const option = member.getByRole('option', { name: 'Mara Mate' })
+				await expect(option).toBeVisible()
+				// Nothing covers or cuts off the suggestion or the field
+				for (const each of [option, field]) {
+					expect(await each.evaluate((element) => {
+						const box = element.getBoundingClientRect()
+						return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+					})).toBe(true)
+				}
+				// They go with the field left, where the panel would cut them off under the list, and come back typing on
+				await field.blur()
+				await expect(option).toHaveCount(0)
+				await field.pressSequentially('r')
+				await option.click()
+				await expect(field).toHaveValue(`look @${MATE} `)
+			} finally {
+				await small.close()
+			}
+		})
+	}
+
 	test('plays an attached video and sound in a tab of their own, for a Member and on a Review Link', async ({ playwright }) => {
 		test.setTimeout(120000)
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
@@ -1238,6 +1279,34 @@ test.describe('Review view', () => {
 			await page.keyboard.press('o')
 			await page.locator('.deliver-comments__actions').getByRole('button', { name: 'Clear the Range', exact: true }).click()
 			await expect(whole).toHaveAttribute('aria-pressed', 'false')
+			// A Drawing begun with P belongs to its Frame too: the switch goes off, and the Comment keeps both, at the
+			// Frame on screen now, not where the player stood when the text was typed
+			await page.keyboard.press('Home')
+			await whole.click()
+			await page.locator('#deliver-comment-body').fill('this corner')
+			await expect(page.locator('.deliver-comments__anchor')).toHaveText('Whole Asset')
+			await page.locator('.deliver-review__title').click()
+			for (let i = 0; i < 20; i++) {
+				await page.keyboard.press('ArrowRight')
+			}
+			await expect(page.locator('.deliver-player__timecode')).toContainText('00:00:00:20')
+			await page.keyboard.press('p')
+			await expect(page.locator('.deliver-comments__anchor')).toHaveText('00:00:00:20')
+			const stage = await page.locator('.deliver-player__stage').boundingBox()
+			await page.mouse.move(stage.x + stage.width * 0.4, stage.y + stage.height * 0.4)
+			await page.mouse.down()
+			await page.mouse.move(stage.x + stage.width * 0.6, stage.y + stage.height * 0.5, { steps: 8 })
+			await page.mouse.up()
+			await expect(page.locator('.deliver-comments__drawn')).toHaveText('1 shape drawn')
+			await page.locator('.deliver-comments__form button[title="Send (Enter)"]').click()
+			const drawn = page.locator('.deliver-comment').filter({ hasText: 'this corner' })
+			await expect(drawn).toBeVisible()
+			const kept = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${version}/comments?format=json`)).json()).ocs.data.comments.find((comment) => comment.body === 'this corner')
+			expect(kept.inFrame).toBe(20)
+			expect(kept.annotation).not.toBeNull()
+			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${kept.id}?format=json`)
+			await page.goto(`/apps/deliver/versions/${version}`)
+			await expect.poll(() => shown(page)).toEqual(['fine overall, sound too low', 'on the first frame'])
 			// It stays at the top in another order
 			await page.getByRole('button', { name: 'Sort by: In timeline order' }).click()
 			await page.getByRole('menuitemradio', { name: 'Newest first' }).click()
@@ -8024,6 +8093,33 @@ test.describe('Comparing sound', () => {
 		} finally {
 			await page.setViewportSize({ width: 1280, height: 720 })
 		}
+	})
+
+	test('a drag along the Compare bar goes on at the shuttle\'s speed, and after J forwards at 1×', async () => {
+		await page.goto(`/apps/deliver/compare/${mix[1].id}/${mix[0].id}`)
+		const videos = page.locator('.deliver-compare video')
+		await expect(videos.first()).toHaveJSProperty('readyState', 4)
+		await page.locator('.deliver-layout__bar h2').click()
+		const state = () => videos.evaluateAll((all) => all.map((video) => video.paused ? 0 : video.playbackRate))
+		const bar = await page.locator('.deliver-compare__timeline').boundingBox()
+		const drag = async () => {
+			await page.mouse.move(bar.x + bar.width * 0.2, bar.y + bar.height / 2)
+			await page.mouse.down()
+			await page.mouse.move(bar.x + bar.width * 0.3, bar.y + bar.height / 2, { steps: 5 })
+			await expect.poll(state).toEqual([0, 0])
+			await page.mouse.up()
+		}
+		await page.keyboard.press('Space')
+		await expect.poll(state).toEqual([1, 1])
+		await page.keyboard.press('l')
+		await expect.poll(state).toEqual([2, 2])
+		await drag()
+		await expect.poll(state).toEqual([2, 2])
+		await page.keyboard.press('j')
+		await expect.poll(state).toEqual([0, 0])
+		await drag()
+		await expect.poll(state).toEqual([1, 1])
+		await page.keyboard.press('k')
 	})
 
 	test('a looped Range alternating A and B plays A, then B, then A, switching at each wrap', async () => {

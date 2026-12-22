@@ -47,6 +47,8 @@ class Probe {
 		return is_array($probed) ? $probed : null;
 	}
 
+	private const MAX_RATE_PART = 2 ** 31 - 1;
+
 	/** Audio has no frame rate of its own, so it counts in milliseconds (ADR 0007) */
 	public const AUDIO_FPS = [1000, 1];
 
@@ -65,7 +67,7 @@ class Probe {
 		$version->setHasVideo($video !== null);
 		$version->setHasAudio($audio !== null);
 
-		$fps = $this->rate($video['avg_frame_rate'] ?? null) ?? $this->rate($video['r_frame_rate'] ?? null);
+		$fps = self::rate($video['avg_frame_rate'] ?? null) ?? self::rate($video['r_frame_rate'] ?? null);
 		if ($fps === null && $video === null && $audio !== null) {
 			$fps = self::AUDIO_FPS;
 		}
@@ -101,15 +103,32 @@ class Probe {
 	}
 
 	/**
-	 * `24000/1001` stays a fraction; 23.976 would not be exact.
+	 * `24000/1001` stays a fraction; 23.976 would not be exact. ffprobe keeps
+	 * either part below 2^31, where Frames can be reckoned with them in whole
+	 * numbers; ContainerProbe counts what the file says, so a rate with larger
+	 * parts comes down to the nearest one within, as ffprobe does it. That is
+	 * less than a millionth of a Frame off over any file.
 	 *
 	 * @return array{0: int, 1: int}|null
 	 */
-	public function rate(?string $value): ?array {
+	public static function rate(?string $value): ?array {
 		if ($value === null || !str_contains($value, '/')) {
 			return null;
 		}
 		[$num, $den] = array_map('intval', explode('/', $value, 2));
+		if (max($num, $den) > self::MAX_RATE_PART && $den > 0) {
+			// The convergents of the continued fraction, up to the last whose parts both fit
+			[$before, $rate, $rest] = [[0, 1], [1, 0], [$num, $den]];
+			while ($rest[1] > 0) {
+				$times = intdiv($rest[0], $rest[1]);
+				$next = [$times * $rate[0] + $before[0], $times * $rate[1] + $before[1]];
+				if (max($next) > self::MAX_RATE_PART) {
+					break;
+				}
+				[$before, $rate, $rest] = [$rate, $next, [$rest[1], $rest[0] % $rest[1]]];
+			}
+			[$num, $den] = $rate;
+		}
 		return $num > 0 && $den > 0 ? [$num, $den] : null;
 	}
 
