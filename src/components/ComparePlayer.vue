@@ -350,10 +350,10 @@ function wrap(target) {
 }
 
 /**
- * A plays out: a loop over the whole or over a Range that reaches the end goes round again, otherwise both stop. A seek onto the last Frame may land on
- * the very end and end it too, paused or while J walks back: that leaves both as they are, or pause() would seek
- * there again, end it again, and so on, and J could never start from the end. Nor does it go round twice, where
- * follow() saw the end first and A plays from the Range's start already
+ * A plays out: a loop over the whole or over a Range that reaches the end goes round again, otherwise both stop. A seek
+ * onto the last Frame may land on the very end and end it too, paused or while J walks back: that leaves both as they
+ * are, or pause() would seek there again, end it again, and so on, and J could never start from the end. Nor does it go
+ * round twice, where follow() saw the end first and A plays from the Range's start already
  */
 function onEnded() {
 	if (!playing.value || reverse !== null || !videoA.value.ended) {

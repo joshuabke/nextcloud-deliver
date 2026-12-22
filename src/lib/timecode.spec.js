@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUDIO_MODES, formatAt, formatLength, formatRange, frameToTime, MODES, modesFor, runtime, smpte, stepOf, timeToFrame } from './timecode.js'
+import { AUDIO_MODES, formatAt, formatLength, formatRange, frameToTime, lengthIn, MODES, modesFor, runtime, smpte, stepOf, timeToFrame } from './timecode.js'
 
 const PAL = { num: 25, den: 1 }
 const FILM = { num: 24000, den: 1001 }
@@ -17,6 +17,15 @@ describe('frames and seconds', () => {
 		expect(frameToTime(0, PAL)).toBeCloseTo(0.02)
 		expect(timeToFrame(frameToTime(37, PAL), PAL)).toBe(37)
 		expect(timeToFrame(frameToTime(37, FILM), FILM)).toBe(37)
+	})
+
+	it('takes the length the server counted, else the nearest whole Frame of a rounded duration', () => {
+		expect(lengthIn({ durationFrames: 100, fps: PAL }, 4.02)).toBe(100)
+		// 100 Frames at 30 fps as WebM rounds them, and 97 at 23.976 as MP4 does
+		expect(lengthIn({ durationFrames: null, fps: { num: 30, den: 1 } }, 3.333)).toBe(100)
+		expect(lengthIn({ durationFrames: null, fps: FILM }, 4.045708)).toBe(97)
+		// A recording that never got its length
+		expect(lengthIn({ durationFrames: null, fps: PAL }, Infinity)).toBe(0)
 	})
 })
 

@@ -32,6 +32,8 @@ describe('useRange', () => {
 		expect(marks.loopsWhole.value).toBe(false)
 		expect(marks.wrapFrom(40, 25)).toBeNull()
 		expect(marks.wrapFrom(41, 25)).toBe(10)
+		// Played out: past every out Frame, the last one too
+		expect(marks.wrapFrom(Infinity, 25)).toBe(10)
 		marks.clearRange()
 		expect(marks.loop.value).toBe(false)
 		marks.loop.value = true
