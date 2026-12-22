@@ -40,6 +40,38 @@ final class Timecode {
 		);
 	}
 
+	/**
+	 * floor(count × num / den), exact: frame rates of variable-rate video are
+	 * fractions of two large numbers, whose product with a Frame passes what an
+	 * integer holds, and a float would round it onto another Frame. So the
+	 * count goes in bit by bit, quotient and remainder apart.
+	 *
+	 * @param int $num a rate's part, or two of them multiplied: each is below 2^31, so below 2^62
+	 * @param int $den alike
+	 * @return int at most 2^62, whatever lies past it
+	 */
+	public static function scaled(int $count, int $num, int $den): int {
+		$most = 1 << 62;
+		[$whole, $part] = [intdiv($num, $den), $num % $den];
+		[$quotient, $rest] = [0, 0];
+		foreach (str_split(decbin(abs($count))) as $bit) {
+			if ($quotient >= $most >> 1) {
+				$quotient = $most;
+				break;
+			}
+			foreach ([[$quotient, $rest], $bit === '1' ? [$whole, $part] : [0, 0]] as [$more, $over]) {
+				$quotient += $more;
+				$rest += $over;
+				if ($rest >= $den) {
+					$quotient++;
+					$rest -= $den;
+				}
+			}
+		}
+		$quotient = min($quotient, $most);
+		return $count < 0 ? -$quotient - ($rest > 0 ? 1 : 0) : $quotient;
+	}
+
 	/** Whole frames per timecode second */
 	public static function nominal(int $num, int $den): int {
 		return max(1, (int)round($num / max(1, $den)));
