@@ -238,8 +238,8 @@ function print() {
 							<p class="deliver-record__by">
 								{{ authorOf(thread) }} · {{ dayAndTime(thread.createdAt) }}
 							</p>
-							<p v-if="thread.beforeOverwrite" class="deliver-record__overwritten">
-								{{ t('deliver', 'The file was overwritten after this Comment was made') }} ({{ dayAndTime(overwrittenAt) }})
+							<p v-if="thread.overwrittenAt !== null" class="deliver-record__overwritten">
+								{{ t('deliver', 'The file was overwritten after this Comment was made') }} ({{ dayAndTime(thread.overwrittenAt) }})
 							</p>
 							<!-- eslint-disable-next-line vue/singleline-html-element-content-newline -- kept whole: its line breaks show -->
 							<p class="deliver-record__body">{{ textOf(thread) }}</p>

@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { mergeComments } from './merge.js'
+import { lacksAny, mergeComments } from './merge.js'
 
 const comment = (id, inFrame, body = 'x') => ({ id, inFrame, body, parentId: null })
 
 describe('polling merge', () => {
+	it('tells when a Comment shows here that the poll brought no change of, as after linking a Source (ADR 0026)', () => {
+		expect(lacksAny(mergeComments([comment(1, 10)], [], [1, 2]), [1, 2])).toBe(true)
+		expect(lacksAny(mergeComments([comment(1, 10)], [comment(2, 20)], [2]), [2])).toBe(false)
+	})
+
 	it('adds what is new and keeps Frame order', () => {
 		const merged = mergeComments([comment(1, 100)], [comment(2, 50)], null)
 		expect(merged.map((c) => c.id)).toEqual([2, 1])
