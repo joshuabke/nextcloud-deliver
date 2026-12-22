@@ -83,7 +83,10 @@ class AccessTest extends TestCase {
 	}
 
 	private function group(string ...$members): string {
-		$group = 'deliver-group-' . bin2hex(random_bytes(4));
+		return $this->namedGroup('deliver-group-' . bin2hex(random_bytes(4)), ...$members);
+	}
+
+	private function namedGroup(string $group, string ...$members): string {
 		$this->admin->ocsForm('POST', '/ocs/v2.php/cloud/groups', ['groupid' => $group]);
 		$this->groups[] = $group;
 		foreach ($members as $user) {
@@ -369,6 +372,23 @@ class AccessTest extends TestCase {
 		self::assertSame(403, $this->comment($inBoth));
 		self::assertSame(403, $this->approve($inBoth), 'their own entry has no Approve');
 		self::assertSame(403, $this->comment($withOwn));
+	}
+
+	public function testAGroupNamedInDigitsAloneIsAMemberAsAnyOther(): void {
+		[$user, $member] = $this->member();
+		$group = $this->namedGroup((string)random_int(10 ** 8, 10 ** 9), $user);
+		$this->share(1, $group, 15);
+
+		$rows = $this->listed();
+		self::assertSame(['group', $group, 'manage'], [$rows[$group]['type'], $rows[$group]['id'], $rows[$group]['level']]);
+		self::assertSame([['id' => $group, 'name' => $group]], $rows[$user]['via']);
+
+		$set = $this->setLevel('group', $group, 'view');
+		self::assertSame([200, $group, 'view'], [$set['status'], $set['data']['id'] ?? null, $set['data']['level'] ?? null], json_encode($set['data']));
+		self::assertSame(403, $this->comment($member));
+		$this->setNewcomers('none');
+		self::assertSame(200, $this->admin->ocs('DELETE', "/projects/{$this->projectId}/members?type=group&principal=$group")['status']);
+		self::assertSame(['manage', 'manage'], [$this->listed()[$group]['level'], $this->listed()[$user]['level']], 'noted as Members before the newcomers setting changed');
 	}
 
 	public function testTheOwnerCannotBeLowered(): void {
