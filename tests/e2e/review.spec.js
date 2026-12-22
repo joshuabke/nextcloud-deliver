@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { DOUBLE_TAP_MS } from '../../src/lib/gestures.js'
-import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, FRAME_MASTER, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B, TAKE } from './fixtures.js'
+import { CLIP, CLIP_SCRUB, CUT_A, CUT_B, DNXHR, FRAME_MASTER, HAND_PROXY, LONG, LONG_MIX, MIX, MIX_A, MIX_B, NUMBERED, TAKE } from './fixtures.js'
 
 const URL = process.env.DELIVER_TEST_URL ?? 'http://localhost:8080'
 const ADMIN = process.env.DELIVER_TEST_USER ?? 'admin'
@@ -9161,6 +9161,102 @@ test.describe('Uploads without ffmpeg', () => {
 		} finally {
 			await api.dispose()
 			await context.close()
+		}
+	})
+
+	test('a Proxy and Scrub Proxy made in this browser show on every Frame the picture of the original, with its sound in place', async ({ playwright }) => {
+		test.setTimeout(180000)
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const browser = await chromium.connectOverCDP(CDP)
+		const context = await browser.newContext({ baseURL: BROWSER_URL })
+		const page = await context.newPage()
+		try {
+			// Open-source Chromium encodes no H.264, so this stands in for its encoder: it notes the number each picture
+			// carries and when it shows, and gives a chunk that has the headers of H.264 only
+			await page.addInitScript(() => {
+				window.encoded = []
+				window.VideoEncoder = class {
+					static isConfigSupported = async (config) => ({ supported: config.codec.startsWith('avc1'), config })
+					state = 'unconfigured'
+					encodeQueueSize = 0
+					constructor({ output }) {
+						this.output = output
+					}
+
+					configure(config) {
+						this.state = 'configured'
+						this.config = config
+						this.pictures = []
+						this.context = new OffscreenCanvas(config.width, config.height).getContext('2d', { willReadFrequently: true })
+						window.encoded.push({ width: config.width, pictures: this.pictures })
+					}
+
+					encode(frame, { keyFrame = false } = {}) {
+						const { width, height } = this.config
+						this.context.drawImage(frame, 0, 0, width, height)
+						const row = this.context.getImageData(0, height / 2, width, 1).data
+						const number = Array.from({ length: 16 }, (_, bit) => row[Math.floor((bit + 0.5) * width / 16) * 4] > 127 ? 2 ** bit : 0).reduce((sum, value) => sum + value)
+						this.pictures.push({ number, time: frame.timestamp / 1e6 })
+						const key = keyFrame || this.pictures.length === 1
+						this.output(
+							new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: frame.timestamp, duration: frame.duration, data: new Uint8Array([0, 0, 0, 2, key ? 0x65 : 0x41, 0x80]) }),
+							{ decoderConfig: { codec: this.config.codec, codedWidth: width, codedHeight: height, description: new Uint8Array([1, 0x42, 0, 0x1E, 0xFF, 0xE1, 0, 4, 0x67, 0x42, 0, 0x1E, 1, 0, 2, 0x68, 0xCE]) } },
+						)
+					}
+
+					async flush() {}
+					close() {
+						this.state = 'closed'
+					}
+				}
+			})
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${projectId}`)
+			await page.getByRole('button', { name: 'Upload', exact: true }).click()
+			const uploads = page.getByRole('dialog', { name: 'Uploads' })
+			for (const { file, rate, frames, late } of NUMBERED) {
+				await page.evaluate(() => {
+					window.encoded = []
+				})
+				await uploads.locator('input[type=file][multiple]').setInputFiles(file)
+				const derived = async () => {
+					const { assets } = (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}?format=json`)).json()).ocs.data
+					const version = assets.map((asset) => asset.versions[0]).find(({ name }) => name === basename(file))
+					return version && (await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/versions/${version.id}?format=json`)).json()).ocs.data.versions[0].derived
+				}
+				await expect.poll(async () => {
+					const made = await derived()
+					return [made?.proxy.state, made?.scrub.state]
+				}, { timeout: 60000 }).toEqual(['ready', 'ready'])
+
+				const [count, per = 1] = rate.split('/').map(Number)
+				// Mediabunny first tries the encoder on a single picture
+				const encoded = (await page.evaluate(() => window.encoded)).filter(({ pictures }) => pictures.length > 1)
+				expect(encoded.map(({ width }) => width).sort()).toEqual([320, 640])
+				for (const { pictures } of encoded) {
+					expect(pictures).toHaveLength(frames)
+					const [{ time: first }] = pictures
+					expect(pictures.filter(({ number, time }, frame) => number !== frame || Math.abs((time - first) * count / per - frame) > 0.1)).toEqual([])
+				}
+				// The Proxy keeps the picture as late as it was, to half a Frame, and the click of each second in its place
+				const { pictures: [{ time: start }] } = encoded.find(({ width }) => width === 640)
+				expect(Math.abs(start - late)).toBeLessThanOrEqual(per / count / 2 + 0.001)
+				const proxy = await api.get((await derived()).proxy.url)
+				const sound = execFileSync('docker', ['compose', 'exec', '-T', 'nextcloud', 'ffmpeg', '-loglevel', 'fatal', '-i', '-', '-map', '0:a', '-af', 'aresample=48000:async=1:first_pts=0', '-ac', '1', '-f', 'f32le', '-'], { input: await proxy.body(), maxBuffer: 2 ** 27 })
+				const level = (at) => Math.abs(sound.readFloatLE(at * 4))
+				const clicks = []
+				for (let at = 0; at < sound.length / 4; at++) {
+					if (level(at) > 0.2) {
+						clicks.push(at / 48000)
+						at += 24000
+					}
+				}
+				expect(clicks.length).toBeGreaterThanOrEqual(3)
+				expect(clicks.filter((time, second) => Math.abs(time - second) > 0.002)).toEqual([])
+			}
+		} finally {
+			await context.close()
+			await api.dispose()
 		}
 	})
 
