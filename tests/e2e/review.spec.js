@@ -5889,6 +5889,8 @@ test.describe('Audio review', () => {
 		expect(await width()).toBeCloseTo(15 / 360 * 100, 0)
 		await page.getByRole('button', { name: 'Whole', exact: true }).click()
 		expect(await width()).toBe(100)
+		// The canvas follows with the next frame: until then it shows the last 15 s, their playhead in the middle
+		await expect.poll(centre).not.toBe(765)
 		// Over the whole piece the wave after the playhead is not drawn as played
 		const playedAfter = await canvas.evaluate((element) => {
 			const probe = document.createElement('span')
