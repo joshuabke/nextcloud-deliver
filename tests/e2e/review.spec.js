@@ -5439,6 +5439,72 @@ test.describe('Menus on a phone', () => {
 			await api.dispose()
 		}
 	})
+	test('An Asset added to a Review Link joins what it shows by then, also what someone else or the click before just added', async ({ playwright }) => {
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
+		const name = 'deliver-e2e-add-' + randomBytes(4).toString('hex')
+		const dav = `/remote.php/dav/files/${USER}/${name}`
+		expect((await api.fetch(dav, { method: 'MKCOL' })).status()).toBe(201)
+		const NAMES = ['one', 'two', 'three', 'four', 'five']
+		for (const clip of NAMES) {
+			expect((await api.fetch(`${dav}/${clip}.webm`, { method: 'PUT', data: readFileSync(CLIP) })).status()).toBe(201)
+		}
+		const { id } = (await (await api.post(`${ocs}/projects?format=json`, { data: { folderId: await fileId(api, dav), autoIntake: true } })).json()).ocs.data
+		const desktop = await browser.newContext({ baseURL: BROWSER_URL, viewport: { width: 1280, height: 800 } })
+		const page = watched(await desktop.newPage())
+		try {
+			const assets = (await (await api.get(`${ocs}/projects/${id}?format=json`)).json()).ocs.data.assets
+			const [one, two, three, four, five] = NAMES.map((clip) => assets.find((asset) => asset.versions[0].name === `${clip}.webm`))
+			const make = async (label) => {
+				const made = (await (await api.post(`${ocs}/projects/${id}/links?format=json`, { data: { assetIds: [one.id] } })).json()).ocs.data
+				expect((await api.put(`${ocs}/links/${made.id}?format=json`, { data: { label } })).ok()).toBe(true)
+				return made
+			}
+			const elsewhere = async (link, ids) => expect((await api.put(`${ocs}/links/${link.id}?format=json`, { data: { assetIds: ids } })).ok()).toBe(true)
+			const shown = async (link) => (await (await api.get(`${ocs}/projects/${id}/links?format=json`)).json()).ocs.data.links.find((each) => each.id === link.id).assetIds.toSorted()
+			const sorted = (...picked) => picked.map((asset) => asset.id).toSorted()
+			const [client, agency] = [await make('Client'), await make('Agency')]
+			await login(page)
+			await page.goto(`/apps/deliver/projects/${id}`)
+			await expect(page.locator('.app-navigation').getByText('Client')).toBeVisible()
+			const add = async (clip) => {
+				await page.getByRole('button', { name: new RegExp(`^Actions for ${clip}`) }).click()
+				await page.getByRole('menu').getByRole('menuitem', { name: 'Add to a Review Link…' }).click()
+				await page.getByRole('menu').getByRole('menuitem', { name: 'Client' }).click()
+				await expect(page.getByRole('menu')).toHaveCount(0)
+			}
+
+			// From an Asset's menu, after another Member added one of their own
+			await elsewhere(client, [one.id, two.id])
+			await add('three')
+			await expect(page.getByText('Added to "Client"')).toBeVisible()
+			expect(await shown(client)).toEqual(sorted(one, two, three))
+
+			// Two in a row, the server slow to save the first
+			await page.route(new RegExp(`/links/${client.id}(\\?|$)`), async (route) => {
+				await new Promise((resolve) => setTimeout(resolve, 2000))
+				return route.continue()
+			})
+			await add('four')
+			await add('five')
+			await expect.poll(() => shown(client)).toEqual(sorted(one, two, three, four, five))
+
+			// The same from Share in the Review view
+			await page.goto(`/apps/deliver/versions/${three.versions[0].id}`)
+			await page.getByRole('button', { name: 'Share', exact: true }).click()
+			const button = page.getByRole('button', { name: 'Add to "Agency"' })
+			await expect(button).toBeVisible()
+			await elsewhere(agency, [one.id, two.id])
+			await button.click()
+			await expect(page.getByRole('button', { name: /^Agency/ })).toContainText('3 Assets')
+			expect(await shown(agency)).toEqual(sorted(one, two, three))
+		} finally {
+			await desktop.close()
+			await api.delete(`${ocs}/projects/${id}?format=json`)
+			await api.fetch(dav, { method: 'DELETE' })
+			await api.dispose()
+		}
+	})
 	test('Share in the Review view lists the Asset\'s Review Links in short, adds it to another, and opens each with its Settings, Reviewers and Activity on tabs (#391)', async ({ playwright }) => {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
 		const ocs = '/ocs/v2.php/apps/deliver/api/v1'
