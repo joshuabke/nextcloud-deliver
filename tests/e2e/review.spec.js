@@ -9938,8 +9938,22 @@ test.describe('Uploads without ffmpeg', () => {
 			await page.goto(`/apps/deliver/projects/${id}`)
 			await card(page, 'one').getByRole('checkbox', { name: 'Select one' }).check()
 			await card(page, 'two').getByRole('checkbox', { name: 'Select two' }).check()
+			// Not offered before the headers of both are read: the one read later would be left out
+			let read
+			const reading = new Promise((resolve) => {
+				read = resolve
+			})
+			await page.route('**/two.webm', async (route) => {
+				await reading
+				await route.continue()
+			})
+			const headers = page.waitForResponse(/\/one\.webm$/)
 			await card(page, 'two').click({ button: 'right' })
 			await expect(page.getByRole('menu', { name: '2 Assets selected' })).toBeVisible()
+			await headers
+			await expect(page.getByRole('menuitem', { name: 'Checking whether this browser can convert it' })).toBeDisabled()
+			await expect(page.getByRole('menuitem', { name: 'Make missing derived media in this browser' })).toHaveCount(0)
+			read()
 			await page.getByRole('menuitem', { name: 'Make missing derived media in this browser' }).click()
 			// Both, one after the other (the third, not ticked, is not looked at: an earlier test may leave the server's ffmpeg on for a while)
 			await expect.poll(async () => (await lacking()).filter((name) => name !== 'three'), { timeout: 45_000 }).toEqual([])

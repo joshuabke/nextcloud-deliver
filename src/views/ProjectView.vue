@@ -943,11 +943,14 @@ function selectionItems() {
 		]
 	}
 	const failed = assets.filter((asset) => asset.versions[0].processingFailed)
-	// Those this browser has found it can make, once it has read their headers
-	const lacking = assets.filter((asset) => lacksDerivedMedia(asset) && checkOf(asset)?.offered === 'make')
+	// Those this browser has found it can make, once it has read the headers of all: before, a click would leave some out
+	const checks = assets.filter(lacksDerivedMedia).map((asset) => ({ asset, check: checkOf(asset) }))
+	const checking = checks.some(({ check }) => check === null)
+	const lacking = checks.filter(({ check }) => check?.offered === 'make').map(({ asset }) => asset)
 	return [
 		failed.length > 0 && { label: t('deliver', 'Process again'), icon: retryIcon, action: () => processAgain(failed) },
-		lacking.length > 0 && { label: t('deliver', 'Make missing derived media in this browser'), icon: proxyIcon, action: () => makeMissingFor(lacking) },
+		checking && { label: t('deliver', 'Checking whether this browser can convert it'), icon: proxyIcon, disabled: true },
+		!checking && lacking.length > 0 && { label: t('deliver', 'Make missing derived media in this browser'), icon: proxyIcon, action: () => makeMissingFor(lacking) },
 		{ label: t('deliver', 'Set a Due Date'), icon: dueIcon, action: () => { dueFor.value = assets } },
 		{ label: t('deliver', 'Move to Project…'), icon: moveIcon, action: () => openAssign(assets) },
 		{ label: t('deliver', 'Clear the selection'), icon: clearIcon, action: () => { selected.value = [] } },
