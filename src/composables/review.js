@@ -99,6 +99,8 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 			return
 		}
 		player.value?.pause()
+		// A Drawing is about its Frame, not the whole Asset, also begun with P, where the switch is still on (#398)
+		store.draft.whole = false
 		pinned.value ??= anchor.value
 		// Its strokes are presses outside the field, which would let go of a place pinned by entering it
 		loose = false
