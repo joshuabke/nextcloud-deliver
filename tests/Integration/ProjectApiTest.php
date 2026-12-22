@@ -195,6 +195,79 @@ class ProjectApiTest extends TestCase {
 		self::assertSame([], $shown($this->nc)['assets']);
 	}
 
+	/** @return array{int, string} the status and message of deleting the Asset `cut` of a Project, which has to be there whole afterwards */
+	private function refusedToDelete(NextcloudClient $client, int $projectId): array {
+		$cut = static fn () => array_column($client->ocs('GET', "/projects/$projectId")['data']['assets'], null, 'name')['cut'] ?? null;
+		$before = $cut();
+		$answer = $client->ocs('DELETE', "/assets/{$before['id']}/files");
+		self::assertSame(array_column($before['versions'], 'state', 'id'), array_column($cut()['versions'] ?? [], 'state', 'id'), 'the Asset is still there with all its Versions');
+		self::assertSame([], $client->ocs('GET', "/projects/$projectId/deleted-assets")['data']['assets']);
+		return [$answer['status'], $answer['data']['message'] ?? ''];
+	}
+
+	public function testAnAssetWithAFileSomeoneElseLockedIsNotDeleted(): void {
+		$this->nc->put("{$this->root}/cut_v1.mp4", 'not really a video');
+		$this->nc->put("{$this->root}/cut_v2.mp4", 'not really a video');
+		$projectId = $this->createProject($this->nc, $this->nc->fileId($this->root))['id'];
+		$asMember = $this->createUser();
+		$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/{$this->root}", 'shareType' => 0, 'shareWith' => end($this->users), 'permissions' => 15]);
+		$lock = '/ocs/v2.php/apps/files_lock/lock/' . $this->nc->fileId("{$this->root}/cut_v1.mp4");
+		self::assertSame(200, $asMember->ocsForm('PUT', $lock)['status'], 'locked by someone in Files');
+		try {
+			[$status, $message] = $this->refusedToDelete($this->nc, $projectId);
+			self::assertSame(403, $status);
+			self::assertStringContainsString('cut_v1.mp4', $message, 'naming the file');
+			self::assertStringNotContainsString('cut_v2.mp4', $message);
+			self::assertSame([207, 207], array_map(fn (string $name) => $this->nc->davStatus('PROPFIND', "{$this->root}/$name"), ['cut_v1.mp4', 'cut_v2.mp4']), 'neither file went');
+		} finally {
+			$asMember->ocsForm('DELETE', $lock);
+		}
+	}
+
+	public function testAnAssetWithAFileTooLargeForTheTrashIsNotDeleted(): void {
+		$asMember = $this->createUser();
+		$asMember->mkdir('spot');
+		$asMember->put('spot/cut.mp4', 'not really a video');
+		$projectId = $this->createProject($asMember, $asMember->fileId('spot'))['id'];
+		// Files deletes for good what is no smaller than the trash may become
+		$this->inNextcloud("\\OCP\\Server::get(\\OCP\\Config\\IUserConfig::class)->setValueString('" . end($this->users) . "', 'files_trashbin', 'trashbin_size', '18');");
+		[$status, $message] = $this->refusedToDelete($asMember, $projectId);
+		self::assertSame(403, $status);
+		self::assertStringContainsString('cut.mp4', $message);
+		self::assertSame(207, $asMember->davStatus('PROPFIND', 'spot/cut.mp4'));
+	}
+
+	public function testAnAssetOfAFileSharedOnItsOwnIsNotDeleted(): void {
+		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
+		$asMember = $this->createUser();
+		$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/{$this->root}/cut.mp4", 'shareType' => 0, 'shareWith' => end($this->users), 'permissions' => 3]);
+		$named = $asMember->ocs('POST', '/projects', ['name' => 'Borrowed'])['data']['id'];
+		$this->projects[] = [$asMember, $named];
+		self::assertSame(201, $asMember->ocs('POST', '/assets', ['fileId' => $asMember->fileId('cut.mp4'), 'projectId' => $named])['status']);
+		// Deleting the share would take the file from the Member alone
+		[$status, $message] = $this->refusedToDelete($asMember, $named);
+		self::assertSame(403, $status);
+		self::assertStringContainsString('cut.mp4', $message);
+		self::assertSame(207, $asMember->davStatus('PROPFIND', 'cut.mp4'), 'still shared with them');
+	}
+
+	public function testAnAssetIsNotDeletedWhereFilesHasNoTrash(): void {
+		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
+		$this->nc->put("{$this->root}/gone.mp4", 'not really a video');
+		$projectId = $this->createProject($this->nc, $this->nc->fileId($this->root))['id'];
+		$gone = array_column($this->nc->ocs('GET', "/projects/$projectId")['data']['assets'], 'id', 'name')['gone'];
+		$this->nc->delete("{$this->root}/gone.mp4");
+		$this->nc->ocs('GET', "/projects/$projectId");
+		self::assertSame(200, $this->nc->ocsForm('DELETE', '/ocs/v2.php/cloud/apps/files_trashbin')['status']);
+		try {
+			self::assertSame([400, 'There is no trash in Files to send the files to.'], $this->refusedToDelete($this->nc, $projectId));
+			self::assertSame(207, $this->nc->davStatus('PROPFIND', "{$this->root}/cut.mp4"));
+			self::assertSame(200, $this->nc->ocs('DELETE', "/assets/$gone/files")['status'], 'a Missing one has no file left to send there');
+		} finally {
+			self::assertSame(200, $this->nc->ocsForm('POST', '/ocs/v2.php/cloud/apps/files_trashbin')['status']);
+		}
+	}
+
 	public function testAFolderOrFileOfADeletedProjectOffersItBack(): void {
 		$this->nc->put("{$this->root}/cut.mp4", 'not really a video');
 		$this->nc->put("{$this->root}/other.mp4", 'not really a video');

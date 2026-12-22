@@ -423,6 +423,7 @@ OC.L10N.register(
 		"Nothing is left of this Version that plays.": "Von dieser Version lässt sich nichts mehr abspielen.",
 		"Nothing resolved yet.": "Noch nichts erledigt.",
 		"Nothing to review here": "Hier gibt es nichts zu reviewen",
+		"Nothing was deleted, as these files cannot go to the trash: %s. You may not delete them, someone else has locked them, or they are too large for the trash. \"Remove\" takes the Asset out of Deliver with its Comments and keeps the files.": "Es wurde nichts gelöscht, weil diese Dateien nicht in den Papierkorb können: %s. Sie dürfen sie nicht löschen, jemand anders hat sie gesperrt oder sie sind zu groß für den Papierkorb. „Entfernen“ nimmt das Asset mit seinen Kommentaren aus Deliver und behält die Dateien.",
 		"Notify me again": "Wieder benachrichtigen",
 		"Off": "Aus",
 		"Offset in Frames": "Versatz in Frames",
@@ -661,6 +662,7 @@ OC.L10N.register(
 		"Their Personal Links stop working and they leave the list. Their Comments stay theirs.": "Die persönlichen Links funktionieren dann nicht mehr, und die Person verschwindet aus der Liste. Die Kommentare bleiben erhalten.",
 		"Their share in Files does not allow resharing.": "Die Freigabe in Dateien erlaubt kein Weiterteilen.",
 		"Then they are deleted for good with all their review data. The files stay untouched.": "Danach werden sie mit allen Review-Daten endgültig gelöscht. Die Dateien bleiben unverändert.",
+		"There is no trash in Files to send the files to.": "Dateien hat keinen Papierkorb, in den die Dateien kommen könnten.",
 		"These stay, as they cannot go to the trash: {files}": "Diese bleiben, weil sie nicht in den Papierkorb können: {files}",
 		"They do not see the Project.": "Sie sehen das Projekt nicht.",
 		"This Nextcloud sends no email, so Reviewers are not mailed when someone replies to them.": "Diese Nextcloud verschickt keine E-Mails, daher bekommen Reviewer keine Mail, wenn jemand ihnen antwortet.",
@@ -850,6 +852,10 @@ OC.L10N.register(
 		"_%n file you cannot open stays._::_%n files you cannot open stay._": [
 			"%n Datei, die Sie nicht öffnen können, bleibt.",
 			"%n Dateien, die Sie nicht öffnen können, bleiben."
+		],
+		"_%n file you cannot open_::_%n files you cannot open_": [
+			"%n Datei, die Sie nicht öffnen können",
+			"%n Dateien, die Sie nicht öffnen können"
 		],
 		"_%n folder_::_%n folders_": [
 			"%n Ordner",

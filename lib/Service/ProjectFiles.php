@@ -119,13 +119,18 @@ class ProjectFiles {
 			$file = $home->getFirstNodeById($version->getFileId());
 			if (!$file instanceof File) {
 				$unseen++;
-			} elseif (self::deletable($file) && !$this->fileLock->heldByAnother($file, $uid) && $this->fitsTheTrash($file, $uid)) {
+			} elseif ($this->goesToTrash($file, $uid)) {
 				$deletable[] = $file;
 			} else {
 				$kept[] = $file;
 			}
 		}
 		return [$deletable, $kept, $unseen];
+	}
+
+	/** Whether deleting the file as this Member puts it into the trash of Files, which has to be there (trashAvailable()): they may delete it, nobody else has locked it and the trash takes its size */
+	public function goesToTrash(File $file, string $uid): bool {
+		return self::deletable($file) && !$this->fileLock->heldByAnother($file, $uid) && $this->fitsTheTrash($file, $uid);
 	}
 
 	/** Files deletes for good at once what is as large as the size an admin or its owner set for their trash */

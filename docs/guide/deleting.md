@@ -51,6 +51,7 @@ What to know while a Project is deleted:
 ## Deleted Assets
 
 - **Delete vs. Remove:** **Delete** moves the Asset's files to the Files trash and puts the Asset with its review data into **Deleted Assets** (at the bottom of the Project's Asset list or via the Project menu). **Remove from Project** (or **Remove from Deliver** in No Project) drops the Asset and its review immediately without touching Files.
+- **When Delete is refused:** Delete never destroys a file. If one of the Asset's files cannot go to the Files trash — you may not delete it, it was shared with you on its own, someone else has locked it, or it is too large for the trash — nothing is deleted and Deliver names the file. Have it unlocked, or use **Remove from Project**, which keeps the files. Where Files has no trash at all, only **Remove from Project** is left.
 - **Restoring:** Members with **Manage** (or whoever enabled it in No Project) can restore it with all Comments, Drawings, Approvals and its files from their Files trash. Files in someone else's trash return when that person restores them; permanently gone files stay **Missing** with their Comments.
 - **Restoring a file manually in Files:** Wait until you also restore the Asset under **Deleted Assets** so it reappears in the Project.
 - **Inside Deleted or Archived Projects:** A Deleted Project takes its Deleted Assets along when purged. In an Archived Project, Deleted Assets can only be restored after unarchiving, though their retention timer keeps running.
