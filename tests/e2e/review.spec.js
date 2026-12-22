@@ -8069,6 +8069,21 @@ test.describe('Comparing sound', () => {
 		expect(await videos.evaluateAll((all) => all.map((video) => !!video.deliverGain && !video.muted))).toEqual([true, true])
 		await expect.poll(() => heard(videos)).toEqual([false, true])
 		await expect(page.getByRole('radio', { name: /^V2/ })).toHaveAttribute('aria-checked', 'true')
+
+		// J within the wait walks back; the start waited for plays neither side forwards
+		videos = await open()
+		await page.keyboard.press('End')
+		await videos.evaluateAll((all) => {
+			window.played = 0
+			all.forEach((video) => video.addEventListener('play', () => window.played++))
+		})
+		await page.keyboard.press('Shift+ArrowLeft')
+		await page.keyboard.press('Space')
+		await page.keyboard.press('j')
+		const start = await videos.first().evaluate((video) => video.currentTime)
+		await expect.poll(() => videos.evaluateAll((all) => all.every((video) => !!video.deliverGain))).toBe(true)
+		await expect.poll(() => videos.first().evaluate((video) => video.currentTime)).toBeLessThan(start - 1)
+		expect(await page.evaluate(() => window.played)).toBe(0)
 		await slow.close()
 	})
 

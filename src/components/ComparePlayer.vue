@@ -227,7 +227,8 @@ function play() {
 	if (waiting && joining && !late.refused) {
 		pending ??= waiting.then(() => {
 			pending = null
-			if (playing.value) {
+			// J pressed meanwhile walks backwards, for which neither side plays
+			if (playing.value && reverse === null) {
 				startBoth()
 			}
 		})
