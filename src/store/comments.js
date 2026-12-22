@@ -65,7 +65,7 @@ export const useCommentsStore = defineStore('comments', {
 		 * would miss a Comment written in the same second.
 		 */
 		now: 0,
-		/** What placed the Comments of the Source or the Excerpts in this list, as the server names it (ADR 0026); undefined until the first answer, and always on a Review Link */
+		/** What placed and marked the Comments of the Source or the Excerpts in this list, as the server names it (ADR 0026); undefined until the first answer, and always on a Review Link */
 		placing: undefined,
 		timer: null,
 	}),
@@ -175,7 +175,7 @@ export const useCommentsStore = defineStore('comments', {
 				}
 				let comments = mergeComments(this.comments, answer.comments, answer.ids)
 				if (answer.placing !== this.placing || lacksAny(comments, answer.ids)) {
-					// Linking a Source or moving a start changes no Comment, so the answer above lacks them. Only the list
+					// Linking a Source, moving a start or overwriting the other side's file changes no Comment, so the answer above lacks them. Only the list
 					// is read anew: reload() would take the Unseen badges off
 					const list = await listComments(versionId, true)
 					if (this.versionId !== versionId) {

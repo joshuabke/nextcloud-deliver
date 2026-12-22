@@ -74,8 +74,9 @@ class CommentService {
 	 * The Comments written or changed since a timestamp, plus the ids of all
 	 * that still exist, so the client can drop what someone else deleted. An
 	 * id it does not know, or another `placing` than its list came with, tells
-	 * it to list them all again: linking a Source or moving a start changes
-	 * what shows here without touching a Comment (ADR 0026).
+	 * it to list them all again: linking a Source, moving a start or
+	 * overwriting the other side's file changes what shows here without
+	 * touching a Comment (ADR 0026).
 	 */
 	public function changes(Viewer $viewer, Version $version, int $since, bool $across = false): array {
 		$now = $this->time->getTime();
@@ -489,15 +490,16 @@ class CommentService {
 	}
 
 	/**
-	 * What places the other side's Comments on the Version shown, as one
-	 * value that is another once any of it is: a file read again with another
-	 * start moves them, and none of them changes (ADR 0026)
+	 * What places and marks the other side's Comments on the Version shown, as
+	 * one value that is another once any of it is: a file read again with
+	 * another start moves them, one overwritten marks them, and none of them
+	 * changes (ADR 0026, 0018)
 	 *
 	 * @param list<OtherSide> $sides
 	 */
 	private static function placing(Version $shown, array $sides): string {
 		$at = static fn (Version $version) => [$version->getId(), $version->getStartFrame(), $version->getFpsNum(), $version->getFpsDen()];
-		return $sides === [] ? '' : md5(json_encode([$at($shown), ...array_map(static fn (OtherSide $side) => $at($side->version), $sides)], JSON_THROW_ON_ERROR));
+		return $sides === [] ? '' : md5(json_encode([$at($shown), ...array_map(static fn (OtherSide $side) => [...$at($side->version), $side->version->getOverwrittenAt()], $sides)], JSON_THROW_ON_ERROR));
 	}
 
 	/**
