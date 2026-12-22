@@ -1706,10 +1706,14 @@ class DerivedMedia {
 	private function folder(int $versionId): ISimpleFolder {
 		$appData = $this->appDataFactory->get(Application::APP_ID);
 		try {
-			return $appData->getFolder((string)$versionId);
+			// App data keeps the folder it gave once, also after another process deleted it (forget)
+			if ($this->root->nodeExists($this->root->getAppDataDirectoryName() . '/' . Application::APP_ID . '/' . $versionId)) {
+				return $appData->getFolder((string)$versionId);
+			}
 		} catch (NotFoundException) {
-			return $appData->newFolder((string)$versionId);
+			// and that there was none, also after another made it
 		}
+		return $appData->newFolder((string)$versionId);
 	}
 
 	/** @throws NotFoundException nothing of that kind exists for the Version */
