@@ -105,37 +105,6 @@ class ExternalStorageTest extends TestCase {
 		return array_column($project['data']['assets'], 'offLinks');
 	}
 
-	public function testAStorageWithoutSharingIsOffTheLinksAndTheProjectSaysSo(): void {
-		self::assertSame([], $this->onNewLink()[1], 'Files does not let the Member share it, as Nextcloud would not reshare it');
-		self::assertSame([true], $this->offLinks(), 'the Project page still shows it, and says the links leave it out');
-	}
-
-	public function testAStorageWithSharingIsOnTheLinkLikeAnyOtherFile(): void {
-		$this->occ("files_external:option {$this->storageId} enable_sharing true");
-
-		[$reviewer, $shown] = $this->onNewLink();
-		self::assertSame(['track'], array_column($shown, 'name'));
-		$played = $reviewer->raw("/media/{$shown[0]['newestId']}/original");
-		self::assertSame([200, 'not really audio'], [$played['status'], $played['body']], 'and plays from the storage');
-		self::assertSame([false], $this->offLinks());
-	}
-
-	public function testAnAssetWithAnOlderVersionToShareIsOnTheLinkAndNotMarked(): void {
-		// V1 in the Member's home, which they may share; V2 on the storage, which they may not
-		$this->member->put('cut.mp3', 'not really audio at home');
-		$asset = $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('cut.mp3'), 'projectId' => $this->projectId, 'newAsset' => true]);
-		self::assertSame(201, $asset['status'], json_encode($asset['data']));
-		$assetId = $asset['data']['assetId'];
-		$stacked = $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('Music/track-v2.mp3'), 'projectId' => $this->projectId, 'assetId' => $assetId]);
-		self::assertSame(201, $stacked['status'], json_encode($stacked['data']));
-
-		$shown = array_column($this->onNewLink()[1], 'count', 'assetId');
-		self::assertSame([$assetId => 1], $shown, 'the link shows the Asset with the Version it may share');
-		$project = $this->member->ocs('GET', "/projects/{$this->projectId}");
-		self::assertSame([$assetId => false], array_column(array_filter($project['data']['assets'], static fn (array $each) => $each['id'] === $assetId), 'offLinks', 'id'), 'so the Project does not mark it');
-		self::assertSame([true], array_values(array_column(array_filter($project['data']['assets'], static fn (array $each) => $each['id'] !== $assetId), 'offLinks')), 'the Asset of the storage alone stays marked');
-	}
-
 	/** @return array{string, int} what the Member calls a new file of this size on the storage, and its Asset in the Project */
 	private function onTheStorage(string $folder, int $bytes): array {
 		mkdir("{$this->dir}/$folder");
@@ -196,5 +165,36 @@ class ExternalStorageTest extends TestCase {
 		} finally {
 			$this->removeFromTheStorage('Locked');
 		}
+	}
+
+	public function testAStorageWithoutSharingIsOffTheLinksAndTheProjectSaysSo(): void {
+		self::assertSame([], $this->onNewLink()[1], 'Files does not let the Member share it, as Nextcloud would not reshare it');
+		self::assertSame([true], $this->offLinks(), 'the Project page still shows it, and says the links leave it out');
+	}
+
+	public function testAStorageWithSharingIsOnTheLinkLikeAnyOtherFile(): void {
+		$this->occ("files_external:option {$this->storageId} enable_sharing true");
+
+		[$reviewer, $shown] = $this->onNewLink();
+		self::assertSame(['track'], array_column($shown, 'name'));
+		$played = $reviewer->raw("/media/{$shown[0]['newestId']}/original");
+		self::assertSame([200, 'not really audio'], [$played['status'], $played['body']], 'and plays from the storage');
+		self::assertSame([false], $this->offLinks());
+	}
+
+	public function testAnAssetWithAnOlderVersionToShareIsOnTheLinkAndNotMarked(): void {
+		// V1 in the Member's home, which they may share; V2 on the storage, which they may not
+		$this->member->put('cut.mp3', 'not really audio at home');
+		$asset = $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('cut.mp3'), 'projectId' => $this->projectId, 'newAsset' => true]);
+		self::assertSame(201, $asset['status'], json_encode($asset['data']));
+		$assetId = $asset['data']['assetId'];
+		$stacked = $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('Music/track-v2.mp3'), 'projectId' => $this->projectId, 'assetId' => $assetId]);
+		self::assertSame(201, $stacked['status'], json_encode($stacked['data']));
+
+		$shown = array_column($this->onNewLink()[1], 'count', 'assetId');
+		self::assertSame([$assetId => 1], $shown, 'the link shows the Asset with the Version it may share');
+		$project = $this->member->ocs('GET', "/projects/{$this->projectId}");
+		self::assertSame([$assetId => false], array_column(array_filter($project['data']['assets'], static fn (array $each) => $each['id'] === $assetId), 'offLinks', 'id'), 'so the Project does not mark it');
+		self::assertSame([true], array_values(array_column(array_filter($project['data']['assets'], static fn (array $each) => $each['id'] !== $assetId), 'offLinks')), 'the Asset of the storage alone stays marked');
 	}
 }
