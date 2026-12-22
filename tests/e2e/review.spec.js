@@ -8756,13 +8756,42 @@ test.describe('Keyboard shortcuts', () => {
 		await expect(dialog).toHaveCount(0)
 		await page.keyboard.press('Escape')
 		await expect(page.getByRole('dialog')).toHaveCount(0)
-		// The dialog gives the focus back to its button a tick later (focus-trap's delayReturnFocus); / waits for it, or the focus lands there between keys
+		// The dialog gives the focus back to its button
 		await expect(page.getByRole('button', { name: 'Project settings' })).toBeFocused()
 		await page.keyboard.press('/')
 		await expect(page.getByRole('searchbox', { name: 'Find an Asset' })).toBeFocused()
 		// Typed there, / is a character
 		await page.keyboard.type('a/')
 		await expect(page.getByRole('searchbox', { name: 'Find an Asset' })).toHaveValue('a/')
+	})
+
+	test('a field entered right after a dialog closed keeps the focus, however late the dialog gives its own back', async () => {
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		await expect(page.getByText('a-long').first()).toBeVisible()
+		await page.getByRole('button', { name: 'Project settings' }).click()
+		// The dialog has the focus once it has faded in
+		await expect.poll(() => page.evaluate(() => document.activeElement.closest('[role="dialog"]') !== null)).toBe(true)
+		// A busy page runs its timers after the keys: these wait until told
+		await page.evaluate(() => {
+			const { setTimeout } = window
+			const waiting = []
+			window.setTimeout = (run, delay, ...rest) => delay ? setTimeout(run, delay, ...rest) : waiting.push(() => run(...rest))
+			window.deliverRunTimers = () => {
+				window.setTimeout = setTimeout
+				waiting.forEach((run) => run())
+				return waiting.length
+			}
+		})
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('dialog')).toHaveCount(0)
+		await page.keyboard.press('/')
+		const search = page.getByRole('searchbox', { name: 'Find an Asset' })
+		await expect(search).toBeFocused()
+		await page.keyboard.type('a')
+		expect(await page.evaluate(() => window.deliverRunTimers())).toBeGreaterThan(0)
+		await page.keyboard.type('/')
+		await expect(search).toHaveValue('a/')
+		await expect(search).toBeFocused()
 	})
 
 	test('Home, End, M, ↑, ↓, R and F act on the player', async () => {
