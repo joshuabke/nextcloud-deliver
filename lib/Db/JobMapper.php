@@ -15,7 +15,7 @@ class JobMapper extends Mapper {
 
 	/**
 	 * @param ?string $kind only jobs of this kind
-	 * @return Job[] probes first, then the Waveforms of audio, which take seconds and make a fresh upload of audio reviewable, then the rest, the oldest first, then Scrub Proxies, the newest Version's first; a Deleted Project's or Deleted Asset's waits until it is restored (ADR 0015, 0025)
+	 * @return Job[] probes first, then the Waveforms of audio, which take seconds and make a fresh upload of audio reviewable, then the rest, the oldest first, then Scrub Proxies, the newest Version's first, and the Proxies made anew for Outdated ones, which hold up no new upload; a Deleted Project's or Deleted Asset's waits until it is restored (ADR 0015, 0025)
 	 */
 	public function findQueued(int $limit, ?string $kind = null): array {
 		$qb = $this->db->getQueryBuilder();
@@ -27,7 +27,7 @@ class JobMapper extends Mapper {
 			->andWhere($qb->expr()->isNull('p.deleted_at'))
 			->andWhere($qb->expr()->isNull('a.deleted_at'))
 			// The Waveform of audio before the rest; a video's reads the whole master, so it keeps its place
-			->orderBy($qb->createFunction('CASE WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_PROBE) . ' THEN 0 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_WAVEFORM) . ' AND v.has_video = ' . $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL) . ' THEN 1 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_SCRUB) . ' THEN 3 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_LOUDNESS) . ' THEN 4 ELSE 2 END'))
+			->orderBy($qb->createFunction('CASE WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_PROBE) . ' THEN 0 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_WAVEFORM) . ' AND v.has_video = ' . $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL) . ' THEN 1 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_SCRUB) . ' THEN 3 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_PROXY) . ' AND v.proxy_outdated = ' . $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL) . ' THEN 3 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_LOUDNESS) . ' THEN 4 ELSE 2 END'))
 			// A fresh upload's before the batch of older Versions (DerivedMedia::queueMissingScrubs)
 			->addOrderBy($qb->createFunction('CASE WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_SCRUB) . ' THEN j.version_id ELSE 0 END'), 'DESC')
 			->addOrderBy('j.id')
@@ -48,6 +48,24 @@ class JobMapper extends Mapper {
 				IQueryBuilder::PARAM_STR_ARRAY,
 			)));
 		return $this->findEntities($qb)[0] ?? null;
+	}
+
+	/**
+	 * @param list<int> $versionIds
+	 * @return Job[] the queued and running Proxies and Scrub Proxies of these Versions
+	 */
+	public function findPendingProxies(array $versionIds): array {
+		$found = [];
+		// Databases cap the length of an IN list
+		foreach (array_chunk($versionIds, 1000) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('*')->from($this->getTableName())
+				->where($qb->expr()->in('version_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+				->andWhere($qb->expr()->in('kind', $qb->createNamedParameter([Job::KIND_PROXY, Job::KIND_SCRUB], IQueryBuilder::PARAM_STR_ARRAY)))
+				->andWhere($qb->expr()->in('state', $qb->createNamedParameter([Job::STATE_QUEUED, Job::STATE_RUNNING], IQueryBuilder::PARAM_STR_ARRAY)));
+			array_push($found, ...$this->findEntities($qb));
+		}
+		return $found;
 	}
 
 	/** Claims a queued job; false when another worker claimed it first */

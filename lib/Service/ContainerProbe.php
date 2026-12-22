@@ -39,11 +39,47 @@ class ContainerProbe {
 	/** A tag larger than this is not read: a time reference takes a few dozen bytes, even in UTF-16 */
 	private const TAG_MAX = 4096;
 
+	/** What Deliver's browser pass writes as the comment of the MP4s it makes since each Frame shows its own picture (PASS_MARK in src/lib/proxyPlan.js) */
+	private const PASS_MARK = 'deliver-pass:2';
+	/** How far into an MP4 from a browser its first track names its writer: right after the file type and the movie header */
+	private const HEAD = 4096;
+
 	/** Above any PCM a recorder writes (768 kHz) */
 	private const MAX_SAMPLE_RATE = 768000;
 
 	/** @var resource */
 	private $file;
+
+	/**
+	 * Whether the start of a Proxy or Scrub Proxy says that a browser wrote it:
+	 * Mediabunny names its tracks' handlers after itself, whatever wrote one by
+	 * hand does not
+	 *
+	 * @param resource $stream
+	 */
+	public static function fromBrowser($stream): bool {
+		return str_contains((string)stream_get_contents($stream, self::HEAD), 'Mediabunny');
+	}
+
+	/** Whether a browser made this MP4 with an earlier Deliver, which could show the next picture on a Frame: what it makes since carries its mark */
+	public function outdated(string $path): bool {
+		$file = @fopen($path, 'rb');
+		if ($file === false) {
+			return false;
+		}
+		$this->file = $file;
+		try {
+			if (!self::fromBrowser($file)) {
+				return false;
+			}
+			$moov = $this->child(0, $this->size(), 'moov');
+			$ilst = $moov === null ? null : $this->ilst($moov);
+			$comment = $ilst === null ? null : $this->child($ilst[0], $ilst[1], "\xA9cmt");
+			return $comment === null || !str_contains($this->at($comment[0], min($comment[1] - $comment[0], self::TAG_MAX)), self::PASS_MARK);
+		} finally {
+			fclose($file);
+		}
+	}
 
 	/** @return array<string, mixed>|null ffprobe's shape, or null for a container this does not read */
 	public function read(string $path): ?array {
@@ -106,6 +142,17 @@ class ContainerProbe {
 	}
 
 	/**
+	 * @param array{0: int, 1: int} $moov
+	 * @return array{0: int, 1: int}|null the content of moov/udta/meta/ilst, where iTunes keeps its tags
+	 */
+	private function ilst(array $moov): ?array {
+		$udta = $this->child($moov[0], $moov[1], 'udta');
+		$meta = $udta === null ? null : $this->child($udta[0], $udta[1], 'meta');
+		// meta is a full box: version and flags come before its children
+		return $meta === null ? null : $this->child($meta[0] + 4, $meta[1], 'ilst');
+	}
+
+	/**
 	 * The iTunes freeform tags (`----`) under moov/udta/meta/ilst by their name,
 	 * as ffprobe names them; the delivering tool puts the start there (ADR 0012).
 	 *
@@ -113,10 +160,7 @@ class ContainerProbe {
 	 * @return array<string, string>
 	 */
 	private function freeform(array $moov): array {
-		$udta = $this->child($moov[0], $moov[1], 'udta');
-		$meta = $udta === null ? null : $this->child($udta[0], $udta[1], 'meta');
-		// meta is a full box: version and flags come before its children
-		$ilst = $meta === null ? null : $this->child($meta[0] + 4, $meta[1], 'ilst');
+		$ilst = $this->ilst($moov);
 		$tags = [];
 		foreach ($ilst === null ? [] : $this->boxes($ilst[0], $ilst[1]) as [$type, $start, $end]) {
 			$name = $type === '----' && $end - $start <= self::TAG_MAX ? $this->child($start, $end, 'name') : null;

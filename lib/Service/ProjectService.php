@@ -103,6 +103,8 @@ class ProjectService {
 				'activity' => $this->activity($project, $stacks, $uid),
 				// For whoever may restore them, under the Project's menu (story 202)
 				'deletedAssets' => $listed['manages'] ? $deleted[$project->getId()] ?? 0 : 0,
+				// Its Managers left them; its menu asks again (ADR 0020)
+				'keptOutdated' => $listed['manages'] && $project->getKeepOutdated() && array_filter(array_merge(...array_values($stacks[0])), static fn (Version $version) => $version->getProxyOutdated() || $version->getScrubOutdated()) !== [],
 			];
 		}
 		$none = $this->visibleStacks(null, $uid, $home, false);
@@ -324,6 +326,7 @@ class ProjectService {
 		?string $timecodeMode = null,
 		?string $name = null,
 		?bool $lockFiles = null,
+		?bool $keepOutdated = null,
 		array $look = [],
 	): array {
 		[$project, $folder] = $this->editable($uid, $id);
@@ -352,6 +355,9 @@ class ProjectService {
 		}
 		if ($lockFiles !== null) {
 			$project->setLockFiles($lockFiles);
+		}
+		if ($keepOutdated !== null) {
+			$project->setKeepOutdated($keepOutdated);
 		}
 		if ($fpsNum !== null) {
 			$project->setFpsNum($fpsNum);
@@ -704,6 +710,32 @@ class ProjectService {
 		return $this->versionPayload($this->versions->find($versionId) ?? $version, $uid);
 	}
 
+	/**
+	 * Has ffmpeg make the Outdated Proxies of a Project anew, or takes that back
+	 * (ADR 0020): of every Version whose file is there and that this Member
+	 * manages, as each is made or handed in alone
+	 *
+	 * @throws ProjectConflictException the server has no ffmpeg: a browser makes them
+	 */
+	public function remakeOutdated(string $uid, int $id, bool $remake): array {
+		[$project] = $this->editable($uid, $id);
+		foreach ($this->versions->findByProject($project->getId()) as $version) {
+			if (!$version->getProxyOutdated() && !$version->getScrubOutdated()) {
+				continue;
+			}
+			try {
+				[$version, $file, $grant] = $this->reachVersion($uid, $version->getId());
+			} catch (NotFoundException) {
+				continue;
+			}
+			if (!$file instanceof File || !$grant->manages()) {
+				continue;
+			}
+			$remake ? $this->media->remake($version, (int)$file->getSize()) : $this->media->stopRemaking($version);
+		}
+		return [];
+	}
+
 	/** How far the uploading browser has got with a Proxy, where the server has no ffmpeg (ADR 0019) */
 	public function proxyProgress(string $uid, int $versionId, int $percent): array {
 		$version = $this->writableVersion($uid, $versionId);
@@ -915,6 +947,7 @@ class ProjectService {
 				'createdAt' => $version->getCreatedAt(),
 				// Read again before a browser makes what the Version lacks, its Proxy too (ADR 0019), as another may have meanwhile (#168)
 				'derivedFromBrowser' => $file === null ? [] : $this->media->fromBrowser($version, $bytes),
+				'outdated' => $file === null ? [] : $this->media->outdated($version, $bytes),
 			];
 	}
 
@@ -1802,6 +1835,7 @@ class ProjectService {
 		$approvalCounts = $this->approvals->countByVersions($versionIds);
 		$unseen = $this->comments->countUnseenByVersions($versionIds, $uid);
 		$latestComments = $this->comments->latestByVersions($versionIds);
+		$remaking = $this->media->remaking(array_merge(...array_values($versionsByAsset)));
 		$result = [];
 		foreach ($this->assets->findByIds(array_keys($versionsByAsset)) as $asset) {
 			$stack = $versionsByAsset[$asset->getId()];
@@ -1815,6 +1849,8 @@ class ProjectService {
 					$path = $this->pathOf($file, $folder, $home);
 				}
 				$bytes = $file === null ? 0 : (int)$file->getSize();
+				$outdated = $file === null ? [] : $this->media->outdated($version, $bytes);
+				$anew = $remaking[$version->getId()] ?? null;
 				$versions[] = [
 					'id' => $version->getId(),
 					'number' => $version->getNumber(),
@@ -1833,8 +1869,8 @@ class ProjectService {
 					'comments' => $commentCounts[$version->getId()] ?? 0,
 					'unseen' => $unseen[$version->getId()] ?? 0,
 					'approvals' => $approvalCounts[$version->getId()],
-					// The lightest file there is, which the browser reads to make what is missing (#168)
-					'playUrl' => $version->getProxyState() === DerivedMedia::STATE_READY
+					// The lightest file there is, which the browser reads to make what is missing (#168); never an Outdated Proxy, whose pictures are not to be passed on
+					'playUrl' => $version->getProxyState() === DerivedMedia::STATE_READY && !in_array('proxy', $outdated, true)
 						? $this->urls->linkToRoute('deliver.media.show', ['id' => $version->getId(), 'kind' => 'proxy'])
 						: ($file === null ? null : $this->davUrl($uid, $file)),
 					// Once ready, the card scrubs through it, and takes from it the still Nextcloud does not render (#169)
@@ -1847,7 +1883,7 @@ class ProjectService {
 					'processing' => array_intersect(
 						[$version->getProxyState(), $version->getThumbsState(), $version->getWaveformState()],
 						[DerivedMedia::STATE_QUEUED, DerivedMedia::STATE_RUNNING],
-					) === [] && !$this->unread($version) ? null : [
+					) === [] && !$this->unread($version) ? $anew : [
 						'progress' => $this->progress($version),
 						'running' => in_array(DerivedMedia::STATE_RUNNING, [$version->getProxyState(), $version->getThumbsState(), $version->getWaveformState()], true),
 					],
@@ -1864,6 +1900,9 @@ class ProjectService {
 					// A Member with Manage may hand in a Proxy where it gets one, and remove one handed in (ADR 0020)
 					'takesProxy' => $file !== null && $this->media->takesProxy($version, $bytes),
 					'proxyHandedIn' => (bool)$version->getProxyHandedIn(),
+					// What an earlier Deliver made in a browser and may show the next picture (ADR 0020), and whether ffmpeg makes it anew right now
+					'outdated' => $outdated,
+					'remaking' => $anew !== null,
 				];
 			}
 			$newestFile = $files[$newestByAsset[$asset->getId()]->getId()] ?? null;
@@ -1989,6 +2028,8 @@ class ProjectService {
 			'autoIntake' => (bool)$project->getAutoIntake(),
 			'allowOlder' => (bool)$project->getAllowOlder(),
 			'lockFiles' => $project->locksFiles(),
+			// Whether its Outdated Proxies are left as they are, so that nobody is asked about them (ADR 0020)
+			'keepOutdated' => (bool)$project->getKeepOutdated(),
 			// The setting means something only where Nextcloud can lock
 			'lockAvailable' => $this->fileLock->available(),
 			'fps' => ['num' => $project->getFpsNum(), 'den' => $project->getFpsDen()],
@@ -2020,6 +2061,7 @@ class ProjectService {
 			'allowOlder' => false,
 			// No Project always locks files in review
 			'lockFiles' => true,
+			'keepOutdated' => false,
 			'lockAvailable' => false,
 			'fps' => ['num' => $defaults->getFpsNum(), 'den' => $defaults->getFpsDen()],
 			'timecodeMode' => $defaults->getTimecodeMode(),

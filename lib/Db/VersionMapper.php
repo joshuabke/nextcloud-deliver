@@ -176,6 +176,26 @@ class VersionMapper extends Mapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return Version[] the next Versions after an id whose Proxy handed in, or whose Scrub Proxy, nobody has looked at yet (DerivedMedia::lookIfOutdated) */
+	public function findNeverLookedAt(int $after, int $limit): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->gt('id', $qb->createNamedParameter($after, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->andX(
+					$qb->expr()->eq('proxy_handed_in', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)),
+					$qb->expr()->isNull('proxy_outdated'),
+				),
+				$qb->expr()->andX(
+					$qb->expr()->eq('scrub_state', $qb->createNamedParameter('ready')),
+					$qb->expr()->isNull('scrub_outdated'),
+				),
+			))
+			->orderBy('id')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
 	/**
 	 * Notes that the Managers were told a browser has to make the Proxy of this content of the file, unless the
 	 * Proxy came meanwhile: its hand-in cleared the note, and writing it back would keep a later one from being told

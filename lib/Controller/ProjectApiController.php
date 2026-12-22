@@ -89,6 +89,7 @@ class ProjectApiController extends OCSController {
 		?string $name = null,
 		?string $newcomers = null,
 		?bool $lockFiles = null,
+		?bool $keepOutdated = null,
 		?string $accent = null,
 		?string $theme = null,
 		mixed $background = null,
@@ -97,7 +98,18 @@ class ProjectApiController extends OCSController {
 	): Response {
 		// The look of its Review Links (story 199); the background is a list of colours, checked by Branding
 		$look = ['accent' => $accent, 'theme' => $theme, 'background' => $background, 'tint' => $tint, 'grain' => $grain];
-		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $look));
+		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $keepOutdated, $look));
+	}
+
+	/** Has ffmpeg make the Project's Outdated Proxies anew (ADR 0020) */
+	#[NoAdminRequired]
+	public function remakeOutdated(int $id): Response {
+		return $this->guard(fn () => $this->service->remakeOutdated((string)$this->userId, $id, true));
+	}
+
+	#[NoAdminRequired]
+	public function stopRemaking(int $id): Response {
+		return $this->guard(fn () => $this->service->remakeOutdated((string)$this->userId, $id, false));
 	}
 
 	/** Gives the Project's Review Links the uploaded `file` as their logo (story 199) */
