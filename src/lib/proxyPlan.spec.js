@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atUpload, convertible, fits, heavy, lightest, lowerTarget, needsProxy, offer, passOf, plays, proxyBytes, proxySize, scrubFits, scrubSize, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
+import { atUpload, convertible, fits, frameShift, heavy, lightest, lowerTarget, needsProxy, offer, passOf, plays, proxyBytes, proxySize, scrubFits, scrubSize, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
 
 const video = (codec, codecString) => ({ type: 'video', codec, codecString })
 const audio = (codec) => ({ type: 'audio', codec })
@@ -31,6 +31,72 @@ describe('what browsers play, as the server decides it', () => {
 		expect(convertible('QuickTime File Format')).toBe(true)
 		expect(convertible('Matroska')).toBe(true)
 		expect(convertible('MPEG Transport Stream')).toBe(false)
+	})
+})
+
+describe('each Frame of the Proxy', () => {
+	/**
+	 * Which picture each Frame of the output shows, as Mediabunny's Conversion fills a constant frame rate
+	 * (its VideoEncoderWrapper): each picture goes to the last Frame begun at its time, replaces nothing where one is
+	 * there already, and a gap repeats the one before
+	 *
+	 * @param {number[]} times - when each picture shows in the file, and where the last one ends
+	 * @param {number} begin - where the conversion begins
+	 * @param {number} rate - the frame rate
+	 * @return {number[]} the pictures
+	 */
+	const framesOf = (times, begin, rate) => {
+		const slot = (time) => Math.floor((time - begin) * rate) / rate
+		const out = []
+		let last = null
+		let at = 0
+		const pad = (until) => {
+			for (let i = 1; i < Math.round((until - at) * rate); i++) {
+				out.push(last)
+			}
+		}
+		for (let n = 0; n < times.length - 1; n++) {
+			const time = slot(times[n])
+			if (last === null || time > at) {
+				if (last !== null) {
+					pad(time)
+				}
+				out.push(n)
+				at = time
+			}
+			last = n
+		}
+		pad(slot(times.at(-1)))
+		return out
+	}
+
+	const rates = [[24000, 1001], [24, 1], [25, 1], [30000, 1001], [30, 1], [50, 1], [60000, 1001], [60, 1]]
+	// The rate's own time base, as MP4 and MOV mostly have, and those that round every time: QuickTime's, Matroska's, MPEG's
+	const bases = [null, 600, 1000, 90000]
+	it.each(rates.flatMap(([count, per]) => bases.map((base) => [(count / per).toFixed(3), base ?? 'exact', count, per, base])))('shows its own picture at %s fps with times in 1/%s s', (_, __, count, per, base) => {
+		const tick = base ? (n) => Math.round(n * per * base / count) / base : (n) => n * per / count
+		const wrong = []
+		for (const frames of [2, 25, 557, 900, 1719, 1744, 1918, 2048, 4316]) {
+			// The picture from the start, a little, and between two Frames after the sound
+			for (const late of [0, 0.021, 7.5 * per / count]) {
+				const lead = base ? Math.round(late * base) / base : late
+				const times = Array.from({ length: frames + 1 }, (_, n) => lead + tick(n))
+				const seconds = times[frames] - lead
+				const shown = framesOf(times, -frameShift(lead, { frames, seconds }), frames / seconds)
+				if (shown.length !== frames || shown.some((picture, frame) => picture !== frame)) {
+					wrong.push({ frames, late })
+				}
+			}
+		}
+		expect(wrong).toEqual([])
+	})
+
+	it('begins at most a Frame earlier', () => {
+		for (const lead of [0, 0.019, 0.02, 0.021, 0.04, 0.3]) {
+			const shift = frameShift(lead, { frames: 100, seconds: 4 })
+			expect(shift).toBeGreaterThanOrEqual(0)
+			expect(shift).toBeLessThanOrEqual(0.04 + 1e-9)
+		}
 	})
 })
 
