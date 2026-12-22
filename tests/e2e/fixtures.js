@@ -33,6 +33,16 @@ export const MIX_B = join(FIXTURES, 'compare-mix-b.webm')
 /** Two cuts with different soundtracks, 440 Hz and 880 Hz */
 export const CUT_A = join(FIXTURES, 'compare-cut-a.webm')
 export const CUT_B = join(FIXTURES, 'compare-cut-b.webm')
+/**
+ * Each picture carries its number as sixteen black or white bars, the lowest bit first, with a click of 1 kHz every
+ * second. The PCM sound in Matroska is what browsers do not play, so each gets a Proxy, and Matroska's times are whole
+ * milliseconds, so no picture lies exactly on its Frame. In the third the picture comes 2½ Frames after the sound.
+ */
+export const NUMBERED = [
+	{ file: join(FIXTURES, 'numbered-23976fps.mkv'), rate: '24000/1001', frames: 120, late: 0 },
+	{ file: join(FIXTURES, 'numbered-5994fps.mkv'), rate: '60000/1001', frames: 142, late: 0 },
+	{ file: join(FIXTURES, 'numbered-late-25fps.mkv'), rate: '25', frames: 75, late: 0.1 },
+]
 /** DNxHR in MOV: no browser decodes it, so without ffmpeg it is refused before it goes up (ADR 0019) */
 export const DNXHR = join(FIXTURES, 'master-dnxhr.mov')
 /** A Proxy of it as an editor renders it, with its Frames (ADR 0020) */
@@ -77,6 +87,9 @@ export default function globalSetup() {
 	make(MIX_B, ['-f', 'lavfi', '-i', "aevalsrc=exprs='0.5*sin(2*PI*660*t)*(0.1+0.9*abs(sin(2*PI*t/6)))':s=16000:d=20", '-c:a', 'libopus', '-b:a', '12k', '-f', 'webm'])
 	for (const [file, pitch, pattern] of [[CUT_A, 440, 'testsrc'], [CUT_B, 880, 'testsrc2']]) {
 		make(file, ['-f', 'lavfi', '-i', `${pattern}=size=160x90:rate=25:duration=4`, '-f', 'lavfi', '-i', `sine=frequency=${pitch}:duration=4`, '-c:v', 'libvpx-vp9', '-b:v', '50k', '-c:a', 'libopus', '-b:a', '16k', '-f', 'webm'])
+	}
+	for (const { file, rate, frames, late } of NUMBERED) {
+		make(file, ['-itsoffset', String(late), '-f', 'lavfi', '-i', `color=black:size=16x9:rate=${rate},format=gray,geq=lum='255*mod(floor(N/pow(2,X)),2)',scale=640:360:flags=neighbor,format=yuv420p`, '-f', 'lavfi', '-i', "aevalsrc=exprs='if(lt(mod(t,1),0.01),0.8*sin(2*PI*1000*t),0)':s=48000:d=20", '-frames:v', String(frames), '-shortest', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '500k', '-c:a', 'pcm_s16le', '-f', 'matroska'])
 	}
 	make(DNXHR, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=1', '-c:v', 'dnxhd', '-profile:v', 'dnxhr_lb', '-pix_fmt', 'yuv422p', '-f', 'mov'])
 	make(HAND_PROXY, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-f', 'mp4'])

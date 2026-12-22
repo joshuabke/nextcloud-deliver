@@ -20,6 +20,7 @@ use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\Files\NotFoundException;
+use OCP\IL10N;
 use OCP\IRequest;
 use OCP\ISession;
 use OCP\IURLGenerator;
@@ -33,6 +34,9 @@ class PublicController extends AuthPublicShareController {
 	/** Set by the page itself when a Reviewer picks German or English (src/lib/language.js) */
 	private const LANGUAGE_COOKIE = 'deliver_language';
 
+	/** Core's session key, set by its PublicShareMiddleware */
+	private const PAGE_AFTER_PASSWORD = 'public_link_authenticate_redirect';
+
 	public function __construct(
 		string $appName,
 		IRequest $request,
@@ -42,8 +46,60 @@ class PublicController extends AuthPublicShareController {
 		private ReviewerService $reviewers,
 		private IUserSession $userSession,
 		private IInitialState $initialState,
+		private IL10N $l10n,
 	) {
 		parent::__construct($appName, $request, $session, $urls);
+	}
+
+	/**
+	 * The password form of a link with a password. Core's default renders the
+	 * template of a Files share, which needs an IShare and fails without one,
+	 * so a Review Link brings a form of its own; core still checks the password,
+	 * keeps the session and throttles guessing. The attributes do not come
+	 * along with an override, so they are repeated here.
+	 */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function showAuthenticate(): TemplateResponse {
+		if (!$this->isPasswordProtected()) {
+			return $this->seeOther($this->urls->linkToRoute('deliver.Public.showShare', ['token' => $this->getToken()]));
+		}
+		return $this->languageRedirect() ?? $this->passwordForm(false);
+	}
+
+	/**
+	 * Core remembers one page per session to lead on to after the password, and
+	 * keeps its route even where it belongs to another link. The password sent in,
+	 * core's authenticate() asks here before it leads anywhere, so such a page is
+	 * forgotten first and the link's own opens.
+	 */
+	public function isAuthenticated(): bool {
+		// authenticate() is the one POST here; any other page leaves what a password form elsewhere still needs
+		if ($this->request->getMethod() === 'POST') {
+			$page = json_decode((string)$this->session->get(self::PAGE_AFTER_PASSWORD), true);
+			if (($page['token'] ?? null) !== $this->getToken()) {
+				$this->session->remove(self::PAGE_AFTER_PASSWORD);
+			}
+		}
+		return parent::isAuthenticated();
+	}
+
+	protected function showAuthFailed(): TemplateResponse {
+		return $this->passwordForm(true);
+	}
+
+	/** A Review Link hands out no temporary passwords, so asking for one is answered like a wrong password */
+	protected function showIdentificationResult(bool $success): TemplateResponse {
+		return $this->passwordForm(true);
+	}
+
+	private function passwordForm(bool $wrong): TemplateResponse {
+		return new TemplateResponse(Application::APP_ID, 'authenticate', [
+			'title' => $this->l10n->t('This review is protected by a password'),
+			'label' => $this->l10n->t('Password'),
+			'submit' => $this->l10n->t('Open'),
+			'wrong' => $wrong ? $this->l10n->t('The password is not right. Please try again.') : null,
+		], TemplateResponse::RENDER_AS_GUEST);
 	}
 
 	#[PublicPage]
@@ -58,15 +114,29 @@ class PublicController extends AuthPublicShareController {
 		return $this->page($versionId);
 	}
 
-	private function page(?int $versionId): TemplateResponse {
-		// The language a Reviewer chose on this browser goes into the address, before anything is recorded
+	/** On to the same page with the language a Reviewer chose on this browser in its address; null where none is missing there */
+	private function languageRedirect(): ?TemplateResponse {
 		$language = $this->request->getCookie(self::LANGUAGE_COOKIE);
-		if (in_array($language, ReviewerService::LANGUAGES, true) && $this->request->getParam('forceLanguage') === null) {
-			$uri = $this->request->getRequestUri();
-			$response = new TemplateResponse(Application::APP_ID, 'public', [], TemplateResponse::RENDER_AS_BLANK);
-			$response->setStatus(Http::STATUS_SEE_OTHER);
-			$response->addHeader('Location', $uri . (str_contains($uri, '?') ? '&' : '?') . 'forceLanguage=' . $language);
-			return $response;
+		if (!in_array($language, ReviewerService::LANGUAGES, true) || $this->request->getParam('forceLanguage') !== null) {
+			return null;
+		}
+		$uri = $this->request->getRequestUri();
+		return $this->seeOther($uri . (str_contains($uri, '?') ? '&' : '?') . 'forceLanguage=' . $language);
+	}
+
+	/** A redirect as the TemplateResponse core wants from these pages */
+	private function seeOther(string $address): TemplateResponse {
+		$response = new TemplateResponse(Application::APP_ID, 'public', [], TemplateResponse::RENDER_AS_BLANK);
+		$response->setStatus(Http::STATUS_SEE_OTHER);
+		$response->addHeader('Location', $address);
+		return $response;
+	}
+
+	private function page(?int $versionId): TemplateResponse {
+		// Before anything is recorded
+		$redirect = $this->languageRedirect();
+		if ($redirect !== null) {
+			return $redirect;
 		}
 		$link = $this->link();
 		try {
