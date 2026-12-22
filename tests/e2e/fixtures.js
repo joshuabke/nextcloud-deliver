@@ -47,6 +47,9 @@ export const NUMBERED = [
 export const DNXHR = join(FIXTURES, 'master-dnxhr.mov')
 /** A Proxy of it as an editor renders it, with its Frames (ADR 0020) */
 export const HAND_PROXY = join(FIXTURES, 'master-dnxhr-proxy.mp4')
+/** The Proxy and Scrub Proxy an earlier Deliver made in a browser of the last of NUMBERED: its handler name, no mark (ADR 0020) */
+export const OLD_PROXY = join(FIXTURES, 'numbered-late-25fps-old-proxy.mp4')
+export const OLD_SCRUB = join(FIXTURES, 'numbered-late-25fps-old-scrub.mp4')
 
 /**
  * Generates the media the browser tests play; committed fixtures would be binary noise.
@@ -92,5 +95,8 @@ export default function globalSetup() {
 		make(file, ['-itsoffset', String(late), '-f', 'lavfi', '-i', `color=black:size=16x9:rate=${rate},format=gray,geq=lum='255*mod(floor(N/pow(2,X)),2)',scale=640:360:flags=neighbor,format=yuv420p`, '-f', 'lavfi', '-i', "aevalsrc=exprs='if(lt(mod(t,1),0.01),0.8*sin(2*PI*1000*t),0)':s=48000:d=20", '-frames:v', String(frames), '-shortest', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '500k', '-c:a', 'pcm_s16le', '-f', 'matroska'])
 	}
 	make(DNXHR, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=1', '-c:v', 'dnxhd', '-profile:v', 'dnxhr_lb', '-pix_fmt', 'yuv422p', '-f', 'mov'])
+	for (const [file, size, sound] of [[OLD_PROXY, '640x360', ['-f', 'lavfi', '-i', 'sine=duration=3', '-c:a', 'aac']], [OLD_SCRUB, '320x180', []]]) {
+		make(file, ['-f', 'lavfi', '-i', `testsrc=size=${size}:rate=25:duration=3`, ...sound, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', '200k', '-g', '25', '-movflags', '+faststart', '-metadata:s:v', 'handler_name=MediabunnyVideoHandler', '-f', 'mp4'])
+	}
 	make(HAND_PROXY, ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25:duration=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-f', 'mp4'])
 }

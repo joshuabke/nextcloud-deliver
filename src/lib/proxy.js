@@ -8,7 +8,7 @@
 import axios from '@nextcloud/axios'
 import { chunkSizeFor, errorMessage, getVersion, giveProxy, giveScrub, giveThumbs, giveWaveform, reportPass, reportProxy, uploadsUrl } from '../api.js'
 import { t } from './l10n.js'
-import { AUDIO_BITRATE, fits, frameShift, lowerTarget, needsProxy, plays, proxyBytes, proxySize, SCRUB_BITRATE, scrubFits, scrubSize, THUMB_WIDTH, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
+import { AUDIO_BITRATE, fits, frameShift, lowerTarget, needsProxy, PASS_MARK, plays, proxyBytes, proxySize, SCRUB_BITRATE, scrubFits, scrubSize, THUMB_WIDTH, thumbGrid, thumbSlot, verdict, videoBitrate, whyNot } from './proxyPlan.js'
 import { unsupported } from './unsupported.js'
 import { browserEnv, uploadFile } from './upload.js'
 import { advance, passReport } from './uploadStatus.js'
@@ -223,6 +223,7 @@ async function scrubber(size, frames, seconds) {
 	const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'reserve' }), target: new StreamTarget(writable, { chunked: true }) })
 	// At the original's rate, which snaps every timestamp to a Frame, with room for the index of every one
 	output.addVideoTrack(source, { frameRate: frames / seconds, maximumPacketCount: Math.ceil(frames * 1.34) + 16 })
+	output.setMetadataTags({ comment: PASS_MARK })
 	await output.start()
 	return {
 		add: async (sample, time) => {
@@ -403,7 +404,7 @@ async function convert(source, { maxHeight, maxBitrate, thumbCap }, want, { onPr
 						return sound
 					},
 				},
-				tags: {},
+				tags: { comment: PASS_MARK },
 				showWarnings: false,
 			})
 			// A track it would leave out makes a Proxy the server refuses: silent, or without a picture
