@@ -9307,6 +9307,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(uploads.locator('.deliver-uploads__status--error')).toHaveCount(1)
 		} finally {
 			await context.close()
+			await browser.close()
 		}
 	})
 
@@ -9343,6 +9344,7 @@ test.describe('Uploads without ffmpeg', () => {
 		} finally {
 			await api.dispose()
 			await context.close()
+			await browser.close()
 		}
 	})
 
@@ -9380,6 +9382,7 @@ test.describe('Uploads without ffmpeg', () => {
 		} finally {
 			await api.dispose()
 			await context.close()
+			await browser.close()
 		}
 	})
 
@@ -9475,6 +9478,7 @@ test.describe('Uploads without ffmpeg', () => {
 			}
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.dispose()
 		}
 	})
@@ -9529,6 +9533,7 @@ test.describe('Uploads without ffmpeg', () => {
 			}
 		} finally {
 			await context.close()
+			await browser.close()
 		}
 	})
 
@@ -9577,6 +9582,7 @@ test.describe('Uploads without ffmpeg', () => {
 			expect((await (await api.get(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)).json()).ocs.data.assets).toHaveLength(1)
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9609,6 +9615,7 @@ test.describe('Uploads without ffmpeg', () => {
 			expect(reports).toContain('POST')
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9665,6 +9672,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(page.getByText('This file is not the original of this Version')).toHaveCount(0)
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9759,6 +9767,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9818,6 +9827,7 @@ test.describe('Uploads without ffmpeg', () => {
 		} finally {
 			await admin.put('/ocs/v2.php/apps/deliver/api/v1/admin/settings?format=json', { data: { ffmpegPath: '/nonexistent/ffmpeg', ffprobePath: '/nonexistent/ffprobe' } })
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
@@ -9862,6 +9872,7 @@ test.describe('Uploads without ffmpeg', () => {
 			await expect(page.locator('.deliver-project__error')).toHaveCount(0)
 		} finally {
 			await context.close()
+			await browser.close()
 			await api.delete(`/ocs/v2.php/apps/deliver/api/v1/projects/${id}?format=json`)
 			await api.fetch(dav, { method: 'DELETE' })
 			await api.dispose()
