@@ -8926,8 +8926,8 @@ test.describe('Keyboard shortcuts', () => {
 				const answered = view.waitForResponse(question)
 				give()
 				await (await answered).finished()
-				// Whatever the view asks and shows after it
-				await view.waitForTimeout(500)
+				// Whatever the view asks and shows after it, such as the Comments, which take a while themselves
+				await view.waitForTimeout(2000)
 				await view.unroute(question)
 			},
 		}
