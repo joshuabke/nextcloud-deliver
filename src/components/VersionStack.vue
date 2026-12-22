@@ -87,7 +87,8 @@ function menuItems(version) {
 	return [
 		props.versions.length > 1 && !version.autoStacked && { label: t('deliver', 'Unstack into its own Asset'), disabled: busy.value, action: () => run(() => unstackVersion(version.id)) },
 		version.state === 'ready' && { label: t('deliver', 'Regenerate derived media'), disabled: busy.value, action: () => run(() => regenerateVersion(version.id)) },
-		...props.missingOf(version),
+		// Without their icons, as the others have none
+		...props.missingOf(version).map((item) => ({ ...item, icon: undefined })),
 	].filter(Boolean)
 }
 

@@ -163,7 +163,7 @@ test.describe('Outdated Proxies', () => {
 		await page.getByRole('menuitem', { name: 'Manage Versions' }).click()
 		const first = page.locator('.deliver-stack__item', { hasText: 'Version 1' })
 		await first.getByRole('button', { name: 'Actions' }).click()
-		await page.getByRole('menuitem', { name: 'Make missing derived media in this browser' }).click()
+		await page.getByRole('button', { name: 'Make missing derived media in this browser' }).click()
 		await expect.poll(lacking, { timeout: 30000 }).toEqual([true, false])
 	})
 

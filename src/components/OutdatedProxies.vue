@@ -125,7 +125,7 @@ async function stop() {
 				? t('deliver', 'The server can make them again from the original files. Nothing is deleted first: each old Proxy stays until its new one is there, and you can stop at any time.')
 				: t('deliver', 'This browser can make them again from the original files, one after the other, while this tab stays open. Nothing is deleted first: each old Proxy stays until its new one is there, and you can stop at any time.') }}
 		</p>
-		<p class="deliver-outdated__later">
+		<p>
 			{{ t('deliver', 'If you leave them, nobody is asked again in this Project. You can still do it later from its menu in the Project list.') }}
 		</p>
 		<div class="deliver-outdated__buttons">
@@ -142,10 +142,6 @@ async function stop() {
 <style scoped>
 .deliver-outdated p + p {
 	margin-top: calc(2 * var(--default-grid-baseline));
-}
-
-.deliver-outdated__later {
-	color: var(--color-text-maxcontrast);
 }
 
 .deliver-outdated__buttons {
