@@ -12,8 +12,12 @@ import ReviewView from './views/ReviewView.vue'
 
 import '@nextcloud/dialogs/style.css'
 
+// The app's own address as the page was opened: with index.php or without, whichever generateUrl would write. Links
+// from cron, in Nextcloud's notification mails say, hold index.php also where the web server leaves it out
+const base = window.location.pathname.match(/^.*?\/apps\/deliver(?=\/|$)/)?.[0] ?? generateUrl('/apps/deliver')
+
 const router = createRouter({
-	history: createWebHistory(generateUrl('/apps/deliver')),
+	history: createWebHistory(base),
 	routes: [
 		{ path: '/', component: ProjectListView },
 		{
