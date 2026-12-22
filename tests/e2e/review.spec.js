@@ -9045,13 +9045,13 @@ test.describe('Keyboard shortcuts', () => {
 			const list = page.locator('.deliver-compare-view__list')
 			await expect(list).toContainText('on the second')
 			const held = await holdFirst(page, new RegExp(`/api/v1/versions/${third}(\\?|$)`))
-			const pick = async (from, to) => {
-				await page.getByRole('button', { name: `Version ${from}`, exact: true }).click()
+			const pick = async (to) => {
+				await page.locator('.deliver-version-picker button').first().click()
 				await page.getByRole('menuitemradio', { name: `Version ${to}` }).click()
 			}
-			await pick(2, 3)
+			await pick(3)
 			await held.asked()
-			await pick(3, 2)
+			await pick(2)
 			await expect(page).toHaveURL(new RegExp(`/compare/${second}/${first}$`))
 			await expect(list).toContainText('on the second')
 			await held.answer()
