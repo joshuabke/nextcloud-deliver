@@ -50,7 +50,8 @@ When the server has no ffmpeg, your browser generates playback media over **HTTP
 1. Open the Asset card's menu (**⋯**) as a Member with **Manage**.
 2. Click **Make missing derived media in this browser** and keep the tab open until it finishes.
 3. For an older Version, click **Manage Versions** instead and use the same entry in that Version's **⋯** menu.
-4. Once everything is generated, the menu entry disappears. If your browser cannot decode or encode what is missing, the entry explains why (if only the Scrub Proxy is missing and cannot be made, the entry is hidden).
+4. For several Assets at once, tick them and use the same entry in the menu of one of them. While your browser is still checking which it can convert, the entry says so; if you click before all are checked, those it leaves out stay ticked.
+5. Once everything is generated, the menu entry disappears. If your browser cannot decode or encode what is missing, the entry explains why (if only the Scrub Proxy is missing and cannot be made, the entry is hidden).
 
 ### Proxies from before Deliver 0.26
 

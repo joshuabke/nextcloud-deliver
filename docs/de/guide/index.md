@@ -40,6 +40,9 @@ Ein **Projekt** bündelt die Assets, die Sie gemeinsam prüfen. Zwei Wege führe
 4. Mit `@` erwähnen Sie Mitglieder; mit **Intern** bleibt ein Kommentar für Kunden unsichtbar.
 5. <kbd>?</kbd> zeigt alle **Tastaturkürzel**; mit <kbd>+</kbd> und <kbd>-</kbd> zoomen Sie ins Bild.
 
+> [!TIP]
+> Ist ein Stück aus einer längeren Aufnahme geschnitten, etwa aus einem Konzert, verknüpfen Sie beide: in der Review-Ansicht des Stücks über das Ketten-Symbol (**Quelle und Auszüge**) → **Auszug aus einem anderen Asset …** → **Als Quelle nehmen**. Mitglieder sehen dann die Kommentare beider an der passenden Stelle, sofern beide Dateien ihre Startzeit aus derselben Aufnahme tragen. Reviewer sehen weiterhin nur die Kommentare des jeweiligen Assets ([Excerpts and their Source](../../guide/reviewing.md#excerpts-and-their-source), Englisch).
+
 Alle Tastaturkürzel, Zeichnungen und Export-Formate stehen unter [Reviewing & exporting](../../guide/reviewing.md) (Englisch).
 
 ![Direkt auf einen Video-Frame zeichnen](../../screenshots/guide/anim-drawing.gif "Direkt auf einen Frame zeichnen")

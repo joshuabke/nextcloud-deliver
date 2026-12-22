@@ -16,6 +16,7 @@ English | [Deutsch](README_de.md)
 - 🎧 **Audio Review** with a zoomable Waveform for easy navigation
 - 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings (every one on the Frame at once), Replies, Reactions, Mentions and Attachments; Internal Comments only Members see, which an export can leave out, a link to each Comment, filters and sorting
 - 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range, with the Loudness of both in LUFS and true peak
+- ✂️ **Excerpts**: link a piece to the longer recording it was cut from, and Members see the Comments of both, each at its place on the other
 - ✅ **Approvals** with Due Dates and reminders
 - ⚡ **Auto-Transcode**: Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.
 - 🔗 **Review Links for clients**: password, expiry, Watermark, downloads, who watched what, and your own Branding: logo, colours and background, edited live
@@ -53,7 +54,7 @@ Without ffmpeg on the server, the browser that uploads a file makes a Proxy of i
 - MXF, AVI, MPEG-TS
 - Audio-only files in other formats
 
-- Subtitles: SRT and WebVTT, one file per language
+- Captions: SRT and WebVTT, one file per language
 - Images: JPEG, PNG, WebP, GIF, AVIF
 
 ## Roadmap
