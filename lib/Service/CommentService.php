@@ -33,6 +33,8 @@ class CommentService {
 	public const REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🙏'];
 	/** One emoji, skin tones, flags and joined families included; no letters, digits or markup */
 	private const EMOJI = '/^(?=.*\p{Extended_Pictographic}|.*\p{Regional_Indicator})[^\p{L}\p{N}\s<>&"\']{1,16}$/u';
+	/** The last Frame a Comment can be on: past the end of any file, small enough that placing it in timecode or on another Version stays a whole number */
+	public const LAST_FRAME = 2 ** 31 - 1;
 	/** Attachments per Comment (story 92) */
 	public const MAX_ATTACHMENTS = 5;
 	/** What one person may attach on one Version in all, in MB, unless the admin sets another (`attachment_mb`), so an open link cannot fill the server */
@@ -94,7 +96,7 @@ class CommentService {
 	 * @param ?int $outFrame the out Frame of a Range, inclusive; null for a single Frame
 	 * @param bool $internal only Members see it (story 196); a Reply takes it from its Comment whatever is asked
 	 * @throws AccessDeniedException commenting is not allowed here, or a Reviewer asked for an Internal Comment
-	 * @throws InvalidRequestException the body is empty, the anchor is backwards, a Reply would nest, or a Comment without a Frame carries a Range or a drawing
+	 * @throws InvalidRequestException the body is empty, the anchor is backwards, a Frame lies past LAST_FRAME, a Reply would nest, or a Comment without a Frame carries a Range or a drawing
 	 * @throws ProjectConflictException the Version is an older one and Comments on older Versions are off
 	 * @throws NotFoundException the Comment replied to is neither this Version's nor shown here across; a Reply to one shown across goes to its own Version
 	 */
@@ -136,6 +138,9 @@ class CommentService {
 		}
 		if ($inFrame !== null && ($inFrame < 0 || ($outFrame !== null && $outFrame < $inFrame))) {
 			throw new InvalidRequestException('A Range runs from its in Frame to its out Frame');
+		}
+		if (max($inFrame, $outFrame) > self::LAST_FRAME) {
+			throw new InvalidRequestException('A Frame is at most ' . self::LAST_FRAME);
 		}
 
 		$now = $this->time->getTime();
