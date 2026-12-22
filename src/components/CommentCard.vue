@@ -3,6 +3,7 @@ import resolvedIcon from '@mdi/svg/svg/check-circle.svg?raw'
 import previousIcon from '@mdi/svg/svg/chevron-left.svg?raw'
 import nextIcon from '@mdi/svg/svg/chevron-right.svg?raw'
 import clockIcon from '@mdi/svg/svg/clock-outline.svg?raw'
+import internalIcon from '@mdi/svg/svg/lock-outline.svg?raw'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -39,7 +40,8 @@ const number = computed(() => store.numbers.get(props.comment.id) ?? null)
 const index = computed(() => props.siblings?.findIndex((each) => each.id === props.comment.id) ?? -1)
 /** Its text, mentions by name as the list shows them */
 const body = computed(() => splitMentions(props.comment.body, props.comment.mentions ?? {}).map((piece) => piece.text).join(''))
-const canReply = computed(() => store.canComment === true && store.me?.type !== 'unnamed')
+/** On a Comment of the Source or an Excerpt, as its own Version lets this Member (ADR 0026) */
+const canReply = computed(() => store.rightsOf(props.comment).reply)
 /** Where the focus was, to have it back when the card goes */
 const before = document.activeElement
 /** Reply hands the focus on to the Reply field: given back to the Comment field, it would make the list step aside on a phone, the Reply field with it (#284) */
@@ -103,13 +105,19 @@ onBeforeUnmount(() => {
 		class="deliver-comment-card"
 		:style="place"
 		role="dialog"
-		:aria-label="t('deliver', 'Comment #{number}', { number })"
+		:aria-label="number === null ? t('deliver', 'Internal Comment') : t('deliver', 'Comment #{number}', { number })"
 		tabindex="-1"
 		@pointerdown.stop
 		@wheel.stop>
 		<div class="deliver-comment-card__head">
 			<PersonAvatar :author="comment.author" :size="20" />
 			<span class="deliver-comment-card__author">{{ comment.author.name }}</span>
+			<NcIconSvgWrapper
+				v-if="comment.internal"
+				class="deliver-comment-card__internal"
+				:svg="internalIcon"
+				:size="16"
+				:name="t('deliver', 'Internal')" />
 			<NcIconSvgWrapper
 				v-if="comment.resolved"
 				class="deliver-comment-card__resolved"
@@ -205,6 +213,11 @@ onBeforeUnmount(() => {
 	font-weight: bold;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.deliver-comment-card__internal {
+	flex: none;
+	color: var(--color-warning-text);
 }
 
 .deliver-comment-card__resolved {

@@ -1,10 +1,12 @@
 <script setup>
+import backIcon from '@mdi/svg/svg/arrow-left.svg?raw'
 import calendarIcon from '@mdi/svg/svg/calendar-clock.svg?raw'
 import checkIcon from '@mdi/svg/svg/check.svg?raw'
+import moreIcon from '@mdi/svg/svg/chevron-right.svg?raw'
 import commentIcon from '@mdi/svg/svg/comment-outline.svg?raw'
 import renameIcon from '@mdi/svg/svg/pencil-outline.svg?raw'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDateTime from '@nextcloud/vue/components/NcDateTime'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -12,6 +14,7 @@ import BottomSheet from './BottomSheet.vue'
 import DueDate from './DueDate.vue'
 import MediaStill from './MediaStill.vue'
 import NameText from './NameText.vue'
+import PersonAvatar from './PersonAvatar.vue'
 import { errorMessage } from '../api.js'
 import { t } from '../lib/l10n.js'
 import { extensionOf } from '../lib/media.js'
@@ -23,7 +26,9 @@ const props = defineProps({
 	y: { type: Number, required: true },
 	/**
 	 * [{ label, icon, action or href (download: a filename to save it under), danger, disabled, group: where a phone begins a new group,
-	 * description: a line under the label, checked: a choice's mark (true or false; with keepOpen an on/off that leaves the menu open) }]
+	 * description: a line under the label, checked: a choice's mark (true or false; with keepOpen an on/off that leaves the menu open),
+	 * key: where two labels may be alike, author: whose avatar a sheet shows in place of an icon, caption: a heading a sheet shows over a group it begins,
+	 * items: entries of their own, which the menu shows in its place with a way back (#310) }]
 	 */
 	items: { type: Array, required: true },
 	/** A heading above the entries, saying what they act on */
@@ -40,7 +45,23 @@ const emit = defineEmits(['close'])
 const menu = ref(null)
 /** On a phone the menu is a sheet from below, with what it acts on above its entries (#301); decided once, as it opens */
 const sheet = useIsMobile().value
-const groups = computed(() => groupItems(props.items))
+/** The entry whose own entries are shown in place of the menu's, by its key, so that a menu redrawn meanwhile keeps it open (#310) */
+const openKey = ref(null)
+const keyOf = (item) => item.key ?? item.label
+const submenu = computed(() => openKey.value === null ? null : props.items.find((item) => item.items && keyOf(item) === openKey.value) ?? null)
+const back = { label: t('deliver', 'Back'), icon: backIcon, key: 'deliver-menu-back', back: true }
+/** Inside an entry's own entries, the way back comes first, in a group of its own */
+const groups = computed(() => submenu.value ? [[back], ...groupItems(submenu.value.items)] : groupItems(props.items))
+/** The entries in the order the keys walk them, as shown */
+const shownItems = computed(() => groups.value.flat())
+/** Ids for the lines under labels, which describe an entry without being its name */
+const uid = useId()
+/**
+ * @param {object} item - an entry with a line under its label
+ * @return {string} the id of that line
+ */
+const descriptionId = (item) => uid + '-' + shownItems.value.indexOf(item)
+const shownTitle = computed(() => submenu.value ? submenu.value.label.replace(/\s*…$/, '') : props.title)
 
 /**
  * @param {object} item - an entry
@@ -232,6 +253,11 @@ function onEntry(event, item) {
  * @param {object} item - the chosen entry
  */
 function choose(item) {
+	if (item.back || item.items) {
+		openKey.value = item.back ? null : keyOf(item)
+		settle()
+		return
+	}
 	if (!item.keepOpen) {
 		emit('close')
 	}
@@ -250,7 +276,14 @@ function onKey(event) {
 		// The sheet closes on Escape and keeps Tab inside
 		return
 	}
-	if (event.key === 'Escape' || event.key === 'Tab') {
+	const entry = shownItems.value[index]
+	if (!sheet && submenu.value && (event.key === 'Escape' || event.key === 'ArrowLeft')) {
+		event.preventDefault()
+		choose(back)
+	} else if (!sheet && event.key === 'ArrowRight' && entry?.items) {
+		event.preventDefault()
+		choose(entry)
+	} else if (event.key === 'Escape' || event.key === 'Tab') {
 		event.preventDefault()
 		emit('close')
 	} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -295,16 +328,43 @@ function swallowClick() {
 	document.addEventListener('pointercancel', done, true)
 }
 
+/** Keeps the menu inside the window, where it was opened, and puts the focus on its first entry */
+async function place() {
+	await nextTick()
+	// Closed meanwhile
+	if (!menu.value) {
+		return
+	}
+	const { width, height } = menu.value.getBoundingClientRect()
+	const { innerWidth, innerHeight } = window
+	// Right of and below the point, else left of it
+	let x = props.x + width + 8 <= innerWidth ? props.x : Math.max(8, props.x - width)
+	let y = props.y
+	if (y + height + 8 > innerHeight) {
+		// Moved up, it goes left of the point too where there is room, so that the ⋯ it opened below stays clear to close it
+		y = Math.max(8, innerHeight - height - 8)
+		x = props.x - width - 4 >= 8 ? props.x - width - 4 : x
+	}
+	left.value = x
+	top.value = y
+	menu.value.querySelector('[role^=menuitem]')?.focus()
+}
+
+/** After the entries changed for those of an entry, or back: placed anew on a desktop, the focus on the first on a phone too */
+async function settle() {
+	if (sheet) {
+		await nextTick()
+		menu.value?.querySelector('[role^=menuitem]')?.focus()
+	} else {
+		await place()
+	}
+}
+
 onMounted(async () => {
 	if (sheet) {
 		return
 	}
-	await nextTick()
-	// Keep the menu inside the window
-	const { width, height } = menu.value.getBoundingClientRect()
-	left.value = Math.min(props.x, window.innerWidth - width - 8)
-	top.value = Math.min(props.y, window.innerHeight - height - 8)
-	menu.value.querySelector('[role^=menuitem]')?.focus()
+	await place()
 	document.addEventListener('pointerdown', onOutside, true)
 	window.addEventListener('blur', close)
 	window.addEventListener('resize', close)
@@ -334,6 +394,7 @@ function close() {
 					v-if="head.fileId"
 					:fileId="head.fileId"
 					:scrubUrl="head.scrubUrl"
+					:posterUrl="head.posterUrl"
 					fit="contain" />
 				<span v-if="head.comments" class="deliver-menu-sheet__badge deliver-menu-sheet__badge--start">
 					<NcIconSvgWrapper :svg="commentIcon" :size="14" inline />
@@ -421,8 +482,8 @@ function close() {
 				{{ fault }}
 			</p>
 		</div>
-		<div v-if="title" class="deliver-menu-sheet__title">
-			{{ title }}
+		<div v-if="shownTitle" class="deliver-menu-sheet__title">
+			{{ shownTitle }}
 		</div>
 		<!-- What an entry cannot hold, such as a field, in groups of its own above the entries -->
 		<div v-if="$slots.default" class="deliver-sheet__groups deliver-menu-sheet__fields">
@@ -432,32 +493,44 @@ function close() {
 			ref="menu"
 			class="deliver-sheet__groups"
 			role="menu"
-			:aria-label="title ?? head?.name"
+			:aria-label="shownTitle ?? head?.name"
 			@keydown="onKey">
-			<div
-				v-for="(group, index) in groups"
-				:key="index"
-				role="group"
-				class="deliver-sheet__group">
-				<a
-					v-for="item in group"
-					:key="item.label"
-					:href="item.href ?? '#'"
-					:download="item.download"
-					:role="roleOf(item)"
-					class="deliver-sheet__item"
-					:class="{ 'deliver-sheet__item--danger': item.danger, 'deliver-sheet__item--disabled': item.disabled }"
-					:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
-					:aria-disabled="item.disabled || undefined"
-					@click="onEntry($event, item)">
-					<NcIconSvgWrapper v-if="item.icon" :svg="item.icon" :size="24" />
-					<span class="deliver-sheet__label">
-						{{ item.label }}
-						<span v-if="item.description" class="deliver-menu-sheet__description">{{ item.description }}</span>
-					</span>
-					<NcIconSvgWrapper v-if="item.checked" :svg="checkIcon" :size="24" />
-				</a>
-			</div>
+			<template v-for="(group, index) in groups" :key="index">
+				<h4 v-if="group[0].caption" class="deliver-menu-sheet__caption" aria-hidden="true">
+					{{ group[0].caption }}
+				</h4>
+				<div
+					role="group"
+					class="deliver-sheet__group"
+					:aria-label="group[0].caption">
+					<a
+						v-for="item in group"
+						:key="item.key ?? item.label"
+						:href="item.href ?? '#'"
+						:download="item.download"
+						:role="roleOf(item)"
+						class="deliver-sheet__item"
+						:class="{ 'deliver-sheet__item--danger': item.danger, 'deliver-sheet__item--disabled': item.disabled }"
+						:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
+						:aria-disabled="item.disabled || undefined"
+						:aria-haspopup="item.items ? 'menu' : undefined"
+						:aria-describedby="item.description ? descriptionId(item) : undefined"
+						@click="onEntry($event, item)">
+						<PersonAvatar v-if="item.author" :author="item.author" :size="24" />
+						<NcIconSvgWrapper v-else-if="item.icon" :svg="item.icon" :size="24" />
+						<span class="deliver-sheet__label">
+							{{ item.label }}
+							<span
+								v-if="item.description"
+								:id="descriptionId(item)"
+								class="deliver-menu-sheet__description"
+								aria-hidden="true">{{ item.description }}</span>
+						</span>
+						<NcIconSvgWrapper v-if="item.checked" :svg="checkIcon" :size="24" />
+						<NcIconSvgWrapper v-else-if="item.items" :svg="moreIcon" :size="24" />
+					</a>
+				</div>
+			</template>
 		</div>
 	</BottomSheet>
 	<Teleport v-else to="body">
@@ -466,27 +539,41 @@ function close() {
 			class="deliver-context-menu"
 			role="menu"
 			:style="{ left: `${left}px`, top: `${top}px` }"
-			:aria-label="title"
+			:aria-label="shownTitle"
 			@keydown="onKey"
 			@contextmenu.prevent>
-			<li v-if="title" role="presentation" class="deliver-context-menu__title">
-				{{ title }}
+			<li v-if="shownTitle" role="presentation" class="deliver-context-menu__title">
+				{{ shownTitle }}
 			</li>
-			<li v-for="item in items" :key="item.label" role="none">
-				<!-- Links for every entry: Nextcloud styles every button of its own, which shifts the icons -->
-				<a
-					:href="item.href ?? '#'"
-					:download="item.download"
-					:role="roleOf(item)"
-					class="deliver-context-menu__item"
-					:class="{ 'deliver-context-menu__item--danger': item.danger, 'deliver-context-menu__item--disabled': item.disabled }"
-					:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
-					:aria-disabled="item.disabled || undefined"
-					@click="item.href ? emit('close') : ($event.preventDefault(), item.disabled || choose(item))">
-					<NcIconSvgWrapper :svg="item.checked ? checkIcon : item.icon" :size="20" />
-					{{ item.label }}
-				</a>
-			</li>
+			<!-- The groups a phone's sheet shows, apart by a line -->
+			<template v-for="(group, index) in groups" :key="index">
+				<li v-if="index > 0" role="separator" class="deliver-context-menu__separator" />
+				<li v-for="item in group" :key="keyOf(item)" role="none">
+					<!-- Links for every entry: Nextcloud styles every button of its own, which shifts the icons -->
+					<a
+						:href="item.href ?? '#'"
+						:download="item.download"
+						:role="roleOf(item)"
+						class="deliver-context-menu__item"
+						:class="{ 'deliver-context-menu__item--danger': item.danger, 'deliver-context-menu__item--disabled': item.disabled }"
+						:aria-checked="item.checked === undefined ? undefined : String(item.checked)"
+						:aria-disabled="item.disabled || undefined"
+						:aria-haspopup="item.items ? 'menu' : undefined"
+						:aria-describedby="item.description ? descriptionId(item) : undefined"
+						@click="item.href ? emit('close') : ($event.preventDefault(), item.disabled || choose(item))">
+						<NcIconSvgWrapper :svg="item.checked ? checkIcon : item.icon" :size="20" />
+						<span class="deliver-context-menu__label">
+							{{ item.label }}
+							<span
+								v-if="item.description"
+								:id="descriptionId(item)"
+								class="deliver-context-menu__description"
+								aria-hidden="true">{{ item.description }}</span>
+						</span>
+						<NcIconSvgWrapper v-if="item.items" :svg="moreIcon" :size="20" />
+					</a>
+				</li>
+			</template>
 		</ul>
 	</Teleport>
 </template>
@@ -696,6 +783,11 @@ function close() {
 	margin-bottom: calc(3 * var(--default-grid-baseline));
 }
 
+/* A group's heading, close over it */
+.deliver-sheet__groups .deliver-menu-sheet__caption {
+	margin-bottom: calc(-2 * var(--default-grid-baseline));
+}
+
 /* The sheet's name, as a dialog's sheet has it on top */
 .deliver-menu-sheet__title {
 	padding: 0 0 calc(3 * var(--default-grid-baseline));
@@ -707,7 +799,14 @@ function close() {
 .deliver-context-menu {
 	position: fixed;
 	z-index: 10000;
+	/* As wide as its entries wherever it opens: near the right edge it would shrink and be measured too narrow to move left of the point */
+	width: max-content;
 	min-width: 220px;
+	max-width: calc(100vw - 16px);
+	/* Taller than the window, as with many links in "Add to a Review Link…", it scrolls rather than leaving its last entries out of reach */
+	max-height: calc(100vh - 16px);
+	overflow-y: auto;
+	box-sizing: border-box;
 	padding: 4px;
 	border-radius: var(--border-radius-large);
 	background: var(--color-main-background);
@@ -755,5 +854,30 @@ function close() {
 
 .deliver-context-menu__item--danger {
 	color: var(--color-error-text);
+}
+
+.deliver-context-menu__separator {
+	margin: 4px 8px;
+	border-top: 1px solid var(--color-border);
+}
+
+.deliver-context-menu__label {
+	flex: 1;
+	min-width: 0;
+	padding: 4px 0;
+}
+
+/* A line under the label that says what the entry does, such as what becomes of the files (#310) */
+.deliver-context-menu__description {
+	display: block;
+	max-width: 260px;
+	color: var(--color-text-maxcontrast);
+	font-size: var(--font-size-small, 13px);
+	line-height: 1.3;
+}
+
+/* The danger entries say what they do in their own colour, their line under them in a quieter one */
+.deliver-context-menu__item--danger .deliver-context-menu__description {
+	color: var(--color-text-maxcontrast);
 }
 </style>

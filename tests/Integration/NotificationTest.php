@@ -72,6 +72,24 @@ class NotificationTest extends TestCase {
 		));
 	}
 
+	/** @return array<string, string> the links of Deliver's notifications for this person, by subject */
+	private function links(NextcloudClient $client): array {
+		$listed = $client->ocsForm('GET', '/ocs/v2.php/apps/notifications/api/v2/notifications');
+		$deliver = array_filter($listed['data'] ?? [], static fn (array $n) => $n['app'] === 'deliver');
+		return array_column($deliver, 'link', 'subject');
+	}
+
+	/** Puts a second of video into the Project's folder and makes its derived media: Members hear of a Version once they are made (story 201) */
+	private function deliverVideo(string $name): void {
+		$fixture = sys_get_temp_dir() . '/deliver-notified-' . bin2hex(random_bytes(4)) . '.mp4';
+		exec('ffmpeg -v error -y -f lavfi -i testsrc=size=160x90:rate=25:duration=1 -c:v libx264 -pix_fmt yuv420p ' . escapeshellarg($fixture) . ' 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+		$this->nc->put("{$this->root}/$name", (string)file_get_contents($fixture));
+		unlink($fixture);
+		exec('php /var/www/html/occ deliver:worker --once 2>&1', $output, $code);
+		self::assertSame(0, $code, implode("\n", $output));
+	}
+
 	public function testMembersHearOfCommentsVersionsAndMissingFiles(): void {
 		// The lock would stop the file going to the trash, which this tests
 		$this->nc->ocs('PUT', "/projects/{$this->projectId}", ['lockFiles' => false]);
@@ -80,11 +98,13 @@ class NotificationTest extends TestCase {
 		self::assertSame(["{$this->user} commented on cut, Version 1"], $this->subjects($this->nc));
 		self::assertSame([], $this->subjects($this->member), 'nobody is told about their own Comment');
 
-		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 5, 'body' => 'will do', 'parentId' => $comment['data']['id']]);
+		$reply = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 5, 'body' => 'will do', 'parentId' => $comment['data']['id']])['data'];
 		self::assertContains("{$this->owner} replied on cut, Version 1", $this->subjects($this->member));
+		// Each opens the Review view at its Comment, a Reply at the Reply (#394)
+		self::assertStringEndsWith("/apps/deliver/versions/{$this->versionId}?comment={$comment['data']['id']}", $this->links($this->nc)["{$this->user} commented on cut, Version 1"]);
+		self::assertStringEndsWith("/apps/deliver/versions/{$this->versionId}?comment={$reply['id']}", $this->links($this->member)["{$this->owner} replied on cut, Version 1"]);
 
-		$this->nc->put("{$this->root}/cut_v2.mp4", 'not really a video');
-		$this->nc->ocs('GET', "/projects/{$this->projectId}");
+		$this->deliverVideo('cut_v2.mp4');
 		self::assertContains('cut_v2.mp4 was stacked as Version 2 of cut, going by its name', $this->subjects($this->member));
 
 		$this->nc->delete("{$this->root}/cut.mp4");
@@ -146,18 +166,134 @@ class NotificationTest extends TestCase {
 		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
 		$reviewer = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
 		$claimed = $reviewer->call('POST', '/api/reviewer', ['name' => 'Kim', 'email' => $email, 'mailComments' => true]);
-		self::assertSame(['replies' => true, 'comments' => true, 'versions' => false], $claimed['data']['mail']);
+		self::assertSame(['replies' => true, 'comments' => true, 'versions' => false, 'every' => 'now'], $claimed['data']['mail']);
 
 		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 1, 'body' => 'grade is final']);
 		self::assertSame(["{$this->owner} commented on cut.mp4", 'Your Personal Link to the review'], $this->subjectsTo($email), 'every Comment, as asked');
 
 		$changed = $reviewer->call('PUT', '/api/reviewer', ['email' => $email, 'mailComments' => false, 'mailVersions' => true]);
-		self::assertSame(['replies' => true, 'comments' => false, 'versions' => true], $changed['data']['mail']);
+		self::assertSame(['replies' => true, 'comments' => false, 'versions' => true, 'every' => 'now'], $changed['data']['mail']);
 		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 2, 'body' => 'one more']);
-		$this->nc->put("{$this->root}/cut_v2.mp4", 'not really a video');
-		$this->nc->ocs('GET', "/projects/{$this->projectId}");
+		$this->deliverVideo('cut_v2.mp4');
 		self::assertSame(['Version 2 of cut_v2.mp4 is ready for review', "{$this->owner} commented on cut.mp4", 'Your Personal Link to the review'], $this->subjectsTo($email));
 		self::assertSame(403, (new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']))->call('PUT', '/api/reviewer', ['mailVersions' => false])['status'], 'only as the Reviewer');
+	}
+
+	public function testAReviewerGetsWhatTheyAskedForHourlyInOneDigest(): void {
+		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
+		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
+		$kim = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
+		$kim->call('POST', '/api/reviewer', ['name' => 'Kim', 'email' => $email, 'mailComments' => true]);
+		self::assertSame(400, $kim->call('PUT', '/api/reviewer', ['email' => $email, 'mailEvery' => 'weekly'])['status']);
+		$set = $kim->call('PUT', '/api/reviewer', ['email' => $email, 'mailVersions' => true, 'mailEvery' => 'hour']);
+		self::assertSame(['replies' => true, 'comments' => true, 'versions' => true, 'every' => 'hour'], $set['data']['mail']);
+
+		$question = $kim->call('POST', "/api/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'final grade?'])['data'];
+		$reply = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'yes, final', 'parentId' => $question['id']])['data'];
+		$comment = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 8, 'body' => 'logo <b>bigger</b>'])['data'];
+		$internal = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 9, 'body' => 'the client must not read this', 'internal' => true]);
+		self::assertTrue($internal['data']['internal']);
+		// Each told once its derived media are made (story 201)
+		$this->deliverVideo('teaser.mp4');
+		$this->deliverVideo('cut_v2.mp4');
+		$assets = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'];
+		$teaser = array_values(array_filter($assets, static fn (array $asset) => $asset['name'] === 'teaser'))[0]['versions'][0]['id'];
+		$late = $this->nc->ocs('POST', "/versions/$teaser/comments", ['inFrame' => 1, 'body' => 'teaser too long'])['data'];
+		self::assertSame(['Your Personal Link to the review'], $this->subjectsTo($email), 'nothing at once');
+
+		$this->runDigests();
+		$this->runDigests();
+		// The Reply, the Comment, both new Versions and the Comment on one of them; not Kim's own
+		self::assertSame(['5 updates from the review', 'Your Personal Link to the review'], $this->subjectsTo($email), 'one Digest, never twice');
+		$mail = $this->newestMailTo($email);
+		$cut = strpos($mail['Text'], "{$this->root} · cut");
+		$teaserAt = strpos($mail['Text'], "{$this->root} · teaser");
+		self::assertTrue($cut !== false && $teaserAt !== false && $cut < $teaserAt, 'by Project and Asset, in the order it happened: ' . $mail['Text']);
+		foreach ([$reply['id'] => 'yes, final', $comment['id'] => 'logo <b>bigger</b>', $late['id'] => 'teaser too long'] as $id => $body) {
+			self::assertStringContainsString($body, $mail['Text']);
+			self::assertMatchesRegularExpression('/\/s\/' . $link['token'] . '\/versions\/\d+\?r=[^&\s]+&comment=' . $id . '\b/', $mail['Text'], 'each opens at its Comment, as its own mail would');
+		}
+		self::assertStringContainsString("{$this->owner} replied to your Comment on Version 1", $mail['Text']);
+		self::assertStringContainsString('Version 2 is ready for review', $mail['Text']);
+		self::assertStringContainsString('logo &lt;b&gt;bigger&lt;/b&gt;', $mail['HTML'], 'what people write is text, not markup');
+		self::assertStringNotContainsString('the client must not read this', $mail['Text'], 'never an Internal Comment (story 196)');
+	}
+
+	public function testAReviewerIsMailedACommentAboutTheWholeAssetWithoutATimecode(): void {
+		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
+		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
+		$kim = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
+		$kim->call('POST', '/api/reviewer', ['name' => 'Kim', 'email' => $email, 'mailComments' => true]);
+		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => null, 'body' => 'fine overall, at once']);
+		self::assertSame("{$this->owner} commented on cut.mp4", $this->subjectsTo($email)[0]);
+		$atOnce = $this->newestMailTo($email);
+		self::assertStringContainsString('fine overall, at once', $atOnce['Text']);
+		self::assertStringNotContainsString('00:00:00', $atOnce['Text'], 'no place for a Comment without a Frame (story 195)');
+
+		$kim->call('PUT', '/api/reviewer', ['email' => $email, 'mailEvery' => 'hour']);
+		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => null, 'body' => 'sound too low overall']);
+		$this->runDigests();
+		$digest = $this->newestMailTo($email);
+		self::assertSame('One update from the review', $digest['Subject']);
+		self::assertStringContainsString('sound too low overall', $digest['Text']);
+		self::assertStringNotContainsString('00:00:00', $digest['Text']);
+	}
+
+	public function testADailyDigestWaitsForTheMorningAndTheMenuStillTurnsMailsOff(): void {
+		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
+		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
+		$lea = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
+		$lea->call('POST', '/api/reviewer', ['name' => 'Lea', 'email' => $email, 'mailComments' => true, 'language' => 'de']);
+		$lea->call('PUT', '/api/reviewer', ['email' => $email, 'mailEvery' => 'day']);
+		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 1, 'body' => 'first']);
+		$this->runDigests();
+		self::assertSame(['Dein Persönlicher Link zum Review'], $this->subjectsTo($email), 'what came after 8:00 waits for the next morning');
+
+		// Unsubscribed meanwhile, what waited goes nowhere
+		$lea->call('PUT', '/api/reviewer', ['email' => $email, 'mailComments' => false, 'mailEvery' => 'hour']);
+		$this->runDigests();
+		$lea->call('PUT', '/api/reviewer', ['email' => $email, 'mailComments' => true]);
+		$this->runDigests();
+		self::assertSame(['Dein Persönlicher Link zum Review'], $this->subjectsTo($email));
+
+		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 2, 'body' => 'second']);
+		$this->runDigests();
+		self::assertSame(['Eine Neuigkeit aus dem Review', 'Dein Persönlicher Link zum Review'], $this->subjectsTo($email));
+		self::assertStringNotContainsString('first', $this->newestMailTo($email)['Text']);
+
+		// At once is as it always was
+		$lea->call('PUT', '/api/reviewer', ['email' => $email, 'mailEvery' => 'now']);
+		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'third']);
+		self::assertSame("{$this->owner} hat cut.mp4 kommentiert", $this->subjectsTo($email)[0]);
+	}
+
+	public function testWhatWaitsInADigestForADeletedAssetIsDropped(): void {
+		$link = $this->nc->ocs('POST', "/projects/{$this->projectId}/links")['data'];
+		$email = 'reviewer-' . bin2hex(random_bytes(4)) . '@example.test';
+		$kim = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['token']);
+		$kim->call('POST', '/api/reviewer', ['name' => 'Kim', 'email' => $email, 'mailComments' => true, 'mailEvery' => 'hour']);
+		self::assertSame('hour', $kim->call('PUT', '/api/reviewer', ['email' => $email, 'mailEvery' => 'hour'])['data']['mail']['every']);
+		self::assertSame(201, $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 2, 'body' => 'logo bigger'])['status']);
+
+		$assetId = $this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['id'];
+		self::assertSame(200, $this->nc->ocs('DELETE', "/assets/$assetId/files")['status']);
+		// Its file restored by hand in Files, it still waits for its Asset (story 202)
+		$this->nc->restoreFromTrash('cut.mp4');
+		$this->runDigests();
+		self::assertSame(['Your Personal Link to the review'], $this->subjectsTo($email), 'nothing of a Deleted Asset is mailed (ADR 0025)');
+	}
+
+	/** The hour has passed: cron runs the Digests */
+	private function runDigests(): void {
+		exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\SendDigests' --output=json", $listed);
+		$job = json_decode(implode('', $listed), true)[0]['id'];
+		exec("php /var/www/html/occ background-job:execute $job --force-execute 2>&1");
+	}
+
+	/** @return array{Subject: string, Text: string, HTML: string} the newest mail to one address */
+	private function newestMailTo(string $email): array {
+		$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:$email")), true);
+		return json_decode((string)file_get_contents('http://mail:8025/api/v1/message/' . $found['messages'][0]['ID']), true);
 	}
 
 	public function testAReviewerWithAnEmailGetsTheirPersonalLinkByMail(): void {
@@ -223,7 +359,7 @@ class NotificationTest extends TestCase {
 		$question = $reviewer->call('POST', "/api/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'final grade?']);
 		self::assertSame(201, $question['status'], json_encode($question['data']));
 
-		$this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'yes, final', 'parentId' => $question['data']['id']]);
+		$reply = $this->nc->ocs('POST', "/versions/{$this->versionId}/comments", ['inFrame' => 3, 'body' => 'yes, final', 'parentId' => $question['data']['id']])['data'];
 		$found = json_decode((string)file_get_contents('http://mail:8025/api/v1/search?query=' . rawurlencode("to:$email")), true);
 		self::assertSame(2, $found['messages_count'] ?? 0, 'the Personal Link, then the Reply');
 		$mail = json_decode((string)file_get_contents('http://mail:8025/api/v1/message/' . $found['messages'][0]['ID']), true);
@@ -233,6 +369,7 @@ class NotificationTest extends TestCase {
 		// On the instance's own address, whichever address the reply came through
 		$base = rtrim((string)shell_exec('php /var/www/html/occ config:system:get overwrite.cli.url'));
 		self::assertStringContainsString("$base/apps/deliver/s/{$link['data']['token']}/versions/{$this->versionId}?r=", $mail['Text'], 'straight into the Review view, as that Reviewer');
+		self::assertMatchesRegularExpression('/\/versions\/' . $this->versionId . '\?r=[^&\s]+&comment=' . $reply['id'] . '\b/', $mail['Text'], 'at the Reply (#394)');
 	}
 
 	public function testNoMailLeadsAReviewerIntoAnotherProject(): void {

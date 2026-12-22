@@ -20,6 +20,10 @@ tests/e2e/media/
 # Scratch scripts at the top level
 /.*.mjs
 
+# The documentation site's build (docs/package.json)
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
 # Tool caches
 .phpunit.cache/
 .phpunit.result.cache

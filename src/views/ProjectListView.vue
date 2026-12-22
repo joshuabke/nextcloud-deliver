@@ -4,6 +4,7 @@ import muteIcon from '@mdi/svg/svg/bell-off-outline.svg?raw'
 import unmuteIcon from '@mdi/svg/svg/bell-outline.svg?raw'
 import settingsIcon from '@mdi/svg/svg/cog-outline.svg?raw'
 import removeIcon from '@mdi/svg/svg/delete-outline.svg?raw'
+import restoreIcon from '@mdi/svg/svg/delete-restore.svg?raw'
 import filesIcon from '@mdi/svg/svg/folder-outline.svg?raw'
 import icon from '@mdi/svg/svg/folder-play-outline.svg?raw'
 import noProjectIcon from '@mdi/svg/svg/inbox-outline.svg?raw'
@@ -24,21 +25,26 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import ArchivedProjects from '../components/ArchivedProjects.vue'
 import ContextMenu from '../components/ContextMenu.vue'
+import DeletedAssetsDialog from '../components/DeletedAssetsDialog.vue'
 import DeletedProjects from '../components/DeletedProjects.vue'
 import DeliverDialog from '../components/DeliverDialog.vue'
 import FilterBar from '../components/FilterBar.vue'
 import LayoutSwitch from '../components/LayoutSwitch.vue'
 import ProjectCard from '../components/ProjectCard.vue'
 import ProjectSettingsDialog from '../components/ProjectSettingsDialog.vue'
+import SearchResults from '../components/SearchResults.vue'
 import { errorMessage, makeFolder } from '../api.js'
 import { orDeletedProject } from '../composables/deletedProject.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { useGridOptions, useLayout } from '../composables/layout.js'
 import { useQuery } from '../composables/query.js'
+import { useSearch } from '../composables/search.js'
 import { confirmArchive, confirmProjectRemoval } from '../confirm.js'
 import { FILTER_LABELS, PROJECT_FILTERS, projectPasses, SORT_OPTIONS, sortProjects, SORTS } from '../lib/filters.js'
 import { projectDir } from '../lib/folders.js'
 import { n, t } from '../lib/l10n.js'
 import { gridStyle, mediaFit, PROJECT_LIST } from '../lib/listView.js'
+import { searchable } from '../lib/search.js'
 import { useProjectsStore } from '../store/projects.js'
 
 const store = useProjectsStore()
@@ -48,12 +54,28 @@ const error = ref(null)
 const settings = ref(null)
 /** The Deleted Projects under the list, told when one more is deleted */
 const deleted = ref(null)
+/** The Project whose Deleted Assets are open (story 202) */
+const deletedAssetsOf = ref(null)
 // Every visit shows the news as they are now
 store.fetchAll()
 
 const filter = useQuery('filter', PROJECT_FILTERS, 'all')
 const sort = useQuery('sort', SORTS, 'activity')
 const query = useQuery('q', null, '')
+/** From two characters on, the search across all Projects takes the place of the tiles (story 198); in the address, so the way back from a hit finds it again */
+const found = useSearch(query)
+const searching = computed(() => searchable(query.value))
+const searchBox = ref(null)
+// / puts the cursor into the search (#391)
+useHotkeys({
+	search: () => {
+		const field = searchBox.value?.$el?.querySelector('input')
+		if (!field) {
+			return false
+		}
+		field.focus()
+	},
+})
 /** Cards or compact rows and the cards' display options, remembered in this browser for the Project list */
 const look = useLayout(() => PROJECT_LIST)
 const gridOptions = useGridOptions(() => PROJECT_LIST)
@@ -96,6 +118,7 @@ function openMenu(event, project) {
 				? { label: t('deliver', 'Notify me again'), icon: unmuteIcon, action: () => save(project, { muted: false }) }
 				: { label: t('deliver', 'Mute notifications'), icon: muteIcon, action: () => save(project, { muted: true }) },
 			project.path && { label: t('deliver', 'Open in Files'), icon: filesIcon, href: generateUrl('/apps/files/') + '?' + new URLSearchParams({ dir: projectDir(project.path) }) },
+			project.deletedAssets > 0 && { label: t('deliver', 'Deleted Assets ({count})', { count: project.deletedAssets }), icon: restoreIcon, action: () => { deletedAssetsOf.value = project } },
 			project.manages && { label: t('deliver', 'Archive Project'), icon: archiveIcon, action: () => archive(project) },
 			project.manages && { label: t('deliver', 'Delete Project'), icon: removeIcon, danger: true, action: () => remove(project) },
 		].filter(Boolean),
@@ -227,16 +250,17 @@ async function create() {
 		<div class="deliver-projects__head">
 			<h2>{{ t('deliver', 'Projects') }}</h2>
 			<NcTextField
-				v-if="store.projects.length"
+				v-if="store.projects.length || store.archived.length"
+				ref="searchBox"
 				v-model="query"
 				class="deliver-projects__search"
-				:label="t('deliver', 'Find a Project')"
+				:label="t('deliver', 'Search all Projects')"
 				type="search"
 				:showTrailingButton="query !== ''"
 				@trailingButtonClick="query = ''" />
 		</div>
 		<FilterBar
-			v-if="store.projects.length"
+			v-if="store.projects.length && !searching"
 			v-model:filter="filter"
 			v-model:sort="sort"
 			:filters="filters"
@@ -245,10 +269,15 @@ async function create() {
 				<LayoutSwitch v-model="look" v-model:options="gridOptions" projects />
 			</template>
 		</FilterBar>
-		<NcNoteCard v-if="error" type="error">
-			{{ error }}
+		<NcNoteCard v-if="error || (searching && found.error.value)" type="error">
+			{{ error ?? found.error.value }}
 		</NcNoteCard>
-		<NcEmptyContent v-if="!store.loaded" :name="t('deliver', 'Loading…')">
+		<SearchResults
+			v-if="searching"
+			:results="found.results.value"
+			:searching="found.searching.value"
+			:text="query.trim()" />
+		<NcEmptyContent v-else-if="!store.loaded" :name="t('deliver', 'Loading…')">
 			<template #icon>
 				<NcLoadingIcon />
 			</template>
@@ -283,8 +312,12 @@ async function create() {
 				</button>
 			</li>
 		</ul>
-		<ArchivedProjects @remove="remove" />
-		<DeletedProjects v-if="store.loaded" ref="deleted" @restored="store.fetchAll()" />
+		<ArchivedProjects v-show="!searching" @remove="remove" />
+		<DeletedProjects
+			v-if="store.loaded"
+			v-show="!searching"
+			ref="deleted"
+			@restored="store.fetchAll()" />
 		<DeliverDialog
 			v-if="naming !== null"
 			:name="t('deliver', 'New Project')"
@@ -319,6 +352,11 @@ async function create() {
 			v-if="menu"
 			v-bind="menu"
 			@close="menu = null" />
+		<DeletedAssetsDialog
+			v-if="deletedAssetsOf"
+			:project="deletedAssetsOf"
+			@changed="store.fetchAll()"
+			@close="deletedAssetsOf = null" />
 		<ProjectSettingsDialog
 			v-if="settings"
 			:project="settings"
@@ -364,7 +402,7 @@ async function create() {
 }
 
 .deliver-projects__search {
-	width: 200px !important;
+	width: min(280px, 60%) !important;
 	flex: none;
 }
 

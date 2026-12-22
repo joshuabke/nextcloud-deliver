@@ -4,12 +4,14 @@ import settingsIcon from '@mdi/svg/svg/cog-outline.svg?raw'
 import copyIcon from '@mdi/svg/svg/content-copy.svg?raw'
 import folderIcon from '@mdi/svg/svg/folder-outline.svg?raw'
 import allIcon from '@mdi/svg/svg/folder-play-outline.svg?raw'
+import keyboardIcon from '@mdi/svg/svg/keyboard-outline.svg?raw'
 import projectWideIcon from '@mdi/svg/svg/link-box-variant-outline.svg?raw'
 import pausedIcon from '@mdi/svg/svg/link-variant-off.svg?raw'
 import pickedIcon from '@mdi/svg/svg/playlist-check.svg?raw'
 import addIcon from '@mdi/svg/svg/plus.svg?raw'
 import { getCurrentUser } from '@nextcloud/auth'
 import { showError, showSuccess } from '@nextcloud/dialogs'
+import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -23,12 +25,12 @@ import PersonAvatar from '../components/PersonAvatar.vue'
 import ReviewerDialog from '../components/ReviewerDialog.vue'
 import ReviewLinkDialog from '../components/ReviewLinkDialog.vue'
 import SettingsDialog from '../components/SettingsDialog.vue'
-import { createReviewLink, errorMessage, listReviewLinks, removeReviewer, saveReviewerContact } from '../api.js'
+import { createReviewLink, errorMessage, removeReviewer, saveReviewerContact } from '../api.js'
 import { copyLink } from '../clipboard.js'
+import { shortcutsOpen } from '../composables/hotkeys.js'
 import { confirmReviewerRemoval } from '../confirm.js'
 import { folderTree } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
-import { linkTitle } from '../lib/linkTitle.js'
 import { useProjectsStore } from '../store/projects.js'
 
 const props = defineProps({
@@ -38,10 +40,12 @@ const props = defineProps({
 const store = useProjectsStore()
 const route = useRoute()
 const router = useRouter()
+/** What the store read of this Project's links, which the menus of its Assets change too (#310) */
+const shared = computed(() => store.links[props.id])
 /** The Review Links on this Project, whoever made them, paused ones too */
-const links = ref([])
+const links = computed(() => shared.value?.links ?? [])
 /** The Project's Reviewers, whoever invited them, on any of these links, each once, with their Personal Link and own rights through each link they are on */
-const reviewers = ref([])
+const reviewers = computed(() => shared.value?.reviewers ?? [])
 /** The link whose settings are open */
 const editing = ref(null)
 /** The Reviewer whose settings are open */
@@ -62,10 +66,12 @@ watch(openPersonal, (open) => {
 })
 /** Whether the Deliver settings are open */
 const settingsOpen = ref(false)
+/** A phone has no keyboard to need the Keyboard shortcuts */
+const isMobile = useIsMobile()
 /** Whether the dialog that invites someone on a link of their own is open (story 145) */
 const invitingOpen = ref(false)
 /** Whether this Nextcloud sends mail, for invitations */
-const canMail = ref(false)
+const canMail = computed(() => shared.value?.canMail ?? false)
 
 const project = computed(() => store.details[props.id])
 /** Whether this Member manages the Project's links and Reviewers: Share (ADR 0016) */
@@ -80,11 +86,8 @@ const byId = computed(() => new Map(reviewers.value.map((reviewer) => [reviewer.
  * @param {number} id - the Project
  */
 async function load(id = props.id) {
-	const found = await listReviewLinks(id).catch(() => ({ links: [], reviewers: [] }))
+	await store.fetchLinks(id)
 	if (props.id === id) {
-		links.value = found.links.map((link) => ({ ...link, title: linkTitle(link) }))
-		reviewers.value = found.reviewers
-		canMail.value = found.canMail
 		person.value = person.value && (byId.value.get(person.value.id) ?? null)
 	}
 }
@@ -97,8 +100,8 @@ function iconOf(link) {
 	return !link.live ? pausedIcon : link.assetIds === null ? projectWideIcon : pickedIcon
 }
 
-watch(() => props.id, (id) => {
-	links.value = []
+// Read once the Project says the Member has Share, and again when that changes, as out of the archive
+watch(() => [props.id, canShare.value], ([id]) => {
 	load(id)
 }, { immediate: true })
 
@@ -320,6 +323,11 @@ function personalLink(reviewer) {
 		</template>
 		<template #footer>
 			<ul class="deliver-navigation__footer">
+				<NcAppNavigationItem v-if="!isMobile" :name="t('deliver', 'Keyboard shortcuts')" @click="shortcutsOpen = true">
+					<template #icon>
+						<NcIconSvgWrapper :svg="keyboardIcon" />
+					</template>
+				</NcAppNavigationItem>
 				<NcAppNavigationItem :name="t('deliver', 'Deliver settings')" @click="settingsOpen = true">
 					<template #icon>
 						<NcIconSvgWrapper :svg="settingsIcon" />

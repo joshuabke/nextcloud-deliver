@@ -39,6 +39,18 @@ use OCP\AppFramework\Db\Entity;
  * @method void setArchivedKeepers(?string $archivedKeepers)
  * @method ?string getNewcomers()
  * @method void setNewcomers(?string $newcomers)
+ * @method ?string getBrandAccent()
+ * @method void setBrandAccent(?string $brandAccent)
+ * @method ?string getBrandTheme()
+ * @method void setBrandTheme(?string $brandTheme)
+ * @method ?int getBrandLogoAt()
+ * @method void setBrandLogoAt(?int $brandLogoAt)
+ * @method ?string getBrandBackground()
+ * @method void setBrandBackground(?string $brandBackground)
+ * @method ?int getBrandTint()
+ * @method void setBrandTint(?int $brandTint)
+ * @method ?int getBrandGrain()
+ * @method void setBrandGrain(?int $brandGrain)
  */
 class Project extends Entity {
 	/** The newcomers setting that leaves them as Files has them; the column holds null for it */
@@ -67,11 +79,26 @@ class Project extends Entity {
 	protected ?string $archivedKeepers = null;
 	/** What someone newly given access in Files starts with: view or none; null leaves them as Files has them (ADR 0016) */
 	protected ?string $newcomers = null;
+	/** The accent colour of its Review Links as #rrggbb; null keeps Nextcloud's (story 199) */
+	protected ?string $brandAccent = null;
+	/** light; null for dark, as the Review view always was */
+	protected ?string $brandTheme = null;
+	/** When its logo was handed in; null for none */
+	protected ?int $brandLogoAt = null;
+	/** The colours of its Review Links' background, one to three #rrggbb joined by commas; null for the page's own */
+	protected ?string $brandBackground = null;
+	/** How strongly they tint the page, 0 to 100; null for Branding's default */
+	protected ?int $brandTint = null;
+	/** How much grain lies on it, 0 to 100; null for none */
+	protected ?int $brandGrain = null;
 
 	public function __construct() {
 		$this->addType('folderId', 'integer');
 		$this->addType('deletedAt', 'integer');
 		$this->addType('archivedAt', 'integer');
+		$this->addType('brandLogoAt', 'integer');
+		$this->addType('brandTint', 'integer');
+		$this->addType('brandGrain', 'integer');
 		$this->addType('autoIntake', 'boolean');
 		$this->addType('allowOlder', 'boolean');
 		$this->addType('lockFiles', 'boolean');

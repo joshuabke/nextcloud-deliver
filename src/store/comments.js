@@ -11,7 +11,10 @@ import {
 	resolveComment,
 	updateComment,
 } from '../api.js'
-import { mergeComments } from '../lib/merge.js'
+import { filterComments, NO_FILTER } from '../lib/commentFilter.js'
+import { asShown, clipped, rightsOn } from '../lib/excerpts.js'
+import { aboutWholeAsset, mergeComments } from '../lib/merge.js'
+import { numbersOf } from '../lib/reviewRecord.js'
 
 /** How often the Review view asks for changes, in ms; a hidden tab asks less often */
 const POLL_INTERVAL = 5000
@@ -42,12 +45,16 @@ export const useCommentsStore = defineStore('comments', {
 		seenUntil: 0,
 		/** The thread last clicked, revealed or opened on the Waveform, lifted out in the list and ringed on the Waveform, as Frame.io does */
 		selected: null,
-		/** The Comment being written: the field under the list and the one at the Waveform (N12) show the same text and files */
-		draft: { body: '', files: [] },
+		/** Which Comments the list shows (stories 35, 38, 193); the picture shows the Drawings of those alone */
+		filter: { ...NO_FILTER },
+		/** The Comment being written: the field under the list and the one at the Waveform (N12) show the same text, files, Internal switch (story 196) and whether it is about the whole Asset (story 195) */
+		draft: { body: '', files: [], internal: false, whole: false },
 		/** Replies being written, by the Comment they answer, kept while the list's field for them is closed */
 		replies: {},
 		/** The Comment whose Reply field the list opens and focuses next: Reply on a circle's card (#273) */
 		replyTo: null,
+		/** The Version's length in Frames, null while unknown: the Comments of its Source or Excerpts are cut to it (ADR 0026) */
+		durationFrames: null,
 		/** Who approved or requested changes: [{ author, status, updatedAt }] */
 		approvals: [],
 		/** What one person may attach on this Version in all, in bytes, as the server says (story 92) */
@@ -68,16 +75,31 @@ export const useCommentsStore = defineStore('comments', {
 		threads: (state) => state.comments
 			.filter((comment) => comment.parentId === null)
 			.map((comment) => ({
-				...comment,
+				...clipped(comment, state.durationFrames),
 				replies: state.comments.filter((reply) => reply.parentId === comment.id),
 			})),
 		/**
-		 * @return {Map<number, number>} Comment id → its place in the order Comments were written, as the list and the cards number them
+		 * @param {object} state - the store state
+		 * @return {function(object): {reply: boolean, editOwn: boolean, deleteOwn: boolean, deleteAny: boolean}} what this person may do with a Comment, one of the other side by what its own Version lets them (ADR 0026)
+		 */
+		rightsOf: (state) => (comment) => rightsOn(comment, state),
+		/**
+		 * @return {Array<object>} the threads with a Frame, which the timeline and the Waveform show; those about the whole Asset have no place there (#398)
+		 */
+		timed() {
+			return this.threads.filter((thread) => !aboutWholeAsset(thread))
+		},
+		/**
+		 * @return {Array<object>} the threads that pass the list's filter and search, in Frame order
+		 */
+		listed() {
+			return filterComments(this.threads, this.filter)
+		},
+		/**
+		 * @return {Map<number, number>} Comment id → its number, as the list and the cards show it: counted among the Comments everyone sees, none for an Internal one (numbersOf, #409)
 		 */
 		numbers() {
-			return new Map([...this.threads]
-				.sort((a, b) => a.createdAt - b.createdAt || a.id - b.id)
-				.map((thread, index) => [thread.id, index + 1]))
+			return numbersOf(this.threads)
 		},
 		mine: (state) => (comment) => state.me !== null
 			&& comment.author.type === state.me.type
@@ -122,7 +144,7 @@ export const useCommentsStore = defineStore('comments', {
 		},
 		async reload() {
 			const versionId = this.versionId
-			const answer = await listComments(versionId)
+			const answer = await listComments(versionId, true)
 			if (this.versionId !== versionId) {
 				return
 			}
@@ -143,7 +165,7 @@ export const useCommentsStore = defineStore('comments', {
 		async poll() {
 			const versionId = this.versionId
 			try {
-				const answer = await commentChanges(versionId, this.now)
+				const answer = await commentChanges(versionId, this.now, true)
 				if (this.versionId !== versionId) {
 					return
 				}
@@ -166,20 +188,22 @@ export const useCommentsStore = defineStore('comments', {
 		 * Posts a Comment, then attaches its files one by one (story 92)
 		 *
 		 * @param {object} fields - the Comment
-		 * @param {number} fields.inFrame - its Frame, or where its Range starts
+		 * @param {number|null} fields.inFrame - its Frame, or where its Range starts; null for one about the whole Asset
 		 * @param {number|null} fields.outFrame - where its Range ends
 		 * @param {string} fields.body - its text
 		 * @param {number|null} fields.parentId - the Comment it replies to
 		 * @param {Array|null} fields.annotation - its Drawing
 		 * @param {File[]} fields.files - what to attach
+		 * @param {boolean} fields.internal - only Members see it (story 196); a Reply takes it from its Comment
 		 * @return {Promise<object>} the Comment as it ended up
 		 */
-		async add({ inFrame, outFrame = null, body, parentId = null, annotation = null, files = [] }) {
-			let comment = await createComment(this.versionId, { inFrame, outFrame, body, parentId, annotation })
+		async add({ inFrame, outFrame = null, body, parentId = null, annotation = null, files = [], internal = false }) {
+			// A Reply to a Comment of the Source or an Excerpt goes into its one thread, on its own Version, and is answered as shown here (ADR 0026)
+			let comment = await createComment(this.versionId, { inFrame, outFrame, body, parentId, annotation, internal })
 			this.comments = mergeComments(this.comments, [comment], null)
 			for (const file of files) {
 				try {
-					comment = await attachFile(comment.id, file)
+					comment = this.shown(await attachFile(comment.id, file))
 				} catch (e) {
 					// The Comment stands; sending again would post it twice
 					e.commentPosted = true
@@ -191,7 +215,14 @@ export const useCommentsStore = defineStore('comments', {
 			return comment
 		},
 		async edit(id, body) {
-			this.comments = mergeComments(this.comments, [await updateComment(id, body)], null)
+			this.comments = mergeComments(this.comments, [this.shown(await updateComment(id, body))], null)
+		},
+		/**
+		 * @param {object} answer - a Comment as the server answered about it
+		 * @return {object} the same as this Version shows it (asShown)
+		 */
+		shown(answer) {
+			return asShown(answer, this.comments.find((each) => each.id === answer.id))
 		},
 		async remove(id) {
 			await deleteComment(id)
@@ -199,10 +230,21 @@ export const useCommentsStore = defineStore('comments', {
 			this.comments = this.comments.filter((comment) => !gone.has(comment.id))
 		},
 		async react(id, emoji, on) {
-			this.comments = mergeComments(this.comments, [await reactComment(id, emoji, on)], null)
+			// On the Version shown, whose rights count for a Comment shown across (ADR 0026)
+			this.comments = mergeComments(this.comments, [this.shown(await reactComment(id, emoji, on, this.versionId))], null)
 		},
+		/**
+		 * A Comment resolved lets go of the selection, so its Drawing leaves the picture and the open ones stand out again.
+		 * It is resolved on this Version's Asset, also one of the Source or an Excerpt shown here (ADR 0026)
+		 *
+		 * @param {number} id - the Comment
+		 * @param {boolean} resolved - whether it is resolved now
+		 */
 		async setResolved(id, resolved) {
-			this.comments = mergeComments(this.comments, [await resolveComment(id, resolved)], null)
+			this.comments = mergeComments(this.comments, [this.shown(await resolveComment(id, resolved, this.versionId))], null)
+			if (resolved && this.selected === id) {
+				this.selected = null
+			}
 		},
 		/**
 		 * @param {string|null} status - approved, changes, or null to take my decision back

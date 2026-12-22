@@ -1,6 +1,10 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { threadOf } from '../lib/commentLink.js'
+import { redoPile } from '../lib/drawing.js'
+import { mayWrite } from '../lib/hotkeys.js'
 import { derivedPending, isStill } from '../lib/media.js'
 import { useCommentsStore } from '../store/comments.js'
+import { useHotkeys } from './hotkeys.js'
 import { landscape, sheet } from './panel.js'
 
 /** How long to wait before asking again while derived media is being made */
@@ -70,10 +74,22 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		loose = false
 		written = false
 		// A Comment half written belongs to its Version, as the field under the list did when it went with the view
-		store.draft = { body: '', files: [] }
+		store.draft = { body: '', files: [], internal: false, whole: false }
 		drawing.value = false
 		draft.value = []
 		player.value?.clearRange?.()
+	})
+
+	/** The strokes Undo or Ctrl+Z took back, for Redo or Shift+Ctrl+Z, the last on top */
+	let undone = []
+	watch(draft, (now, before) => {
+		undone = drawing.value ? redoPile(before ?? [], now ?? [], undone) : []
+	})
+	// What was taken back while drawing comes back only in the same go
+	watch(drawing, (now) => {
+		if (!now) {
+			undone = []
+		}
 	})
 
 	/** Drawing stops the picture and fixes the Frame the Comment goes to */
@@ -103,6 +119,8 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 	 * @param {{inFrame: number, outFrame: ?number}} where - the Frame or Range to comment on
 	 */
 	function pin(where) {
+		// C, a long press or a Range is about that place, not the whole Asset (#398)
+		store.draft.whole = false
 		pinnedByTyping = false
 		loose = audio.value && where.outFrame === null
 		pinned.value = where
@@ -157,7 +175,7 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 	}, { immediate: true })
 
 	/**
-	 * @param {{inFrame: number}} comment - the Comment to seek to
+	 * @param {{id: number, inFrame: ?number}} comment - the Comment to seek to; one about the whole Asset is only shown in the list
 	 */
 	function jump(comment) {
 		// On a phone a list in place of the picture steps down, so the Frame shows above it
@@ -165,6 +183,9 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 			sheet.level.value = 1
 		}
 		panel.value?.reveal(comment.id)
+		if (comment.inFrame === null) {
+			return
+		}
 		// A Comment is read standing still
 		player.value?.pause?.()
 		if (player.value?.show) {
@@ -189,6 +210,30 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		}
 		store.replyTo = comment.id
 		nextTick(() => panel.value?.reveal(comment.id))
+	}
+
+	/**
+	 * Opens the Comment a link names, once its Version's Comments are in
+	 * (#394): the list comes out, as for Reply on a card, and the player
+	 * stands paused at its Frame or Range with the Comment selected in the
+	 * list; a Reply's link opens its thread.
+	 *
+	 * @param {number} id - the Comment or Reply
+	 * @return {Promise<boolean>} whether this Version has it
+	 */
+	async function openComment(id) {
+		const thread = threadOf(store.comments, id)
+		if (!thread) {
+			return false
+		}
+		openPanel?.()
+		sheet.aside.value = true
+		if (!landscape.value) {
+			sheet.level.value = Math.max(1, sheet.level.value)
+		}
+		await nextTick()
+		jump(thread)
+		return true
 	}
 
 	/**
@@ -256,6 +301,12 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 
 	/** The Range being marked in the player, while it has one (story 107) */
 	const range = computed(() => player.value?.range ?? null)
+	// A Range, by I and O or its button, is about that passage, not the whole Asset (#398)
+	watch(range, (marked) => {
+		if (marked !== null) {
+			store.draft.whole = false
+		}
+	})
 
 	/** The Range button: first its start at the Frame on screen, then its end, which pins it */
 	function markRange() {
@@ -290,6 +341,64 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		draft.value = []
 	}
 
+	/**
+	 * Shift+↑ and Shift+↓: the Comment above or below the selected one in the list, as a click on it jumps
+	 *
+	 * @param {number} by - -1 up, 1 down
+	 * @return {boolean} whether there was one
+	 */
+	function stepComment(by) {
+		const id = panel.value?.neighbour(by) ?? null
+		const thread = store.threads.find((each) => each.id === id)
+		if (!thread) {
+			return false
+		}
+		jump(thread)
+		return true
+	}
+
+	// The keys of the Review view beside the player's own (#391)
+	useHotkeys({
+		draw: () => {
+			if (!mayWrite(version.value, store.canComment, store.me) || version.value.audioOnly) {
+				return false
+			}
+			if (!drawing.value) {
+				openPanel?.()
+			}
+			draw()
+		},
+		undo: () => {
+			if (!drawing.value || draft.value.length === 0) {
+				return false
+			}
+			draft.value = draft.value.slice(0, -1)
+		},
+		redo: () => {
+			if (!drawing.value || undone.length === 0) {
+				return false
+			}
+			draft.value = [...draft.value, undone[undone.length - 1]]
+		},
+		reply: () => {
+			const thread = store.threads.find((each) => each.id === store.selected)
+			if (!thread || !mayWrite(version.value, store.canComment, store.me)) {
+				return false
+			}
+			reply(thread)
+		},
+		previousComment: () => stepComment(-1),
+		nextComment: () => stepComment(1),
+		search: () => {
+			if (!panel.value) {
+				return false
+			}
+			openPanel?.()
+			sheet.aside.value = true
+			nextTick(() => panel.value?.search())
+		},
+	})
+
 	let recheck = null
 	// A refresh brings a new derived object, so this asks again for as long as the server is at it
 	watch(() => version.value?.derived, () => {
@@ -302,8 +411,8 @@ export function useReview({ version, projectMode, projectFps, refresh, collapsed
 		document.removeEventListener('focusin', onEnter)
 		document.removeEventListener('pointerdown', onEnter, true)
 		clearTimeout(recheck)
-		store.draft = { body: '', files: [] }
+		store.draft = { body: '', files: [], internal: false, whole: false }
 	})
 
-	return { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, pin, hold, release, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange }
+	return { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, pin, hold, release, letGo, jump, reply, openComment, posted, drawing, draft, draw, range, markRange, clearRange }
 }

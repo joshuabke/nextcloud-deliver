@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace OCA\Deliver\Controller;
 
+use OCA\Deliver\Service\Excerpts;
 use OCA\Deliver\Service\FileOperations;
+use OCA\Deliver\Service\InvalidRequestException;
 use OCA\Deliver\Service\ProjectMembers;
 use OCA\Deliver\Service\ProjectService;
 use OCP\AppFramework\Http;
@@ -23,6 +25,7 @@ class ProjectApiController extends OCSController {
 		private ProjectService $service,
 		private ProjectMembers $members,
 		private FileOperations $files,
+		private Excerpts $excerpts,
 		private ?string $userId,
 	) {
 		parent::__construct($appName, $request);
@@ -86,8 +89,26 @@ class ProjectApiController extends OCSController {
 		?string $name = null,
 		?string $newcomers = null,
 		?bool $lockFiles = null,
+		?string $accent = null,
+		?string $theme = null,
+		mixed $background = null,
+		?int $tint = null,
+		?int $grain = null,
 	): Response {
-		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles));
+		// The look of its Review Links (story 199); the background is a list of colours, checked by Branding
+		$look = ['accent' => $accent, 'theme' => $theme, 'background' => $background, 'tint' => $tint, 'grain' => $grain];
+		return $this->guard(fn () => $this->members->updateSettings((string)$this->userId, $id, $newcomers, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $look));
+	}
+
+	/** Gives the Project's Review Links the uploaded `file` as their logo (story 199) */
+	#[NoAdminRequired]
+	public function logo(int $id): Response {
+		return $this->guard(fn () => $this->service->setLogo((string)$this->userId, $id, $this->request->getUploadedFile('file')));
+	}
+
+	#[NoAdminRequired]
+	public function removeLogo(int $id): Response {
+		return $this->guard(fn () => $this->service->removeLogo((string)$this->userId, $id));
 	}
 
 	#[NoAdminRequired]
@@ -159,6 +180,11 @@ class ProjectApiController extends OCSController {
 		return $this->guard(fn () => $this->service->proxyProgress((string)$this->userId, $id, $percent));
 	}
 
+	#[NoAdminRequired]
+	public function passProgress(int $id): Response {
+		return $this->guard(fn () => $this->service->passProgress((string)$this->userId, $id));
+	}
+
 	/** @param int $fileId the file id of the Captions, uploaded next to the Version's file */
 	#[NoAdminRequired]
 	public function captions(int $id, int $fileId, string $language): Response {
@@ -168,6 +194,23 @@ class ProjectApiController extends OCSController {
 	#[NoAdminRequired]
 	public function removeCaptions(int $id, string $language): Response {
 		return $this->guard(fn () => $this->service->removeCaptions((string)$this->userId, $id, $language));
+	}
+
+	/** @param mixed $frame the Frame the picture in the form field `file` shows (#391), a whole number as a form sends it */
+	#[NoAdminRequired]
+	public function poster(int $id, mixed $frame = null): Response {
+		return $this->guard(function () use ($id, $frame) {
+			// A form sends text, which PHP would read as 0 for "" or "abc": only digits are a Frame
+			if (!is_int($frame) && !(is_string($frame) && preg_match('/^\d+$/', $frame) === 1)) {
+				throw new InvalidRequestException('The Frame is a whole number from 0');
+			}
+			return $this->service->setPoster((string)$this->userId, $id, $this->request->getUploadedFile('file'), (int)$frame);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function removePoster(int $id): Response {
+		return $this->guard(fn () => $this->service->removePoster((string)$this->userId, $id));
 	}
 
 	#[NoAdminRequired]
@@ -182,7 +225,24 @@ class ProjectApiController extends OCSController {
 
 	#[NoAdminRequired]
 	public function version(int $id): Response {
-		return $this->guard(fn () => $this->service->versionContext((string)$this->userId, $id));
+		return $this->guard(fn () => $this->excerpts->context((string)$this->userId, $id));
+	}
+
+	/** Makes the Version an Excerpt of another Asset's Version, its Source (ADR 0026) */
+	#[NoAdminRequired]
+	public function source(int $id, int $versionId): Response {
+		return $this->guard(function () use ($id, $versionId) {
+			$this->excerpts->link((string)$this->userId, $id, $versionId);
+			return $this->excerpts->context((string)$this->userId, $id);
+		});
+	}
+
+	#[NoAdminRequired]
+	public function removeSource(int $id): Response {
+		return $this->guard(function () use ($id) {
+			$this->excerpts->unlink((string)$this->userId, $id);
+			return $this->excerpts->context((string)$this->userId, $id);
+		});
 	}
 
 	#[NoAdminRequired]
@@ -203,6 +263,7 @@ class ProjectApiController extends OCSController {
 		});
 	}
 
+	/** The Asset becomes a Deleted Asset (ADR 0025), its files go to the trash of Files */
 	#[NoAdminRequired]
 	public function deleteAsset(int $id): Response {
 		return $this->guard(function () use ($id) {
@@ -250,6 +311,28 @@ class ProjectApiController extends OCSController {
 	public function deleteForGood(int $id): Response {
 		return $this->guard(function () use ($id) {
 			$this->service->deleteForGood((string)$this->userId, $id);
+			return [];
+		});
+	}
+
+	/** The Deleted Assets of a Project, 0 for No Project (story 202) */
+	#[NoAdminRequired]
+	public function deletedAssets(int $id): Response {
+		return $this->guard(fn () => $this->service->listDeletedAssets((string)$this->userId, $id));
+	}
+
+	#[NoAdminRequired]
+	public function restoreAsset(int $id): Response {
+		return $this->guard(function () use ($id) {
+			$this->service->restoreAsset((string)$this->userId, $id);
+			return [];
+		});
+	}
+
+	#[NoAdminRequired]
+	public function deleteAssetForGood(int $id): Response {
+		return $this->guard(function () use ($id) {
+			$this->service->deleteAssetForGood((string)$this->userId, $id);
 			return [];
 		});
 	}

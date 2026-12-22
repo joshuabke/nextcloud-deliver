@@ -1,6 +1,7 @@
 <script setup>
 import backIcon from '@mdi/svg/svg/arrow-left.svg?raw'
 import swapIcon from '@mdi/svg/svg/swap-horizontal.svg?raw'
+import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -12,14 +13,17 @@ import ComparePlayer from '../components/ComparePlayer.vue'
 import NameText from '../components/NameText.vue'
 import ReviewLayout from '../components/ReviewLayout.vue'
 import SegmentedControl from '../components/SegmentedControl.vue'
+import ShortcutsButton from '../components/ShortcutsButton.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import { errorMessage, getVersion, listComments } from '../api.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { useMissingWaveforms } from '../composables/missingWaveform.js'
 import { usePanelOpen } from '../composables/panel.js'
 import { DERIVED_RECHECK } from '../composables/review.js'
 import { frameOnA } from '../lib/compare.js'
 import { t } from '../lib/l10n.js'
 import { derivedPending, isStill } from '../lib/media.js'
+import { aboutWholeAsset } from '../lib/merge.js'
 import { formatAt } from '../lib/timecode.js'
 
 const props = defineProps({
@@ -31,6 +35,8 @@ const props = defineProps({
 
 const router = useRouter()
 const panelOpen = usePanelOpen()
+/** A phone has no keyboard, so no button for its shortcuts */
+const isMobile = useIsMobile()
 const context = ref(null)
 const error = ref(null)
 /** Each side's Comments, without their Replies */
@@ -116,6 +122,22 @@ function swap() {
 	open(props.b, props.a)
 }
 
+// W changes the layout where there are pictures, X swaps the sides (#391)
+useHotkeys({
+	layout: () => {
+		if (!versionA.value || !versionB.value || (audioOnly.value && versionB.value.audioOnly)) {
+			return false
+		}
+		mode.value = mode.value === 'side' ? 'wipe' : 'side'
+	},
+	swap: () => {
+		if (!versionA.value || !versionB.value) {
+			return false
+		}
+		swap()
+	},
+})
+
 /**
  * @param {object} comment - a Comment of the side listed
  */
@@ -179,6 +201,7 @@ function jump(comment) {
 				v-model="mode"
 				:options="LAYOUTS"
 				:aria-label="t('deliver', 'Layout')" />
+			<ShortcutsButton v-if="!isMobile" />
 		</template>
 
 		<!-- The Comments shown follow the side someone switches the sound to, not a pass of Alternate A/B -->
@@ -201,8 +224,11 @@ function jump(comment) {
 			</h3>
 			<ul v-if="shown.length" class="deliver-compare-view__list deliver-comments__list">
 				<li v-for="comment in shown" :key="comment.id">
+					<span v-if="aboutWholeAsset(comment)" class="deliver-compare-view__anchor deliver-compare-view__anchor--whole">
+						{{ t('deliver', 'Whole Asset') }}
+					</span>
 					<button
-						v-if="!isStill(versionA)"
+						v-else-if="!isStill(versionA)"
 						type="button"
 						class="deliver-compare-view__anchor"
 						@click="jump(comment)">
@@ -265,6 +291,10 @@ function jump(comment) {
 	font-family: monospace;
 	font-weight: normal;
 	cursor: pointer;
+}
+
+.deliver-compare-view__anchor--whole {
+	cursor: default;
 }
 
 .deliver-compare-view__author {

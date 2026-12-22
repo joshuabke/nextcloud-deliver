@@ -1,0 +1,63 @@
+# Permissions and team access
+
+Nextcloud Files decides **who** can reach a file; Deliver decides **what** they can do with its review.
+
+## Members vs. Reviewers
+
+Deliver distinguishes two kinds of participants:
+
+| Who | Account needed? | How they enter | Where rights are managed |
+| --- | --- | --- | --- |
+| **Members** | Yes (Nextcloud account) | Automatic for anyone who can open the file in Files | *Project settings → Members* |
+| **Reviewers** | No | Through a [Review Link](./review-links.md) in their browser | Per Review Link (with optional per-Reviewer overrides) |
+
+## How Files permissions map to Deliver
+
+You never maintain a separate user list for a Project:
+
+- **Automatic membership:** Anyone with access to a file in Nextcloud Files is automatically a **Member** of its Project.
+- **Starting Access levels:** Read access in Files starts as **Comment**; write access in Files starts as **Manage**.
+- **Project owner:** The folder's owner (for a Folder Project) or the person who created the Project always keeps **Manage**, **Share**, and **Approve**. A Folder Project inside a Team folder (group folder) has no single owner.
+
+## Project Access levels
+
+A Member with **Manage** can raise or lower any person's or group's rights per Project:
+
+1. Open the Project and click the gear icon (**Project settings**).
+2. Choose the **Members** tab (it shows how many there are).
+3. Pick an **Access level** and toggle **Share** or **Approve** for any person or group; **Search Members** narrows a long list.
+
+![Members tab of the Project settings](../screenshots/guide/access-levels.png "Members tab of the Project settings")
+
+The Project settings have three tabs:
+
+| Tab | What's in it |
+| --- | --- |
+| **General** | Name, Mute notifications, Auto Intake, frame rate, time display, Comments on older Versions, file locks; **Delete Project**, **Archive Project** and **Open in Files** at the foot |
+| **Members** | Who starts with what, and every Member's Access level, Share and Approve |
+| **Branding** | How the Project's [Review Links](./review-links.md#branding) look |
+
+Members without **Manage** see no tabs, only **Mute notifications** and **Open in Files**.
+
+| Level / Switch | Default from Files | What it allows |
+| --- | --- | --- |
+| **None** | — | Hides the Project completely (not listed, no notifications, cannot be `@`mentioned) |
+| **View** | — | Watch Versions and read Comments |
+| **Comment** | Read access | View, plus write Comments, Replies and Reactions |
+| **Manage** | Write access | Comment, plus stack/number Versions, resolve or delete any Comment, export markers, and change Project settings & Members |
+| **Share** *(switch)* | Project owner only | Create and manage Review Links and Reviewers (requires reshare permission in Files) |
+| **Approve** *(switch)* | Manage only | Approve Versions or request changes (available from Comment up) |
+
+## Groups, overrides and newcomers
+
+- **Individual overrides win:** A setting on a specific person always overrides their group settings.
+- **Multiple groups:** If someone belongs to several groups, the highest Access level and every enabled switch apply.
+- **Newcomers:** Under *Someone newly given access in Files starts with*, choose **As in Files**, **View**, or **None**. Changing this affects only people who gain access afterwards — existing Members keep their current level.
+- **Projects without a folder:** Project settings and Members stay with the creator and anyone granted **Manage**. Write access to an individual file in Files still lets a Member manage that Asset.
+
+## File writes and sharing limits
+
+Deliver never bypasses Nextcloud Files permissions:
+
+- **Editing actual files:** Uploading, renaming or deleting a file in Deliver always requires **write access in Files**, even if a Member has **Manage**.
+- **Files you cannot share externally:** A Review Link only shows files its creator is allowed to share in Files. Files shared with you **without resharing** — or stored on external storage without **Enable sharing** — stay visible in your Project but never appear on your Review Links. Affected cards show **Not on your Review Links**.

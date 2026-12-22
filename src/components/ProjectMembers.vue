@@ -1,6 +1,6 @@
 <script setup>
 import infoIcon from '@mdi/svg/svg/information-outline.svg?raw'
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -16,6 +16,9 @@ import { useProjectsStore } from '../store/projects.js'
 const props = defineProps({
 	project: { type: Object, required: true },
 })
+
+/** count: how many Members the list holds, for the tab that shows it */
+const emit = defineEmits(['count'])
 
 const store = useProjectsStore()
 const { busy, error, run } = useBusy()
@@ -38,6 +41,9 @@ const SEARCH_FROM = 8
 
 const members = ref([])
 const search = ref('')
+/** Nothing to count before the list has come */
+const loaded = ref(false)
+watch([loaded, () => members.value.length], ([done, count]) => done && emit('count', count))
 
 const shown = computed(() => {
 	const needle = search.value.trim().toLowerCase()
@@ -51,6 +57,7 @@ const mine = computed(() => props.project.access)
  */
 async function load() {
 	members.value = await listProjectMembers(props.project.id)
+	loaded.value = true
 }
 
 onMounted(() => run(load))
@@ -105,7 +112,6 @@ function setNewcomers(event) {
 
 <template>
 	<section class="deliver-members">
-		<h4>{{ t('deliver', 'Members') }}</h4>
 		<label class="deliver-members__newcomers" :class="{ 'deliver-sheet__group': inSheet }">
 			<span>{{ t('deliver', 'Someone newly given access in Files starts with') }}</span>
 			<select :value="project.newcomers" :disabled="busy" @change="setNewcomers">
@@ -212,8 +218,6 @@ function setNewcomers(event) {
 	/* Who, level, Share, Approve, Reset: the same columns in every row */
 	grid-template-columns: minmax(0, 1fr) auto auto auto auto;
 	column-gap: calc(2 * var(--default-grid-baseline));
-	max-height: 40vh;
-	overflow-y: auto;
 }
 
 .deliver-members__row {

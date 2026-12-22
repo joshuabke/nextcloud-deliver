@@ -22,11 +22,14 @@ import LinkLanding from '../components/LinkLanding.vue'
 import NameText from '../components/NameText.vue'
 import ReviewerMenu from '../components/ReviewerMenu.vue'
 import ReviewLayout from '../components/ReviewLayout.vue'
+import ShortcutsDialog from '../components/ShortcutsDialog.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
 import { claimReviewer, errorMessage, getPublicContext, listPublicAssets } from '../api.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { listOutOfSight, usePanelOpen } from '../composables/panel.js'
 import { useReview } from '../composables/review.js'
+import { commentOf, withoutComment } from '../lib/commentLink.js'
 import { conflictMessage } from '../lib/conflict.js'
 import { folderOrder } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
@@ -38,6 +41,8 @@ const props = defineProps({
 	versionId: { type: Number, default: null },
 	/** The link's title and description for that grid, the Reviewer this browser knows, the ZIP of all and, for a Member's preview, the way into the app */
 	link: { type: Object, default: () => ({ title: '', description: null, reviewer: null, downloadAll: null, memberUrl: null }) },
+	/** How the Project's Review Links look: accent colour, light or dark, background, logo (story 199) */
+	branding: { type: Object, default: () => ({ accent: null, theme: 'dark', background: [], tint: 0, grain: 0, logo: null }) },
 })
 
 const store = useCommentsStore()
@@ -76,7 +81,7 @@ const menu = computed(() => ({
 
 /** The Comment list out of sight: the player then offers a button to comment */
 const collapsed = listOutOfSight(panelOpen, isMobile)
-const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
+const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, openComment, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
 	version,
 	projectMode: computed(() => context.value?.project.timecodeMode ?? 'smpte'),
 	projectFps: computed(() => context.value?.project.fps ?? { num: 25, den: 1 }),
@@ -99,6 +104,12 @@ watch(current, async (versionId) => {
 	try {
 		await reload()
 		await store.open(versionId)
+		// A Comment's link opens at it once (#394); the address then names the Version alone
+		const linked = commentOf(window.location.href)
+		if (linked !== null && current.value === versionId) {
+			await openComment(linked)
+			window.history.replaceState(window.history.state, '', withoutComment(window.location.href))
+		}
 	} catch (e) {
 		error.value = errorMessage(e)
 	}
@@ -147,6 +158,12 @@ function step(by) {
 	}
 }
 
+// [ and ], or Alt+Page Up and Alt+Page Down, as the arrows beside the Asset's name
+useHotkeys({
+	previousAsset: () => current.value !== null && step(-1),
+	nextAsset: () => current.value !== null && step(1),
+})
+
 /**
  * The Reviewer names themselves once. This browser remembers them from now
  * on, and the Personal Link does the same anywhere else (story 54).
@@ -191,6 +208,8 @@ async function claim({ name, email, mail }) {
 			v-model:sort="landingSort"
 			:link="link"
 			:assets="newest"
+			:logo="branding.logo"
+			:light="branding.theme === 'light'"
 			@open="current = $event">
 			<template #me>
 				<ReviewerMenu v-if="!link.memberUrl" v-model:reviewer="reviewer" />
@@ -201,8 +220,17 @@ async function claim({ name, email, mail }) {
 				<NcLoadingIcon />
 			</template>
 		</NcEmptyContent>
-		<ReviewLayout v-else v-model:panelOpen="panelOpen" :menu="menu">
+		<ReviewLayout
+			v-else
+			v-model:panelOpen="panelOpen"
+			:menu="menu"
+			:light="branding.theme === 'light'">
 			<template #start>
+				<img
+					v-if="branding.logo && !isMobile"
+					class="deliver-public__logo"
+					:src="branding.logo"
+					alt="">
 				<NcButton
 					v-if="assetCount > 1"
 					variant="tertiary"
@@ -264,10 +292,11 @@ async function claim({ name, email, mail }) {
 				v-model:draft="draft"
 				v-model:drawing="drawing"
 				:version="version"
-				:comments="store.threads"
+				:comments="store.timed"
 				:clock="clock"
 				:canComment="store.canComment === true && store.me?.type !== 'unnamed'"
 				:commentButton="collapsed"
+				:canDownload="Boolean(version.downloadUrl)"
 				:pending="pinned"
 				:watermark="context.flags.watermark ? watermarkText : null"
 				:composing="composing"
@@ -310,10 +339,19 @@ async function claim({ name, email, mail }) {
 					@left="letGo" />
 			</template>
 		</ReviewLayout>
+		<ShortcutsDialog :view="current === null ? 'landing' : 'review'" />
 	</div>
 </template>
 
 <style scoped>
+
+/* As high as the buttons beside it, never wider than a short name */
+.deliver-public__logo {
+	flex: none;
+	max-width: 160px;
+	max-height: 32px;
+	object-fit: contain;
+}
 
 .deliver-public__crumbs {
 	display: flex;

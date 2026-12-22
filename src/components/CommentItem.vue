@@ -1,4 +1,5 @@
 <script setup>
+import wholeIcon from '@mdi/svg/svg/arrow-expand-horizontal.svg?raw'
 import openIcon from '@mdi/svg/svg/check-circle-outline.svg?raw'
 import resolvedIcon from '@mdi/svg/svg/check-circle.svg?raw'
 import expandedIcon from '@mdi/svg/svg/chevron-down.svg?raw'
@@ -8,9 +9,12 @@ import moreIcon from '@mdi/svg/svg/dots-horizontal.svg?raw'
 import penIcon from '@mdi/svg/svg/draw.svg?raw'
 import reactIcon from '@mdi/svg/svg/emoticon-plus-outline.svg?raw'
 import fileIcon from '@mdi/svg/svg/file-outline.svg?raw'
+import fromIcon from '@mdi/svg/svg/link-variant.svg?raw'
+import internalIcon from '@mdi/svg/svg/lock-outline.svg?raw'
 import { formatFileSize } from '@nextcloud/files'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
+import { routerKey } from 'vue-router'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -20,11 +24,14 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import ContextMenu from './ContextMenu.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import { attachmentUrl } from '../api.js'
+import { copyLink } from '../clipboard.js'
 import { useBusy } from '../composables/busy.js'
+import { commentLink } from '../lib/commentLink.js'
 import { day } from '../lib/day.js'
 import { n, t } from '../lib/l10n.js'
 import { linkify } from '../lib/links.js'
 import { splitMentions } from '../lib/mentions.js'
+import { aboutWholeAsset } from '../lib/merge.js'
 import { formatRange } from '../lib/timecode.js'
 import { useCommentsStore } from '../store/comments.js'
 
@@ -67,17 +74,37 @@ const fresh = computed(() => store.now - props.comment.createdAt < FRESH)
 /** Written before the file was overwritten, so perhaps about another picture (ADR 0018); a Comment of the same second counts, as timestamps count whole seconds */
 const beforeOverwrite = computed(() => store.overwrittenAt !== null && props.comment.createdAt <= store.overwrittenAt)
 const overwriteDay = computed(() => day(store.overwrittenAt ?? 0))
-const canReply = computed(() => !props.isReply && store.canComment === true && store.me?.type !== 'unnamed')
+/** On a Comment of the Source or an Excerpt shown here, what its own Version lets this Member do (ADR 0026) */
+const rights = computed(() => store.rightsOf(props.comment))
+const canReply = computed(() => !props.isReply && rights.value.reply)
 /** A Member needs Comment to edit or delete their own Comments (ADR 0016), also on a Version closed for new ones; a Reviewer edits where their link lets them comment and always deletes */
-const canEdit = computed(() => mine.value && store.canEditOwn)
-const canDelete = computed(() => (mine.value && store.canDeleteOwn) || store.manages)
+const canEdit = computed(() => mine.value && rights.value.editOwn)
+const canDelete = computed(() => (mine.value && rights.value.deleteOwn) || rights.value.deleteAny)
 /** Reactions need a name to put on them, like Comments (story 91) */
-const canReact = computed(() => store.canComment === true && store.me?.type !== 'unnamed')
+const canReact = computed(() => rights.value.reply)
+
+/** Only the Member app has a router; a Comment from the other side never shows on a Review Link (ADR 0026) */
+const router = inject(routerKey, null)
+/**
+ * @param {{versionId: number, assetName: string, number: number}} ref - another Asset's Version
+ * @return {string} its name, as the hints write it
+ */
+const named = (ref) => `${ref.assetName} v${ref.number}`
+const fromUrl = computed(() => props.comment.from ? commentLink(window.location.href, props.comment.from.versionId, props.comment.id) : null)
+
+/** Opens the Comment at its own Version */
+function openFrom() {
+	router.push({ path: `/versions/${props.comment.from.versionId}`, query: { comment: props.comment.id } })
+}
 
 /** On a phone the ⋯ opens a sheet from below (#343) */
 const isMobile = useIsMobile()
 const menuOpen = ref(false)
+/** Anyone who reads a Comment may copy its link, to the Review view for a Member, through the Review Link for a Reviewer (#394) */
+const canCopy = computed(() => !props.isReply)
+const hasMenu = computed(() => canCopy.value || canEdit.value || canDelete.value)
 const menuItems = computed(() => [
+	canCopy.value && { label: t('deliver', 'Copy link'), action: copy },
 	canEdit.value && { label: t('deliver', 'Edit'), action: startEdit },
 	canDelete.value && { label: t('deliver', 'Delete'), action: () => run(() => store.remove(props.comment.id)) },
 ].filter(Boolean))
@@ -122,6 +149,11 @@ function toggle(emoji) {
 const pieces = computed(() => linkify(props.comment.body)
 	.flatMap((piece) => piece.href ? [piece] : splitMentions(piece.text, props.comment.mentions)))
 const anchor = computed(() => formatRange(props.comment, props.clock))
+
+/** Copies the address that opens this Comment, from the page it is read on */
+function copy() {
+	return copyLink(commentLink(window.location.href, store.versionId, props.comment.id), t('deliver', 'Link copied'))
+}
 
 /** Opens the Comment for editing */
 function startEdit() {
@@ -172,6 +204,13 @@ function saveReply() {
 					:relativeTime="fresh ? 'short' : false"
 					:format="{ dateStyle: 'medium' }" />
 				<span v-if="unseen" class="deliver-comment__new">{{ t('deliver', 'Unseen') }}</span>
+				<span
+					v-if="comment.internal && !isReply"
+					class="deliver-comment__internal"
+					:title="t('deliver', 'Only Members see it, never Reviewers on a Review Link')">
+					<NcIconSvgWrapper :svg="internalIcon" :size="14" inline />
+					{{ t('deliver', 'Internal') }}
+				</span>
 				<span class="deliver-comment__spacer" />
 				<span v-if="number !== null" class="deliver-comment__number">#{{ number }}</span>
 				<NcButton
@@ -181,10 +220,9 @@ function saveReply() {
 					:disabled="busy"
 					:aria-label="comment.resolved ? t('deliver', 'Mark as unresolved') : t('deliver', 'Mark as resolved')"
 					:title="comment.resolved ? t('deliver', 'Mark as unresolved') : t('deliver', 'Mark as resolved')"
-					:class="{ 'deliver-comment__resolve--done': comment.resolved }"
-					@click="run(() => store.setResolved(comment.id, !comment.resolved))">
+					@click.stop="run(() => store.setResolved(comment.id, !comment.resolved))">
 					<template #icon>
-						<NcIconSvgWrapper :svg="comment.resolved ? resolvedIcon : openIcon" :size="18" />
+						<NcIconSvgWrapper :class="{ 'deliver-comment__resolve--done': comment.resolved }" :svg="comment.resolved ? resolvedIcon : openIcon" :size="18" />
 					</template>
 				</NcButton>
 				<NcIconSvgWrapper
@@ -193,7 +231,7 @@ function saveReply() {
 					:svg="resolvedIcon"
 					:size="18"
 					:name="t('deliver', 'Resolved')" />
-				<template v-if="(canEdit || canDelete) && isMobile">
+				<template v-if="hasMenu && isMobile">
 					<NcButton
 						variant="tertiary"
 						:aria-label="t('deliver', 'More')"
@@ -211,7 +249,10 @@ function saveReply() {
 						:items="menuItems"
 						@close="menuOpen = false" />
 				</template>
-				<NcActions v-else-if="canEdit || canDelete" :forceMenu="true" variant="tertiary">
+				<NcActions v-else-if="hasMenu" :forceMenu="true" variant="tertiary">
+					<NcActionButton v-if="canCopy" closeAfterClick @click="copy">
+						{{ t('deliver', 'Copy link') }}
+					</NcActionButton>
 					<NcActionButton v-if="canEdit" @click="startEdit">
 						{{ t('deliver', 'Edit') }}
 					</NcActionButton>
@@ -221,6 +262,23 @@ function saveReply() {
 				</NcActions>
 			</div>
 
+			<!-- From the Source or an Excerpt of this Version: where it belongs, which opens it there (ADR 0026) -->
+			<a
+				v-if="comment.from && !isReply"
+				class="deliver-comment__from"
+				:href="fromUrl"
+				@click.prevent="openFrom">
+				<NcIconSvgWrapper :svg="fromIcon" :size="14" inline />
+				{{ t('deliver', 'From {name}', { name: named(comment.from) }) }}
+			</a>
+			<span
+				v-for="other in (isReply ? [] : comment.resolvedIn ?? [])"
+				:key="other.assetId"
+				class="deliver-comment__resolved-in">
+				<NcIconSvgWrapper :svg="resolvedIcon" :size="14" inline />
+				{{ t('deliver', 'Resolved in {name}', { name: named(other) }) }}
+			</span>
+
 			<span
 				v-if="beforeOverwrite && !isReply"
 				class="deliver-comment__overwritten"
@@ -228,8 +286,14 @@ function saveReply() {
 				{{ t('deliver', 'before the overwrite on {date}', { date: overwriteDay }) }}
 			</span>
 
+			<!-- About the whole Asset: no Frame to go to (#398) -->
+			<span v-if="!isReply && aboutWholeAsset(comment)" class="deliver-comment__anchor deliver-comment__anchor--whole">
+				<NcIconSvgWrapper :svg="wholeIcon" :size="14" inline />
+				{{ t('deliver', 'Whole Asset') }}
+			</span>
+
 			<button
-				v-if="!isReply && !clock.still"
+				v-else-if="!isReply && !clock.still"
 				type="button"
 				class="deliver-comment__anchor"
 				:title="t('deliver', 'Go to this Frame')"
@@ -244,7 +308,7 @@ function saveReply() {
 					:name="t('deliver', 'With a drawing')" />
 			</button>
 
-			<!-- A still has no Frame to jump to; its Drawing shows on request -->
+			<!-- A still has no Frame to jump to: this selects the Comment, so its Drawing lies on top of the others -->
 			<button
 				v-if="!isReply && clock.still && comment.annotation?.length"
 				type="button"
@@ -314,7 +378,7 @@ function saveReply() {
 					v-model="reply"
 					class="deliver-comment__input"
 					rows="2"
-					:placeholder="t('deliver', 'Write a Reply')" />
+					:placeholder="comment.internal ? t('deliver', 'Write an internal Reply') : t('deliver', 'Write a Reply')" />
 				<div class="deliver-comment__buttons">
 					<NcButton variant="tertiary" @click="replying = false">
 						{{ t('deliver', 'Cancel') }}
@@ -406,10 +470,6 @@ function saveReply() {
 	box-shadow: inset 3px 0 0 var(--color-primary-element);
 }
 
-.deliver-comment--resolved:not(.deliver-comment--reply) {
-	opacity: 0.6;
-}
-
 /* A Reply hangs under its parent, behind a line */
 .deliver-comment--reply {
 	padding: var(--default-grid-baseline) 0 var(--default-grid-baseline) calc(3 * var(--default-grid-baseline));
@@ -418,7 +478,6 @@ function saveReply() {
 	border-radius: 0;
 	background: none;
 	box-shadow: none;
-	opacity: 1;
 }
 
 .deliver-comment__avatar {
@@ -478,7 +537,43 @@ function saveReply() {
 	font-weight: bold;
 }
 
+/* Only Members see it (story 196) */
+.deliver-comment__internal {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 2px;
+	padding: 0 6px;
+	border-radius: var(--border-radius-pill);
+	background: color-mix(in srgb, var(--color-warning) 22%, transparent);
+	color: var(--color-warning-text);
+	font-size: 11px;
+	font-weight: bold;
+}
+
+/* A resolved Comment stays as it is, its tick green; --color-success is the tint behind success notes, too dark for a mark.
+   On the icon, not on NcButton: the button's tertiary colour weighs the same, so the stylesheets' load order would pick */
 .deliver-comment__resolve--done {
+	color: var(--color-success-text);
+}
+
+.deliver-comment__from,
+.deliver-comment__resolved-in {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	color: var(--color-text-maxcontrast);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.deliver-comment__from:hover {
+	color: var(--color-main-text);
+	text-decoration: underline;
+}
+
+.deliver-comment__resolved-in :deep(.icon-vue) {
 	color: var(--color-success);
 }
 
@@ -500,6 +595,14 @@ function saveReply() {
 
 .deliver-comment__anchor:hover {
 	text-decoration: underline;
+}
+
+.deliver-comment__anchor--whole {
+	cursor: default;
+}
+
+.deliver-comment__anchor--whole:hover {
+	text-decoration: none;
 }
 
 .deliver-comment__mention {

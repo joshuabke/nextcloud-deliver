@@ -185,6 +185,15 @@ class ReviewLinkTest extends TestCase {
 		self::assertSame(404, $visitor->call('GET', "/api/context?versionId={$stack[1]['id']}")['status'], 'the older one stays closed');
 	}
 
+	public function testAStillTellsItsTypeSoTheLinkShowsItAsAPicture(): void {
+		$this->nc->put("{$this->root}/board.png", base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
+		$assets = $this->assets();
+		$visitor = $this->visitor($this->link());
+		$type = static fn (int $id) => $visitor->call('GET', "/api/context?versionId=$id")['data']['versions'][0]['mimeType'];
+		self::assertSame('image/png', $type($assets['board']));
+		self::assertSame('video/mp4', $type($assets['cut']));
+	}
+
 	public function testReviewersAndActivityFollowTheToken(): void {
 		$link = $this->link();
 		$versionId = $this->assets()['cut'];
@@ -300,6 +309,10 @@ class ReviewLinkTest extends TestCase {
 		self::assertStringContainsString('teaser.mp4', $zip['body']);
 		$kinds = array_count_values(array_column($this->nc->ocs('GET', "/links/{$link['id']}/activity")['data'], 'kind'));
 		self::assertSame(2, $kinds['downloaded'] ?? 0, 'each file in it counts as a download');
+
+		// Nextcloud would send Safari and Chrome on a Mac a TAR
+		$mac = $visitor->raw('/download', headers: ['User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15']);
+		self::assertStringStartsWith('PK', $mac['body'], 'a ZIP on a Mac too');
 
 		$cut = array_column($listed, 'assetId', 'name')['cut'];
 		$picked = $visitor->raw("/download?assetIds=$cut");

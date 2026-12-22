@@ -7,6 +7,9 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
 	testDir: './tests/e2e',
 	globalSetup: './tests/e2e/fixtures.js',
+	// The tests of one instance run one at a time: a describe block of review.spec.js sets the instance up for its own
+	// tests (the ffmpeg path, say), and in parallel mode two workers would take two blocks at once
+	workers: 1,
 	timeout: 60000,
 	expect: { timeout: 10000 },
 	reporter: process.env.CI ? [['github'], ['list']] : 'list',

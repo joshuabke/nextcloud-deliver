@@ -63,6 +63,16 @@ class ReviewerTest extends TestCase {
 		return $created['data'];
 	}
 
+	public function testAReviewerCommentsOnTheWholeAsset(): void {
+		$asReviewer = $this->reviewer();
+		$asReviewer->call('POST', '/api/reviewer', ['name' => 'Mara']);
+		self::assertSame(400, $asReviewer->call('POST', "/api/versions/{$this->versionId}/comments", ['body' => 'no anchor said'])['status'], 'only an explicit null means the whole Asset');
+		$whole = $this->comment($asReviewer, ['inFrame' => null, 'body' => 'love it overall']);
+		self::assertNull($whole['inFrame']);
+		$listed = $this->nc->ocs('GET', "/versions/{$this->versionId}/comments")['data']['comments'];
+		self::assertSame([[null, 'Mara']], array_map(static fn (array $comment) => [$comment['inFrame'], $comment['author']['name']], $listed));
+	}
+
 	public function testTheWatermarkIsAFlagOfTheLink(): void {
 		$context = fn () => $this->reviewer()->call('GET', '/api/context?versionId=' . $this->versionId)['data']['flags'];
 		self::assertFalse($context()['watermark'], 'off unless asked for');

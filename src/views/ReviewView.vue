@@ -1,11 +1,17 @@
 <script setup>
+import excerptIcon from '@mdi/svg/svg/arrow-bottom-right.svg?raw'
 import backIcon from '@mdi/svg/svg/arrow-left.svg?raw'
+import sourceIcon from '@mdi/svg/svg/arrow-top-left.svg?raw'
 import dueIcon from '@mdi/svg/svg/calendar-clock.svg?raw'
 import previousIcon from '@mdi/svg/svg/chevron-left.svg?raw'
 import nextIcon from '@mdi/svg/svg/chevron-right.svg?raw'
 import compareIcon from '@mdi/svg/svg/compare.svg?raw'
+import unlinkIcon from '@mdi/svg/svg/link-variant-off.svg?raw'
+import linkIcon from '@mdi/svg/svg/link-variant-plus.svg?raw'
+import printIcon from '@mdi/svg/svg/printer-outline.svg?raw'
 import shareIcon from '@mdi/svg/svg/share-variant-outline.svg?raw'
 import uploadIcon from '@mdi/svg/svg/tray-arrow-up.svg?raw'
+import { showSuccess } from '@nextcloud/dialogs'
 import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
@@ -21,22 +27,27 @@ import CommentPanel from '../components/CommentPanel.vue'
 import DeliverDialog from '../components/DeliverDialog.vue'
 import DueDate from '../components/DueDate.vue'
 import DueDateDialog from '../components/DueDateDialog.vue'
+import ExcerptMenu from '../components/ExcerptMenu.vue'
 import ExportMenu from '../components/ExportMenu.vue'
 import ImageViewer from '../components/ImageViewer.vue'
 import NameText from '../components/NameText.vue'
 import ReviewLayout from '../components/ReviewLayout.vue'
 import ReviewLinks from '../components/ReviewLinks.vue'
+import SourceDialog from '../components/SourceDialog.vue'
 import UploadsButton from '../components/UploadsButton.vue'
 import VersionPicker from '../components/VersionPicker.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
-import { errorMessage, getVersion, listMembers, renameFile, updateAsset } from '../api.js'
+import { errorMessage, getVersion, listMembers, removePoster, removeSource, renameFile, setPoster, setSource, updateAsset } from '../api.js'
+import { useHotkeys } from '../composables/hotkeys.js'
 import { useLiveUpdates } from '../composables/live.js'
 import { useMissingWaveforms } from '../composables/missingWaveform.js'
 import { landscape, listOutOfSight, usePanelOpen } from '../composables/panel.js'
 import { useReview } from '../composables/review.js'
+import { commentOf } from '../lib/commentLink.js'
+import { unplaced } from '../lib/excerpts.js'
 import { folderOrder, uploadFolder } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
-import { acceptFor } from '../lib/media.js'
+import { acceptFor, isStill } from '../lib/media.js'
 import { versionHead } from '../lib/menu.js'
 import { waitingOf } from '../lib/uploadStatus.js'
 import { useCommentsStore } from '../store/comments.js'
@@ -67,6 +78,8 @@ const pickingDue = ref(false)
 const sharing = ref(false)
 /** Who can be mentioned in this Project */
 const members = ref([])
+/** Picking the Source this Version is an Excerpt of (story 209) */
+const pickingSource = ref(false)
 
 const version = computed(() => context.value?.versions.find((each) => each.id === props.id) ?? null)
 /** What of the Version waits for the server's ffmpeg, and until when (#328) */
@@ -89,9 +102,58 @@ const folderUrl = computed(() => uploadFolder(context.value?.versions ?? []))
 const mayShare = computed(() => Boolean(context.value?.access.share && version.value?.url))
 const mayUpload = computed(() => Boolean(context.value?.manages && context.value.filesWrite && folderUrl.value))
 
+/**
+ * @param {{assetName: string, number: number}} ref - another Asset's Version
+ * @return {string} its name, as the menu writes it
+ */
+const named = (ref) => `${ref.assetName} v${ref.number}`
+/** The Version's Source and Excerpts to open, and with Manage to link and unlink (ADR 0026) */
+const excerptItems = computed(() => {
+	const shown = version.value
+	if (!shown || isStill(shown)) {
+		return []
+	}
+	const manages = context.value.manages === true
+	const excerpts = shown.excerpts ?? []
+	return [
+		shown.source && { label: t('deliver', 'Excerpt of {name}', { name: named(shown.source) }), icon: sourceIcon, action: () => router.push(`/versions/${shown.source.versionId}`) },
+		...excerpts.map((excerpt) => ({ label: t('deliver', 'Source of {name}', { name: named(excerpt) }), icon: excerptIcon, action: () => router.push(`/versions/${excerpt.versionId}`) })),
+		// A Source is no Excerpt itself
+		manages && excerpts.length === 0 && { label: shown.source ? t('deliver', 'Change the Source…') : t('deliver', 'Excerpt of another Asset…'), icon: linkIcon, action: () => { pickingSource.value = true } },
+		manages && shown.source && { label: t('deliver', 'Remove the Source'), icon: unlinkIcon, action: () => unlink(props.id) },
+		...(manages ? excerpts : []).map((excerpt) => ({ label: t('deliver', 'Remove the link to {name}', { name: named(excerpt) }), icon: unlinkIcon, action: () => unlink(excerpt.versionId) })),
+	].filter(Boolean)
+})
+/** The linked Versions whose Comments have no place here, as a file carries no start */
+const unplacedLinks = computed(() => unplaced(version.value))
+
+/**
+ * Makes this Version an Excerpt of the Version given; its Comments and the Source's then show on each other
+ *
+ * @param {number} sourceId - the newest Version of the Asset picked
+ */
+async function link(sourceId) {
+	context.value = await setSource(props.id, sourceId)
+	await store.reload()
+}
+
+/**
+ * @param {number} excerptId - this Version, or one of its Excerpts
+ */
+async function unlink(excerptId) {
+	error.value = null
+	try {
+		await removeSource(excerptId)
+		await reload()
+		await store.reload()
+	} catch (e) {
+		error.value = errorMessage(e)
+	}
+}
+
 /** The Comment list out of sight: the player then offers a button to comment */
 const collapsed = listOutOfSight(panelOpen, isMobile)
-const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
+const { player, panel, inline, composing, startComment, closeInline, mode, clock, anchor, pinned, letGo, jump, reply, openComment, posted, drawing, draft, draw, range, markRange, clearRange } = useReview({
 	version,
 	projectMode: computed(() => context.value?.project.timecodeMode ?? 'smpte'),
 	projectFps: computed(() => context.value?.project.fps ?? { num: 25, den: 1 }),
@@ -107,6 +169,12 @@ watch(() => props.id, async (id) => {
 	try {
 		context.value = await getVersion(id)
 		await store.open(id)
+		// A Comment's link opens at it once (#394); the address then names the Version alone
+		const linked = commentOf(window.location.href)
+		if (linked !== null && props.id === id) {
+			await openComment(linked)
+			router.replace({ query: { ...router.currentRoute.value.query, comment: undefined } })
+		}
 		listMembers(id).then((list) => {
 			members.value = list
 		}).catch(() => {})
@@ -119,6 +187,10 @@ watch(() => props.id, async (id) => {
 }, { immediate: true })
 
 onBeforeUnmount(() => store.stop())
+// The Comments of the Source or an Excerpt are cut to this Version's ends (ADR 0026)
+watch(() => version.value?.durationFrames ?? null, (frames) => {
+	store.durationFrames = frames
+}, { immediate: true })
 
 /** Reloads the Version Stack after stacking, renumbering, a drop upload or new derived media */
 async function reload() {
@@ -141,6 +213,40 @@ async function saveDue(dueDate) {
 async function setDue(dueDate) {
 	try {
 		await saveDue(dueDate)
+	} catch (e) {
+		error.value = errorMessage(e)
+	}
+}
+
+/**
+ * The Frame the player took becomes the Version's Poster Frame, on its card and its Review Links at once (#391)
+ *
+ * @param {{frame: number, picture: ?Blob}} taken - the Frame, and its picture where the browser could take one
+ */
+async function takePoster({ frame, picture }) {
+	error.value = null
+	if (!picture) {
+		error.value = t('deliver', 'This browser could not take a picture of the Frame.')
+		return
+	}
+	try {
+		await setPoster(props.id, picture, frame)
+		showSuccess(t('deliver', 'The Frame is the Poster Frame now'))
+		await reload()
+		projects.fetch(context.value.project.id).catch(() => {})
+	} catch (e) {
+		error.value = errorMessage(e)
+	}
+}
+
+/** Nextcloud's preview stands for the Version again (#391) */
+async function resetPoster() {
+	error.value = null
+	try {
+		await removePoster(props.id)
+		showSuccess(t('deliver', 'The Poster Frame is reset'))
+		await reload()
+		projects.fetch(context.value.project.id).catch(() => {})
 	} catch (e) {
 		error.value = errorMessage(e)
 	}
@@ -182,11 +288,14 @@ const menu = computed(() => {
 		items: [
 			upright.value && context.value.versions.length > 1 && { label: t('deliver', 'Compare with another Version'), icon: compareIcon, group: 'review', action: () => router.push(`/compare/${compareWith.value}/${props.id}`) },
 			upright.value && mayShare.value && { label: t('deliver', 'Share'), icon: shareIcon, group: 'review', action: () => { sharing.value = true } },
+			// Sideways the bar keeps its icons; the Asset's menu has it there
+			upright.value && { label: t('deliver', 'Print Review Record'), icon: printIcon, group: 'review', action: () => router.push(`/versions/${props.id}/record`) },
 			{ label: t('deliver', 'Previous Asset'), icon: previousIcon, group: 'step', disabled: assetIndex.value <= 0, action: () => step(-1) },
 			{ label: t('deliver', 'Next Asset'), icon: nextIcon, disabled: assetIndex.value < 0 || assetIndex.value >= assets.value.length - 1, action: () => step(1) },
 			mayUpload.value && { label: t('deliver', 'New Version'), icon: uploadIcon, action: () => fileInput.value.click() },
 			// Upright the sheet's head has the calendar
 			landscape.value && context.value.manages && !context.value.asset.dueDate && { label: t('deliver', 'Set a Due Date'), icon: dueIcon, action: () => { pickingDue.value = true } },
+			...excerptItems.value.map((item, index) => ({ ...item, group: index === 0 ? 'excerpts' : undefined })),
 		].filter(Boolean),
 	}
 })
@@ -200,6 +309,12 @@ function step(by) {
 		router.push(`/versions/${asset.versions[0].id}`)
 	}
 }
+
+// [ and ], or Alt+Page Up and Alt+Page Down, as the arrows beside the Asset's name
+useHotkeys({
+	previousAsset: () => step(-1),
+	nextAsset: () => step(1),
+})
 
 /**
  * Where a file picked here, or in the Uploads dialog, goes: the next Version,
@@ -305,6 +420,7 @@ function upload(event) {
 				</template>
 			</NcButton>
 			<VersionPicker :versions="context.versions" :current="id" @select="$router.push(`/versions/${$event}`)" />
+			<ExcerptMenu v-if="!isMobile && excerptItems.length" :items="excerptItems" />
 			<UploadsButton :canPick="mayUpload" @pick="fileInput.click()" />
 			<template v-if="mayUpload">
 				<input
@@ -339,6 +455,13 @@ function upload(event) {
 			<NcNoteCard v-if="waiting" type="info" class="deliver-layout__notice">
 				{{ waiting }}
 			</NcNoteCard>
+			<NcNoteCard
+				v-for="other in unplacedLinks"
+				:key="other.versionId"
+				type="info"
+				class="deliver-layout__notice">
+				{{ t('deliver', 'The Comments of {name} have no place here: this file or that one carries no start in the session.', { name: named(other) }) }}
+			</NcNoteCard>
 		</template>
 
 		<component
@@ -349,10 +472,12 @@ function upload(event) {
 			v-model:draft="draft"
 			v-model:drawing="drawing"
 			:version="version"
-			:comments="store.threads"
+			:comments="store.timed"
 			:clock="clock"
 			:canComment="store.canComment === true"
 			:commentButton="collapsed"
+			:canDownload="version.canDownload === true"
+			:canSetPoster="context.manages === true"
 			:pending="pinned"
 			:composing="composing"
 			@comment="startComment"
@@ -360,7 +485,9 @@ function upload(event) {
 			@reply="reply"
 			@swipe="step"
 			@seeked="letGo"
-			@closeComposer="closeInline">
+			@closeComposer="closeInline"
+			@poster="takePoster"
+			@resetPoster="resetPoster">
 			<!-- With the list out of sight, a Comment on audio is written at the Waveform (N12): the same field as under the list -->
 			<template #composer>
 				<CommentComposer
@@ -394,6 +521,16 @@ function upload(event) {
 				@posted="posted"
 				@left="letGo">
 				<template #tools>
+					<NcButton
+						v-if="!isMobile"
+						variant="tertiary"
+						:to="`/versions/${id}/record`"
+						:aria-label="t('deliver', 'Print Review Record')"
+						:title="t('deliver', 'Print Review Record')">
+						<template #icon>
+							<NcIconSvgWrapper :svg="printIcon" />
+						</template>
+					</NcButton>
 					<ExportMenu
 						v-if="context.manages && !isMobile"
 						:versionId="id"
@@ -404,6 +541,12 @@ function upload(event) {
 			</CommentPanel>
 		</template>
 	</ReviewLayout>
+	<SourceDialog
+		v-if="pickingSource && context"
+		:projectId="context.project.id"
+		:assetId="context.asset.id"
+		:link="link"
+		@close="pickingSource = false" />
 	<DueDateDialog
 		v-if="pickingDue && context"
 		:modelValue="context.asset.dueDate"
@@ -415,7 +558,11 @@ function upload(event) {
 		:name="t('deliver', 'Review Links on {name}', { name: context.asset.name })"
 		size="normal"
 		@closing="sharing = false">
-		<ReviewLinks :projectId="context.project.id" :assetId="context.asset.id" />
+		<ReviewLinks
+			:projectId="context.project.id"
+			:assetId="context.asset.id"
+			:assets="projects.details[context.project.id]?.assets ?? null"
+			@changed="projects.fetchLinks(context.project.id)" />
 	</DeliverDialog>
 </template>
 

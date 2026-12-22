@@ -22,16 +22,21 @@ class ExportTest extends TestCase {
 	];
 
 	/** @return list<array<string, mixed>> */
-	private static function markers(bool $unresolvedOnly = false): array {
-		$comment = static fn (int $id, int $in, ?int $out, string $body, ?int $parent = null, bool $resolved = false) => [
+	private static function markers(bool $unresolvedOnly = false, bool $excludeInternal = false, bool $withInternal = false): array {
+		$comment = static fn (int $id, int $in, ?int $out, string $body, ?int $parent = null, bool $resolved = false, bool $internal = false) => [
 			'id' => $id, 'parentId' => $parent, 'inFrame' => $in, 'outFrame' => $out,
-			'author' => ['name' => $parent === null ? 'Mara' : 'Jo'], 'body' => $body, 'resolved' => $resolved,
+			'author' => ['name' => $parent === null ? 'Mara' : 'Jo'], 'body' => $body, 'resolved' => $resolved, 'internal' => $internal,
 		];
+		$internal = $withInternal ? [
+			$comment(4, 30, null, 'client will hate this', null, false, true),
+			$comment(5, 30, null, 'keep it anyway', 4, false, true),
+		] : [];
 		return ExportService::markers([
 			$comment(1, 50, 74, "longer\nplease"),
 			$comment(2, 50, 74, 'agreed', 1),
 			$comment(3, 10, null, 'logo | too small', null, true),
-		], $unresolvedOnly);
+			...$internal,
+		], $unresolvedOnly, $excludeInternal);
 	}
 
 	public function testMarkersFollowTheFramesAndCarryTheirReplies(): void {
@@ -39,6 +44,30 @@ class ExportTest extends TestCase {
 		self::assertSame([10, 50], array_column($markers, 'in'));
 		self::assertSame('Mara: longer please / Jo: agreed', ExportService::note($markers[1]));
 		self::assertSame([50], array_column(self::markers(true), 'in'), 'unresolved only');
+	}
+
+	public function testInternalCommentsStayUnlessLeftOut(): void {
+		$markers = self::markers(withInternal: true);
+		self::assertSame([10, 30, 50], array_column($markers, 'in'), 'included by default');
+		self::assertSame('Mara: client will hate this / Jo: keep it anyway', ExportService::note($markers[1]));
+		$without = self::markers(excludeInternal: true, withInternal: true);
+		self::assertSame([10, 50], array_column($without, 'in'), 'left out with their Replies');
+		self::assertSame('Mara: longer please / Jo: agreed', ExportService::note($without[1]));
+		self::assertSame([50], array_column(self::markers(true, true, true), 'in'), 'with unresolved only');
+	}
+
+	public function testCommentsOfTheOtherSideAreClippedAndSayWhereTheyAreFrom(): void {
+		$from = ['versionId' => 7, 'assetId' => 3, 'assetName' => 'Concert', 'number' => 2];
+		$comments = ExportService::clipped([
+			['id' => 1, 'parentId' => null, 'inFrame' => -40, 'outFrame' => 30, 'author' => ['name' => 'Mara'], 'body' => 'breath', 'resolved' => false, 'internal' => false, 'from' => $from],
+			['id' => 2, 'parentId' => null, 'inFrame' => 240, 'outFrame' => 400, 'author' => ['name' => 'Mara'], 'body' => 'tail', 'resolved' => false, 'internal' => false, 'from' => $from],
+			['id' => 3, 'parentId' => null, 'inFrame' => -5, 'outFrame' => null, 'author' => ['name' => 'Jo'], 'body' => 'own', 'resolved' => false, 'internal' => false, 'from' => null],
+		], 250);
+		self::assertSame([[0, 30], [240, 249], [-5, null]], array_map(static fn (array $comment) => [$comment['inFrame'], $comment['outFrame']], $comments), 'only the other side\'s, to the Version\'s ends');
+		$markers = ExportService::markers($comments, false, false);
+		self::assertSame('From Concert v2 – Mara: breath', ExportService::note($markers[1]));
+		self::assertSame('Jo: own', ExportService::note($markers[0]));
+		self::assertStringContainsString('From Concert v2 – tail', ExportService::csv(self::CLIP, $markers));
 	}
 
 	public function testEdlCarriesResolveMarkers(): void {

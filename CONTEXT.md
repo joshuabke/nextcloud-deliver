@@ -34,12 +34,16 @@ _Avoid_: Watch mode, auto scan, sync
 A video, audio or picture file that has been enabled for review, by a Member or by Auto Intake, in a Project or in No Project. A single Asset may have several Versions. A Take is not an Asset.
 _Avoid_: Video, clip, item, media
 
+**Deleted Asset**:
+An Asset a Member deleted with its files, kept under Deleted Assets of its Project as long as Deleted Projects are, from where whoever manages the Project restores it with its review and its files from the trash of Files, or deletes it for good. Meanwhile it still holds its files, but nothing shows it or tells of it.
+_Avoid_: Trashed Asset, Recently Deleted
+
 **Still**:
 An Asset that is a picture (PNG, JPEG, WebP, GIF, AVIF). It has one Frame, so every Comment anchors to Frame 0 and Drawings do the pointing; no timecode, no derived media.
 _Avoid_: Image asset, photo
 
 **Version**:
-One concrete file that represents one iteration of an Asset, carrying a Version Number chosen by a Member. Comments belong to a Version, never to the Asset as a whole.
+One concrete file that represents one iteration of an Asset, carrying a Version Number chosen by a Member. Comments belong to a Version, never to the Asset as a whole; even one about the whole Asset is written on, and stays with, one Version.
 _Avoid_: Revision, cut, upload
 
 **Version Number**:
@@ -50,10 +54,18 @@ _Avoid_: Revision number, iteration
 The ordered set of Versions belonging to one Asset, newest on top. It holds one kind of media, video, audio or stills, whatever the container of each Version.
 _Avoid_: History
 
+**Excerpt**:
+A Version cut from a longer Version of another Asset, its Source, on the same session timeline, such as one piece of a concert. The delivering tool links it as it delivers, to the Source's newest Version then; a Member with Manage on both may too. Where the two overlap, Members see the Source's Comments on the Excerpt at their place, the same Comments rather than copies, and the Excerpt's on the Source; Reviewers see an Asset's own alone. The place follows from the start in each file, never stored (ADR 0026).
+_Avoid_: Master (that is REAPER's master track), clip, cut-down, child
+
+**Source**:
+The Version an Excerpt was cut from. It may have many Excerpts, but is no Excerpt itself.
+_Avoid_: Master, parent, original (that is a Version's file as delivered)
+
 ### Review
 
 **Comment**:
-A note anchored to a Frame or a Range on one Version. Has an author, may have Replies, and can be Resolved.
+A note anchored to a Frame or a Range on one Version, or about the whole Asset without either: such a Comment stores no Frame, stands at the top of the list, has no circle on the timeline and goes into no marker export. Has an author, may have Replies, and can be Resolved. One anchored on the timeline also shows, to Members, on the Excerpts or the Source of its Version where they overlap, and stays one Comment.
 _Avoid_: Note, annotation, marker (marker is an export term)
 
 **Frame**:
@@ -68,12 +80,16 @@ _Avoid_: Region, selection, span
 A Comment nested under another Comment. Replies share the parent's anchor and cannot be nested further.
 _Avoid_: Thread, child comment
 
+**Internal Comment**:
+A Comment only Members see: a Member switches it on when writing; its Replies are internal too. Reviewers on a Review Link never see, count, reach or hear of it.
+_Avoid_: Private comment, hidden comment, note
+
 **Resolved**:
-A state on a top-level Comment meaning the editor considers it handled. Replies are not resolved individually.
+A state on a top-level Comment meaning the editor considers it handled. Replies are not resolved individually. Set on each Asset that shows the Comment apart, at a Version it remembers: shown on an Excerpt or Source of another Asset, the Comment is open there until resolved there too, and says `Resolved in <Asset> v<n>` to Members who may open that Version (ADR 0026).
 _Avoid_: Done, closed, completed
 
 **Drawing**:
-Pen strokes, arrows and boxes on the Frame a Comment anchors to, in coordinates across the picture; shown whenever the player stands still on that Comment.
+Pen strokes, arrows and boxes on the Frame a Comment anchors to, in coordinates across the picture; shown whenever the player stands still on that Comment, together with the other Drawings on that Frame the Comment list shows.
 _Avoid_: Annotation (in the UI), sketch, markup
 
 **Mention**:
@@ -83,6 +99,10 @@ _Avoid_: Tag, ping
 **Watermark**:
 The Reviewer's name and the date, repeated across the picture on a Review Link that asks for it. An overlay in the player, not burned into the media.
 _Avoid_: Stamp, overlay (alone)
+
+**Guide**:
+The frame of another aspect ratio (2.39:1, 1.85:1, 16:9, 4:5, 1:1, 9:16) drawn over the picture in the player and in Compare, the picture outside it dimmed; with the title and action safe margins inside it where someone turns them on. In the middle until someone slides it along the side where the picture has room for it. Chosen and placed in each browser for every Version alike, never stored on the server.
+_Avoid_: Mask (alone), crop, overlay (alone)
 
 **Captions**:
 The timed text of a Version in one language, from an SRT or WebVTT file a Member with Manage adds; one file per language. Shown in the player for whoever turns them on, Reviewers included, never in Compare. They live in Deliver's app data, outlive regenerating and rewriting the Version's file, and go with the Version.
@@ -142,9 +162,17 @@ _Avoid_: Guest, anonymous user, client, external user
 The only review link (ADR 0010, 0011): Deliver makes it for a Project and it shows the whole Project, growing as Assets join, or the Assets the Member picks, with its own password, expiry, pause switch and rights. Every Member with Share sees and manages all its links, each saying who made it (ADR 0016, 0017). Made on No Project, it is that Member's alone and shows only Assets of No Project that they pick, at least one; an Asset leaves it once it joins a Project. It shows only files the Member who made it may share, and goes with its Project.
 _Avoid_: Project Link (it need not show the whole Project), Project share, collection link, Share Link (a Nextcloud link made in Files shows files and is never a review surface)
 
+**Branding**:
+How a Project's Review Links look to Reviewers, set by a Member with Manage in the Project's settings beside the page itself: light or dark, an accent colour, a background of one to three colours with its strength and grain, and a logo. It applies to every Review Link of the Project, a Member's preview included, never to Deliver for Members. The logo lives in Deliver's app data, not in Files, and goes with the Project.
+_Avoid_: Theme (that is Nextcloud's), skin, white label
+
 **Personal Link**:
 A Review Link URL carrying the key of one Reviewer on that link, so that whoever opens it is that Reviewer there, forever, on any device. Each link a Reviewer is on has a Personal Link of its own (ADR 0014). Issued by a Member as an invitation, or mailed or shown to a Reviewer after they name themselves; copied from the Reviewer's menu whenever this browser knows them.
 _Avoid_: Invite link, magic link, session (a browser remembering a Reviewer is their session, which they end from their menu; the Personal Link outlives it)
+
+**Digest**:
+One mail to a Reviewer with everything they asked to hear of since the last one, by Project and Asset, hourly or daily as they chose in their menu; at once, one mail each, is the default. Members have none of Deliver's: Nextcloud bundles its own notification mails.
+_Avoid_: Newsletter, summary, batch mail
 
 **Unseen**:
 A Comment or Reply the current person has not yet had on screen since it was written. Tracked per person per Version.
@@ -182,6 +210,10 @@ _Avoid_: Sprite, scrubber, filmstrip
 A tiny rendition of a video Version only for hover previews on the timeline and the Asset card, and the Asset card's still where Nextcloud renders none.
 _Avoid_: preview video, hover video, thumbnail video
 
+**Poster Frame**:
+The picture of one Frame of a video Version, picked in the player by a Member with Manage and taken by their browser, that stands for the Version on its card, in lists, on its Project's tile and on Review Links in place of Nextcloud's preview. Kept in app data apart from the derived media, so making those again keeps it; it goes when its file is written again, as it shows what was there.
+_Avoid_: Thumbnail (that is the Thumbnail Strip's), cover, still (that is a picture Asset)
+
 **Waveform**:
 Precomputed audio peaks of a Version at a fixed rate (50 a second, ADR 0021), drawn in the timeline; the primary visual for audio-only Assets.
 _Avoid_: Peaks, audio graph
@@ -191,7 +223,7 @@ The integrated loudness (LUFS, ITU-R BS.1770 / EBU R 128) and the true peak (dBT
 _Avoid_: Volume, level, LUFS value
 
 **Processing**:
-The time in which a Version's derived media is being made. The original plays meanwhile; a failed part can be made again.
+The time in which a Version's derived media is being made. The original plays meanwhile; a failed part can be made again. Members and Reviewers hear of a new Version once its Processing is done (story 201).
 _Avoid_: Transcoding, rendering, conversion
 
 **Missing**:
@@ -203,6 +235,10 @@ _Avoid_: Orphaned, broken, deleted
 **Export**:
 A file generated from a Version's Comments for import into an editing application, such as an EDL.
 _Avoid_: Download, report
+
+**Review Record**:
+The Comments, Replies and Approvals of one Version as a page to print or save as PDF, each Comment with a picture of its Frame and its Drawing; for Members only. Made in the browser whenever it is opened, never stored.
+_Avoid_: Report, Export (that goes into an editing application)
 
 **Delivery**:
 One run of an editing application's Deliver action that puts new Versions or Takes into a Project. Several works can go out in one Delivery.
@@ -216,24 +252,32 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | --- | --- |
 | Project, Folder Project, No Project | Projekt, Ordnerprojekt, Ohne Projekt |
 | Archived Project, unarchive | Archiviertes Projekt, aus dem Archiv holen |
+| Deleted Project, Deleted Asset | Gelöschtes Projekt, Gelöschtes Asset |
 | Auto Intake | Automatische Aufnahme |
 | Asset | Asset |
 | Version, Version Number, Version Stack | Version, Versionsnummer, Versionsstapel |
+| Excerpt, Source | Auszug, Quelle (`Aus <Asset> v<n>` on a Comment from the other side, `Erledigt in <Asset> v<n>`) |
 | Comment, Reply | Kommentar, Antwort |
+| About the whole Asset | Zum ganzen Asset |
+| Internal Comment | Interner Kommentar (the switch: „Intern“) |
 | Frame, Range | Frame, Bereich |
 | Resolved (and its opposite) | Erledigt (Offen) |
 | Member, Reviewer | Mitglied, Reviewer |
 | Delivered by | Geliefert von (the filter: „Von mir geliefert“) |
 | Review Link, Personal Link | Review-Link, Persönlicher Link |
+| Branding (light or dark, accent colour, background, strength, grain, logo) | Branding (Darstellung hell oder dunkel, Akzentfarbe, Hintergrund, Stärke, Körnung, Logo) |
 | Unseen | Ungesehen |
+| Digest | Sammelmail |
 | Proxy, Thumbnail Strip, Waveform | Proxy, Vorschauleiste, Wellenform |
 | Proxy bitrate threshold | Proxy-Bitratengrenze |
 | Scrub Proxy | Scrub-Proxy |
+| Poster Frame | Vorschaubild |
 | Loudness | Lautheit |
 | Processing | Verarbeitung (on cards „Wird verarbeitet“) |
 | Missing | Fehlt |
 | Locked | Gesperrt |
 | Export | Export |
+| Review Record | Review-Protokoll |
 | Delivery | Delivery |
 | Take, Take Folder, Session Time | Take, Take-Ordner, Session-Zeit (never „Aufnahme“, which is Auto Intake) |
 | Drawing | Zeichnung |
@@ -242,6 +286,7 @@ The German translation (`l10n/de` with "du", `l10n/de_DE` with "Sie") uses these
 | Attachment | Anhang |
 | Due Date | Fälligkeitsdatum |
 | Watermark | Wasserzeichen |
+| Guide, safe margins | Formatrahmen, Safe Areas |
 | Captions | Untertitel |
 | Still | Standbild |
 | Approval (approved, changes requested) | Abnahme (abgenommen, Änderungen gewünscht) |

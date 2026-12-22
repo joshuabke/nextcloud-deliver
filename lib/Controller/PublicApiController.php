@@ -10,11 +10,16 @@ use OCA\Deliver\Db\LinkActivityMapper;
 use OCA\Deliver\Db\Reviewer;
 use OCA\Deliver\Db\Version;
 use OCA\Deliver\Http\RangeFileResponse;
+use OCA\Deliver\Http\ZipRequest;
 use OCA\Deliver\Service\AccessDeniedException;
 use OCA\Deliver\Service\ApprovalService;
+use OCA\Deliver\Service\Branding;
 use OCA\Deliver\Service\Captions;
 use OCA\Deliver\Service\CommentService;
 use OCA\Deliver\Service\DerivedMedia;
+use OCA\Deliver\Service\FrameStill;
+use OCA\Deliver\Service\InvalidRequestException;
+use OCA\Deliver\Service\Posters;
 use OCA\Deliver\Service\ProjectService;
 use OCA\Deliver\Service\ReviewerMail;
 use OCA\Deliver\Service\ReviewerService;
@@ -39,6 +44,7 @@ use OCP\ISession;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
 use OCP\Security\RateLimiting\ILimiter;
+use Psr\Log\LoggerInterface;
 
 /**
  * The API behind a Review Link. Token, password and expiry are checked by
@@ -68,6 +74,10 @@ class PublicApiController extends PublicShareController {
 		private ILimiter $limiter,
 		private CommentMapper $commentRows,
 		private ApprovalMapper $approvalRows,
+		private Branding $branding,
+		private FrameStill $stills,
+		private Posters $posters,
+		private LoggerInterface $logger,
 	) {
 		parent::__construct($appName, $request, $session);
 	}
@@ -132,7 +142,8 @@ class PublicApiController extends PublicShareController {
 			$result = [];
 			$stacks = $link->assets();
 			$newestIds = array_map(fn (array $stack) => $stack['versions'][0]->getId(), $stacks);
-			$commentCounts = $this->commentRows->countByVersions($newestIds);
+			// A Reviewer counts no Internal Comments (story 196)
+			$commentCounts = $this->commentRows->countByVersions($newestIds, false);
 			$approvalCounts = $this->approvalRows->countByVersions($newestIds);
 			foreach ($stacks as ['asset' => $asset, 'versions' => $versions]) {
 				$newest = $versions[0];
@@ -158,6 +169,8 @@ class PublicApiController extends PublicShareController {
 					'approvals' => $approvalCounts[$newest->getId()],
 					// Scrubbed through on hover, and a frame of it where Nextcloud renders no still (no ffmpeg), also on links without downloads (#169)
 					'scrubUrl' => $newest->getScrubState() === DerivedMedia::STATE_READY ? $this->mediaUrl($newest, 'scrub') : null,
+					// The Poster Frame a Member picked, in place of Nextcloud's preview (#391)
+					'posterUrl' => Posters::url($newest, $this->mediaUrl($newest, '__kind__')),
 					'downloadUrl' => $download ? $original . '?download=1' : null,
 				];
 			}
@@ -187,7 +200,7 @@ class PublicApiController extends PublicShareController {
 			if ($zipped === []) {
 				return new Response(Http::STATUS_NOT_FOUND);
 			}
-			$zip = new ZipResponse($this->request, $link->title() !== '' ? $link->title() : 'download');
+			$zip = new ZipResponse(new ZipRequest($this->request), $link->title() !== '' ? $link->title() : 'download');
 			$names = [];
 			foreach ($zipped as $version) {
 				// downloadable() found it
@@ -224,7 +237,11 @@ class PublicApiController extends PublicShareController {
 			$version = $this->links->version($link, $versionId);
 			if ($kind !== 'original') {
 				// Not generated (yet) is a 404 as well; the player falls back to the original
-				$file = str_starts_with($kind, 'captions-') ? $this->captions->file($version->getId(), substr($kind, 9)) : $this->media->file($version, $kind);
+				$file = match (true) {
+					str_starts_with($kind, 'captions-') => $this->captions->file($version->getId(), substr($kind, 9)),
+					$kind === 'poster' => $this->posters->file($version),
+					default => $this->media->file($version, $kind),
+				};
 				return RangeFileResponse::ofSimpleFile($file, $this->request->getHeader('Range'));
 			}
 			$file = $link->originalFile($version);
@@ -248,20 +265,56 @@ class PublicApiController extends PublicShareController {
 	}
 
 	/**
-	 * The still of a file behind the link, as Nextcloud renders it, for the
-	 * grid; a Review Link has no share of Nextcloud's to ask for it.
+	 * A Frame of the original as a PNG, where the link and the Member's own
+	 * access allow downloads (story 192). Rate limited, as each one runs ffmpeg.
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
-	public function preview(int $fileId, int $x = 64, int $y = 64): Response {
+	#[AnonRateLimit(limit: 30, period: 300)]
+	#[UserRateLimit(limit: 60, period: 300)]
+	public function frame(int $versionId, int $frame): Response {
+		try {
+			$link = $this->link();
+			$version = $this->links->version($link, $versionId);
+		} catch (NotFoundException) {
+			return new Response(Http::STATUS_NOT_FOUND);
+		}
+		$file = $link->downloadable($version) ? $link->originalFile($version) : null;
+		$uid = $this->userSession->getUser()?->getUID();
+		// One at a time for each Member, else for each address on the link
+		$who = $uid !== null ? 'user/' . $uid : 'link/' . $link->token() . '/' . $this->request->getRemoteAddress();
+		return FrameResponse::of($this->stills, $this->logger, $version, $file, $frame, $who);
+	}
+
+	/**
+	 * The still of a file behind the link, as Nextcloud renders it, for the
+	 * grid; a Review Link has no share of Nextcloud's to ask for it. As
+	 * Nextcloud's own preview, `a` keeps the whole picture, else it is cut square.
+	 */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function preview(int $fileId, int $x = 64, int $y = 64, bool $a = false): Response {
 		try {
 			$link = $this->link();
 			$file = $link->originalFile($this->links->versionForFile($link, $fileId));
 			if ($file === null) {
 				return new Response(Http::STATUS_NOT_FOUND);
 			}
-			return new FileDisplayResponse($this->previews->getPreview($file, min($x, 1024), min($y, 1024), true));
+			$still = $this->previews->getPreview($file, min($x, 1024), min($y, 1024), !$a);
+			return new FileDisplayResponse($still, Http::STATUS_OK, ['Content-Type' => $still->getMimeType()]);
 		} catch (NotFoundException|\InvalidArgumentException) {
+			return new Response(Http::STATUS_NOT_FOUND);
+		}
+	}
+
+	/** The logo of the link's Project (story 199): through its own token only, so no other Project's */
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function logo(): Response {
+		try {
+			$project = $this->link()->project() ?? throw new NotFoundException('No Project');
+			return LogoResponse::of($this->branding->logo($project));
+		} catch (NotFoundException) {
 			return new Response(Http::STATUS_NOT_FOUND);
 		}
 	}
@@ -310,13 +363,14 @@ class PublicApiController extends PublicShareController {
 	}
 
 	/**
-	 * A Reviewer changes their name, address or what they want mailed; null
-	 * keeps the name. A new address gets the Personal Link, as on naming oneself.
+	 * A Reviewer changes their name, address or what they want mailed and how
+	 * often (now, hour or day, story 200); null keeps the name. A new address
+	 * gets the Personal Link, as on naming oneself.
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
-	public function settings(?string $name = null, ?string $email = null, ?bool $mailReplies = null, ?bool $mailComments = null, ?bool $mailVersions = null, ?string $language = null): Response {
-		return $this->guard(function () use ($name, $email, $mailReplies, $mailComments, $mailVersions, $language) {
+	public function settings(?string $name = null, ?string $email = null, ?bool $mailReplies = null, ?bool $mailComments = null, ?bool $mailVersions = null, ?string $language = null, ?string $mailEvery = null): Response {
+		return $this->guard(function () use ($name, $email, $mailReplies, $mailComments, $mailVersions, $language, $mailEvery) {
 			$reviewer = $this->reviewer() ?? throw new AccessDeniedException('Give a name first');
 			$renamed = $name !== null && trim($name) !== $reviewer->getName();
 			$readdressed = $email !== null && mb_strtolower(trim($email)) !== mb_strtolower((string)$reviewer->getEmail());
@@ -336,7 +390,7 @@ class PublicApiController extends PublicShareController {
 				$this->limiter->registerAnonRequest('deliver-reviewer-address', 10, 3600, $this->request->getRemoteAddress());
 			}
 			$this->links->assertAddressFree($reviewer, $email);
-			$wishes = ['replies' => $mailReplies, 'comments' => $mailComments, 'versions' => $mailVersions];
+			$wishes = ['replies' => $mailReplies, 'comments' => $mailComments, 'versions' => $mailVersions, 'every' => $mailEvery];
 			$reviewer = $this->reviewers->updateSettings($reviewer, $email, $wishes, $name, $language);
 			$key = $this->reviewers->keyOn($reviewer, $this->getToken()) ?? throw new AccessDeniedException('Give a name first');
 			$mailed = $changed && $this->mail->welcome($reviewer, $this->link()->personalLink($key), $language);
@@ -376,10 +430,16 @@ class PublicApiController extends PublicShareController {
 
 	#[PublicPage]
 	#[NoCSRFRequired]
-	public function create(int $versionId, int $inFrame, ?int $outFrame = null, string $body = '', ?int $parentId = null, mixed $annotation = null): Response {
+	public function create(int $versionId, ?int $inFrame, ?int $outFrame = null, string $body = '', ?int $parentId = null, mixed $annotation = null): Response {
 		return $this->onVersion(
 			$versionId,
-			fn ($viewer, $version) => $this->comments->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation),
+			function ($viewer, $version) use ($inFrame, $outFrame, $body, $parentId, $annotation) {
+				// Null is a Comment about the whole Asset (#398), so it has to be said, not left out
+				if (!array_key_exists('inFrame', $this->request->getParams())) {
+					throw new InvalidRequestException('A Comment needs inFrame: its Frame, or null for the whole Asset');
+				}
+				return $this->comments->create($viewer, $version, $inFrame, $outFrame, $body, $parentId, $annotation);
+			},
 			Http::STATUS_CREATED,
 		);
 	}
@@ -419,8 +479,10 @@ class PublicApiController extends PublicShareController {
 	#[NoCSRFRequired]
 	public function attachment(int $id): Response {
 		try {
-			$version = $this->links->version($this->link(), $this->comments->versionIdOfAttachment($id));
-			[$file, $attachment] = $this->comments->attachment($version, $id);
+			$link = $this->link();
+			$version = $this->links->version($link, $this->comments->versionIdOfAttachment($id));
+			// Not one of an Internal Comment (story 196)
+			[$file, $attachment] = $this->comments->attachment($this->viewer($link, $version), $version, $id);
 			return AttachmentResponse::of($file, $attachment);
 		} catch (NotFoundException) {
 			return new Response(Http::STATUS_NOT_FOUND);
@@ -444,7 +506,13 @@ class PublicApiController extends PublicShareController {
 		$url = $this->mayPlayOriginal($version, $download) ? $original : null;
 		return $this->projects->describeVersion($version, $this->projects->settingsOf($version), $url, $media)
 			// Asked for as a download, so the link's activity notes it (story 124)
-			+ ['downloadUrl' => $download ? $original . '?download=1' : null];
+			+ ['downloadUrl' => $download ? $original . '?download=1' : null]
+			// A still shows as a picture, not in the player (story 95)
+			+ ['mimeType' => $link->originalFile($version)?->getMimetype()]
+			// Where the server cuts a Frame out of the original itself, `__frame__` standing for it (story 192)
+			+ ['frameUrl' => $download && $this->stills->offered($version, $link->originalFile($version))
+				? $this->urls->linkToRoute('deliver.PublicApi.frame', ['token' => $this->getToken(), 'versionId' => $version->getId(), 'frame' => '__frame__'])
+				: null];
 	}
 
 	private function mediaUrl(Version $version, string $kind): string {

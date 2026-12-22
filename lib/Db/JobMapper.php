@@ -15,15 +15,17 @@ class JobMapper extends Mapper {
 
 	/**
 	 * @param ?string $kind only jobs of this kind
-	 * @return Job[] probes first, then the Waveforms of audio, which take seconds and make a fresh upload of audio reviewable, then the rest, the oldest first, then Scrub Proxies, the newest Version's first; a Deleted Project's waits until it is restored (ADR 0015)
+	 * @return Job[] probes first, then the Waveforms of audio, which take seconds and make a fresh upload of audio reviewable, then the rest, the oldest first, then Scrub Proxies, the newest Version's first; a Deleted Project's or Deleted Asset's waits until it is restored (ADR 0015, 0025)
 	 */
 	public function findQueued(int $limit, ?string $kind = null): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('j.*')->from($this->getTableName(), 'j')
 			->leftJoin('j', 'deliver_versions', 'v', $qb->expr()->eq('v.id', 'j.version_id'))
 			->leftJoin('v', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'v.project_id'))
+			->leftJoin('v', 'deliver_assets', 'a', $qb->expr()->eq('a.id', 'v.asset_id'))
 			->where($qb->expr()->eq('j.state', $qb->createNamedParameter(Job::STATE_QUEUED)))
 			->andWhere($qb->expr()->isNull('p.deleted_at'))
+			->andWhere($qb->expr()->isNull('a.deleted_at'))
 			// The Waveform of audio before the rest; a video's reads the whole master, so it keeps its place
 			->orderBy($qb->createFunction('CASE WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_PROBE) . ' THEN 0 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_WAVEFORM) . ' AND v.has_video = ' . $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL) . ' THEN 1 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_SCRUB) . ' THEN 3 WHEN j.kind = ' . $qb->expr()->literal(Job::KIND_LOUDNESS) . ' THEN 4 ELSE 2 END'))
 			// A fresh upload's before the batch of older Versions (DerivedMedia::queueMissingScrubs)

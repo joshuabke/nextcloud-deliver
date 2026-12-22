@@ -62,12 +62,13 @@ class PublicClient {
 	 *
 	 * @return array{status: int, body: string, type: string}
 	 */
-	public function raw(string $path, ?string $name = null, ?string $content = null): array {
+	public function raw(string $path, ?string $name = null, ?string $content = null, array $headers = []): array {
 		$ch = curl_init($this->baseUrl . '/apps/deliver/s/' . $this->token . $path);
 		curl_setopt_array($ch, [
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_COOKIEJAR => $this->jar,
 			CURLOPT_COOKIEFILE => $this->jar,
+			CURLOPT_HTTPHEADER => $headers,
 		]);
 		if ($name !== null) {
 			curl_setopt($ch, CURLOPT_POSTFIELDS, ['file' => new \CURLStringFile((string)$content, $name)]);

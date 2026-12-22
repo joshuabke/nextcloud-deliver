@@ -50,9 +50,9 @@ class ReviewerService {
 	}
 
 	/**
-	 * A Reviewer changes their name, address or what they want mailed.
+	 * A Reviewer changes their name, address or what they want mailed, and how often.
 	 *
-	 * @param array{replies?: ?bool, comments?: ?bool, versions?: ?bool} $mail
+	 * @param array{replies?: ?bool, comments?: ?bool, versions?: ?bool, every?: ?string} $mail
 	 * @param ?string $name null keeps it
 	 * @throws InvalidRequestException the name is empty or the email is not one
 	 */
@@ -155,8 +155,17 @@ class ReviewerService {
 		return $email;
 	}
 
-	/** @param array{replies?: ?bool, comments?: ?bool, versions?: ?bool} $mail */
+	/**
+	 * @param array{replies?: ?bool, comments?: ?bool, versions?: ?bool, every?: ?string} $mail
+	 * @throws InvalidRequestException how often is none of at once, hourly or daily
+	 */
 	private static function wish(Reviewer $reviewer, array $mail): void {
+		if (isset($mail['every'])) {
+			if (!in_array($mail['every'], Digest::CHOICES, true)) {
+				throw new InvalidRequestException('Mails go at once, hourly or daily');
+			}
+			$reviewer->setMailEvery($mail['every'] === Digest::AT_ONCE ? null : $mail['every']);
+		}
 		if (isset($mail['replies'])) {
 			$reviewer->setMailReplies($mail['replies']);
 		}

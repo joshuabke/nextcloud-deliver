@@ -19,6 +19,7 @@ export function versionHead(newest) {
 		icon: audio ? audioIcon : assetIcon,
 		fileId: !audio && newest.state === 'ready' ? newest.fileId : null,
 		scrubUrl: newest.scrubUrl ?? newest.derived?.scrub?.url ?? null,
+		posterUrl: newest.posterUrl ?? newest.poster?.url ?? null,
 		comments: newest.comments,
 		runtime: isStill(newest) ? null : runtime(newest.durationFrames, newest.fps),
 		line: [t('deliver', 'V{number}', { number: newest.number }), newest.deliveredBy?.name].filter(Boolean).join(' · '),

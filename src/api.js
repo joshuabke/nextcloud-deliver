@@ -38,6 +38,7 @@ export function chunkSizeFor(size) {
 }
 
 export const listProjects = () => axios.get(url('/projects')).then(data)
+export const searchAll = (q) => axios.get(url('/search'), { params: { q } }).then(data)
 export const getProject = (id) => axios.get(url(`/projects/${id}`)).then(data)
 export const getProjectForFolder = (folderId) => axios.get(url(`/folders/${folderId}/project`)).then(data)
 // Whether the browser makes the Proxies of what the Files app uploads into a folder, and to which settings (ADR 0019)
@@ -50,6 +51,17 @@ export const updateProject = (id, settings) => axios.put(url(`/projects/${id}`),
  * @param {number} id - the Project
  * @return {Promise<{trash: boolean, count: number, size: number, kept: string[], unseen: number}>} what sending its files to the trash would take
  */
+/**
+ * @param {number} id - the Project
+ * @param {File} file - a PNG, JPEG or WebP picture
+ * @return {Promise<object>} the Project, with the logo of its Review Links (story 199)
+ */
+export function uploadProjectLogo(id, file) {
+	const form = new FormData()
+	form.append('file', file)
+	return axios.post(url(`/projects/${id}/logo`), form).then(data)
+}
+export const removeProjectLogo = (id) => axios.delete(url(`/projects/${id}/logo`)).then(data)
 export const getProjectFiles = (id) => axios.get(url(`/projects/${id}/files`)).then(data)
 /**
  * @param {number} id - the Project
@@ -67,6 +79,14 @@ export const unarchiveProject = (id) => axios.delete(url(`/projects/${id}/archiv
 export const listDeletedProjects = () => axios.get(url('/deleted-projects')).then(data)
 export const restoreProject = (id) => axios.post(url(`/deleted-projects/${id}/restore`))
 export const deleteProjectForGood = (id) => axios.delete(url(`/deleted-projects/${id}`))
+/**
+ * The Deleted Assets of a Project (story 202)
+ *
+ * @param {number} projectId - the Project's id, 0 for No Project
+ */
+export const listDeletedAssets = (projectId) => axios.get(url(`/projects/${projectId}/deleted-assets`)).then(data)
+export const restoreAsset = (id) => axios.post(url(`/deleted-assets/${id}/restore`))
+export const deleteAssetForGood = (id) => axios.delete(url(`/deleted-assets/${id}`))
 // Who can be @mentioned on a Version: whoever can open its file
 export const listMembers = (versionId) => axios.get(url(`/versions/${versionId}/members`)).then(data)
 export const updateReviewerAsMember = (id, fields) => axios.put(url(`/reviewers/${id}`), fields).then(data)
@@ -94,6 +114,9 @@ export const getVersion = (id) => axios.get(url(`/versions/${id}`)).then(data)
 export const updateVersion = (id, fields) => axios.put(url(`/versions/${id}`), fields).then(data)
 export const stackVersion = (id, assetId, number = null) => axios.post(url(`/versions/${id}/stack`), { assetId, number }).then(data)
 export const unstackVersion = (id) => axios.post(url(`/versions/${id}/unstack`)).then(data)
+// Makes a Version an Excerpt of another Asset's Version, or no longer (ADR 0026); both answer as getVersion
+export const setSource = (id, versionId) => axios.put(url(`/versions/${id}/source`), { versionId }).then(data)
+export const removeSource = (id) => axios.delete(url(`/versions/${id}/source`)).then(data)
 export const regenerateVersion = (id) => axios.post(url(`/versions/${id}/regenerate`)).then(data)
 
 export const getAssetForFile = (fileId) => axios.get(url(`/files/${fileId}/asset`)).then(data)
@@ -116,12 +139,13 @@ export const disableAsset = (id) => axios.delete(url(`/assets/${id}`))
  */
 export const deleteAsset = (id) => axios.delete(url(`/assets/${id}/files`))
 
-export const listComments = (versionId) => axios.get(url(`/versions/${versionId}/comments`)).then(data)
-export const commentChanges = (versionId, since) => axios.get(url(`/versions/${versionId}/changes?since=${since}`)).then(data)
+// With `across` also the Comments of its Source and Excerpts where they overlap, for a Member (ADR 0026); a Review Link has its own alone
+export const listComments = (versionId, across = false) => axios.get(url(`/versions/${versionId}/comments`), { params: across ? { across: 1 } : {} }).then(data)
+export const commentChanges = (versionId, since, across = false) => axios.get(url(`/versions/${versionId}/changes`), { params: { since, ...(across ? { across: 1 } : {}) } }).then(data)
 export const createComment = (versionId, fields) => axios.post(url(`/versions/${versionId}/comments`), fields).then(data)
 export const updateComment = (id, body) => axios.put(url(`/comments/${id}`), { body }).then(data)
 export const deleteComment = (id) => axios.delete(url(`/comments/${id}`))
-export const reactComment = (id, emoji, on) => axios.put(url(`/comments/${id}/reactions`), { emoji, on }).then(data)
+export const reactComment = (id, emoji, on, versionId) => axios.put(url(`/comments/${id}/reactions`), { emoji, on, versionId }).then(data)
 /**
  * @param {number} id - the Comment
  * @param {File} file - the file to attach
@@ -143,7 +167,8 @@ export function attachmentUrl(id) {
 		: publicBase.replace(/\/api$/, '') + `/attachments/${id}`
 }
 
-export const resolveComment = (id, resolved) => axios.put(url(`/comments/${id}/resolved`), { resolved }).then(data)
+// On the Asset of the Version it is shown on (ADR 0026)
+export const resolveComment = (id, resolved, versionId) => axios.put(url(`/comments/${id}/resolved`), { resolved, versionId }).then(data)
 export const decideVersion = (versionId, status) => axios.put(url(`/versions/${versionId}/approval`), { status }).then(data)
 /**
  * Hands in a Waveform this browser decoded (ADR 0021)
@@ -243,12 +268,27 @@ export function handInWaveform(file, asset, etag = null) {
 
 // How far this browser has got with a Version's Proxy, and the Proxy itself, uploaded next to the Version's file, where the server has no ffmpeg (ADR 0019)
 export const reportProxy = (versionId, percent) => axios.post(url(`/versions/${versionId}/proxy/progress`), { percent }).then(data)
+// That a pass of this browser without a Proxy is still at the Version, so it is not told of before its Thumbnail Strip and Waveform come (story 201)
+export const reportPass = (versionId) => axios.post(url(`/versions/${versionId}/pass/progress`)).then(data)
 export const giveProxy = (versionId, fileId, converted = false) => axios.post(url(`/versions/${versionId}/proxy`), { fileId, converted }).then(data)
 // The Scrub Proxy this browser made in the same pass, uploaded next to the Version's file (#169)
 export const giveScrub = (versionId, fileId) => axios.post(url(`/versions/${versionId}/scrub`), { fileId }).then(data)
 // A Proxy handed in is removed, so ffmpeg or a browser makes the next (ADR 0020)
 export const removeProxy = (versionId) => axios.delete(url(`/versions/${versionId}/proxy`)).then(data)
 export const giveCaptions = (versionId, fileId, language) => axios.post(url(`/versions/${versionId}/captions`), { fileId, language }).then(data)
+/**
+ * @param {number} versionId - a video Version
+ * @param {Blob} picture - the Frame as the browser took it
+ * @param {number} frame - which Frame it is
+ * @return {Promise<object>} the Version, with its `poster` (#391)
+ */
+export function setPoster(versionId, picture, frame) {
+	const form = new FormData()
+	form.append('file', picture, 'poster.jpg')
+	form.append('frame', String(frame))
+	return axios.post(url(`/versions/${versionId}/poster`), form).then(data)
+}
+export const removePoster = (versionId) => axios.delete(url(`/versions/${versionId}/poster`)).then(data)
 export const removeCaptions = (versionId, language) => axios.delete(url(`/versions/${versionId}/captions/${encodeURIComponent(language)}`)).then(data)
 export const markSeen = (versionId, at) => axios.post(url(`/versions/${versionId}/seen`), { at }).then(data)
 
@@ -281,10 +321,10 @@ export const retryFailedJobs = () => axios.post(url('/admin/jobs/retry')).then(d
 // Public review page only
 export const getPublicContext = (params) => axios.get(url('/context'), { params }).then(data)
 /**
- * @param {{replies: boolean, comments: boolean, versions: boolean}} mail - what the Reviewer wants mailed
+ * @param {{replies: boolean, comments: boolean, versions: boolean, every?: string}} mail - what the Reviewer wants mailed, and how often: now, hour or day
  * @return {object} those wishes as the server takes them
  */
-const mailFields = (mail) => ({ mailReplies: mail.replies, mailComments: mail.comments, mailVersions: mail.versions })
+const mailFields = (mail) => ({ mailReplies: mail.replies, mailComments: mail.comments, mailVersions: mail.versions, mailEvery: mail.every })
 /**
  * @param {string} name - how the Reviewer calls themselves
  * @param {string|null} email - where to mail them, if anywhere

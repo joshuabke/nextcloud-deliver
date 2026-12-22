@@ -15,17 +15,31 @@ class CommentMapper extends ReviewDataMapper {
 	}
 
 	/**
-	 * In Frame order, like the marker strip. Replies share their parent's
-	 * anchor, so they sort next to it, in the order they were written.
+	 * In Frame order, like the marker strip, those about the whole Asset
+	 * first. Replies share their parent's anchor, so they sort next to it,
+	 * in the order they were written.
 	 *
 	 * @return Comment[]
 	 */
 	public function findByVersion(int $versionId): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
-			->where($qb->expr()->eq('version_id', $qb->createNamedParameter($versionId)))
-			->orderBy('in_frame')->addOrderBy('id');
-		return $this->findEntities($qb);
+			->where($qb->expr()->eq('version_id', $qb->createNamedParameter($versionId)));
+		return $this->findEntities($this->inFrameOrder($qb));
+	}
+
+	/**
+	 * @param list<int> $versionIds
+	 * @return Comment[] the Comments of these Versions, in Frame order
+	 */
+	public function findByVersions(array $versionIds): array {
+		if ($versionIds === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->in('version_id', $qb->createNamedParameter($versionIds, IQueryBuilder::PARAM_INT_ARRAY)));
+		return $this->findEntities($this->inFrameOrder($qb));
 	}
 
 	/** @return Comment[] Comments written or changed at or after a timestamp, in Frame order */
@@ -33,8 +47,36 @@ class CommentMapper extends ReviewDataMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->getTableName())
 			->where($qb->expr()->eq('version_id', $qb->createNamedParameter($versionId)))
-			->andWhere($qb->expr()->gte('updated_at', $qb->createNamedParameter($since)))
-			->orderBy('in_frame')->addOrderBy('id');
+			->andWhere($qb->expr()->gte('updated_at', $qb->createNamedParameter($since)));
+		return $this->findEntities($this->inFrameOrder($qb));
+	}
+
+	/** Those without a Frame first, as databases put a null first or last as they like */
+	private function inFrameOrder(IQueryBuilder $qb): IQueryBuilder {
+		return $qb->orderBy($qb->createFunction('CASE WHEN in_frame IS NULL THEN 0 ELSE 1 END'))
+			->addOrderBy('in_frame')->addOrderBy('id');
+	}
+
+	/**
+	 * Comments and Replies whose text holds the text, the newest first; not
+	 * those of Deleted Assets or Deleted Projects (ADR 0015, 0025). Who may
+	 * read them is the caller's to decide.
+	 *
+	 * @return list<Comment>
+	 */
+	public function search(string $text, int $limit, int $offset): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('c.*')->from($this->getTableName(), 'c')
+			->innerJoin('c', 'deliver_versions', 'v', $qb->expr()->eq('v.id', 'c.version_id'))
+			->innerJoin('v', 'deliver_assets', 'a', $qb->expr()->eq('a.id', 'v.asset_id'))
+			->leftJoin('v', 'deliver_projects', 'p', $qb->expr()->eq('p.id', 'v.project_id'))
+			->where($qb->expr()->isNull('p.deleted_at'))
+			->andWhere($qb->expr()->isNull('a.deleted_at'))
+			->andWhere($qb->expr()->iLike('c.body', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($text) . '%')))
+			->orderBy('c.created_at', 'DESC')
+			->addOrderBy('c.id', 'DESC')
+			->setFirstResult($offset)
+			->setMaxResults($limit);
 		return $this->findEntities($qb);
 	}
 
@@ -48,9 +90,10 @@ class CommentMapper extends ReviewDataMapper {
 
 	/**
 	 * @param list<int> $versionIds
+	 * @param bool $withInternal whether Internal Comments count: for Members, never for Reviewers (story 196)
 	 * @return array<int, int> Version id → how many Comments and Replies it has
 	 */
-	public function countByVersions(array $versionIds): array {
+	public function countByVersions(array $versionIds, bool $withInternal): array {
 		if ($versionIds === []) {
 			return [];
 		}
@@ -59,6 +102,12 @@ class CommentMapper extends ReviewDataMapper {
 			->from($this->getTableName())
 			->where($qb->expr()->in('version_id', $qb->createNamedParameter($versionIds, IQueryBuilder::PARAM_INT_ARRAY)))
 			->groupBy('version_id');
+		if (!$withInternal) {
+			$qb->andWhere($qb->expr()->orX(
+				$qb->expr()->isNull('internal'),
+				$qb->expr()->eq('internal', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
+			));
+		}
 		return $this->amounts($qb);
 	}
 

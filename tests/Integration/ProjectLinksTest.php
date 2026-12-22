@@ -266,7 +266,7 @@ class ProjectLinksTest extends TestCase {
 		$k = $kim['id'];
 		$v = $this->versionId;
 		$c = $comment['id'];
-		$this->sql("INSERT INTO *PREFIX*deliver_comments (version_id, reviewer_id, in_frame, body, resolved, created_at, updated_at) VALUES ($v, $kimmy, 2, 'by Kimmy', false, $at, $at), ($v, $again, 3, 'by Kim again', false, $at, $at)");
+		$this->sql("INSERT INTO *PREFIX*deliver_comments (version_id, reviewer_id, in_frame, body, created_at, updated_at) VALUES ($v, $kimmy, 2, 'by Kimmy', $at, $at), ($v, $again, 3, 'by Kim again', $at, $at)");
 		$this->sql("INSERT INTO *PREFIX*deliver_approvals (version_id, reviewer_id, status, updated_at) VALUES ($v, $k, 'approved', 100), ($v, $kimmy, 'changes', 200)");
 		$this->sql("INSERT INTO *PREFIX*deliver_reactions (comment_id, reviewer_id, emoji) VALUES ($c, $k, '👍'), ($c, $kimmy, '👍'), ($c, $kimmy, '❤️'), ($c, $again, '👍')");
 		$this->sql("INSERT INTO *PREFIX*deliver_seen (version_id, reviewer_id, seen_until) VALUES ($v, $k, 50), ($v, $kimmy, 70)");

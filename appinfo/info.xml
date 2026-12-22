@@ -9,16 +9,18 @@
 
 **Note:** Deliver is approaching v1.0 and will still have some bugs. Please help by [creating an issue](https://github.com/joshuabke/nextcloud-deliver/issues/new) for everything you find!
 
-- 📂 **Files-integration:** Deliver works with the files in your Nextcloud. If you don't have ffmpeg, you should use Deliver's own Upload feature so derived media is created.
-- 🎥 **Video Review:** show your clients your edits and provide an intuitive UI for feedback
-- 🎧 **Audio Review** with a zoomable waveform for easy navigation
-- 🎯 **Comment on Frames or timecode** with Range support, Drawings, Replies, Reactions, Mentions and Attachments
-- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`) and A/B compare
-- ✅ **Sign-off** with Approvals, Due Dates and reminders
+- 📂 **Works on your Files:** Deliver reviews the files in your Nextcloud where they are, without copying or moving them. Without ffmpeg on the server, upload through Deliver so that derived media is made.
+- 🎥 **Video Review:** show your clients your videos in a player made for feedback, with Guides for other aspect ratios that slide across the picture, zoom and drag on a desktop, any Frame as a PNG at full size or as the video's Poster Frame, and keyboard shortcuts like Frame.io's, listed by `?`
+- 🎧 **Audio Review** with a zoomable Waveform for easy navigation
+- 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings (every one on the Frame at once), Replies, Reactions, Mentions and Attachments; Internal Comments only Members see, which an export can leave out, a link to each Comment, filters and sorting
+- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range, with the Loudness of both in LUFS and true peak
+- ✅ **Approvals** with Due Dates and reminders
 - ⚡ **Auto-Transcode:** Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.
-- 🔗 **Review Links for Clients:** password, expiry, Watermark, downloads, and who watched what
+- 🔗 **Review Links for clients:** password, expiry, Watermark, downloads, who watched what, and your own Branding: logo, colours and background, edited live
+- 🔔 **Notifications** once a new Version is ready for review; Reviewers get their mails at once or as an hourly or daily Digest
 - ⬆️ **Uploads in Deliver** resume after an interruption, run in the background and show the processing until it is done
-- 🎬 **Back into the edit:** export comments as markers for
+- 🔎 **Search** all Projects, Comment text included; archive finished Projects, restore deleted Projects and Assets with their Comments
+- 🎬 **Back into the edit:** print the Comments with a picture of each Frame or save them as PDF, and export them as markers for
   - Video: DaVinci Resolve (EDL), Premiere Pro (FCP7 XML), Final Cut Pro (FCPXML), CSV
   - Audio: WAV markers, MIDI, REAPER regions, Ableton Live Set
 - 📱 **Fully mobile ready:** use it as a web app on iOS and Android and get notifications through the official Nextcloud app
@@ -50,16 +52,18 @@ Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blende
 
 **Hinweis:** Deliver steht kurz vor v1.0 und hat noch einige Fehler. Bitte helfen Sie mit und [legen Sie ein Issue an](https://github.com/joshuabke/nextcloud-deliver/issues/new) für alles, was Ihnen auffällt!
 
-- 📂 **Dateien-Integration:** Deliver arbeitet mit den Dateien in Ihrer Nextcloud. Ohne ffmpeg auf dem Server nutzen Sie am besten den Upload in Deliver, damit abgeleitete Medien erzeugt werden.
-- 🎥 **Video-Review:** Zeigen Sie Ihren Kunden Ihre Schnitte und bieten Sie eine intuitive Oberfläche für Feedback
+- 📂 **Arbeitet mit Ihren Dateien:** Deliver prüft die Dateien in Ihrer Nextcloud dort, wo sie liegen, ohne sie zu kopieren oder zu verschieben. Ohne ffmpeg auf dem Server laden Sie am besten über Deliver hoch, damit abgeleitete Medien erzeugt werden.
+- 🎥 **Video-Review:** Zeigen Sie Ihren Kunden Ihre Videos in einem Player für Feedback, mit Formatrahmen für andere Seitenverhältnisse, die sich über das Bild schieben lassen, Zoomen und Verschieben des Bildes am Desktop, jedem Frame als PNG in voller Größe oder als Vorschaubild des Videos und Tastaturkürzeln wie in Frame.io, aufgelistet mit `?`
 - 🎧 **Audio-Review** mit einer zoombaren Wellenform zur einfachen Navigation
-- 🎯 **Kommentare auf Frames oder Timecode** mit Bereichen, Zeichnungen, Antworten, Reaktionen, Erwähnungen und Anhängen
-- 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`) und lassen sich A/B vergleichen
-- ✅ **Abnahme** mit Freigaben, Fälligkeitsdaten und Erinnerungen
+- 🎯 **Kommentare auf einen Frame, einen Bereich oder zum ganzen Asset** mit Zeichnungen (alle eines Frames zugleich), Antworten, Reaktionen, Erwähnungen und Anhängen; interne Kommentare nur für Mitglieder, die sich aus Exporten weglassen lassen, ein Link zu jedem Kommentar, Filter und Sortierung
+- 🗂️ **Versionen** stapeln sich nach Dateiname oder manuell (`…_v1`, `…_v2`); zwei davon nebeneinander, per Wischen oder A/B vergleichen, auch einen Bereich in Schleife, mit der Lautheit beider in LUFS und True Peak
+- ✅ **Abnahmen** mit Fälligkeitsdaten und Erinnerungen
 - ⚡ **Auto-Transcode:** Auch auf Installationen ohne ffmpeg erzeugt Deliver beim Upload bei Bedarf Proxies und abgeleitete Medien.
-- 🔗 **Review-Links für Kunden:** Passwort, Ablaufdatum, Wasserzeichen, Downloads und wer was angesehen hat
+- 🔗 **Review-Links für Kunden:** Passwort, Ablaufdatum, Wasserzeichen, Downloads, wer was angesehen hat, und Ihr eigenes Branding: Logo, Farben und Hintergrund, live bearbeitet
+- 🔔 **Benachrichtigungen**, sobald eine neue Version zum Review bereit ist; Reviewer erhalten ihre Mails sofort oder als stündliche oder tägliche Sammelmail
 - ⬆️ **Uploads in Deliver** setzen sich nach einer Unterbrechung fort, laufen im Hintergrund und zeigen die Verarbeitung bis zum Ende
-- 🎬 **Zurück in den Schnitt:** Kommentare als Marker exportieren für
+- 🔎 **Suche** über alle Projekte, auch im Text der Kommentare; fertige Projekte archivieren, gelöschte Projekte und Assets mit ihren Kommentaren wiederherstellen
+- 🎬 **Zurück in den Schnitt:** Kommentare mit einem Bild jedes Frames drucken oder als PDF sichern und als Marker exportieren für
   - Video: DaVinci Resolve (EDL), Premiere Pro (FCP7 XML), Final Cut Pro (FCPXML), CSV
   - Audio: WAV-Marker, MIDI, REAPER-Regionen, Ableton Live Set
 - 📱 **Voll mobiltauglich:** als Web-App auf iOS und Android, Benachrichtigungen über die offizielle Nextcloud-App
@@ -87,19 +91,21 @@ Screenshots: footage from Tears of Steel, (CC) Blender Foundation | mango.blende
 - **1.1 – Takes:** die Takes einer Aufnahmesitzung auf einer Zeitleiste vergleichen, an derselben Stelle zwischen ihnen springen und den passenden kommentieren
 
 Screenshots: Filmmaterial aus Tears of Steel, (CC) Blender Foundation | mango.blender.org.]]></description>
-	<version>0.23.0</version>
+	<version>0.25.0</version>
 	<licence>agpl</licence>
 	<author mail="joshua@boeke.dev">Joshua Böke</author>
 	<namespace>Deliver</namespace>
 	<category>multimedia</category>
 	<bugs>https://github.com/joshuabke/nextcloud-deliver/issues</bugs>
 	<repository>https://github.com/joshuabke/nextcloud-deliver</repository>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/review.png?v=0.23.0</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/audio.png?v=0.23.0</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/compare.png?v=0.23.0</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/project.png?v=0.23.0</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/uploads.png?v=0.23.0</screenshot>
-	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/phone.png?v=0.23.0</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/review.png?v=0.24.1</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/audio.png?v=0.24.1</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/compare.png?v=0.24.1</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/link.png?v=0.24.1</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/record.png?v=0.24.1</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/project.png?v=0.24.1</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/uploads.png?v=0.24.1</screenshot>
+	<screenshot>https://raw.githubusercontent.com/joshuabke/nextcloud-deliver/main/docs/screenshots/phone.png?v=0.24.1</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="33" max-version="35"/>
@@ -109,6 +115,7 @@ Screenshots: Filmmaterial aus Tears of Steel, (CC) Blender Foundation | mango.bl
 		<job>OCA\Deliver\BackgroundJob\ProcessDerivedMedia</job>
 		<job>OCA\Deliver\BackgroundJob\ScanProjects</job>
 		<job>OCA\Deliver\BackgroundJob\RemindDueDates</job>
+		<job>OCA\Deliver\BackgroundJob\SendDigests</job>
 	</background-jobs>
 	<commands>
 		<command>OCA\Deliver\Command\Worker</command>

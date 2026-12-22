@@ -131,6 +131,7 @@ class ProjectMembers {
 	 * A Project's settings in one go, the newcomers setting among them: the
 	 * Members' side of it is kept here, the rest by ProjectService.
 	 *
+	 * @param array{accent?: ?string, theme?: ?string, background?: mixed, tint?: ?int, grain?: ?int} $look the look of its Review Links (Branding::setLook)
 	 * @return array<string, mixed> the Project as it is now
 	 * @throws InvalidRequestException a setting that does not apply
 	 */
@@ -145,12 +146,13 @@ class ProjectMembers {
 		?string $timecodeMode = null,
 		?string $name = null,
 		?bool $lockFiles = null,
+		array $look = [],
 	): array {
 		if ($newcomers !== null && !in_array($newcomers, self::NEWCOMERS, true)) {
 			throw new InvalidRequestException('Newcomers start with ' . implode(', ', self::NEWCOMERS));
 		}
 		// The rest is checked before anything is saved, so the newcomers go last: a refused setting leaves them as they were
-		$settings = $this->projects->updateSettings($uid, $id, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles);
+		$settings = $this->projects->updateSettings($uid, $id, $autoIntake, $allowOlder, $fpsNum, $fpsDen, $timecodeMode, $name, $lockFiles, $look);
 		if ($newcomers === null) {
 			return $settings;
 		}

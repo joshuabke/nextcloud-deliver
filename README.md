@@ -1,24 +1,28 @@
 # Deliver
 
+English | [Deutsch](README_de.md)
+
 **Multimedia review tool for creatives.** A free, self-hosted alternative to Frame.io that runs inside your Nextcloud.
 
 > [!NOTE]
 > Deliver is approaching v1.0 and will still have some bugs. Please help by [creating an issue](https://github.com/joshuabke/nextcloud-deliver/issues/new) for everything you find!
 
-[![The Review view: a Comment on a Range with a Drawing, Replies and Reactions, the Waveform in the bar under the video](docs/screenshots/review.png)](https://apps.nextcloud.com/apps/deliver)
+[![The Review view: an Internal Comment, a Comment on a Range with a Drawing, a Reply and a Reaction, the Waveform in the bar under the video](docs/screenshots/review.png)](https://apps.nextcloud.com/apps/deliver)
 
 ## What it does
 
-- 📂 **Files-integration** Deliver works with the files on your Nextcloud. If you don't have ffmpeg, you should use Deliver's own Upload feature so derived media is created.
-- 🎥 **Video Review** show your clients your edits and provide an intuitive UI for feedback
-- 🎧 **Audio Review** with a zoomable waveform for easy navigation
-- 🎯 **Comment on Frames or timecode** with Range-support, Drawings, Replies, Reactions, Mentions and Attachments
-- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`) and A/B compare
-- ✅ **Sign-off** with Approvals, Due Dates and reminders
-- ⚡ **Auto-Transcode**: Even on installations without ffmpeg, Deliver will create proxies and derived media during upload if needed.
-- 🔗 **Review Links for Clients** password, expiry, Watermark, downloads, and who watched what
+- 📂 **Works on your Files**: Deliver reviews the files in your Nextcloud where they are, without copying or moving them. Without ffmpeg on the server, upload through Deliver so that derived media is made.
+- 🎥 **Video Review**: show your clients your videos in a player made for feedback, with Guides for other aspect ratios that slide across the picture, zoom and drag on a desktop, any Frame as a PNG at full size or as the video's Poster Frame, and keyboard shortcuts like Frame.io's, listed by `?`
+- 🎧 **Audio Review** with a zoomable Waveform for easy navigation
+- 🎯 **Comments on a Frame, a Range or the whole Asset** with Drawings (every one on the Frame at once), Replies, Reactions, Mentions and Attachments; Internal Comments only Members see, which an export can leave out, a link to each Comment, filters and sorting
+- 🗂️ **Versions** stack by filename or manually (`…_v1`, `…_v2`); compare two side by side, under a wipe or A/B, looping a Range, with the Loudness of both in LUFS and true peak
+- ✅ **Approvals** with Due Dates and reminders
+- ⚡ **Auto-Transcode**: Even on installations without ffmpeg, Deliver will create Proxies and derived media during upload if needed.
+- 🔗 **Review Links for clients**: password, expiry, Watermark, downloads, who watched what, and your own Branding: logo, colours and background, edited live
+- 🔔 **Notifications** once a new Version is ready for review; Reviewers get their mails at once or as an hourly or daily Digest
 - ⬆️ **Uploads in Deliver** resume after an interruption, run in the background and show the processing until it is done
-- 🎬 **Back into the edit** export comments as markers for:
+- 🔎 **Search** all Projects, Comment text included; archive finished Projects, restore deleted Projects and Assets with their Comments
+- 🎬 **Back into the edit**: print the Comments with a picture of each Frame or save them as PDF, and export them as markers for
   - Video: DaVinci Resolve (EDL), Premiere Pro (FCP7 XML), Final Cut Pro (FCPXML), CSV
   - Audio: WAV markers, MIDI, REAPER regions, Ableton Live Set
 - 📱 **Fully mobile ready**: use it as a web app on iOS and Android and get notifications through the official Nextcloud app
@@ -62,7 +66,7 @@ Install **Deliver** from the Nextcloud App Store: *Apps → Multimedia → Deliv
 
 Everything else is optional:
 
-- **ffmpeg and ffprobe** on the server, for Proxies, Thumbnail Strips and hardware encoding (*With ffmpeg on the server* above). Shared hosting without them works for browser-native files.
+- **ffmpeg and ffprobe** on the server, for Proxies, Thumbnail Strips, Scrub Proxies and hardware encoding ([Derived media](docs/admin.md#derived-media)). Shared hosting without them works too: over https the uploading browser makes what it can decode, and the formats under *Needs ffmpeg* above stay out.
 - **The Movie preview provider**, so that lists show a still of each video instead of an icon.
 - **[notify_push](https://github.com/nextcloud/notify_push)**, so that new Comments reach open Review views at once instead of within seconds.
 
@@ -70,34 +74,20 @@ The details are in [docs/admin.md](docs/admin.md); a Compose setup for a server 
 
 ## Hosted Nextcloud
 
-Deliver runs without ffmpeg and without a shell, so a managed Nextcloud can run it. 
-Here is a table of providers and when the info was verified. 
-Rows dated *(docs)* come from the provider's documentation and were not tried on an account; a ❓ means even the documentation leaves it open.
-Additions or corrections are welcome as issues or pull requests!
+Deliver runs without ffmpeg and without a shell, so a managed Nextcloud can run it. These two are the recommended providers; [docs/admin.md](docs/admin.md#hosted-nextcloud) compares many more, with when each was checked.
 
 | Provider | Installable | ffmpeg | Shell / `occ` | Verified | Comment |
 | --- | --- | --- | --- | --- | --- |
-| Own server ([deploy/](deploy/README.md)) or VPS | ✅ | ✅ | ✅ | 2026-10 | Full root access |
 | wolkesicher.de (Managed Standard) | ✅ | ✅ | ❌ | 2026-11 | `ffmpeg` included on standard managed plans; no SSH/`occ` without upgrading |
 | Hetzner Storage Share | ✅ | ❌ | ❌ | 2026-10 | Managed SaaS (distinct from Hetzner Cloud VPS); `ffmpeg` is on their roadmap |
-| Webo (Admin Shared) | ✅ | ❌ | ❌ | 2026-10 (docs) | Shared hosting tier with Nextcloud Admin & App Store |
-| Tab.digital (Managed Nextcloud) | ✅ | ❌ | ❌ | 2026-10 (docs) | Managed `cloud.tab.digital` tiers (Standard/Premium) include App Store |
-| Zaclys (Stratus, Alto, Cirrus) | ✅ | ❌ | ❌ | 2026-10 (docs) | Dedicated managed instances with Admin & App Store; server/SSH/`occ` via support |
-| Cloud68 (Managed Dedicated) | ✅ | ❓ | ❌ | 2026-10 (docs) | Admin & App Store access (ticket recommended for untested apps); no SSH/`occ` provided |
-| hosting.de Managed Nextcloud | 🟡 | ❌ | ❌ | 2026-10 | Managed SaaS (distinct from hosting.de VPS); whitelisted apps via support/panel only, no SSH/`occ` |
-| Woelkli (own instance) | 🟡 | ❌ | ❌ | 2026-10 (docs) | Private multi-user plans (Levels C5–C7) allow selecting from a curated plugin catalog only; no SSH/`occ` |
-| The Good Cloud | 🟡 | ❌ | ❌ | 2026-11 | No app store on free/personal tiers; pre-selected apps on Business plans; no shell/`occ` |
-| Stackhero (Managed Nextcloud) | ❌ | ❌ | ❌ | 2026-10 (docs) | Currently stuck on NC 32; immutable container with no SSH/`occ` or `ffmpeg` |
-| IONOS Managed Nextcloud | ❌ | ❌ | ❌ | 2026-11 | Currently stuck on NC 32; locked-down SaaS (distinct from IONOS Cloud/VPS), no SSH/`occ` |
-| Murena Workspace | ❌ | ❌ | ❌ | 2026-10 (docs) | Fixed /e/OS cloud ecosystem; no custom apps, no `ffmpeg`, no shell/`occ` |
-| Framaspace | ❌ | ❌ | ❌ | 2026-10 (docs) | Locked-down NGO/community instance with fixed app list; no App Store or CLI access |
-| MagentaCLOUD | ❌ | ❌ | ❌ | 2026-10 (docs) | Proprietary Telekom Nextcloud fork; closed ecosystem, no App Store or shell |
+
 ## Documentation
 
-- [Using Deliver](docs/manual.md): how Deliver works with Files, Deleted Projects
-- [Running Deliver](docs/admin.md): requirements, the derived-media pipeline, hardware encoders, live updates
+- [Using Deliver](docs/guide/index.md): how Deliver works with Files, Deleted and Archived Projects, the phone, audio, Compare, Guides, Internal Comments and Captions
+- [Running Deliver](docs/admin.md): requirements, the derived-media pipeline, hardware encoders, live updates, mail to Reviewers, troubleshooting, hosted Nextcloud
 - [Developing Deliver](docs/development.md): the dev instance, tests, packaging and releases
 - [API](docs/api.md): the OCS API and the Reviewer's surface
+- [FAQ](docs/guide/faq.md): short answers to the questions that come up most
 - [Security](SECURITY.md): how to report a vulnerability
 - [Glossary](CONTEXT.md), [decisions](docs/adr/) and the [spec](docs/spec-v2.md)
 - [Changelog](CHANGELOG.md)

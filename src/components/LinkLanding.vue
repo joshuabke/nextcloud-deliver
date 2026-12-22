@@ -35,6 +35,12 @@ const props = defineProps({
 	link: { type: Object, required: true },
 	/** The newest Version of every Asset behind the link */
 	assets: { type: Array, required: true },
+	/** The logo the link's Project gave its Review Links; null for none (story 199) */
+	logo: { type: String, default: null },
+	/** Light, where the Project chose it; dark, like the Review view, otherwise */
+	light: { type: Boolean, default: false },
+	/** Inside the box it is put in, as the preview of a Project's look has it (story 199), rather than the whole window */
+	contained: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['open'])
@@ -128,13 +134,13 @@ function clearPicks() {
 // Another folder starts a new selection, so a ZIP holds only what is in view
 watch(folder, clearPicks)
 
-// Nextcloud's header and footer step aside, as for the Review view
-onMounted(() => document.body.classList.add('deliver-review'))
-onBeforeUnmount(() => document.body.classList.remove('deliver-review'))
+// Nextcloud's header and footer step aside, as for the Review view; a preview leaves them be
+onMounted(() => props.contained || document.body.classList.add('deliver-review'))
+onBeforeUnmount(() => props.contained || document.body.classList.remove('deliver-review'))
 </script>
 
 <template>
-	<div class="deliver-landing">
+	<div class="deliver-landing" :class="{ 'deliver-landing--light': light, 'deliver-landing--contained': contained }">
 		<div class="deliver-landing__page">
 			<div v-if="link.memberUrl" class="deliver-landing__preview">
 				{{ t('deliver', 'A preview of what Reviewers see. You comment and approve in Deliver.') }}
@@ -144,6 +150,11 @@ onBeforeUnmount(() => document.body.classList.remove('deliver-review'))
 			</div>
 			<div class="deliver-landing__head">
 				<div class="deliver-landing__intro">
+					<img
+						v-if="logo"
+						class="deliver-landing__logo"
+						:src="logo"
+						alt="">
 					<h2>{{ link.title }}</h2>
 					<p class="deliver-landing__count">
 						{{ n('deliver', '%n Asset', '%n Assets', inView.length) }}
@@ -248,6 +259,7 @@ onBeforeUnmount(() => document.body.classList.remove('deliver-review'))
 								<MediaStill
 									:fileId="asset.fileId"
 									:scrubUrl="asset.scrubUrl"
+									:posterUrl="asset.posterUrl"
 									:fit="look === 'list' ? 'contain' : stillFit" />
 								<span v-if="look === 'grid'" class="deliver-landing__badge">{{ t('deliver', 'V{number}', { number: asset.number }) }}</span>
 							</span>
@@ -307,20 +319,56 @@ onBeforeUnmount(() => document.body.classList.remove('deliver-review'))
 </template>
 
 <style scoped>
-/* The whole window, dark like the Review view it leads into */
+/* The whole window, dark like the Review view it leads into, on the Project's background where it has one (story 199) */
 .deliver-landing {
 	--color-main-text: #ececef;
-	--color-text-maxcontrast: #9a9aa2;
+	--color-text-maxcontrast: var(--deliver-brand-muted, #9a9aa2);
 	--color-background-hover: #2a2a30;
 	--landing-surface: #1c1c20;
 	--landing-border: #2e2e35;
+	--landing-approved: #4caf50;
+	--landing-changes: #f0a030;
 	position: fixed;
 	inset: 0;
 	z-index: 1000;
 	overflow-y: auto;
-	background: #141416;
+	background: var(--deliver-brand-grain, none), var(--deliver-brand-gradient, #141416);
 	color: var(--color-main-text);
 	color-scheme: dark;
+}
+
+.deliver-landing--contained {
+	position: absolute;
+	z-index: auto;
+}
+
+/* The grain is a texture over the page: gone for who asks for less of that */
+@media (prefers-reduced-transparency: reduce) {
+	.deliver-landing {
+		--deliver-brand-grain: none;
+	}
+}
+
+/* Light, where the Project chose it (story 199): Nextcloud's light colours, stills still on dark */
+.deliver-landing--light {
+	--color-main-text: inherit;
+	--color-text-maxcontrast: inherit;
+	--color-background-hover: inherit;
+	--landing-surface: var(--color-main-background);
+	--landing-border: var(--color-border-dark);
+	--landing-approved: #2e7d32;
+	--landing-changes: #a35400;
+	background: var(--deliver-brand-grain, none), var(--deliver-brand-gradient, var(--color-main-background));
+	color-scheme: light;
+}
+
+/* Above the title, no higher than a line of buttons and never wider than the column */
+.deliver-landing__logo {
+	display: block;
+	max-width: min(280px, 100%);
+	max-height: 56px;
+	margin-bottom: calc(3 * var(--default-grid-baseline));
+	object-fit: contain;
 }
 
 .deliver-landing__page {
@@ -624,11 +672,11 @@ onBeforeUnmount(() => document.body.classList.remove('deliver-review'))
 }
 
 .deliver-landing__fact--approved {
-	color: #4caf50;
+	color: var(--landing-approved);
 }
 
 .deliver-landing__fact--changes {
-	color: #f0a030;
+	color: var(--landing-changes);
 }
 
 /* Compact rows: the still shrinks to a thumbnail beside the name and its facts */

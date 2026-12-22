@@ -75,7 +75,7 @@ The tests read `DELIVER_CDP` (the browser), `DELIVER_BROWSER_URL` (Nextcloud as 
 
 `npm run test:unit` is vitest on pure client logic only (timecode math, the keyboard map, the polling merge, the filename convention). Component rendering is covered by the browser tests instead; `vitest.config.js` keeps it to `src/`.
 
-PHPUnit has two tiers: `tests/Unit` for pure PHP (filename convention, timecode, export writers, pipeline arithmetic) and `tests/Integration` for everything that needs a running Nextcloud. `make test-integration` runs both; `--testsuite Unit` runs the fast one alone. `make test-integration SHARD=2/3` runs one of three shards of the integration tests (`dev/shard.php`); CI runs the three side by side, each against its own instance, and the browser tests in a fourth job, so that it takes about 15 minutes, the browser job the longest.
+PHPUnit has two tiers: `tests/Unit` for pure PHP (filename convention, timecode, export writers, pipeline arithmetic) and `tests/Integration` for everything that needs a running Nextcloud. `make test-integration` runs both; `--testsuite Unit` runs the fast one alone. `make test-integration SHARD=2/3` runs one of three shards of the integration tests (`dev/shard.php`); CI runs the three side by side, each against its own instance, and the browser tests in three more jobs the same way (`npx playwright test --shard=1/3`), so that it takes about 12 minutes. Playwright shards by whole files, and by describe block in `review.spec.js`, whose blocks run in parallel mode, each in order inside; so a block sets up all it needs in its own hooks and leaves the instance as it found it.
 
 ## Packaging and releases
 
@@ -85,7 +85,7 @@ The built `js/` is gitignored, so a release is always `make package`, never `git
 
 A release:
 
-1. Run `make release` in any checkout of the repository (`make release VERSION=1.2.3` to choose the version). In a temporary worktree of the newest `main`, so the checkout stays as it is, git-cliff (`cliff.toml`) works out the next version from the squashed PR titles since the last tag, a `feat` bumping the minor version and a `fix` the patch. The script writes it into `appinfo/info.xml` and `package.json`, puts the new section `## 1.2.3 – 2026-10-01` at the top of `CHANGELOG.md`, one line per `feat` and `fix` with a link to its PR, under `### Added` and `### Fixed` where there are both, and opens the PR `chore: Release 1.2.3` from the branch `release-1.2.3`. The store shows that section and matches it to the version in `info.xml`.
+1. Run `make release` in any checkout of the repository (`make release VERSION=1.2.3` to choose the version). In a temporary worktree of the newest `main`, so the checkout stays as it is, and with that worktree's own `dev/release.sh`, so the age of the checkout does not matter, git-cliff (`cliff.toml`) works out the next version from the squashed PR titles since the last tag, a `feat` bumping the minor version and a `fix` the patch. The script writes it into `appinfo/info.xml` and `package.json`, puts the new section `## 1.2.3 – 2026-10-01` at the top of `CHANGELOG.md`, one line per `feat` and `fix` with a link to its PR, under `### Added` and `### Fixed` where there are both, and opens the PR `chore: Release 1.2.3` from the branch `release-1.2.3`. The store shows that section and matches it to the version in `info.xml`.
 2. Tidy the lines on that branch where they need it, and move one under `### Changed` where it changes what was there rather than adding to it. Merging the PR is the release; there is no tag to push.
 
 `.github/workflows/release.yml` takes it from there, on any push to `main` that brings a version in `info.xml` without its tag yet (a pushed tag `v1.2.3` still works as well): it refuses a version that disagrees with the changelog, runs `make package`, signs the code with `occ integrity:sign-app` from an unpacked Nextcloud 33 (no installed instance needed), creates the tag and the GitHub release with `deliver-1.2.3.tar.gz` and the changelog section as text, and posts the download URL and the tarball's signature to the store. It needs the repository secrets `APP_PRIVATE_KEY` (the app's signing key) and `APPSTORE_TOKEN`; the certificate is the public `deliver.crt` from nextcloud/app-certificate-requests. The build runs in a job of its own, without secrets and without the npm dependencies' install scripts (`make build` leaves them out everywhere), and hands the built app to the job that signs and publishes it, so no dependency ever runs next to the key. Actions in both workflows are pinned to commits; bump them with the release named in the comment.
@@ -98,3 +98,12 @@ Once any instance has installed a store release, the database schema only moves 
 
 `node dev/screenshots.mjs` takes the App Store screenshots in `docs/screenshots/` again after UI changes; its header says what it needs. The store shows screenshots through its own proxy, which keeps an image under its URL for good, so `make release` gives the screenshot URLs in `info.xml` the version as `?v=`; a screenshot replaced under the same name reaches the store with the next release.
 
+## Documentation site
+
+The site at https://joshuabke.github.io/nextcloud-deliver/ is [VitePress](https://vitepress.dev) built from `docs/`, a package of its own beside the app's, so neither `make build` nor the release ever installs it. The Markdown files stay the only copy: the home pages include `README.md` and `README_de.md`, the reference `CONTEXT.md`, `CHANGELOG.md` and `SECURITY.md`, and links are written relative to the file they are in, as GitHub needs them; the build points each at its page on the site or, for what the site leaves out (`docs/adr/`, `docs/spec-v2.md`, `docs/mockups/`), at GitHub, and fails on a dead one. `.github/workflows/docs.yml` builds it for a pull request that touches it and publishes it from `main`.
+
+```sh
+cd docs && npm ci --ignore-scripts
+npm run docs:dev      # http://localhost:5173/nextcloud-deliver/, reloading as you edit
+npm run docs:build    # what CI runs, into docs/.vitepress/dist
+```
