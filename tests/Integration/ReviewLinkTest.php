@@ -159,6 +159,7 @@ class ReviewLinkTest extends TestCase {
 
 		$this->change($link['id'], ['password' => '', 'expireDate' => '']);
 		self::assertSame(200, $visitor->raw('')['status']);
+		self::assertSame(303, $visitor->otherDevice()->raw('/authenticate/showshare')['status'], 'without a password there is none to ask for');
 		$this->change($link['id'], ['expireDate' => '2001-01-01'], 400);
 
 		self::assertFalse($this->change($link['id'], ['review' => false])['review']);
@@ -197,6 +198,32 @@ class ReviewLinkTest extends TestCase {
 		self::assertSame(303, $enter($other, $passwords[$second['token']]));
 		self::assertSame(200, $other->raw($media)['status']);
 		self::assertSame(200, $browser->raw($media)['status'], 'and the first link stays open');
+	}
+
+	/** Core remembers one page per session to lead on to, whichever link asked for a password last */
+	public function testThePasswordLeadsToItsOwnLinkWhateverWasOpenedMeanwhile(): void {
+		$versionId = $this->assets()['cut'];
+		$link = $this->link();
+		$other = $this->link();
+		$password = 'Review-' . bin2hex(random_bytes(6));
+		$this->change($link['id'], ['password' => $password]);
+		$this->change($other['id'], ['password' => 'Review-' . bin2hex(random_bytes(6))]);
+		$browser = $this->visitor($link);
+		$fields = ['password' => $password, 'requesttoken' => self::requestToken($browser->raw('/authenticate/showshare')['body'])];
+
+		foreach (['asked for it', 'open already'] as $state) {
+			self::assertSame(303, $browser->through($other['token'])->raw("/versions/$versionId?r=someone")['status']);
+			$given = $browser->form('/authenticate/showshare', $fields);
+			self::assertSame(303, $given['status'], $state);
+			self::assertStringEndsWith('/apps/deliver/s/' . $link['token'], $given['location'], $state);
+			self::assertSame(200, $browser->raw("/media/$versionId/original")['status'], $state);
+		}
+
+		// Its own page is still where the password leads, with what came along
+		$fresh = $browser->otherDevice();
+		self::assertSame(303, $fresh->raw("/versions/$versionId?r=someone")['status']);
+		$given = $fresh->form('/authenticate/showshare', ['requesttoken' => self::requestToken($fresh->raw('/authenticate/showshare')['body'])] + $fields);
+		self::assertStringEndsWith("/apps/deliver/s/{$link['token']}/versions/$versionId?r=someone", $given['location']);
 	}
 
 	public function testOnlyTheNewestVersionAndTheDescription(): void {

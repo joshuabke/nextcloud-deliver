@@ -34,6 +34,9 @@ class PublicController extends AuthPublicShareController {
 	/** Set by the page itself when a Reviewer picks German or English (src/lib/language.js) */
 	private const LANGUAGE_COOKIE = 'deliver_language';
 
+	/** Core's session key, set by its PublicShareMiddleware */
+	private const PAGE_AFTER_PASSWORD = 'public_link_authenticate_redirect';
+
 	public function __construct(
 		string $appName,
 		IRequest $request,
@@ -58,7 +61,27 @@ class PublicController extends AuthPublicShareController {
 	#[PublicPage]
 	#[NoCSRFRequired]
 	public function showAuthenticate(): TemplateResponse {
+		if (!$this->isPasswordProtected()) {
+			return $this->seeOther($this->urls->linkToRoute('deliver.Public.showShare', ['token' => $this->getToken()]));
+		}
 		return $this->languageRedirect() ?? $this->passwordForm(false);
+	}
+
+	/**
+	 * Core remembers one page per session to lead on to after the password, and
+	 * keeps its route even where it belongs to another link. The password sent in,
+	 * core's authenticate() asks here before it leads anywhere, so such a page is
+	 * forgotten first and the link's own opens.
+	 */
+	public function isAuthenticated(): bool {
+		// authenticate() is the one POST here; any other page leaves what a password form elsewhere still needs
+		if ($this->request->getMethod() === 'POST') {
+			$page = json_decode((string)$this->session->get(self::PAGE_AFTER_PASSWORD), true);
+			if (($page['token'] ?? null) !== $this->getToken()) {
+				$this->session->remove(self::PAGE_AFTER_PASSWORD);
+			}
+		}
+		return parent::isAuthenticated();
 	}
 
 	protected function showAuthFailed(): TemplateResponse {
@@ -98,9 +121,14 @@ class PublicController extends AuthPublicShareController {
 			return null;
 		}
 		$uri = $this->request->getRequestUri();
+		return $this->seeOther($uri . (str_contains($uri, '?') ? '&' : '?') . 'forceLanguage=' . $language);
+	}
+
+	/** A redirect as the TemplateResponse core wants from these pages */
+	private function seeOther(string $address): TemplateResponse {
 		$response = new TemplateResponse(Application::APP_ID, 'public', [], TemplateResponse::RENDER_AS_BLANK);
 		$response->setStatus(Http::STATUS_SEE_OTHER);
-		$response->addHeader('Location', $uri . (str_contains($uri, '?') ? '&' : '?') . 'forceLanguage=' . $language);
+		$response->addHeader('Location', $address);
 		return $response;
 	}
 
