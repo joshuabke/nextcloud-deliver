@@ -9087,13 +9087,21 @@ test.describe('Keyboard shortcuts', () => {
 	})
 
 	/**
+	 * Waits until the page has dealt with every answer it had until now: one more round to the server comes after them
+	 *
+	 * @param {import('@playwright/test').Page} view - the page
+	 */
+	const caughtUp = (view) => view.evaluate(() => fetch('/status.php', { cache: 'no-store' }).then((response) => response.text()))
+
+	/**
 	 * Holds the server's first answer to a question back, and lets later ones through
 	 *
 	 * @param {import('@playwright/test').Page} view - the page that asks
 	 * @param {RegExp} question - the address asked
+	 * @param {string} method - how it is asked
 	 * @return {Promise<{asked: () => Promise<void>, answer: () => Promise<void>}>} what waits until it is asked, and what gives the answer and waits until the view has had it
 	 */
-	async function holdFirst(view, question) {
+	async function holdFirst(view, question, method = 'GET') {
 		let ask
 		let give
 		const asked = new Promise((resolve) => {
@@ -9104,7 +9112,7 @@ test.describe('Keyboard shortcuts', () => {
 		})
 		let held = false
 		await view.route(question, async (route) => {
-			if (held) {
+			if (held || route.request().method() !== method) {
 				return route.continue()
 			}
 			held = true
@@ -9116,97 +9124,113 @@ test.describe('Keyboard shortcuts', () => {
 		return {
 			asked: () => asked,
 			answer: async () => {
-				const answered = view.waitForResponse(question)
+				const answered = view.waitForResponse((response) => question.test(response.url()) && response.request().method() === method)
 				give()
 				await (await answered).finished()
-				// Whatever the view asks and shows after it, such as the Comments, which take a while themselves
-				await view.waitForTimeout(2000)
+				await caughtUp(view)
 				await view.unroute(question)
 			},
 		}
 	}
 
-	test('the answer about an Asset left again before it came changes nothing on the Asset open now, in the Review view and on a Review Link', async ({ playwright }) => {
+	/**
+	 * A Reviewer's page on a new Review Link of the Project
+	 *
+	 * @param {import('playwright-core').PlaywrightWorkerArgs['playwright']} playwright - for a request of its own
+	 * @return {Promise<{visitor: object, reviewer: import('@playwright/test').Page, token: string}>} the page, the link's token and the context to close at the end
+	 */
+	async function onLink(playwright) {
 		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
-		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
+		const { token } = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
 		await api.dispose()
 		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
-		/**
-		 * From the long clip to the other, away before the server has answered about that, and back
-		 *
-		 * @param {import('@playwright/test').Page} view - the view, the long clip open
-		 * @param {RegExp} question - what the view asks about the other clip
-		 * @param {() => Promise<void>} back - opens the long clip again
-		 */
-		const leave = async (view, question, back) => {
-			const title = view.locator('.deliver-layout__title')
-			const video = view.locator('video.deliver-player__video')
-			await expect(video).toHaveJSProperty('readyState', 4)
-			await expect(view.locator('.deliver-comment')).toHaveCount(2)
-			await title.click()
-			const held = await holdFirst(view, question)
-			await view.keyboard.press(']')
-			await held.asked()
-			await back()
-			await expect(video).toHaveJSProperty('readyState', 4)
-			await expect(view.locator('.deliver-comment')).toHaveCount(2)
-			await held.answer()
-			await expect(title).toContainText('a-long')
-			await expect(video).toHaveJSProperty('readyState', 4)
-			await expect(view.locator('.deliver-comment')).toHaveCount(2)
-		}
-		try {
-			await openLong()
-			await leave(page, new RegExp(`/api/v1/versions/${clipId}(\\?|$)`), async () => {
-				await page.goBack()
-			})
+		return { visitor, reviewer: await visitor.newPage(), token }
+	}
 
-			const reviewer = await visitor.newPage()
-			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${longId}`)
-			await leave(reviewer, new RegExp(`/s/${link.token}/api/context\\?versionId=${clipId}$`), async () => {
-				await reviewer.getByRole('button', { name: 'All Assets' }).click()
-				await reviewer.locator('.deliver-landing__name', { hasText: 'a-long' }).click()
-			})
+	/**
+	 * @param {import('@playwright/test').Page} view - the Review view or a Review Link
+	 * @param {string} name - the clip that has to be open and playable there
+	 */
+	async function loaded(view, name) {
+		await expect(view.locator('.deliver-layout__title')).toContainText(name)
+		await expect(view.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+	}
+
+	/**
+	 * Back to the long clip from the overview of a Review Link
+	 *
+	 * @param {import('@playwright/test').Page} reviewer - the page on the link
+	 */
+	async function overOverview(reviewer) {
+		await reviewer.getByRole('button', { name: 'All Assets' }).click()
+		await reviewer.locator('.deliver-landing__name', { hasText: 'a-long' }).click()
+	}
+
+	/**
+	 * From the long clip to the other, away before the server has answered about that, and back
+	 *
+	 * @param {import('@playwright/test').Page} view - the view, the long clip open
+	 * @param {RegExp} question - what the view asks about the other clip
+	 * @param {() => Promise<void>} back - opens the long clip again
+	 */
+	async function stepAwayAndBack(view, question, back) {
+		await loaded(view, 'a-long')
+		await expect(view.locator('.deliver-comment')).toHaveCount(2)
+		await view.locator('.deliver-layout__title').click()
+		const held = await holdFirst(view, question)
+		await view.keyboard.press(']')
+		await held.asked()
+		await back()
+		await loaded(view, 'a-long')
+		await expect(view.locator('.deliver-comment')).toHaveCount(2)
+		await held.answer()
+		await loaded(view, 'a-long')
+		await expect(view.locator('.deliver-comment')).toHaveCount(2)
+	}
+
+	test('the answer about an Asset left again before it came changes nothing on the Asset open now', async () => {
+		await openLong()
+		await stepAwayAndBack(page, new RegExp(`/api/v1/versions/${clipId}(\\?|$)`), () => page.goBack())
+	})
+
+	test('on a Review Link the answer about an Asset left again before it came changes nothing on the Asset open now', async ({ playwright }) => {
+		const { visitor, reviewer, token } = await onLink(playwright)
+		try {
+			await reviewer.goto(`/apps/deliver/s/${token}/versions/${longId}`)
+			await stepAwayAndBack(reviewer, new RegExp(`/api/context\\?versionId=${clipId}$`), () => overOverview(reviewer))
 		} finally {
 			await visitor.close()
 		}
 	})
 
-	test('the first answer about an Asset opened, left and opened again takes away neither a Reply half written nor the Comment selected', async ({ playwright }) => {
-		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
-		const link = (await (await api.post(`/ocs/v2.php/apps/deliver/api/v1/projects/${projectId}/links?format=json`)).json()).ocs.data
-		await api.dispose()
-		const visitor = await browser.newContext({ baseURL: BROWSER_URL })
-		const loaded = async (view, name) => {
-			await expect(view.locator('.deliver-layout__title')).toContainText(name)
-			await expect(view.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
-		}
-		try {
-			await openLong()
-			await page.keyboard.press(']')
-			await loaded(page, 'b-clip')
-			let held = await holdFirst(page, new RegExp(`/api/v1/versions/${longId}(\\?|$)`))
-			await page.keyboard.press('[')
-			await held.asked()
-			await page.goBack()
-			await expect(page).toHaveURL(new RegExp(`/versions/${clipId}$`))
-			await page.goForward()
-			await loaded(page, 'a-long')
-			await page.locator('.deliver-comment').first().getByRole('button', { name: 'Reply', exact: true }).click()
-			const reply = page.locator('.deliver-comment__reply-form textarea')
-			await reply.fill('half written')
-			await held.answer()
-			await expect(reply).toHaveValue('half written')
+	test('the first answer about an Asset opened, left and opened again does not take away a Reply half written', async () => {
+		await openLong()
+		await page.keyboard.press(']')
+		await loaded(page, 'b-clip')
+		const held = await holdFirst(page, new RegExp(`/api/v1/versions/${longId}(\\?|$)`))
+		await page.keyboard.press('[')
+		await held.asked()
+		await page.goBack()
+		await expect(page).toHaveURL(new RegExp(`/versions/${clipId}$`))
+		await page.goForward()
+		await loaded(page, 'a-long')
+		await page.locator('.deliver-comment').first().getByRole('button', { name: 'Reply', exact: true }).click()
+		const reply = page.locator('.deliver-comment__reply-form textarea')
+		await reply.fill('half written')
+		await held.answer()
+		await expect(reply).toHaveValue('half written')
+	})
 
-			const reviewer = await visitor.newPage()
-			await reviewer.goto(`/apps/deliver/s/${link.token}/versions/${clipId}`)
+	test('on a Review Link the first answer about an Asset opened, left and opened again leaves the Comment selected', async ({ playwright }) => {
+		const { visitor, reviewer, token } = await onLink(playwright)
+		try {
+			await reviewer.goto(`/apps/deliver/s/${token}/versions/${clipId}`)
 			await loaded(reviewer, 'b-clip')
 			await reviewer.locator('.deliver-layout__title').click()
-			held = await holdFirst(reviewer, new RegExp(`/s/${link.token}/api/context\\?versionId=${longId}$`))
+			const held = await holdFirst(reviewer, new RegExp(`/api/context\\?versionId=${longId}$`))
 			await reviewer.keyboard.press('[')
 			await held.asked()
-			await reviewer.getByRole('button', { name: 'All Assets' }).click()
-			await reviewer.locator('.deliver-landing__name', { hasText: 'a-long' }).click()
+			await overOverview(reviewer)
 			await loaded(reviewer, 'a-long')
 			await expect(reviewer.locator('.deliver-comment')).toHaveCount(2)
 			await reviewer.locator('.deliver-layout__title').click()
@@ -9217,6 +9241,144 @@ test.describe('Keyboard shortcuts', () => {
 		} finally {
 			await visitor.close()
 		}
+	})
+
+	/**
+	 * Takes back a Comment a test wrote
+	 *
+	 * @param {import('playwright-core').PlaywrightWorkerArgs['playwright']} playwright - for a request of its own
+	 * @param {import('@playwright/test').Request} sent - what posted it
+	 */
+	async function takeBack(playwright, sent) {
+		const { id } = (await (await sent.response()).json()).ocs.data
+		const api = await playwright.request.newContext({ baseURL: URL, httpCredentials: auth, extraHTTPHeaders: ocsHeaders })
+		expect((await api.delete(`/ocs/v2.php/apps/deliver/api/v1/comments/${id}?format=json`)).ok()).toBe(true)
+		await api.dispose()
+	}
+	/** @return {Promise<import('@playwright/test').Request>} the next Comment sent, whichever Version it goes to */
+	const nextSent = () => page.waitForRequest((request) => request.method() === 'POST' && /\/versions\/\d+\/comments/.test(request.url()))
+	const card = (view, name) => view.locator('.deliver-card', { hasText: name }).locator('.deliver-card__link')
+
+	test('a Comment written after leaving another Asset through the Project before it had loaded goes to the Asset open now', async ({ playwright }) => {
+		await page.goto(`/apps/deliver/projects/${projectId}`)
+		const held = await holdFirst(page, new RegExp(`/api/v1/versions/${clipId}(\\?|$)`))
+		await card(page, 'b-clip').dblclick()
+		await held.asked()
+		await page.goBack()
+		await card(page, 'a-long').dblclick()
+		await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+		await expect(page.locator('.deliver-comment')).toHaveCount(2)
+		await held.answer()
+
+		const next = nextSent()
+		await page.getByPlaceholder('Leave a Comment…').fill('about the long one')
+		await page.keyboard.press('Enter')
+		const sent = await next
+		await takeBack(playwright, sent)
+		expect(sent.url()).toContain(`/versions/${longId}/comments`)
+		await expect(page.locator('.deliver-review__title')).toContainText('a-long')
+		await expect(page.locator('.deliver-comment')).toHaveCount(3)
+	})
+
+	/**
+	 * Leaves the other clip while the server still owes an answer about it, and expects no more questions about it
+	 *
+	 * @param {import('@playwright/test').Page} view - the view it opens from, with a clock of the test's own
+	 * @param {RegExp} question - what the server still owes as it is left
+	 * @param {() => Promise<void>} open - opens the other clip
+	 * @param {() => Promise<void>} back - leaves it, for a page without a player
+	 */
+	async function leaveForGood(view, question, open, back) {
+		const held = await holdFirst(view, question)
+		await open()
+		await held.asked()
+		await back()
+		const asked = []
+		view.on('request', (request) => {
+			if (request.url().includes(`/versions/${clipId}/`)) {
+				asked.push(request.url())
+			}
+		})
+		await held.answer()
+		// Past the next time it would ask for changes
+		await view.clock.runFor(6000)
+		await caughtUp(view)
+		expect(asked).toEqual([])
+	}
+
+	for (const [owed, member, link] of [
+		['the Asset', () => `/api/v1/versions/${clipId}(\\?|$)`, () => `/api/context\\?versionId=${clipId}$`],
+		['its Comments', () => `/versions/${clipId}/comments`, () => `/versions/${clipId}/comments`],
+	]) {
+		test(`an Asset left for the Project with the answer about ${owed} still to come is asked about no more, and its Comments stay Unseen`, async () => {
+			const view = await context.newPage()
+			try {
+				await view.clock.install()
+				await view.goto(`/apps/deliver/projects/${projectId}`)
+				await leaveForGood(view, new RegExp(member()), () => card(view, 'b-clip').dblclick(), async () => {
+					await view.goBack()
+					await expect(card(view, 'b-clip')).toBeVisible()
+				})
+			} finally {
+				await view.close()
+			}
+		})
+
+		test(`an Asset left for the overview of a Review Link with the answer about ${owed} still to come is asked about no more`, async ({ playwright }) => {
+			const { visitor, reviewer, token } = await onLink(playwright)
+			try {
+				await reviewer.clock.install()
+				await reviewer.goto(`/apps/deliver/s/${token}/versions/${longId}`)
+				await loaded(reviewer, 'a-long')
+				await reviewer.locator('.deliver-layout__title').click()
+				await leaveForGood(reviewer, new RegExp(link()), () => reviewer.keyboard.press(']'), async () => {
+					await reviewer.getByRole('button', { name: 'All Assets' }).click()
+					await expect(reviewer.locator('.deliver-landing__name', { hasText: 'a-long' })).toBeVisible()
+				})
+			} finally {
+				await visitor.close()
+			}
+		})
+	}
+
+	test('another Version of the Asset, on screen before the server has answered, takes the Comment written then', async ({ playwright }) => {
+		const [newest, older] = pair
+		await page.goto(`/apps/deliver/versions/${older}`)
+		await expect(page.locator('video.deliver-player__video')).toHaveJSProperty('readyState', 4)
+		const held = await holdFirst(page, new RegExp(`/api/v1/versions/${newest}(\\?|$)`))
+		await page.locator('.deliver-version-picker button').first().click()
+		await page.getByRole('menuitemradio', { name: 'Version 2' }).click()
+		await held.asked()
+		// Only the newest Version takes Comments
+		const field = page.getByPlaceholder('Leave a Comment…')
+		await expect(field).toBeVisible()
+		const next = nextSent()
+		await field.fill('about the newest')
+		await page.keyboard.press('Enter')
+		const sent = await next
+		await takeBack(playwright, sent)
+		expect(sent.url()).toContain(`/versions/${newest}/comments`)
+		await held.answer()
+	})
+
+	test('a Comment still being sent as another Asset opens neither shows there nor takes away what is being written there', async ({ playwright }) => {
+		await openLong()
+		await expect(page.locator('.deliver-comment')).toHaveCount(2)
+		const field = page.getByPlaceholder('Leave a Comment…')
+		const held = await holdFirst(page, new RegExp(`/versions/${longId}/comments`), 'POST')
+		const next = nextSent()
+		await field.fill('about the long one')
+		await page.keyboard.press('Enter')
+		await held.asked()
+		await page.locator('.deliver-review__title').click()
+		await page.keyboard.press(']')
+		await expect(page.locator('.deliver-review__title')).toContainText('b-clip')
+		await expect(page.getByText('No Comments yet.')).toBeVisible()
+		await field.fill('half written')
+		await held.answer()
+		await expect(field).toHaveValue('half written')
+		await expect(page.locator('.deliver-comment')).toHaveCount(0)
+		await takeBack(playwright, await next)
 	})
 
 	test('the answer about a Version left again in Compare before it came keeps the Comments of the pair open now', async ({ playwright }) => {
@@ -9237,7 +9399,8 @@ test.describe('Keyboard shortcuts', () => {
 			await page.goto(`/apps/deliver/compare/${second}/${first}`)
 			const list = page.locator('.deliver-compare-view__list')
 			await expect(list).toContainText('on the second')
-			const held = await holdFirst(page, new RegExp(`/api/v1/versions/${third}(\\?|$)`))
+			// The last answer Compare waits for, so what it shows with it is there at once
+			const held = await holdFirst(page, new RegExp(`/api/v1/versions/${third}/comments(\\?|$)`))
 			const pick = async (to) => {
 				await page.locator('.deliver-version-picker button').first().click()
 				await page.getByRole('menuitemradio', { name: `Version ${to}` }).click()

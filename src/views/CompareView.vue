@@ -39,7 +39,7 @@ const panelOpen = usePanelOpen()
 /** A phone has no keyboard, so no button for its shortcuts */
 const isMobile = useIsMobile()
 const context = ref(null)
-/** An answer about a pair opened before the one open now is dropped */
+/** An answer about a pair left since is dropped; Compare keeps its Comments itself, apart from the store */
 const opening = openings()
 const error = ref(null)
 /** Each side's Comments, without their Replies */
@@ -81,7 +81,8 @@ async function reload() {
 }
 
 watch(() => [props.a, props.b], async ([a, b]) => {
-	const isOpen = opening.begin()
+	opening.end()
+	const isOpen = opening.still()
 	error.value = null
 	try {
 		await reload()

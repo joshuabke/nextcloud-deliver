@@ -250,6 +250,7 @@ function submit() {
 	if (!body.value.trim()) {
 		return
 	}
+	const isOpen = store.still()
 	return run(async () => {
 		try {
 			const place = whole.value ? { inFrame: null, outFrame: null } : props.anchor
@@ -267,6 +268,10 @@ function submit() {
 			} else {
 				error.value = message
 			}
+		}
+		// Another Version was opened meanwhile: what the fields hold now is for that one
+		if (!isOpen()) {
+			return
 		}
 		// So the list can unfold the group it lands in (#398)
 		const posted = { whole: whole.value }

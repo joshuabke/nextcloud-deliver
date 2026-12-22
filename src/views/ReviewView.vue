@@ -49,7 +49,6 @@ import { folderOrder, uploadFolder } from '../lib/folders.js'
 import { t } from '../lib/l10n.js'
 import { acceptFor, isStill } from '../lib/media.js'
 import { versionHead } from '../lib/menu.js'
-import { openings } from '../lib/openings.js'
 import { waitingOf } from '../lib/uploadStatus.js'
 import { useCommentsStore } from '../store/comments.js'
 import { useProjectsStore } from '../store/projects.js'
@@ -69,8 +68,6 @@ const isMobile = useIsMobile()
 const upright = computed(() => isMobile.value && !landscape.value)
 useLiveUpdates(store)
 const context = ref(null)
-/** An answer about a Version opened before the one open now is dropped */
-const opening = openings()
 const error = ref(null)
 const uploads = useUploadsStore()
 const fileInput = ref(null)
@@ -136,8 +133,11 @@ const unplacedLinks = computed(() => unplaced(version.value))
  * @param {number} sourceId - the newest Version of the Asset picked
  */
 async function link(sourceId) {
+	const isOpen = store.still()
 	await show(setSource(props.id, sourceId))
-	await store.reload()
+	if (isOpen()) {
+		await store.reload()
+	}
 }
 
 /**
@@ -146,9 +146,12 @@ async function link(sourceId) {
 async function unlink(excerptId) {
 	error.value = null
 	try {
+		const isOpen = store.still()
 		await removeSource(excerptId)
-		await reload()
-		await store.reload()
+		if (isOpen()) {
+			await reload()
+			await store.reload()
+		}
 	} catch (e) {
 		error.value = errorMessage(e)
 	}
@@ -168,15 +171,9 @@ const { player, panel, inline, composing, startComment, closeInline, mode, clock
 })
 
 watch(() => props.id, async (id) => {
-	const isOpen = opening.begin()
 	error.value = null
 	try {
-		await reload()
-		if (!isOpen()) {
-			return
-		}
-		await store.open(id)
-		if (!isOpen()) {
+		if (!await store.open(id, reload, version.value !== null)) {
 			return
 		}
 		// A Comment's link opens at it once (#394); the address then names the Version alone
@@ -186,7 +183,7 @@ watch(() => props.id, async (id) => {
 			router.replace({ query: { ...router.currentRoute.value.query, comment: undefined } })
 		}
 		listMembers(id).then((list) => {
-			if (isOpen()) {
+			if (props.id === id) {
 				members.value = list
 			}
 		}).catch(() => {})
@@ -194,9 +191,7 @@ watch(() => props.id, async (id) => {
 			projects.fetch(context.value.project.id).catch(() => {})
 		}
 	} catch (e) {
-		if (isOpen()) {
-			error.value = errorMessage(e)
-		}
+		error.value = errorMessage(e)
 	}
 }, { immediate: true })
 
@@ -212,7 +207,7 @@ watch(() => version.value?.durationFrames ?? null, (frames) => {
  * @param {Promise<object>} answer - the Version with its Version Stack
  */
 async function show(answer) {
-	const isOpen = opening.still()
+	const isOpen = store.still()
 	const answered = await answer
 	if (isOpen()) {
 		context.value = answered
