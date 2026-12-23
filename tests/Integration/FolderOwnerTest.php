@@ -69,6 +69,12 @@ class FolderOwnerTest extends TestCase {
 		self::assertSame(0, $status, implode("\n", $output));
 	}
 
+	/** The hourly scan's look at the Members */
+	private function forgetLost(): void {
+		exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; \\OCP\\Server::get(\\OCP\\App\\IAppManager::class)->loadApp("deliver"); \\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectMembers::class)->forgetLostAll();') . ' 2>&1', $output, $status);
+		self::assertSame(0, $status, implode("\n", $output));
+	}
+
 	private function opened(NextcloudClient $as): int {
 		return $as->ocs('GET', "/projects/{$this->projectId}")['status'];
 	}
@@ -160,6 +166,37 @@ class FolderOwnerTest extends TestCase {
 		self::assertSame(404, $this->opened($this->maker));
 		$this->scan();
 		self::assertSame(404, $this->opened($this->maker));
+	}
+
+	public function testTheProjectSaysItHasAnOwnerWhoIsNoneOfItsMembers(): void {
+		$this->maker->put('own.mp4', 'not really a video');
+		self::assertSame(201, $this->maker->ocs('POST', '/assets', ['fileId' => $this->maker->fileId('own.mp4'), 'projectId' => $this->projectId])['status']);
+		self::assertSame(200, $this->owner->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => $this->makerId, 'level' => 'manage'])['status']);
+		$this->owner->delete('Job');
+		self::assertTrue($this->maker->ocs('GET', "/projects/{$this->projectId}")['data']['owned']);
+		self::assertNotContains(true, array_column($this->maker->ocs('GET', "/projects/{$this->projectId}/members")['data'], 'owner'), 'the owner opens nothing of it now');
+	}
+
+	public function testAFolderAwayForAWhileMakesNobodyANewcomer(): void {
+		$this->owner->put('other.mp4', 'not really a video');
+		self::assertSame(201, $this->owner->ocs('POST', '/assets', ['fileId' => $this->owner->fileId('other.mp4'), 'projectId' => $this->projectId])['status']);
+		$newcomers = fn (string $start): int => $this->owner->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => $start])['status'];
+		self::assertSame(200, $newcomers('none'));
+
+		$this->owner->delete('Job');
+		self::assertSame(409, $newcomers('view'), 'who has the folder cannot be told now');
+		$this->owner->ocs('GET', "/projects/{$this->projectId}/members");
+		$this->owner->restoreFromTrash('Job');
+		self::assertSame(200, $this->opened($this->maker), 'a Member from before the setting');
+
+		$account = "/ocs/v2.php/cloud/users/{$this->ownerId}";
+		self::assertSame(200, $this->admin->ocsForm('PUT', "$account/disable")['status']);
+		try {
+			$this->forgetLost();
+		} finally {
+			self::assertSame(200, $this->admin->ocsForm('PUT', "$account/enable")['status']);
+		}
+		self::assertSame(200, $this->opened($this->maker));
 	}
 
 	public function testAccessTakenAwayDoesNotComeBackWithAnArchive(): void {

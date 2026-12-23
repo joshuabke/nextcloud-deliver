@@ -456,6 +456,63 @@ class AccessTest extends TestCase {
 		self::assertSame(200, $this->setLevel('user', $other, 'manage', share: true, approve: true, as: $asManager)['status']);
 	}
 
+	private function reset(string $type, string $principal, ?NextcloudClient $as = null): int {
+		return ($as ?? $this->admin)->ocs('DELETE', "/projects/{$this->projectId}/members?type=$type&principal=$principal")['status'];
+	}
+
+	public function testResettingTakesApproveOfOnesOwn(): void {
+		[$manager, $asManager] = $this->member(31);
+		[$reader] = $this->member(1);
+		$group = $this->group($reader);
+		self::assertSame(200, $this->setLevel('user', $manager, 'manage')['status']);
+		self::assertSame(200, $this->setLevel('user', $reader, 'view')['status']);
+		self::assertSame(200, $this->setLevel('group', $group, 'view')['status']);
+
+		$entries = [['user', $manager], ['user', $reader], ['group', $group]];
+		foreach ($entries as [$type, $id]) {
+			$before = $this->listed()[$id];
+			self::assertSame(403, $this->reset($type, $id, $asManager), 'Files may give Approve');
+			self::assertSame($before, $this->listed()[$id]);
+		}
+		self::assertSame(200, $this->setLevel('user', $reader, 'comment', as: $asManager)['status'], 'but they set an entry');
+
+		self::assertSame(200, $this->reset('user', $manager), 'the owner has it');
+		self::assertTrue($this->listed()[$manager]['approve']);
+		self::assertSame(200, $this->reset('user', $reader, $asManager), 'and who has Approve resets');
+		self::assertSame(200, $this->reset('group', $group, $asManager));
+	}
+
+	public function testResettingTakesShareOfOnesOwnWhereAGroupHasIt(): void {
+		[$manager, $asManager] = $this->member(31);
+		$group = $this->group($manager);
+		$this->share(1, $group, 31);
+		self::assertSame(200, $this->setLevel('user', $manager, 'manage', approve: true)['status']);
+		self::assertSame(200, $this->setLevel('group', $group, 'manage', share: true, approve: true)['status']);
+
+		self::assertSame(403, $this->reset('user', $manager, $asManager), 'the group would give them Share');
+		self::assertFalse($this->listed()[$manager]['share']);
+		self::assertSame(200, $this->setLevel('group', $group, 'manage', approve: true)['status']);
+		self::assertSame(200, $this->reset('user', $manager, $asManager), 'no group has it');
+		self::assertSame(200, $this->setLevel('group', $group, 'manage', share: true, approve: true)['status']);
+		self::assertSame(200, $this->reset('group', $group, $asManager), 'and with Share of their own');
+	}
+
+	public function testAGroupsEntryChangesNobodyAboveWhoChangesIt(): void {
+		[$manager, $asManager] = $this->member(31);
+		// A group without the folder, whose entry decides for its people all the same, and one with it
+		$limiting = $this->group($manager);
+		$sharing = $this->group($manager);
+		$this->share(1, $sharing, 31);
+		self::assertSame(200, $this->setLevel('group', $limiting, 'manage')['status']);
+		self::assertSame(['manage', false], [$this->listed()[$manager]['level'], $this->listed()[$manager]['approve']]);
+
+		self::assertSame(403, $this->reset('group', $limiting, $asManager));
+		self::assertSame(403, $this->setLevel('group', $sharing, 'manage', approve: true, as: $asManager)['status'], 'theirs to have by default, but kept from its people by the other');
+		self::assertFalse($this->listed()[$manager]['approve']);
+		self::assertSame(200, $this->setLevel('group', $sharing, 'manage', as: $asManager)['status']);
+		self::assertSame(200, $this->reset('group', $limiting));
+	}
+
 	public function testNewcomersStartFromTheProjectSetting(): void {
 		[$current, $asCurrent] = $this->member(1);
 		self::assertSame(200, $this->admin->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => 'none'])['status']);

@@ -61,8 +61,8 @@ class ProjectMembers {
 
 	/**
 	 * Sets what a person or a group has in the Project, never above what the
-	 * Member setting it has themselves, but for Share where nobody owns the
-	 * Project: there it starts with whoever manages it (ADR 0016).
+	 * Member setting it has themselves, but for the switches where nobody owns
+	 * the Project: there they are with whoever manages it (ADR 0016).
 	 *
 	 * @return array<string, mixed> the row as it is now
 	 * @throws AccessDeniedException the owner, or a switch the Member does not have themselves
@@ -76,15 +76,11 @@ class ProjectMembers {
 		}
 		$grant = new Grant($level, $share, $approve);
 		$row = $this->row($project, $type, $principal);
-		$mine = $this->access->grantFor($uid, $project);
-		// Never above their own: a switch they lack stays as it is for the other
-		if (($grant->share && !$mine->share && !$row['share'] && $this->access->ownerOf($project) !== null) || ($grant->approve && !$mine->approve && !$row['approve'])) {
-			throw new AccessDeniedException('A Member cannot give what they do not have themselves');
-		}
+		$this->assertNotAboveOwn($uid, $project, $type, $principal, $grant);
 		if ($grant->share && !$row['canShare']) {
 			throw new InvalidRequestException('Files does not let them share this');
 		}
-		$this->store($project, $type, $principal, $grant);
+		$this->store($uid, $project, $type, $principal, $grant);
 		return $this->row($project, $type, $principal);
 	}
 
@@ -127,14 +123,26 @@ class ProjectMembers {
 
 	/**
 	 * Takes back what was set for them: they have what Files gives them again.
+	 * That may be Approve, on a single file too, and Share by the entry of
+	 * another group, so where somebody owns the Project it takes Approve of
+	 * one's own, and Share where another group's entry has it (ADR 0016).
 	 *
-	 * @throws AccessDeniedException the owner
+	 * @throws AccessDeniedException the owner, or a switch the Member needs for it
 	 * @throws ProjectConflictException the last Member with Manage of a group folder
 	 */
 	public function reset(string $uid, int $id, string $type, string $principal): array {
 		[$project] = $this->projects->editable($uid, $id);
+		if ($this->access->ownerOf($project) !== null) {
+			$mine = $this->access->grantFor($uid, $project);
+			if (!$mine->approve) {
+				throw new AccessDeniedException($this->l->t('You need Approve yourself to reset this, as Files may give it. Set a level and the switches instead.'));
+			}
+			if (!$mine->share && $this->anotherGroupShares($project, MemberMapper::key($type, $principal))) {
+				throw new AccessDeniedException($this->l->t('You need Share yourself to reset this, as a group here has it. Set a level and the switches instead.'));
+			}
+		}
 		$this->row($project, $type, $principal);
-		$this->store($project, $type, $principal, null);
+		$this->store($uid, $project, $type, $principal, null);
 		return $this->row($project, $type, $principal);
 	}
 
@@ -177,13 +185,20 @@ class ProjectMembers {
 	}
 
 	/**
-	 * Whoever reaches only what lies on a storage that does not answer would go
-	 * unnoted as the setting changes, and be a newcomer once it is back.
+	 * Whoever reaches only what is out of reach for now, such as with the folder
+	 * in a trash, taken by somebody or on a storage that does not answer, would
+	 * go unnoted as the setting changes, and be a newcomer once it is back.
 	 *
 	 * @throws ProjectConflictException
 	 */
 	private function assertMembersKnown(Project $project, string $newcomers): void {
-		if ($project->newcomersSetting() !== $newcomers && !$this->reachers($project)[2]) {
+		if ($project->newcomersSetting() === $newcomers) {
+			return;
+		}
+		if (!$this->folderTells($project)) {
+			throw new ProjectConflictException($this->l->t('The folder of this Project is out of reach for its Members now, so Deliver cannot tell what Files gives them. Try again once it is back.'));
+		}
+		if (!$this->reachers($project)[2]) {
 			throw new ProjectConflictException($this->l->t('A storage with files of this Project does not answer, so Deliver cannot tell who its Members are now. Try again once it is back.'));
 		}
 	}
@@ -207,10 +222,58 @@ class ProjectMembers {
 		$this->projectMapper->update($project);
 	}
 
-	/** @param ?Grant $grant what to set for them; null takes back what was set */
-	private function store(Project $project, string $type, string $principal, ?Grant $grant): void {
-		if ($type === MemberMapper::USER && $this->access->ownerOf($project) === $principal) {
+	/**
+	 * Never above their own (ADR 0016): refuses an entry by which anyone would
+	 * get Share or Approve from a Member without it. Every Member is looked at
+	 * as they would be then, as a group's entry decides for its people too. A
+	 * switch somebody has already stays, and where nobody owns the Project both
+	 * may be given, as no owner could give them back.
+	 *
+	 * @throws AccessDeniedException
+	 */
+	private function assertNotAboveOwn(string $uid, Project $project, string $type, string $principal, Grant $grant): void {
+		$mine = $this->access->grantFor($uid, $project);
+		if (($mine->share && $mine->approve) || $this->access->ownerOf($project) === null) {
+			return;
+		}
+		$had = [];
+		foreach ($this->rows($project) as $row) {
+			$had[MemberMapper::key($row['type'], $row['id'])] = $row;
+		}
+		foreach ($this->access->supposing($project, MemberMapper::key($type, $principal), $grant, fn () => $this->rows($project)) as $row) {
+			$before = $had[MemberMapper::key($row['type'], $row['id'])] ?? ['share' => false, 'approve' => false];
+			if (($row['share'] && !$before['share'] && !$mine->share) || ($row['approve'] && !$before['approve'] && !$mine->approve)) {
+				throw new AccessDeniedException($this->l->t('You cannot give what you do not have yourself.'));
+			}
+		}
+	}
+
+	private function anotherGroupShares(Project $project, string $key): bool {
+		return array_filter(
+			$this->access->entries($project),
+			static fn (Grant $grant, string $of) => $grant->share && $of !== $key && str_starts_with($of, MemberMapper::GROUP . '/'),
+			ARRAY_FILTER_USE_BOTH,
+		) !== [];
+	}
+
+	/** Whether Files tells who reaches the Project's folder: not while that is in a trash, out of reach, with somebody who may not have the Project or hidden with its owner's account, all of which may pass */
+	private function folderTells(Project $project): bool {
+		$folderId = $project->getFolderId();
+		return !$this->access->isTaken($project)
+			&& ($folderId === null || !$this->home->exists($folderId) || ($this->home->node($folderId) !== null && !$this->home->isHidden($folderId)));
+	}
+
+	/**
+	 * @param ?Grant $grant what to set for them; null takes back what was set
+	 * @throws AccessDeniedException the owner, or somebody the Project would go to by it, as its folder is theirs, unless its owner does it
+	 */
+	private function store(string $uid, Project $project, string $type, string $principal, ?Grant $grant): void {
+		$owner = $this->access->ownerOf($project);
+		if ($type === MemberMapper::USER && $owner === $principal) {
 			throw new AccessDeniedException('The owner of a Project keeps Manage, Share and Approve');
+		}
+		if ($owner !== null && $owner !== $uid && $this->access->supposing($project, MemberMapper::key($type, $principal), $grant, fn () => $this->access->ownerOf($project)) !== $owner) {
+			throw new AccessDeniedException($this->l->t('The folder of this Project is theirs now, so this would give them the Project. Only its owner can do that.'));
 		}
 		// To put back if the change leaves a group folder without Manage
 		$before = $this->entry($project, $type, $principal);
@@ -287,9 +350,8 @@ class ProjectMembers {
 				$rows[] = $this->userRow($project, $uid, $via[$uid] ?? []);
 			}
 		}
-		// Nor while its folder is in a trash, away from its place or with somebody who may not have the Project: once it is back, everyone has what they had
-		$folderId = $project->getFolderId();
-		if ($complete && !$this->access->isTaken($project) && ($folderId === null || ($project->getTakenFrom() === null && $this->home->node($folderId) !== null))) {
+		// Nor while its folder is away from its place, however long: once it is back there, everyone has what they had
+		if ($complete && ($project->getFolderId() === null || $project->getTakenFrom() === null)) {
 			$this->access->forgetLost($project, array_map(static fn (array $row) => MemberMapper::key($row['type'], $row['id']), $rows), fn (string $uid) => $this->opensAny($uid, $project));
 		}
 		$rows = array_map(static fn (array $row) => $row + ['reaches' => true], $rows);
@@ -358,7 +420,7 @@ class ProjectMembers {
 	 * the people, and the groups with what their shares give.
 	 * ponytail: asks Files per file outside a Folder Project's folder; fine for hundreds, batch it for thousands
 	 *
-	 * @return array{0: array<string, true>, 1: array<string, int>, 2: bool} user ids; group ids with the permissions of their shares; whether every storage answered, so that nobody is left out
+	 * @return array{0: array<string, true>, 1: array<string, int>, 2: bool} user ids; group ids with the permissions of their shares; whether Files tells of the folder and every storage answers, so that nobody is left out
 	 */
 	private function reachers(Project $project): array {
 		[$nodes, $complete] = $this->nodes($project);
@@ -394,7 +456,7 @@ class ProjectMembers {
 		if ($folderNode !== null && $owner !== null) {
 			$this->sharesBelow($owner, $folderNode, $users, $groups);
 		}
-		return [$users, $groups, !Access::missed() && $complete];
+		return [$users, $groups, !Access::missed() && $complete && $this->folderTells($project)];
 	}
 
 	/** Whether this person opens the Project's folder or one of its files; a storage that does not answer them says no more than that they may */

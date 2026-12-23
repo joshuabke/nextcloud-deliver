@@ -687,6 +687,17 @@ class MovedFolderTest extends TestCase {
 		}
 	}
 
+	public function testWhatNewcomersStartWithStaysWhileSomebodyHasTheFolderWhoMayNotHaveTheProject(): void {
+		$this->projectBobComments(false, false);
+		$newcomers = fn (string $start): int => $this->asAlice->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => $start])['status'];
+		$this->asBob->move("{$this->top}/Day", 'Mine');
+		self::assertSame(409, $newcomers('none'), 'who had the folder in its place cannot be told now');
+		$this->share($this->asBob, 'Mine', $this->alice, self::ALL);
+		$this->asAlice->move('Mine/Cut', "{$this->top}/Cut");
+		self::assertSame(200, $newcomers('none'));
+		$this->assertAsBefore('moved back');
+	}
+
 	/** Everyone has what they had before the folder was moved, and Alice runs the Project */
 	private function assertAsBefore(string $what): void {
 		foreach (['at once', 'after the hourly scan'] as $when) {
@@ -953,6 +964,24 @@ class MovedFolderTest extends TestCase {
 		self::assertSame([200, 'manage', true], $this->has($this->asCarl));
 		$this->scan();
 		self::assertSame([200, 'manage', true], $this->has($this->asCarl));
+	}
+
+	/** Bob is given Alice's files, and Alice stays the owner as less than Manage is set for him */
+	public function testOnlyItsOwnerGivesTheProjectToWhomItsFolderIsNow(): void {
+		$this->project(false, self::ALL);
+		$this->share($this->asAlice, $this->top, $this->carl, self::ALL);
+		$this->setLevel('user', $this->bob, 'comment');
+		$set = fn (NextcloudClient $as, string $uid, bool $share): int => $as->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => $uid, 'level' => 'manage', 'share' => $share, 'approve' => true])['status'];
+		$reset = fn (NextcloudClient $as): int => $as->ocs('DELETE', "/projects/{$this->projectId}/members?type=user&principal={$this->bob}")['status'];
+		$this->transfer($this->alice, $this->bob, $this->top);
+
+		foreach ([false, true] as $share) {
+			self::assertSame(200, $set($this->asAlice, $this->carl, $share));
+			self::assertSame([403, 403], [$reset($this->asCarl), $set($this->asCarl, $this->bob, false)], $share ? 'with Share' : 'without Share');
+			self::assertSame([[200, 'manage', true], [200, 'comment', false]], [$this->has($this->asAlice), $this->has($this->asBob)]);
+		}
+		self::assertSame(200, $reset($this->asAlice));
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
 	}
 
 	public function testWhoeverIsGivenTheOwnersFilesHasNoMoreThanSetForThem(): void {

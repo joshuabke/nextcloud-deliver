@@ -20,16 +20,15 @@ export function clampSwitches(next) {
 
 /**
  * What a Member with Manage may give in a Project: what they have themselves,
- * and Share where nobody owns the Project, as in a group folder, for it starts
- * with the owner everywhere else. A Project without a folder has one, who is
- * not listed while none of its files is theirs to open.
+ * and both switches where nobody owns the Project, as in a group folder, for no
+ * owner could give them there. The server says so, as the list leaves an owner
+ * out who opens none of its files, such as with the folder in the trash.
  *
- * @param {{folderId: ?number, access: {level: string, share: boolean, approve: boolean}}} project - the Project, with what the viewing Member has
- * @param {Array<{owner?: boolean}>} members - the listed rows
+ * @param {{owned: boolean, access: {level: string, share: boolean, approve: boolean}}} project - the Project, with what the viewing Member has
  * @return {{level: string, share: boolean, approve: boolean}} what they may give
  */
-export function givable({ folderId, access }, members) {
-	return { ...access, share: access.share || (folderId !== null && !members.some((each) => each.owner)) }
+export function givable({ owned, access }) {
+	return owned ? access : { ...access, share: true, approve: true }
 }
 
 /**
@@ -67,6 +66,23 @@ export function approveLocked(member, mine) {
 	}
 	if (!member.approve && !mine.approve) {
 		return t('deliver', 'You cannot give what you do not have yourself.')
+	}
+	return null
+}
+
+/**
+ * @param {{type: string, id: string}} member - a row with something set for it
+ * @param {{share: boolean, approve: boolean}} mine - what the viewing Member may give
+ * @param {Array<{type: string, id: string, stored: ?{share: boolean}}>} members - the listed rows
+ * @return {string|null} why they cannot take back what was set for the row, if they cannot
+ */
+export function resetLocked(member, mine, members) {
+	if (!mine.approve) {
+		return t('deliver', 'You need Approve yourself to reset this, as Files may give it. Set a level and the switches instead.')
+	}
+	const other = (each) => each.type === 'group' && !(member.type === 'group' && member.id === each.id)
+	if (!mine.share && members.some((each) => other(each) && each.stored?.share)) {
+		return t('deliver', 'You need Share yourself to reset this, as a group here has it. Set a level and the switches instead.')
 	}
 	return null
 }

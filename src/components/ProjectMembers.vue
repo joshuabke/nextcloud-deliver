@@ -8,7 +8,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { listProjectMembers, resetProjectMember, setProjectMember } from '../api.js'
 import { useBusy } from '../composables/busy.js'
-import { afterReset, approveLocked, clampSwitches, givable, shareLocked } from '../lib/access.js'
+import { afterReset, approveLocked, clampSwitches, givable, resetLocked, shareLocked } from '../lib/access.js'
 import { t } from '../lib/l10n.js'
 import { useProjectsStore } from '../store/projects.js'
 
@@ -49,8 +49,8 @@ const shown = computed(() => {
 	const needle = search.value.trim().toLowerCase()
 	return needle === '' ? members.value : members.value.filter((each) => each.name.toLowerCase().includes(needle) || each.id.toLowerCase().includes(needle))
 })
-/** What I have myself bounds what I give, but for Share where nobody owns the Project */
-const mine = computed(() => givable(props.project, members.value))
+/** What I have myself bounds what I give, but for Share and Approve where nobody owns the Project */
+const mine = computed(() => givable(props.project))
 
 /**
  *
@@ -81,8 +81,8 @@ function change(member, fields) {
 		try {
 			const saved = await setProjectMember(props.project.id, { type: member.type, principal: member.id, ...next })
 			members.value = members.value.map((each) => each.type === member.type && each.id === member.id ? saved : each)
-			// Mine too, by myself or a group of mine: the Project's Review Links come with it
-			if ('share' in fields) {
+			// Mine too, by myself or a group of mine: the Project's Review Links come with Share, resetting with both
+			if ('share' in fields || 'approve' in fields) {
 				await store.fetchAccess(props.project.id)
 			}
 		} catch (e) {
@@ -99,6 +99,8 @@ function change(member, fields) {
 function reset(member) {
 	return run(async () => {
 		members.value = afterReset(members.value, await resetProjectMember(props.project.id, member.type, member.id))
+		// Mine too, as in change()
+		await store.fetchAccess(props.project.id)
 	})
 }
 
@@ -188,14 +190,23 @@ function setNewcomers(event) {
 						:name="approveLocked(member, mine)"
 						:title="approveLocked(member, mine)" />
 				</span>
-				<NcButton
-					v-if="member.stored && !member.owner"
-					variant="tertiary"
-					:disabled="busy"
-					:title="t('deliver', 'Back to what Files gives')"
-					@click="reset(member)">
-					{{ t('deliver', 'Reset') }}
-				</NcButton>
+				<span v-if="member.stored && !member.owner" class="deliver-members__reset">
+					<NcButton
+						variant="tertiary"
+						:disabled="busy || resetLocked(member, mine, members) !== null"
+						:title="resetLocked(member, mine, members) ?? t('deliver', 'Back to what Files gives')"
+						@click="reset(member)">
+						{{ t('deliver', 'Reset') }}
+					</NcButton>
+					<!-- Where nothing shows a tooltip; the columns of a dialog have no room for it -->
+					<NcIconSvgWrapper
+						v-if="inSheet && resetLocked(member, mine, members)"
+						class="deliver-members__why"
+						:svg="infoIcon"
+						:size="16"
+						:name="resetLocked(member, mine, members)"
+						:title="resetLocked(member, mine, members)" />
+				</span>
 			</li>
 		</ul>
 		<NcNoteCard v-if="error" type="error">
@@ -310,7 +321,8 @@ function setNewcomers(event) {
 	color: var(--color-text-maxcontrast);
 }
 
-.deliver-members__switch {
+.deliver-members__switch,
+.deliver-members__reset {
 	display: inline-flex;
 	align-items: center;
 }

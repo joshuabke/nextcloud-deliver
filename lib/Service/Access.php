@@ -291,6 +291,27 @@ class Access {
 		return $this->entries[$project->getId()] ??= $this->members->forProject($project->getId());
 	}
 
+	/**
+	 * Runs a look at the Project as it would be with one entry changed; the
+	 * entry itself stays as it is.
+	 *
+	 * @template T
+	 * @param string $key whose entry, by MemberMapper::key()
+	 * @param ?Grant $grant null for without it
+	 * @param \Closure(): T $look
+	 * @return T
+	 */
+	public function supposing(Project $project, string $key, ?Grant $grant, \Closure $look): mixed {
+		$entries = $this->entries($project);
+		$this->forget($project);
+		$this->entries[$project->getId()] = array_filter([...$entries, $key => $grant]);
+		try {
+			return $look();
+		} finally {
+			$this->forget($project);
+		}
+	}
+
 	/** Forget what was read, after the entries changed */
 	public function forget(Project $project): void {
 		unset($this->entries[$project->getId()], $this->seen[$project->getId()], $this->owners[$project->getId()]);

@@ -199,10 +199,27 @@ class GroupFolderTest extends TestCase {
 		$given = $this->setLevel('user', $this->alice, 'manage', share: true, approve: true);
 		self::assertSame([200, true], [$given['status'], $given['data']['share'] ?? null], json_encode($given['data']));
 		self::assertSame(201, $this->asAlice->ocs('POST', "/projects/{$this->projectId}/links")['status']);
-		// Files still bounds it, and Approve is given by who has it alone
+		// Files still bounds it
 		self::assertSame(400, $this->setLevel('user', $this->dana, 'comment', share: true)['status']);
-		self::assertSame(200, $this->setLevel('user', $this->alice, 'manage', share: true)['status']);
-		self::assertSame(403, $this->setLevel('user', $this->dana, 'comment', approve: true)['status']);
+	}
+
+	public function testAMemberWithManageGivesApproveWhereNobodyOwnsTheProject(): void {
+		$reset = fn (string $type, string $id, NextcloudClient $as): array => $as->ocs('DELETE', "/projects/{$this->projectId}/members?type=$type&principal=$id");
+		$approve = fn (NextcloudClient $as): ?bool => $as->ocs('GET', "/projects/{$this->projectId}")['data']['access']['approve'] ?? null;
+		self::assertSame(200, $this->setLevel('user', $this->bob, 'view')['status']);
+		self::assertSame(200, $this->setLevel('group', $this->team, 'manage')['status']);
+		self::assertFalse($approve($this->asAlice), 'nobody has it now');
+
+		// Taking an entry back gives it, to somebody else and to themselves
+		self::assertSame(200, $reset('user', $this->bob, $this->asAlice)['status']);
+		self::assertSame(200, $reset('group', $this->team, $this->asBob)['status']);
+		self::assertSame([true, true], [$approve($this->asAlice), $approve($this->asBob)]);
+
+		// And so does setting one
+		self::assertSame(200, $this->setLevel('group', $this->team, 'manage')['status']);
+		self::assertSame(200, $this->setLevel('user', $this->dana, 'comment', approve: true)['status']);
+		self::assertSame(200, $this->setLevel('user', $this->alice, 'manage', approve: true)['status']);
+		self::assertSame([true, true], [$approve($this->asDana), $approve($this->asAlice)]);
 	}
 
 	public function testWhoMadeItIsAMemberLikeAnyOther(): void {

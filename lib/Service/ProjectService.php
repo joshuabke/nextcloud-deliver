@@ -2124,6 +2124,8 @@ class ProjectService {
 			// Upload into its folder: Files' write access
 			'filesWrite' => $folder !== null && Access::canWrite($folder),
 			'access' => $grant->toArray(),
+			// Whether somebody owns it: where nobody does, Manage gives Share and Approve too (ADR 0016)
+			'owned' => $this->access->ownerOf($project) !== null,
 			// What someone newly given access in Files starts with: files, view or none
 			'newcomers' => $project->newcomersSetting(),
 			'autoIntake' => (bool)$project->getAutoIntake(),
@@ -2157,6 +2159,7 @@ class ProjectService {
 			'manages' => false,
 			'filesWrite' => false,
 			'access' => (new Grant(Grant::MANAGE, true, true))->toArray(),
+			'owned' => true,
 			'newcomers' => Project::NEWCOMERS_FILES,
 			'autoIntake' => false,
 			'allowOlder' => false,
