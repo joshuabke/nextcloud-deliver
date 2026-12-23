@@ -6,7 +6,7 @@ This page is for Members. Reviewers get emails instead, see [Email notifications
 
 ## What Members are notified about
 
-You are notified about every Project you have access to, except about what you did yourself.
+You are notified about every Project you have access to, but not about your own Comments, decisions and deliveries.
 
 | What happened | Who is notified |
 | --- | --- |
@@ -20,6 +20,7 @@ You are notified about every Project you have access to, except about what you d
 | Derived media of a new Version could not be made | Members with **Manage** |
 | A video needs its Proxy made in a browser (server without ffmpeg) | Members with **Manage**, by email too |
 
+- **Your own uploads:** The last two rows also reach you for files you uploaded yourself.
 - **Opens at the right place:** The notification of a Comment, Reply or Mention opens the Review view at that Comment.
 - **Not notified:** Reactions, edited Comments, resolved Comments and decisions taken back.
 - **Quiet Projects:** Nothing is notified about Deleted or Archived Projects or Deleted Assets, nor to Members whose Access level is **None**.
@@ -47,4 +48,4 @@ A Comment or Reply by someone else is **Unseen** until you have had its Version 
 - **In the Review view:** The Comment list shows how many there are and marks each one **Unseen**. The marks stay while you read and are gone the next time you open the Version. To clear them at once, open the Comment list's filter and click **Mark all as seen**.
 - **On older Versions:** If a badge remains, open the older Version with the Unseen Comments as well.
 
-Reviewers see the same marks in the Review view of their Review Link once they have given their name.
+Reviewers see the same marks in the Review view of their Review Link. Deliver remembers what they have seen only once they have given their name; until then every Comment is marked.

@@ -6,7 +6,7 @@ A Version Stack holds one kind of media: video, audio or stills. The file format
 
 ## Adding a Version
 
-You need **Manage** on the Asset, and write access in Files to upload.
+You need **Manage** on the Asset and write access to the file or folder in Files.
 
 | Where the new file is | What to do |
 | --- | --- |
@@ -28,7 +28,7 @@ If the Version Number is taken, the file gets the next free one. Renaming a file
 
 **To check an automatic stack:** The card says **Stacked automatically, going by its name**. Click **Manage Versions**, then **Keep** if it is right, or **Undo** to make the file an Asset of its own.
 
-**When Deliver leaves the choice to you:** If more than one Asset fits, the new file becomes an Asset of its own, and its card offers **Stack as a Version of:** with the Assets it could join. Click one to stack it there.
+**When Deliver leaves the choice to you:** If more than one Asset fits, the new file becomes an Asset of its own, and its card offers **Stack as a Version of:** with the Assets it could join. Click one to stack it there. The card offers the same after **Undo**; ignore it if the file is to stay an Asset of its own.
 
 ## Managing the Version Stack
 
@@ -36,7 +36,7 @@ Open an Asset's menu (**⋯**) and click **Manage Versions**. Click a Version to
 
 - **Version Number:** Type a whole number from 1 up and press <kbd>Enter</kbd>. Each number exists once in a Version Stack. The highest one is the newest Version, so a new number can change which Version the Project shows on the card.
 - **Unstack into its own Asset:** Takes the Version out of the Version Stack. Its file, Comments and Approvals stay with it.
-- **Regenerate derived media:** Makes its Proxy, Thumbnail Strip and Waveform again.
+- **Regenerate derived media:** Deletes its Proxy (an uploaded one too), Thumbnail Strip and Waveform and makes them again. On a server without ffmpeg your browser has to make them: click **Make missing derived media in this browser** in the same menu afterwards.
 
 A Version marked **Missing** has its file in the trash of Files. Its Comments are still there; see [Deleting files in Nextcloud Files](./deleting.md#deleting-files-in-nextcloud-files).
 
