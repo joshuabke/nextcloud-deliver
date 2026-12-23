@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterReset, approveLocked, clampSwitches, shareLocked } from './access.js'
+import { afterReset, approveLocked, clampSwitches, givable, shareLocked } from './access.js'
 
 const row = (over) => ({ owner: false, canShare: true, level: 'comment', share: false, approve: false, ...over })
 const all = { share: true, approve: true }
@@ -24,6 +24,25 @@ describe('clampSwitches', () => {
 		const next = { level: 'none', share: true, approve: true }
 		clampSwitches(next)
 		expect(next.share).toBe(true)
+	})
+})
+
+describe('givable', () => {
+	const manager = { level: 'manage', share: false, approve: true }
+	const inFolder = (access) => ({ folderId: 7, access })
+
+	it('is what I have myself where somebody owns the Project', () => {
+		expect(givable(inFolder(manager), [row({ owner: true }), row()])).toEqual(manager)
+		expect(givable(inFolder({ ...manager, share: true }), [row({ owner: true })]).share).toBe(true)
+	})
+
+	it('is Share as well where nobody owns it, and no other switch', () => {
+		expect(givable(inFolder(manager), [row(), row()])).toEqual({ ...manager, share: true })
+		expect(givable(inFolder({ ...manager, approve: false }), [row()]).approve).toBe(false)
+	})
+
+	it('is what I have myself where the owner is not listed, as none of the files is theirs', () => {
+		expect(givable({ folderId: null, access: manager }, [row(), row()])).toEqual(manager)
 	})
 })
 

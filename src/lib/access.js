@@ -19,8 +19,22 @@ export function clampSwitches(next) {
 }
 
 /**
+ * What a Member with Manage may give in a Project: what they have themselves,
+ * and Share where nobody owns the Project, as in a group folder, for it starts
+ * with the owner everywhere else. A Project without a folder has one, who is
+ * not listed while none of its files is theirs to open.
+ *
+ * @param {{folderId: ?number, access: {level: string, share: boolean, approve: boolean}}} project - the Project, with what the viewing Member has
+ * @param {Array<{owner?: boolean}>} members - the listed rows
+ * @return {{level: string, share: boolean, approve: boolean}} what they may give
+ */
+export function givable({ folderId, access }, members) {
+	return { ...access, share: access.share || (folderId !== null && !members.some((each) => each.owner)) }
+}
+
+/**
  * @param {{owner?: boolean, canShare: boolean, level: string, share: boolean}} member - a row
- * @param {{share: boolean}} mine - what the viewing Member has
+ * @param {{share: boolean}} mine - what the viewing Member may give
  * @return {string|null} why the row's Share switch cannot be changed, if it cannot
  */
 export function shareLocked(member, mine) {
@@ -41,7 +55,7 @@ export function shareLocked(member, mine) {
 
 /**
  * @param {{owner?: boolean, level: string, approve: boolean}} member - a row
- * @param {{approve: boolean}} mine - what the viewing Member has
+ * @param {{approve: boolean}} mine - what the viewing Member may give
  * @return {string|null} why the row's Approve switch cannot be changed, if it cannot
  */
 export function approveLocked(member, mine) {

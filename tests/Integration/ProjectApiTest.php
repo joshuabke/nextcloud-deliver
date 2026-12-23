@@ -361,7 +361,7 @@ class ProjectApiTest extends TestCase {
 		self::assertSame(404, $this->nc->ocs('POST', "/deleted-projects/$projectId/restore")['status'], 'once');
 	}
 
-	public function testADeletedProjectWhoseFolderWentToTheTrashStaysWithWhoeverDeletedIt(): void {
+	public function testADeletedProjectWhoseFolderWentToTheTrashStaysWithItsOwner(): void {
 		$this->nc->mkdir("{$this->root}/spot");
 		$projectId = $this->createProject($this->nc, $this->nc->fileId("{$this->root}/spot"))['id'];
 		$this->nc->ocs('DELETE', "/projects/$projectId");

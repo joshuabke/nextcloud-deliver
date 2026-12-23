@@ -722,6 +722,41 @@ class AccessTest extends TestCase {
 		self::assertSame('comment', $this->listed()[$user]['level'], 'still noted under "as in Files", not a newcomer of "none"');
 	}
 
+	public function testNobodyIsForgottenByAMemberWhoCannotOpenEveryFile(): void {
+		// A Project without a folder: one file each of the admin's and of Dave's, who shares his with Carl alone
+		[$dave, $asDave] = $this->member();
+		[$carl, $asCarl] = $this->member();
+		[$bob, $asBob] = $this->member();
+		$mine = "{$this->root}-loose.mp4";
+		$share = static function (NextcloudClient $from, string $path, string $with, int $permissions): void {
+			$shared = $from->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/$path", 'shareType' => 0, 'shareWith' => $with, 'permissions' => $permissions]);
+			self::assertSame(200, $shared['status'], json_encode($shared['data']));
+		};
+		$project = $this->admin->ocs('POST', '/projects', ['name' => 'Loose cuts'])['data']['id'];
+		try {
+			$this->admin->put($mine, 'not really a video');
+			$asDave->put('dave.mp4', 'not really a video');
+			self::assertSame(201, $this->admin->ocs('POST', '/assets', ['fileId' => $this->admin->fileId($mine), 'projectId' => $project])['status']);
+			$share($this->admin, $mine, $dave, 1);
+			$share($this->admin, $mine, $bob, 1);
+			foreach ([$dave, $bob] as $manager) {
+				self::assertSame(200, $this->admin->ocs('PUT', "/projects/$project/members", ['type' => 'user', 'principal' => $manager, 'level' => 'manage'])['status']);
+			}
+			self::assertSame(201, $asDave->ocs('POST', '/assets', ['fileId' => $asDave->fileId('dave.mp4'), 'projectId' => $project])['status']);
+			$share($asDave, 'dave.mp4', $carl, 1);
+			self::assertSame(200, $asCarl->ocs('GET', "/projects/$project")['status']);
+
+			// Bob opens neither Dave's file nor knows who has it, and sets what newcomers start with
+			self::assertSame(200, $asBob->ocs('PUT', "/projects/$project", ['newcomers' => 'none'])['status']);
+			self::assertSame(200, $asCarl->ocs('GET', "/projects/$project")['status'], 'who was a Member stays as they were');
+			self::assertSame(200, $asBob->ocs('GET', "/projects/$project/members")['status']);
+			self::assertSame(200, $asCarl->ocs('GET', "/projects/$project")['status'], 'and looking at the Members changes nothing');
+		} finally {
+			$this->admin->deleteProject($project);
+			$this->admin->delete($mine);
+		}
+	}
+
 	public function testWhoLosesAccessKeepsTheEntryAMemberSetForThem(): void {
 		[$user] = $this->member(1);
 		self::assertSame(200, $this->setLevel('user', $user, 'view')['status']);

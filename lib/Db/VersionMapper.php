@@ -44,6 +44,14 @@ class VersionMapper extends Mapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return list<int> the files of every Version in the Project, those of its Deleted Assets too */
+	public function fileIdsOf(int $projectId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('file_id')->from($this->getTableName())
+			->where($qb->expr()->eq('project_id', $qb->createNamedParameter($projectId)));
+		return array_map('intval', array_column($qb->executeQuery()->fetchAll(), 'file_id'));
+	}
+
 	/** A file is one Version at most, wherever it lies (ADR 0009) */
 	public function findByFile(int $fileId): ?Version {
 		$qb = $this->db->getQueryBuilder();

@@ -63,7 +63,7 @@ class ReviewLinks {
 	}
 
 	public function of(ReviewLinkRecord $link): ReviewLink {
-		return new ReviewLink($link, $this->projects, $this->assets, $this->versions, $this->root, $this->hasher, $this->urls, $this->time);
+		return new ReviewLink($link, $this->projects, $this->assets, $this->versions, $this->root, $this->hasher, $this->urls, $this->time, $this->access);
 	}
 
 	/** @throws NotFoundException the Version is outside what the link shows */

@@ -185,6 +185,526 @@ class ExternalStorageTest extends TestCase {
 		self::assertSame([false], $this->offLinks());
 	}
 
+	public function testAFolderProjectOnAStorageHasNoOwnerAndItsManagersGiveShare(): void {
+		$this->occ("files_external:option {$this->storageId} enable_sharing true");
+		mkdir("{$this->dir}/Job");
+		file_put_contents("{$this->dir}/Job/cut.mp3", 'not really audio');
+		$readerId = "{$this->uid}-reader";
+		$password = 'Reader-' . bin2hex(random_bytes(8));
+		self::assertSame(200, $this->admin->ocsForm('POST', '/ocs/v2.php/cloud/users', ['userid' => $readerId, 'password' => $password])['status']);
+		$reader = $this->admin->withUser($readerId, $password);
+		// The same directory, mounted to be read only
+		self::assertSame(1, preg_match('/id (\d+)/', $this->occ('files_external:create /Listen local null::null -c datadir=' . escapeshellarg($this->dir)), $m));
+		try {
+			$this->occ("files_external:option {$m[1]} readonly true");
+			$this->occ("files_external:applicable {$m[1]} --add-user " . escapeshellarg($readerId));
+			foreach ([[$this->member, $this->uid], [$reader, $readerId]] as [$as, $uid]) {
+				self::assertSame(207, $as->request('PROPFIND', "/remote.php/dav/files/$uid/", null, ['Depth: 1'])['status']);
+			}
+			$created = $this->member->ocs('POST', '/projects', ['folderId' => $this->member->fileId('Music/Job')]);
+			self::assertSame(201, $created['status'], json_encode($created['data']));
+			$id = $created['data']['id'];
+			$access = static fn (NextcloudClient $as) => $as->ocs('GET', "/projects/$id")['data']['access'] ?? null;
+			$set = fn (string $uid, string $level, bool $share = false, bool $approve = false) => $this->member->ocs('PUT', "/projects/$id/members", ['type' => 'user', 'principal' => $uid, 'level' => $level, 'share' => $share, 'approve' => $approve]);
+
+			self::assertSame(['level' => 'manage', 'share' => false, 'approve' => true], $access($this->member));
+			self::assertSame(['level' => 'comment', 'share' => false, 'approve' => false], $access($reader));
+			self::assertNotContains(true, array_column($this->member->ocs('GET', "/projects/$id/members")['data'], 'owner'));
+
+			self::assertSame(200, $set($this->uid, 'manage', true, true)['status'], 'no owner starts Share here, so whoever manages does');
+			$link = $this->member->ocs('POST', "/projects/$id/links");
+			self::assertSame(201, $link['status'], json_encode($link['data']));
+			$visitor = new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $link['data']['token']);
+			self::assertSame(['cut'], array_column($visitor->call('GET', '/api/assets')['data'], 'name'));
+
+			self::assertSame(200, $set($readerId, 'none')['status']);
+			self::assertNull($access($reader));
+			self::assertSame(409, $set($this->uid, 'view')['status'], 'the last Member with Manage stays');
+			$this->member->deleteProject($id);
+		} finally {
+			$this->occ("files_external:delete -y {$m[1]}");
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$readerId");
+			unlink("{$this->dir}/Job/cut.mp3");
+			rmdir("{$this->dir}/Job");
+		}
+	}
+
+	public function testAFolderProjectOutlastsItsMakersAccountDeletedDuringAnOutage(): void {
+		mkdir("{$this->dir}/Job");
+		file_put_contents("{$this->dir}/Job/cut.mp3", 'not really audio');
+		$leaverId = "{$this->uid}-leaver";
+		$password = 'Leaver-' . bin2hex(random_bytes(8));
+		self::assertSame(200, $this->admin->ocsForm('POST', '/ocs/v2.php/cloud/users', ['userid' => $leaverId, 'password' => $password])['status']);
+		$leaver = $this->admin->withUser($leaverId, $password);
+		$this->occ("files_external:applicable {$this->storageId} --add-user " . escapeshellarg($leaverId));
+		try {
+			foreach ([[$leaver, $leaverId], [$this->member, $this->uid]] as [$as, $uid]) {
+				self::assertSame(207, $as->request('PROPFIND', "/remote.php/dav/files/$uid/", null, ['Depth: 1'])['status']);
+			}
+			$created = $leaver->ocs('POST', '/projects', ['folderId' => $leaver->fileId('Music/Job')]);
+			self::assertSame(201, $created['status'], json_encode($created['data']));
+			$id = $created['data']['id'];
+			$versionId = $leaver->ocs('GET', '/files/' . $leaver->fileId('Music/Job/cut.mp3') . '/asset')['data']['versionId'];
+			self::assertSame(201, $leaver->ocs('POST', "/versions/$versionId/comments", ['inFrame' => 3, 'body' => 'logo late'])['status']);
+
+			rename($this->dir, "{$this->dir}-offline");
+			try {
+				self::assertSame(200, $this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$leaverId")['status']);
+				// Asked in the database, as nobody reaches the Project before its storage is back
+				exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; echo \\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeQuery("SELECT COUNT(*) FROM *PREFIX*deliver_projects WHERE id = ' . $id . '")->fetchOne();') . ' 2>&1', $left);
+				self::assertSame(['1'], $left, 'out of reach is not deleted');
+			} finally {
+				rename("{$this->dir}-offline", $this->dir);
+			}
+
+			self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/Music/", null, ['Depth: 1'])['status']);
+			$kept = $this->member->ocs('GET', "/projects/$id");
+			self::assertSame(200, $kept['status'], json_encode($kept['data']));
+			self::assertTrue($kept['data']['manages']);
+			self::assertSame(['logo late'], array_column($this->member->ocs('GET', "/versions/$versionId/comments")['data']['comments'], 'body'));
+			$this->member->deleteProject($id);
+		} finally {
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$leaverId");
+			unlink("{$this->dir}/Job/cut.mp3");
+			rmdir("{$this->dir}/Job");
+		}
+	}
+
+	public function testTheMembersAreListedAndSetWhileAnothersStorageIsOutOfReach(): void {
+		$source = "deliver-test-{$this->uid}";
+		$cloud = null;
+		$mateId = "{$this->uid}-mate";
+		$password = 'Mate-' . bin2hex(random_bytes(8));
+		self::assertSame(200, $this->admin->ocsForm('POST', '/ocs/v2.php/cloud/users', ['userid' => $mateId, 'password' => $password])['status']);
+		$mate = $this->admin->withUser($mateId, $password);
+		try {
+			$this->admin->mkdir($source);
+			$this->admin->put("$source/far.mp3", 'not really audio');
+			$cloud = $this->mountCloud($source);
+			// As a storage made in the settings has it, one made by occ never looks again
+			$this->occ("files_external:option $cloud filesystem_check_changes 1");
+			self::assertSame(207, $this->member->davStatus('PROPFIND', 'Cloud/'));
+			// The mate's Project, with a file of theirs and one on the Member's storage
+			$mate->put('own.mp3', 'not really audio');
+			$id = $mate->ocs('POST', '/projects', ['name' => 'Mixes'])['data']['id'];
+			self::assertSame(201, $mate->ocs('POST', '/assets', ['fileId' => $mate->fileId('own.mp3'), 'projectId' => $id])['status']);
+			self::assertSame(200, $mate->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
+				'path' => '/own.mp3', 'shareType' => 0, 'shareWith' => $this->uid, 'permissions' => 19,
+			])['status']);
+			$set = static fn (string $uid, string $level) => $mate->ocs('PUT', "/projects/$id/members", ['type' => 'user', 'principal' => $uid, 'level' => $level, 'share' => false, 'approve' => false]);
+			self::assertSame(200, $set($this->uid, 'manage')['status']);
+			$added = $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('Cloud/far.mp3'), 'projectId' => $id, 'newAsset' => true]);
+			self::assertSame(201, $added['status'], json_encode($added['data']));
+
+			// The server takes the login no longer
+			$this->occ("files_external:config $cloud password wrong");
+			$listed = $mate->ocs('GET', "/projects/$id/members");
+			self::assertSame(200, $listed['status'], json_encode($listed['data']));
+			self::assertEqualsCanonicalizing([$mateId, $this->uid], array_column($listed['data'], 'id'));
+			self::assertSame(200, $set($this->uid, 'comment')['status']);
+			self::assertSame(409, $mate->ocs('PUT', "/projects/$id", ['newcomers' => 'view'])['status'], 'but not what newcomers start with, as not everyone can be told now');
+			$mate->deleteProject($id);
+		} finally {
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$mateId");
+			if ($cloud !== null) {
+				$this->occ("files_external:delete -y $cloud");
+			}
+			$this->admin->delete($source);
+		}
+	}
+
+	/** The step of the update, as often as it is run after an interruption */
+	private function update(int $times = 1): void {
+		$this->inNextcloud('$step = \\OCP\\Server::get(\\OCA\\Deliver\\Migration\\Version1036Date20261222000000::class);'
+			. str_repeat(' $step->postSchemaChange(new \\OC\\Migration\\NullOutput(), static fn () => null, []);', $times));
+	}
+
+	/** Cron, whenever each of the jobs of the update is due; returns how many wait for another day */
+	private function runJobs(): int {
+		// One by one by their ids, as Nextcloud hands out the same object for each job of a class
+		return (int)$this->inNextcloud('$list = \\OCP\\Server::get(\\OCP\\BackgroundJob\\IJobList::class);'
+			. ' $ids = static fn () => \\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeQuery("SELECT id FROM *PREFIX*jobs WHERE class LIKE ?", ["%KeepLinkMakersSharing"])->fetchFirstColumn();'
+			. ' foreach ($ids() as $id) { $list->getById((string)$id)->start($list); } echo count($ids());');
+	}
+
+	/** A Folder Project as the last release left it: its owner is whoever made it, and Share was the owner's without an entry */
+	private function asBeforeTheUpdate(int $projectId, string $makerId): void {
+		$this->inNextcloud('$db = \\OCP\\Server::get(\\OCP\\IDBConnection::class);'
+			. " \$db->executeStatement('DELETE FROM *PREFIX*deliver_members WHERE project_id = ?', [$projectId]);"
+			. " \$db->executeStatement('UPDATE *PREFIX*deliver_projects SET owner_uid = ? WHERE id = ?', ['$makerId', $projectId]);");
+	}
+
+	/** Deletes a Project nobody can delete */
+	private function forget(int $projectId): void {
+		$this->inNextcloud("\\OCP\\Server::get(\\OCA\\Deliver\\Service\\StackService::class)->deleteProject(\\OCP\\Server::get(\\OCA\\Deliver\\Db\\ProjectMapper::class)->find($projectId), 'the test is over');");
+	}
+
+	private function storedOwner(int $projectId): string {
+		return $this->inNextcloud("echo \\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeQuery('SELECT owner_uid FROM *PREFIX*deliver_projects WHERE id = $projectId')->fetchOne();");
+	}
+
+	/** @return array{string, NextcloudClient} another Member of the storage */
+	private function mate(string $name = 'mate'): array {
+		$uid = "{$this->uid}-$name";
+		$password = 'Mate-' . bin2hex(random_bytes(8));
+		self::assertSame(200, $this->admin->ocsForm('POST', '/ocs/v2.php/cloud/users', ['userid' => $uid, 'password' => $password])['status']);
+		$as = $this->admin->withUser($uid, $password);
+		$this->occ("files_external:applicable {$this->storageId} --add-user " . escapeshellarg($uid));
+		self::assertSame(207, $as->request('PROPFIND', "/remote.php/dav/files/$uid/", null, ['Depth: 1'])['status']);
+		return [$uid, $as];
+	}
+
+	public function testTheUpdateGivesShareToWhoeverMadeALinkWhereNobodyOwnsTheProject(): void {
+		$this->occ("files_external:option {$this->storageId} enable_sharing true");
+		mkdir("{$this->dir}/Job");
+		file_put_contents("{$this->dir}/Job/cut.mp3", 'not really audio');
+		$readerId = "{$this->uid}-reader";
+		$password = 'Reader-' . bin2hex(random_bytes(8));
+		self::assertSame(200, $this->admin->ocsForm('POST', '/ocs/v2.php/cloud/users', ['userid' => $readerId, 'password' => $password])['status']);
+		$reader = $this->admin->withUser($readerId, $password);
+		self::assertSame(1, preg_match('/id (\d+)/', $this->occ('files_external:create /Listen local null::null -c datadir=' . escapeshellarg($this->dir)), $m));
+		try {
+			$this->occ("files_external:option {$m[1]} readonly true");
+			$this->occ("files_external:option {$m[1]} enable_sharing true");
+			$this->occ("files_external:applicable {$m[1]} --add-user " . escapeshellarg($readerId));
+			foreach ([[$this->member, $this->uid], [$reader, $readerId]] as [$as, $uid]) {
+				self::assertSame(207, $as->request('PROPFIND', "/remote.php/dav/files/$uid/", null, ['Depth: 1'])['status']);
+			}
+			$id = $this->member->ocs('POST', '/projects', ['folderId' => $this->member->fileId('Music/Job')])['data']['id'];
+			$access = static fn (NextcloudClient $as) => $as->ocs('GET', "/projects/$id")['data']['access'];
+			// Both made a link while they could
+			foreach ([[$this->member, $this->uid], [$reader, $readerId]] as [$as, $uid]) {
+				self::assertSame(200, $this->member->ocs('PUT', "/projects/$id/members", ['type' => 'user', 'principal' => $uid, 'level' => 'manage', 'share' => true, 'approve' => true])['status']);
+				$link = $as->ocs('POST', "/projects/$id/links");
+				self::assertSame(201, $link['status'], json_encode($link['data']));
+			}
+			$this->asBeforeTheUpdate($id, $readerId);
+
+			$this->update(times: 2);
+			self::assertSame('', $this->storedOwner($id));
+			self::assertSame(['level' => 'manage', 'share' => false, 'approve' => true], $access($this->member));
+			self::assertSame(0, $this->runJobs(), 'done, it does not run again');
+			self::assertSame(['level' => 'manage', 'share' => true, 'approve' => true], $access($this->member));
+			self::assertCount(2, $this->member->ocs('GET', "/projects/$id/links")['data']['links'], 'every link of the Project is theirs to close');
+			self::assertSame(['level' => 'comment', 'share' => false, 'approve' => false], $access($reader), 'who only reads the folder does not manage the Project');
+			$this->member->deleteProject($id);
+		} finally {
+			$this->occ("files_external:delete -y {$m[1]}");
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$readerId");
+			unlink("{$this->dir}/Job/cut.mp3");
+			rmdir("{$this->dir}/Job");
+		}
+	}
+
+	/** A directory that is gone and a server that does not answer */
+	#[TestWith(['local'])]
+	#[TestWith(['webdav'])]
+	public function testTheUpdateGivesShareOnceTheStorageAnswersAgain(string $kind): void {
+		$source = "deliver-test-{$this->uid}";
+		$cloud = null;
+		try {
+			if ($kind === 'webdav') {
+				$this->admin->mkdir($source);
+				$this->admin->mkdir("$source/Job");
+				$cloud = $this->mountCloud($source);
+				$password = escapeshellarg(getenv('DELIVER_TEST_PASSWORD') ?: 'adminadmin123');
+				// Nextcloud notes a server it could not connect to, and leaves it out for a while
+				$folderId = $this->member->fileId('Cloud/Job');
+				$available = fn (int $is) => $this->inNextcloud("\\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeStatement('UPDATE *PREFIX*storages SET available = $is, last_checked = ? WHERE numeric_id = (SELECT storage FROM *PREFIX*filecache WHERE fileid = $folderId)', [time()]);");
+				[$mount, $out, $back] = [
+					'Cloud',
+					function () use ($cloud, $available): void {
+						$this->occ("files_external:config $cloud password wrong");
+						$available(0);
+					},
+					function () use ($cloud, $password, $available): void {
+						$this->occ("files_external:config $cloud password $password");
+						$available(1);
+					},
+				];
+			} else {
+				mkdir("{$this->dir}/Job");
+				[$mount, $out, $back] = ['Music', fn () => rename($this->dir, "{$this->dir}-offline"), fn () => rename("{$this->dir}-offline", $this->dir)];
+			}
+			$storageId = $cloud ?? $this->storageId;
+			$this->occ("files_external:option $storageId filesystem_check_changes 1");
+			$this->occ("files_external:option $storageId enable_sharing true");
+			self::assertSame(207, $this->member->davStatus('PROPFIND', "$mount/"));
+			$id = $this->member->ocs('POST', '/projects', ['folderId' => $this->member->fileId("$mount/Job")])['data']['id'];
+			self::assertSame(200, $this->member->ocs('PUT', "/projects/$id/members", ['type' => 'user', 'principal' => $this->uid, 'level' => 'manage', 'share' => true, 'approve' => true])['status']);
+			self::assertSame(201, $this->member->ocs('POST', "/projects/$id/links")['status']);
+			$this->asBeforeTheUpdate($id, $this->uid);
+
+			$out();
+			try {
+				$this->update();
+				self::assertSame(1, $this->runJobs(), 'asks again another day');
+				self::assertSame(1, $this->runJobs());
+			} finally {
+				$back();
+			}
+			foreach (['', "$mount/"] as $path) {
+				self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/$path", null, ['Depth: 1'])['status']);
+			}
+			self::assertFalse($this->member->ocs('GET', "/projects/$id")['data']['access']['share'] ?? null);
+			self::assertSame(0, $this->runJobs());
+			self::assertTrue($this->member->ocs('GET', "/projects/$id")['data']['access']['share'] ?? null);
+			$this->member->deleteProject($id);
+		} finally {
+			if ($cloud !== null) {
+				$this->occ("files_external:delete -y $cloud");
+				$this->admin->delete($source);
+			} else {
+				@rmdir("{$this->dir}/Job");
+			}
+		}
+	}
+
+	public function testTheUpdateGivesNothingToWhomTheStorageWasTakenFrom(): void {
+		$this->occ("files_external:option {$this->storageId} enable_sharing true");
+		mkdir("{$this->dir}/Job");
+		[$mateId, $mate] = $this->mate();
+		try {
+			$id = $mate->ocs('POST', '/projects', ['folderId' => $mate->fileId('Music/Job')])['data']['id'];
+			self::assertSame(200, $mate->ocs('PUT', "/projects/$id/members", ['type' => 'user', 'principal' => $mateId, 'level' => 'manage', 'share' => true, 'approve' => true])['status']);
+			self::assertSame(201, $mate->ocs('POST', "/projects/$id/links")['status']);
+			$this->asBeforeTheUpdate($id, $mateId);
+			// Their Manage was set, not Share
+			$this->inNextcloud("\\OCP\\Server::get(\\OCA\\Deliver\\Db\\MemberMapper::class)->set($id, 'user', '$mateId', new \\OCA\\Deliver\\Service\\Grant('manage', false, true));");
+			$this->occ("files_external:applicable {$this->storageId} --remove-user " . escapeshellarg($mateId));
+
+			// One that asks about a Project that is gone, or for a month already, does not go on
+			$list = '\\OCP\\Server::get(\\OCP\\BackgroundJob\\IJobList::class)->add(\\OCA\\Deliver\\BackgroundJob\\KeepLinkMakersSharing::class, ';
+			$this->inNextcloud("$list ['project' => 0, 'uid' => '$mateId']); $list ['project' => $id, 'uid' => '$mateId', 'until' => 1]);");
+			$this->update();
+			self::assertSame(0, $this->runJobs());
+			$rows = array_column($this->member->ocs('GET', "/projects/$id/members")['data'], null, 'id');
+			self::assertSame(['level' => 'manage', 'share' => false, 'approve' => true], $rows[$mateId]['stored']);
+			self::assertFalse($rows[$mateId]['reaches']);
+			$this->member->deleteProject($id);
+		} finally {
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$mateId");
+			rmdir("{$this->dir}/Job");
+		}
+	}
+
+	public function testAfterTheUpdateNobodyOwnsAProjectWhoseFolderIsInATrashOrGone(): void {
+		mkdir("{$this->dir}/Job");
+		[$mateId, $mate] = $this->mate();
+		try {
+			// The mate made it and lost the storage, on which the Member then deletes the folder
+			$id = $mate->ocs('POST', '/projects', ['folderId' => $mate->fileId('Music/Job')])['data']['id'];
+			$mate->put('own.mp3', 'not really audio');
+			$this->member->put('mine.mp3', 'not really audio');
+			foreach ([[$mate, 'own.mp3'], [$this->member, 'mine.mp3']] as [$as, $file]) {
+				self::assertSame(201, $as->ocs('POST', '/assets', ['fileId' => $as->fileId($file), 'projectId' => $id])['status']);
+			}
+			$this->occ("files_external:applicable {$this->storageId} --remove-user " . escapeshellarg($mateId));
+			$this->asBeforeTheUpdate($id, $mateId);
+			$this->member->delete('Music/Job');
+			$this->update();
+			self::assertSame('', $this->storedOwner($id));
+			$access = static fn (NextcloudClient $as) => array_intersect_key($as->ocs('GET', "/projects/$id")['data']['access'], ['level' => 1, 'share' => 1]);
+			self::assertSame([['level' => 'comment', 'share' => false], ['level' => 'comment', 'share' => false]], [$access($mate), $access($this->member)]);
+
+			$this->asBeforeTheUpdate($id, $mateId);
+			$this->member->emptyTrash();
+			$this->update();
+			$this->scan();
+			self::assertSame('', $this->storedOwner($id), 'two people have a file in it');
+			self::assertSame([['level' => 'comment', 'share' => false], ['level' => 'comment', 'share' => false]], [$access($mate), $access($this->member)]);
+		} finally {
+			$this->forget($id ?? 0);
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$mateId");
+			@rmdir("{$this->dir}/Job");
+		}
+	}
+
+	public function testAFolderBackFromItsOwnersTrashAfterTheUpdateBringsTheProjectBack(): void {
+		[$mateId, $mate] = $this->mate();
+		try {
+			$this->member->mkdir('Home');
+			self::assertSame(200, $this->member->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => '/Home', 'shareType' => 0, 'shareWith' => $mateId, 'permissions' => 31])['status']);
+			$id = $mate->ocs('POST', '/projects', ['folderId' => $mate->fileId('Home')])['data']['id'];
+			$this->asBeforeTheUpdate($id, $mateId);
+			$this->member->delete('Home');
+			$this->update();
+			self::assertSame('', $this->storedOwner($id));
+			self::assertSame([404, 404], [$mate->ocs('GET', "/projects/$id")['status'], $this->member->ocs('GET', "/projects/$id")['status']]);
+
+			$this->member->restoreFromTrash('Home');
+			self::assertSame(['level' => 'manage', 'share' => true, 'approve' => true], $this->member->ocs('GET', "/projects/$id")['data']['access'] ?? null);
+			$this->scan();
+			self::assertSame($this->uid, $this->storedOwner($id));
+			$this->member->deleteProject($id);
+		} finally {
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$mateId");
+		}
+	}
+
+	public function testDeletingTheFolderToATrashMakesNobodyTheOwner(): void {
+		mkdir("{$this->dir}/Job");
+		[$mateId, $mate] = $this->mate();
+		try {
+			$id = $this->member->ocs('POST', '/projects', ['folderId' => $this->member->fileId('Music/Job')])['data']['id'];
+			$mate->put('own.mp3', 'not really audio');
+			self::assertSame(201, $mate->ocs('POST', '/assets', ['fileId' => $mate->fileId('own.mp3'), 'projectId' => $id])['status']);
+			self::assertSame(200, $this->member->ocs('PUT', "/projects/$id/members", ['type' => 'user', 'principal' => $mateId, 'level' => 'none', 'share' => false, 'approve' => false])['status']);
+			self::assertSame(404, $mate->ocs('GET', "/projects/$id")['status']);
+
+			$mate->delete('Music/Job');
+			foreach (['at once', 'after the hourly scan'] as $when) {
+				self::assertSame(404, $mate->ocs('GET', "/projects/$id")['status'], $when);
+				self::assertSame('', $this->storedOwner($id), $when);
+				$this->scan();
+			}
+			// Nor once it is gone for good, though all that is left is a file of theirs
+			$mate->emptyTrash();
+			$this->scan();
+			self::assertSame([404, ''], [$mate->ocs('GET', "/projects/$id")['status'], $this->storedOwner($id)]);
+		} finally {
+			$this->forget($id ?? 0);
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$mateId");
+			@rmdir("{$this->dir}/Job");
+		}
+	}
+
+	public function testMovingTheFolderHomeMakesOnlyWhoManagedTheProjectItsOwner(): void {
+		[$mateId, $mate] = $this->mate();
+		$token = null;
+		$visit = static function () use (&$token) {
+			return (new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $token))->call('GET', '/api/assets')['status'];
+		};
+		$this->occ("files_external:option {$this->storageId} enable_sharing true");
+		foreach (['none' => [404, ''], 'manage' => [200, $mateId]] as $level => [$status, $owner]) {
+			mkdir("{$this->dir}/Job");
+			file_put_contents("{$this->dir}/Job/cut.mp3", 'not really audio');
+			$id = 0;
+			try {
+				self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/Music/Job/", null, ['Depth: 1'])['status']);
+				$id = $this->member->ocs('POST', '/projects', ['folderId' => $this->member->fileId('Music/Job')])['data']['id'];
+				foreach ([[$this->uid, 'manage', true], [$mateId, $level, false]] as [$uid, $given, $share]) {
+					self::assertSame(200, $this->member->ocs('PUT', "/projects/$id/members", ['type' => 'user', 'principal' => $uid, 'level' => $given, 'share' => $share, 'approve' => $share])['status']);
+				}
+				$token = $this->member->ocs('POST', "/projects/$id/links")['data']['token'];
+				self::assertSame(200, $visit());
+				self::assertSame($status, $mate->ocs('GET', "/projects/$id")['status']);
+
+				$folderId = $mate->fileId('Music/Job');
+				$mate->move('Music/Job', "Mine-$level");
+				self::assertSame($folderId, $mate->fileId("Mine-$level"), 'the same folder to Nextcloud');
+				foreach (['at once', 'after the hourly scan'] as $when) {
+					self::assertSame($status, $mate->ocs('GET', "/projects/$id")['status'], "$level $when");
+					self::assertSame($status, $mate->ocs('GET', "/projects/$id/links")['status'], "$level $when");
+					self::assertSame($level === 'none' ? 404 : 200, $visit(), "$level $when");
+					$this->scan();
+				}
+				self::assertSame($owner, $this->storedOwner($id));
+			} finally {
+				$this->forget($id);
+				array_map('unlink', glob("{$this->dir}/Job/*") ?: []);
+				@rmdir("{$this->dir}/Job");
+			}
+		}
+		$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$mateId");
+	}
+
+	public function testTheFolderBackFromATrashGivesNoMoreThanBeforeItWentThere(): void {
+		$home = "/remote.php/dav/files/{$this->uid}";
+		$this->occ("files_external:option {$this->storageId} enable_sharing true");
+		mkdir("{$this->dir}/Shelf/Job", recursive: true);
+		file_put_contents("{$this->dir}/Shelf/Job/cut.mp3", 'not really audio');
+		$id = 0;
+		$mateId = '';
+		try {
+			foreach (['Music', 'Music/Shelf', 'Music/Shelf/Job'] as $path) {
+				self::assertSame(207, $this->member->request('PROPFIND', "$home/$path/", null, ['Depth: 1'])['status']);
+			}
+			$id = $this->member->ocs('POST', '/projects', ['folderId' => $this->member->fileId('Music/Shelf/Job')])['data']['id'];
+			self::assertSame(200, $this->member->ocs('PUT', "/projects/$id", ['newcomers' => 'view'])['status']);
+			[$mateId, $mate] = $this->mate();
+			$level = static fn () => $mate->ocs('GET', "/projects/$id")['data']['access'] ?? null;
+			$view = ['level' => 'view', 'share' => false, 'approve' => false];
+			self::assertSame($view, $level());
+
+			// With nowhere to go back to it comes back among their own
+			$mate->delete('Music/Shelf/Job');
+			$this->member->delete('Music/Shelf');
+			$mate->restoreFromTrash('Job');
+			self::assertGreaterThan(0, $mate->fileId('Job'));
+			foreach (['at once', 'after the hourly scan'] as $when) {
+				self::assertSame($view, $level(), $when);
+				$this->scan();
+			}
+			self::assertSame('', $this->storedOwner($id));
+		} finally {
+			$this->forget($id);
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$mateId");
+			array_map('unlink', glob("{$this->dir}/Shelf/Job/*") ?: []);
+			@rmdir("{$this->dir}/Shelf/Job");
+			@rmdir("{$this->dir}/Shelf");
+		}
+	}
+
+	public function testAnOutageDecidesNotWhoseAProjectBecomes(): void {
+		$source = "deliver-test-{$this->uid}";
+		$cloud = null;
+		$this->occ("files_external:option {$this->storageId} filesystem_check_changes 1");
+		mkdir("{$this->dir}/Job");
+		[$mateId, $mate] = $this->mate();
+		try {
+			$this->admin->mkdir($source);
+			$this->admin->put("$source/far.mp3", 'not really audio');
+			$cloud = $this->mountCloud($source);
+			self::assertSame(207, $this->member->davStatus('PROPFIND', 'Cloud/'));
+			$fileId = $this->member->fileId('Cloud/far.mp3');
+			$available = fn (int $is) => $this->inNextcloud("\\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeStatement('UPDATE *PREFIX*storages SET available = $is, last_checked = ? WHERE numeric_id = (SELECT storage FROM *PREFIX*filecache WHERE fileid = $fileId)', [time()]);");
+			$id = $this->member->ocs('POST', '/projects', ['folderId' => $this->member->fileId('Music/Job')])['data']['id'];
+			$mate->put('own.mp3', 'not really audio');
+			foreach ([[$this->uid, $this->member, $fileId], [$mateId, $mate, $mate->fileId('own.mp3')]] as [$uid, $as, $file]) {
+				self::assertSame(200, $this->member->ocs('PUT', "/projects/$id/members", ['type' => 'user', 'principal' => $uid, 'level' => 'manage', 'share' => false, 'approve' => true])['status']);
+				self::assertSame(201, $as->ocs('POST', '/assets', ['fileId' => $file, 'projectId' => $id])['status']);
+			}
+
+			rmdir("{$this->dir}/Job");
+			self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/Music/", null, ['Depth: 1'])['status']);
+			$available(0);
+			$this->scan();
+			self::assertSame('', $this->storedOwner($id), 'the Member was set first, and nobody can tell whether they still open their file');
+			$available(1);
+			self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/", null, ['Depth: 1'])['status']);
+			$this->scan();
+			self::assertSame($this->uid, $this->storedOwner($id));
+		} finally {
+			$this->forget($id ?? 0);
+			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$mateId");
+			if ($cloud !== null) {
+				$this->occ("files_external:delete -y $cloud");
+			}
+			$this->admin->delete($source);
+			@rmdir("{$this->dir}/Job");
+		}
+	}
+
+	public function testAnEmptyProjectNobodyOwnsOutlastsAnOutageOfItsStorage(): void {
+		mkdir("{$this->dir}/Job");
+		self::assertSame(207, $this->member->request('PROPFIND', "/remote.php/dav/files/{$this->uid}/Music/", null, ['Depth: 1'])['status']);
+		$id = $this->member->ocs('POST', '/projects', ['folderId' => $this->member->fileId('Music/Job')])['data']['id'];
+		$folder = fn () => json_decode($this->inNextcloud("echo json_encode(\\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeQuery('SELECT folder_id, owner_uid FROM *PREFIX*deliver_projects WHERE id = $id')->fetchNumeric());"), true);
+		$before = $folder();
+		self::assertSame('', $before[1]);
+		rename($this->dir, "{$this->dir}-offline");
+		try {
+			$this->scan();
+			$this->scan();
+			self::assertSame($before, $folder(), 'out of reach is not deleted');
+		} finally {
+			rename("{$this->dir}-offline", $this->dir);
+			rmdir("{$this->dir}/Job");
+			$this->member->deleteProject($id);
+		}
+	}
+
 	public function testAnAssetWithAnOlderVersionToShareIsOnTheLinkAndNotMarked(): void {
 		// V1 in the Member's home, which they may share; V2 on the storage, which they may not
 		$this->member->put('cut.mp3', 'not really audio at home');
@@ -230,10 +750,13 @@ class ExternalStorageTest extends TestCase {
 		$made = $this->member->ocs('POST', '/projects', ['folderId' => $folderId]);
 		self::assertSame(201, $made['status'], json_encode($made['data']));
 		$id = $made['data']['id'];
+		// One of their own, so that something is left in the Project without the storage's
+		$this->member->put('own.mp3', 'not really audio');
+		self::assertSame(201, $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('own.mp3'), 'projectId' => $id])['status']);
 		$assets = fn () => array_map(static fn (array $versions) => $versions[0]['state'], array_column($this->member->ocs('GET', "/projects/$id")['data']['assets'], 'versions', 'name'));
 		try {
 			self::assertSame([$folderId, true], $this->folderAndIntake($id));
-			self::assertSame(['first' => 'ready'], $assets());
+			self::assertEquals(['first' => 'ready', 'own' => 'ready'], $assets());
 
 			rename($this->dir, "{$this->dir}-offline");
 			try {
@@ -248,7 +771,7 @@ class ExternalStorageTest extends TestCase {
 			touch("{$this->dir}/Mixes", time() + 5);
 			self::assertSame([207, 207, 207], [$list(''), $list('Music'), $list('Music/Mixes')]);
 			$this->scan();
-			self::assertEquals(['first' => 'ready', 'second' => 'ready'], $assets(), 'back, it takes in new files as before');
+			self::assertEquals(['first' => 'ready', 'own' => 'ready', 'second' => 'ready'], $assets(), 'back, it takes in new files as before');
 
 			array_map('unlink', glob("{$this->dir}/Mixes/*"));
 			rmdir("{$this->dir}/Mixes");
@@ -506,6 +1029,9 @@ class ExternalStorageTest extends TestCase {
 		$own = $this->member->ocs('POST', '/projects', ['folderId' => $stems = $this->member->fileId('Music/Stems')])['data']['id'];
 		try {
 			$asset = $this->member->ocs('GET', "/projects/$own")['data']['assets'][0]['id'];
+			// Nobody owns the Project, so during the outage they reach the Asset by a Version among their own files
+			$this->member->put('second.mp3', 'not really audio');
+			self::assertSame(201, $this->member->ocs('POST', '/assets', ['fileId' => $this->member->fileId('second.mp3'), 'assetId' => $asset])['status']);
 			$this->noteAvailable($stems, false);
 			try {
 				self::assertSame(200, $this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$gone")['status']);

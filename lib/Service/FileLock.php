@@ -11,8 +11,6 @@ use OCA\Deliver\Db\CommentMapper;
 use OCA\Deliver\Db\ProjectMapper;
 use OCA\Deliver\Db\Version;
 use OCP\AppFramework\Db\DoesNotExistException;
-use OCP\Constants;
-use OCP\Files\IRootFolder;
 use OCP\Files\Lock\ILock;
 use OCP\Files\Lock\ILockManager;
 use OCP\Files\Lock\LockContext;
@@ -31,7 +29,7 @@ use Psr\Log\LoggerInterface;
 class FileLock {
 	public function __construct(
 		private ILockManager $locks,
-		private IRootFolder $root,
+		private FileHome $home,
 		private CommentMapper $comments,
 		private ApprovalMapper $approvals,
 		private ProjectMapper $projects,
@@ -120,7 +118,8 @@ class FileLock {
 
 	private function apply(Version $version, bool $wanted): void {
 		try {
-			$node = $this->nodeOf($version);
+			// Through someone who may write it, since a Reviewer has no files and read access cannot lock
+			$node = $this->home->node($version->getFileId(), writable: true);
 			if ($node === null) {
 				return;
 			}
@@ -137,16 +136,6 @@ class FileLock {
 			// Another holder's lock stays theirs; a lock that fails never fails the Comment
 			$this->logger->warning('Deliver could not change the lock of the file of Version ' . $version->getId(), ['exception' => $e]);
 		}
-	}
-
-	/** The file through someone who may write it, since a Reviewer has no files and read access cannot lock */
-	private function nodeOf(Version $version): ?Node {
-		foreach ($this->root->getById($version->getFileId()) as $node) {
-			if (($node->getPermissions() & Constants::PERMISSION_UPDATE) !== 0) {
-				return $node;
-			}
-		}
-		return null;
 	}
 
 	private function context(Node $node): LockContext {

@@ -9,6 +9,7 @@ use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCA\Deliver\Service\DerivedMedia;
 use OCA\Deliver\Service\FileLock;
+use OCA\Deliver\Service\FolderMoves;
 use OCA\Deliver\Service\Posters;
 use OCA\Deliver\Service\Reviewable;
 use OCA\Deliver\Service\StackService;
@@ -17,6 +18,7 @@ use OCA\Files_Trashbin\Events\NodeRestoredEvent;
 use OCA\Files_Versions\Events\VersionRestoredEvent;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
+use OCP\Files\Events\Node\BeforeNodeRenamedEvent;
 use OCP\Files\Events\Node\NodeCreatedEvent;
 use OCP\Files\Events\Node\NodeDeletedEvent;
 use OCP\Files\Events\Node\NodeRenamedEvent;
@@ -61,6 +63,7 @@ class FileEventsListener implements IEventListener {
 		private IUserSession $userSession,
 		private FileLock $fileLock,
 		private Posters $posters,
+		private FolderMoves $moves,
 	) {
 	}
 
@@ -74,6 +77,7 @@ class FileEventsListener implements IEventListener {
 			$event instanceof NodeCreatedEvent => $this->created($event->getNode()),
 			$event instanceof NodeWrittenEvent => $this->written($event->getNode()),
 			$event instanceof VersionRestoredEvent => $this->rewritten($event->getVersion()->getSourceFile()->getId()),
+			$event instanceof BeforeNodeRenamedEvent => $this->moves->leaves($event->getSource(), $event->getTarget()),
 			$event instanceof NodeRenamedEvent => $this->renamed($event->getSource(), $event->getTarget()),
 			$event instanceof MoveToTrashEvent => $this->trashed($event->getNode()),
 			$event instanceof NodeRestoredEvent => $this->restored($event->getTarget()),
@@ -121,6 +125,7 @@ class FileEventsListener implements IEventListener {
 
 	/** A rename or a move keeps the file id, so the Version stays the same, in the same Project (story 20) */
 	private function renamed(Node $source, Node $target): void {
+		$this->moves->arrived($target->getId());
 		$version = $this->versionOf($target);
 		if ($version === null) {
 			// A file no Project holds, moved where Auto Intake may take it
@@ -135,6 +140,7 @@ class FileEventsListener implements IEventListener {
 	/** A file in the trash keeps its Comments; the Version is Missing until a restore (story 18) */
 	private function trashed(Node $node): void {
 		self::$goingToTrash[$node->getId()] = true;
+		$this->moves->leavesForTrash($node);
 		$version = $this->versionOf($node);
 		if ($version !== null) {
 			$this->stacks->markMissing($version, 'its file went to the trash');
@@ -143,6 +149,7 @@ class FileEventsListener implements IEventListener {
 
 	private function restored(Node $node): void {
 		unset(self::$goingToTrash[$node->getId()]);
+		$this->moves->restored($node);
 		$version = $this->versionOf($node);
 		if ($version !== null && $node instanceof File) {
 			$this->stacks->follow($version, $node);
@@ -157,6 +164,7 @@ class FileEventsListener implements IEventListener {
 	private function deleted(Node $node): void {
 		if (isset(self::$goingToTrash[$node->getId()])) {
 			unset(self::$goingToTrash[$node->getId()]);
+			$this->moves->arrivedInTrash($node->getId());
 			return;
 		}
 		$project = $node instanceof Folder ? $this->projects->findByFolderId($node->getId()) : null;

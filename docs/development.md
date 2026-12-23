@@ -73,7 +73,7 @@ services:
 
 The tests read `DELIVER_CDP` (the browser), `DELIVER_BROWSER_URL` (Nextcloud as the browser sees it) and `DELIVER_TEST_URL` (Nextcloud for their own API calls, default `http://localhost:8080`); `npm run test:e2e` runs them with whatever these say. The media fixtures are generated on first run by the ffmpeg of the dev container into the gitignored `tests/e2e/media/`; they are WebM because open-source Chromium builds carry no H.264 decoder.
 
-`dev/upgrade-test.sh` updates a throwaway Nextcloud on MariaDB from Deliver 0.25.0 (`FROM=0.24.1` for another release) to the checkout and compares the Comments, Replies, Reactions, Drawings, Resolved and Approvals its API shows before and after. CI runs it for a change to a migration, as every other test starts from an empty instance. A migration that moves data the script does not write yet gets it added there.
+`dev/upgrade-test.sh` updates a throwaway Nextcloud on MariaDB from Deliver 0.25.0 (`FROM=0.24.1` for another release) to the checkout and compares the Comments, Replies, Reactions, Drawings, Resolved and Approvals its API shows before and after, and what one may do in each Project, one on an external storage among them. CI runs it for a change to a migration, as every other test starts from an empty instance. A migration that moves data the script does not write yet gets it added there.
 
 `npm run test:unit` is vitest on pure client logic only (timecode math, the keyboard map, the polling merge, the filename convention). Component rendering is covered by the browser tests instead; `vitest.config.js` keeps it to `src/`.
 

@@ -123,6 +123,14 @@ export const useProjectsStore = defineStore('projects', {
 			await this.readAgain(id)
 		},
 		/**
+		 * @param {number} id - the Project where what I may do changed, and with Share whether its Review Links are mine to manage
+		 */
+		async fetchAccess(id) {
+			const { access, manages } = await getProject(id)
+			this.changed(id, { access, manages })
+			await this.fetchLinks(id)
+		},
+		/**
 		 * @param {number} id - the Project that went into the archive or came out, which changes what may be done in it
 		 */
 		async readAgain(id) {

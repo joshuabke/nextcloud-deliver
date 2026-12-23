@@ -109,10 +109,14 @@ class GroupFolderTest extends TestCase {
 		return $byId;
 	}
 
-	private function setLevel(string $type, string $principal, string $level, ?NextcloudClient $as = null): array {
+	private function setLevel(string $type, string $principal, string $level, ?NextcloudClient $as = null, bool $share = false, bool $approve = false): array {
 		return ($as ?? $this->asAlice)->ocs('PUT', "/projects/{$this->projectId}/members", [
-			'type' => $type, 'principal' => $principal, 'level' => $level, 'share' => false, 'approve' => false,
+			'type' => $type, 'principal' => $principal, 'level' => $level, 'share' => $share, 'approve' => $approve,
 		]);
+	}
+
+	private function mount(): string {
+		return $this->admin->ocsForm('GET', "/apps/groupfolders/folders/{$this->folderId}")['data']['mount_point'];
 	}
 
 	public function testTheFoldersGroupsAreListedAsGroups(): void {
@@ -187,5 +191,359 @@ class GroupFolderTest extends TestCase {
 		self::assertSame(200, $this->setLevel('group', $this->readers, 'view')['status']);
 		self::assertSame('view', $this->listed()[$this->dana]['level']);
 		self::assertSame('view', $this->asDana->ocs('GET', "/projects/{$this->projectId}")['data']['access']['level']);
+	}
+
+	public function testAMemberWithManageGivesShareWhereNobodyOwnsTheProject(): void {
+		self::assertSame(403, $this->asAlice->ocs('POST', "/projects/{$this->projectId}/links")['status'], 'nobody has it unasked');
+
+		$given = $this->setLevel('user', $this->alice, 'manage', share: true, approve: true);
+		self::assertSame([200, true], [$given['status'], $given['data']['share'] ?? null], json_encode($given['data']));
+		self::assertSame(201, $this->asAlice->ocs('POST', "/projects/{$this->projectId}/links")['status']);
+		// Files still bounds it, and Approve is given by who has it alone
+		self::assertSame(400, $this->setLevel('user', $this->dana, 'comment', share: true)['status']);
+		self::assertSame(200, $this->setLevel('user', $this->alice, 'manage', share: true)['status']);
+		self::assertSame(403, $this->setLevel('user', $this->dana, 'comment', approve: true)['status']);
+	}
+
+	public function testWhoMadeItIsAMemberLikeAnyOther(): void {
+		self::assertSame(200, $this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/{$this->alice}/groups", ['groupid' => $this->team])['status']);
+		self::assertSame(404, $this->asAlice->ocs('GET', "/projects/{$this->projectId}")['status']);
+		self::assertSame(200, $this->asBob->ocs('GET', "/projects/{$this->projectId}")['status']);
+		$this->asBob->deleteProject($this->projectId);
+	}
+
+	/** Runs PHP inside this Nextcloud and returns what it prints */
+	private function inNextcloud(string $code): string {
+		exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; \\OCP\\Server::get(\\OCP\\App\\IAppManager::class)->loadApp("deliver"); ' . $code) . ' 2>&1', $output, $status);
+		self::assertSame(0, $status, implode("\n", $output));
+		return implode("\n", $output);
+	}
+
+	/** The admin deletes the Team folder with all in it, and the hourly scan runs */
+	private function deleteFolder(bool $scan = true): void {
+		self::assertSame(200, $this->admin->ocsForm('DELETE', "/apps/groupfolders/folders/{$this->folderId}")['status']);
+		if ($scan) {
+			$this->scan();
+		}
+	}
+
+	private function scan(): void {
+		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectService::class)->scanAll();');
+	}
+
+	/** Puts a file of the Member's own into the Project, which stays when the folder goes */
+	private function addOwnFile(NextcloudClient $as): void {
+		$as->put('own.mp4', 'not really a video');
+		$added = $as->ocs('POST', '/assets', ['fileId' => $as->fileId('own.mp4'), 'projectId' => $this->projectId]);
+		self::assertSame(201, $added['status'], json_encode($added['data']));
+	}
+
+	private function leaveTeam(string $uid): void {
+		self::assertSame(200, $this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$uid/groups", ['groupid' => $this->team])['status']);
+	}
+
+	/** @return array{int, ?string, ?bool} how the Project answers, with the level and Share they have */
+	private function has(NextcloudClient $as): array {
+		$project = $as->ocs('GET', "/projects/{$this->projectId}");
+		return [$project['status'], $project['data']['access']['level'] ?? null, $project['data']['access']['share'] ?? null];
+	}
+
+	public function testOnceItsFolderIsGoneTheProjectGoesToAMemberWhoReachesWhatIsLeft(): void {
+		$this->addOwnFile($this->asBob);
+		self::assertSame(200, $this->setLevel('user', $this->bob, 'manage', share: true, approve: true)['status']);
+		self::assertSame(201, $this->asBob->ocs('POST', "/projects/{$this->projectId}/links")['status']);
+		$this->leaveTeam($this->alice);
+		self::assertSame(404, $this->has($this->asAlice)[0]);
+
+		$this->deleteFolder(scan: false);
+		self::assertSame(404, $this->has($this->asAlice)[0], 'whoever made it is no Member any more');
+		$this->scan();
+		self::assertSame(404, $this->has($this->asAlice)[0]);
+		self::assertSame(404, $this->asAlice->ocs('GET', "/projects/{$this->projectId}/links")['status']);
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+		self::assertCount(1, $this->asBob->ocs('GET', "/projects/{$this->projectId}/links")['data']['links']);
+		self::assertSame([$this->bob], array_column(array_filter($this->listed($this->asBob), static fn (array $row) => $row['owner']), 'id'));
+		$this->asBob->deleteProject($this->projectId);
+	}
+
+	private function share(NextcloudClient $from, string $path, string $with, int $permissions): void {
+		$shared = $from->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
+			'path' => "/$path", 'shareType' => 0, 'shareWith' => $with, 'permissions' => $permissions,
+		]);
+		self::assertSame(200, $shared['status'], json_encode($shared['data']));
+	}
+
+	public function testHavingMadeTheProjectGivesNothingOnceItsFolderIsGone(): void {
+		$this->addOwnFile($this->asBob);
+		self::assertSame(200, $this->setLevel('user', $this->bob, 'manage', share: true, approve: true)['status']);
+		self::assertSame(201, $this->asBob->ocs('POST', "/projects/{$this->projectId}/links")['status']);
+		$this->leaveTeam($this->alice);
+		$this->share($this->asBob, 'own.mp4', $this->alice, 1);
+		self::assertSame([200, 'comment', false], $this->has($this->asAlice));
+
+		$this->deleteFolder();
+		self::assertSame([200, 'comment', false], $this->has($this->asAlice));
+		self::assertSame(403, $this->asAlice->ocs('GET', "/projects/{$this->projectId}/links")['status']);
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+		$this->asBob->deleteProject($this->projectId);
+	}
+
+	public function testOnceItsFolderIsGoneAnEntryWithManageComesBeforeOwningAFile(): void {
+		$this->addOwnFile($this->asAlice);
+		$this->share($this->asAlice, 'own.mp4', $this->bob, 1);
+		self::assertSame(200, $this->setLevel('user', $this->bob, 'manage')['status']);
+		$this->deleteFolder();
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+		self::assertSame([200, 'comment', false], $this->has($this->asAlice));
+		$this->asBob->deleteProject($this->projectId);
+	}
+
+	public function testWithFilesOfSeveralPeopleLeftItIsNobodysAndItsLinksAreClosed(): void {
+		$this->addOwnFile($this->asBob);
+		$this->addOwnFile($this->asAlice);
+		self::assertSame(200, $this->setLevel('user', $this->alice, 'manage', share: true, approve: true)['status']);
+		$token = $this->asAlice->ocs('POST', "/projects/{$this->projectId}/links")['data']['token'];
+		self::assertSame(200, $this->asAlice->ocs('DELETE', "/projects/{$this->projectId}/members?type=user&principal={$this->alice}")['status']);
+		$opened = static fn () => (new PublicClient(getenv('DELIVER_TEST_URL') ?: 'http://localhost', $token))->call('GET', '/api/assets')['status'];
+		self::assertSame(200, $opened());
+		self::assertSame(200, $this->setLevel('group', $this->team, 'manage', share: true, approve: true)['status']);
+
+		$this->deleteFolder();
+		foreach ([$this->asAlice, $this->asBob] as $as) {
+			self::assertSame([200, 'comment', false], $this->has($as));
+			self::assertSame(403, $as->ocs('GET', "/projects/{$this->projectId}/links")['status']);
+			self::assertSame(403, $as->ocs('DELETE', "/projects/{$this->projectId}")['status']);
+			$asset = $as->ocs('GET', '/files/' . $as->fileId('own.mp4') . '/asset')['data'];
+			self::assertSame(403, $as->ocs('PUT', "/assets/{$asset['assetId']}", ['name' => 'Mine'])['status'], 'nor by having the file');
+		}
+		self::assertSame(404, $opened(), 'nobody could close it');
+
+		// Once the files left are one person's, it is theirs, and with it the links
+		$this->asBob->delete('own.mp4');
+		$this->scan();
+		self::assertSame([200, 'comment', false], $this->has($this->asAlice), 'in the trash it is still somebody else\'s');
+		$this->asBob->emptyTrash();
+		$this->scan();
+		self::assertSame([200, 'manage', true], $this->has($this->asAlice));
+		self::assertSame(200, $opened());
+		$this->asAlice->deleteProject($this->projectId);
+	}
+
+	public function testADeletedAssetOutlastsTheFolderAndMakesNobodyTheOwner(): void {
+		$this->addOwnFile($this->asBob);
+		$asset = $this->asBob->ocs('GET', '/files/' . $this->asBob->fileId('own.mp4') . '/asset')['data'];
+		self::assertSame(201, $this->asBob->ocs('POST', "/versions/{$asset['versionId']}/comments", ['inFrame' => 1, 'body' => 'logo late'])['status']);
+		self::assertSame(200, $this->asBob->ocs('DELETE', "/assets/{$asset['assetId']}/files")['status']);
+		$this->deleteFolder();
+		$comments = fn () => $this->inNextcloud("echo \\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeQuery('SELECT COUNT(*) FROM *PREFIX*deliver_comments WHERE version_id = {$asset['versionId']}')->fetchOne();");
+		self::assertSame('1', $comments(), 'a Deleted Asset goes when its own time is up');
+		self::assertSame([404, 404], [$this->has($this->asBob)[0], $this->has($this->asAlice)[0]]);
+
+		// Its file back among Bob's own, all that is left is his
+		$this->asBob->restoreFromTrash('own.mp4');
+		$this->scan();
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+		self::assertSame(200, $this->asBob->ocs('POST', "/deleted-assets/{$asset['assetId']}/restore")['status']);
+		self::assertSame(['logo late'], array_column($this->asBob->ocs('GET', "/versions/{$asset['versionId']}/comments")['data']['comments'], 'body'));
+		$this->asBob->deleteProject($this->projectId);
+	}
+
+	public function testADisabledAccountDoesNotBecomeTheOwner(): void {
+		$this->addOwnFile($this->asBob);
+		$this->share($this->asBob, 'own.mp4', $this->dana, 1);
+		self::assertSame(200, $this->setLevel('user', $this->dana, 'manage')['status']);
+		self::assertSame(200, $this->admin->ocsForm('PUT', "/ocs/v2.php/cloud/users/{$this->dana}/disable")['status']);
+		$this->deleteFolder();
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+		$this->asBob->deleteProject($this->projectId);
+	}
+
+	public function testOnceItsFolderIsGoneWhoeverIsLeftManagesTheProjectOfADeletedAccount(): void {
+		$this->addOwnFile($this->asBob);
+		self::assertSame(200, $this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/{$this->alice}")['status']);
+		$this->deleteFolder();
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+		$this->asBob->deleteProject($this->projectId);
+	}
+
+	public function testAFileSharedToWriteDoesNotMakeItsRecipientTheOwner(): void {
+		[$guest, $asGuest] = $this->user();
+		$this->addOwnFile($this->asBob);
+		self::assertSame(200, $this->asBob->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
+			'path' => '/own.mp4', 'shareType' => 0, 'shareWith' => $guest, 'permissions' => 19,
+		])['status']);
+		self::assertSame(200, $this->has($asGuest)[0]);
+		$this->leaveTeam($this->alice);
+		// Bob, whose file it is, is lowered by someone else of the team, who leaves then
+		[$eva, $asEva] = $this->user();
+		$this->admin->ocsForm('POST', "/ocs/v2.php/cloud/users/$eva/groups", ['groupid' => $this->team]);
+		self::assertSame(200, $this->setLevel('user', $this->bob, 'comment', $asEva)['status']);
+		$this->deleteFolder();
+		self::assertSame([200, 'comment', false], $this->has($asGuest));
+		self::assertSame([200, 'comment', false], $this->has($this->asBob), 'nobody owns it, and it waits');
+		// Nobody manages it either, so its files stay in it, whoever writes them (ADR 0016)
+		$elsewhere = $asGuest->ocs('POST', '/projects', ['name' => 'Elsewhere'])['data']['id'];
+		foreach ([0, $elsewhere] as $projectId) {
+			self::assertSame(403, $asGuest->ocs('POST', '/assets', ['fileId' => $asGuest->fileId('own.mp4'), 'projectId' => $projectId, 'newAsset' => true])['status']);
+		}
+		self::assertSame(200, $this->has($asGuest)[0]);
+		$asGuest->deleteProject($elsewhere);
+	}
+
+	public function testOfSeveralManagersTheOneSetFirstGetsTheProject(): void {
+		[$guest] = $this->user();
+		$this->addOwnFile($this->asBob);
+		foreach ([$guest, $this->dana] as $uid) {
+			self::assertSame(200, $this->asBob->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
+				'path' => '/own.mp4', 'shareType' => 0, 'shareWith' => $uid, 'permissions' => 1,
+			])['status']);
+		}
+		$order = [$guest, $this->dana];
+		rsort($order);
+		foreach ($order as $uid) {
+			self::assertSame(200, $this->setLevel('user', $uid, 'manage', $this->asBob)['status']);
+		}
+		$this->leaveTeam($this->alice);
+		$this->deleteFolder();
+		$owner = $this->inNextcloud("echo \\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeQuery('SELECT owner_uid FROM *PREFIX*deliver_projects WHERE id = {$this->projectId}')->fetchOne();");
+		self::assertSame($order[0], $owner);
+	}
+
+	public function testAProjectWithNothingLeftGoesWithItsFolder(): void {
+		$this->deleteFolder();
+		self::assertSame('0', $this->inNextcloud("echo \\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeQuery('SELECT COUNT(*) FROM *PREFIX*deliver_projects WHERE id = {$this->projectId}')->fetchOne();"));
+	}
+
+	public function testAnArchivedProjectWhoseFolderIsGoneIsOnlyRead(): void {
+		$versionId = $this->asBob->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'][0]['id'];
+		self::assertSame(200, $this->asBob->ocs('POST', "/projects/{$this->projectId}/archive")['status']);
+		$this->leaveTeam($this->alice);
+		$this->deleteFolder();
+		self::assertSame(404, $this->has($this->asAlice)[0], 'having made it gives nothing back');
+		self::assertSame([200, 'view', false], $this->has($this->asBob), 'whoever archived it still reads it (ADR 0024)');
+		self::assertSame(200, $this->asBob->ocs('GET', "/versions/$versionId/comments")['status']);
+		self::assertSame(403, $this->asBob->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
+		self::assertSame(403, $this->asBob->ocs('DELETE', "/projects/{$this->projectId}")['status']);
+	}
+
+	public function testAnArchivedProjectIsNotTheirsWhoLostItBeforeItsFolderWent(): void {
+		self::assertSame(200, $this->setLevel('group', $this->team, 'manage', approve: true)['status']);
+		self::assertSame(200, $this->asAlice->ocs('POST', "/projects/{$this->projectId}/archive")['status']);
+		self::assertSame(200, $this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/{$this->alice}")['status']);
+		$this->leaveTeam($this->bob);
+		self::assertSame(404, $this->has($this->asBob)[0]);
+		$this->deleteFolder();
+		self::assertSame(404, $this->has($this->asBob)[0]);
+		self::assertSame(404, $this->asBob->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
+	}
+
+	public function testAnArchivedProjectWithAFileLeftGoesToItsOwnerToo(): void {
+		$this->addOwnFile($this->asBob);
+		self::assertSame(200, $this->asBob->ocs('POST', "/projects/{$this->projectId}/archive")['status']);
+		$this->deleteFolder();
+		self::assertSame([200, 'view', false], $this->has($this->asBob));
+		self::assertSame(200, $this->asBob->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+		$this->asBob->deleteProject($this->projectId);
+	}
+
+	public function testWhoLostTheFolderChangesNoDeletedProject(): void {
+		self::assertSame(200, $this->setLevel('user', $this->bob, 'manage')['status']);
+		self::assertSame(200, $this->asBob->ocs('DELETE', "/projects/{$this->projectId}")['status']);
+		self::assertSame([$this->projectId], array_column($this->asBob->ocs('GET', '/deleted-projects')['data']['projects'], 'id'));
+		$this->leaveTeam($this->bob);
+		self::assertSame([], $this->asBob->ocs('GET', '/deleted-projects')['data']['projects']);
+		self::assertSame(404, $this->asBob->ocs('POST', "/deleted-projects/{$this->projectId}/restore")['status']);
+		self::assertSame(404, $this->asBob->ocs('DELETE', "/deleted-projects/{$this->projectId}")['status']);
+		self::assertSame(200, $this->asAlice->ocs('POST', "/deleted-projects/{$this->projectId}/restore")['status']);
+	}
+
+	public function testMovingTheFolderHomeGivesNothingToWhomTheProjectIsKeptFrom(): void {
+		$this->addOwnFile($this->asBob);
+		self::assertSame(200, $this->setLevel('user', $this->alice, 'manage', share: true, approve: true)['status']);
+		self::assertSame(200, $this->setLevel('user', $this->bob, 'none')['status']);
+		$this->asBob->move($this->mount() . '/Cut', 'Mine');
+		foreach (['at once', 'after the hourly scan'] as $when) {
+			self::assertSame([404, null, null], $this->has($this->asBob), $when);
+			self::assertSame(404, $this->asBob->ocs('GET', "/projects/{$this->projectId}/links")['status'], $when);
+			$this->scan();
+		}
+
+		// Nor does it to whom Bob passes the folder on: nobody manages the Project now, but who opens it reads it as Files gives it
+		[$guest, $asGuest] = $this->user();
+		$this->share($this->asBob, 'Mine', $guest, 31);
+		self::assertSame([200, 'comment', false], $this->has($asGuest));
+		// Alice, who was given Manage, still opens a file of it then, and has the Project instead
+		$this->share($this->asBob, 'own.mp4', $this->alice, 1);
+		$this->scan();
+		self::assertSame([200, 'manage', true], $this->has($this->asAlice));
+		self::assertSame(404, $this->has($this->asBob)[0]);
+	}
+
+	public function testWhoManagesTheProjectOwnsItWithTheFolderAmongTheirOwn(): void {
+		self::assertSame(200, $this->asAlice->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => 'none'])['status']);
+		$this->asBob->move($this->mount() . '/Cut', 'Mine');
+		self::assertSame([200, 'manage', true], $this->has($this->asBob), 'a Member before newcomers started with None');
+		$this->scan();
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+		self::assertSame(404, $this->has($this->asAlice)[0]);
+		$this->asBob->deleteProject($this->projectId);
+	}
+
+	public function testAFolderSharedOnHasNoOwnerForItsRecipientEither(): void {
+		[$guest, $asGuest] = $this->user();
+		$shared = $this->asAlice->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', [
+			'path' => '/' . $this->mount() . '/Cut', 'shareType' => 0, 'shareWith' => $guest, 'permissions' => 31,
+		]);
+		self::assertSame(200, $shared['status'], json_encode($shared['data']));
+		self::assertSame('manage', $asGuest->ocs('GET', "/projects/{$this->projectId}")['data']['access']['level'] ?? null);
+		self::assertNotContains(true, array_column($this->listed($asGuest), 'owner'));
+		self::assertSame(200, $this->setLevel('user', $this->alice, 'view', $asGuest)['status']);
+	}
+
+	public function testAReadersCommentLocksTheFile(): void {
+		$path = $this->mount() . '/Cut/cut.mp4';
+		$versionId = $this->asDana->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'][0]['id'];
+		$comment = $this->asDana->ocs('POST', "/versions/$versionId/comments", ['inFrame' => 1, 'body' => 'warmer please']);
+		self::assertSame(201, $comment['status']);
+		self::assertSame('Deliver', $this->asAlice->lockedBy($path));
+		self::assertSame(423, $this->asAlice->davStatus('PUT', $path, 'another cut'));
+		self::assertSame(200, $this->asDana->ocs('DELETE', "/comments/{$comment['data']['id']}")['status']);
+		self::assertNull($this->asAlice->lockedBy($path));
+	}
+
+	public function testAFileInTheFoldersTrashIsMissing(): void {
+		$this->asAlice->delete($this->mount() . '/Cut/cut.mp4');
+		$versions = fn () => $this->asBob->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'] ?? [];
+		self::assertSame(['missing'], array_column($versions(), 'state'));
+		self::assertSame(['missing'], array_column($versions(), 'state'), 'looked at again on every read');
+	}
+
+	public function testTheProjectOutlastsTheAccountThatMadeIt(): void {
+		// Nobody else has opened the folder yet, so Nextcloud knows of no one who has it
+		[$eva, $asEva] = $this->user();
+		[$carl, $asCarl] = $this->user();
+		$group = $this->group($eva, $carl);
+		$created = $this->admin->ocsForm('POST', '/apps/groupfolders/folders', ['mountpoint' => 'Team-' . bin2hex(random_bytes(4))]);
+		$folderId = (int)$created['data']['id'];
+		$mount = $created['data']['mount_point'];
+		try {
+			$base = "/apps/groupfolders/folders/$folderId/groups";
+			$this->admin->ocsForm('POST', $base, ['group' => $group]);
+			$asEva->mkdir("$mount/Job");
+			$asEva->put("$mount/Job/cut.mp4", 'not really a video');
+			$project = $asEva->ocs('POST', '/projects', ['folderId' => $asEva->fileId("$mount/Job")]);
+			self::assertSame(201, $project['status'], json_encode($project['data']));
+			$id = $project['data']['id'];
+			$versionId = $asEva->ocs('GET', "/projects/$id")['data']['assets'][0]['versions'][0]['id'];
+			self::assertSame(201, $asEva->ocs('POST', "/versions/$versionId/comments", ['inFrame' => 1, 'body' => 'logo late'])['status']);
+
+			self::assertSame(200, $this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$eva")['status']);
+			self::assertSame('manage', $asCarl->ocs('GET', "/projects/$id")['data']['access']['level'] ?? null);
+			self::assertSame('logo late', $asCarl->ocs('GET', "/versions/$versionId/comments")['data']['comments'][0]['body'] ?? null);
+			$asCarl->deleteProject($id);
+		} finally {
+			$this->admin->ocsForm('DELETE', "/apps/groupfolders/folders/$folderId");
+		}
 	}
 }

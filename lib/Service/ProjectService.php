@@ -74,12 +74,13 @@ class ProjectService {
 		private FrameStill $stills,
 		private Posters $posters,
 		private FileHome $home,
+		private FolderMoves $moves,
 	) {
 	}
 
 	/**
 	 * The Projects a Member can see: a Folder Project whose folder they reach,
-	 * one they made, or one with a file they can open; and No Project when it
+	 * one they own, or one with a file they can open; and No Project when it
 	 * holds something of theirs.
 	 *
 	 * @return list<array<string, mixed>>
@@ -95,7 +96,7 @@ class ProjectService {
 			}
 			$folder = $this->access->folderOf($project, $home);
 			$stacks = $this->visibleStacks($project, $uid, $home, false);
-			if ($folder === null && $stacks[0] === [] && $project->getOwnerUid() !== $uid && !$this->access->keepsArchive($uid, $project)) {
+			if ($folder === null && $stacks[0] === [] && $this->access->ownerOf($project) !== $uid && !$this->access->keepsArchive($uid, $project)) {
 				continue;
 			}
 			$listed = $this->serialize($project, $folder, $uid);
@@ -296,7 +297,7 @@ class ProjectService {
 		$project = new Project();
 		$project->setFolderId($folderId);
 		$project->setName($name);
-		$project->setOwnerUid($uid);
+		$project->setOwnerUid($folderId === null ? $uid : ($this->home->ownerOf($folderId) ?? ''));
 		$project->setAutoIntake($autoIntake);
 		$project->setCreatedAt($this->time->getTime());
 		try {
@@ -586,7 +587,7 @@ class ProjectService {
 	 * whose file is in the trash, is seen by whoever sees the rest of its Stack,
 	 * or its Project.
 	 *
-	 * @return array{0: Version, 1: ?File, 2: Grant, 3: ?Node} of a Missing Version also the file or folder it is seen by, null for whoever made its Project or enabled it
+	 * @return array{0: Version, 1: ?File, 2: Grant, 3: ?Node} of a Missing Version also the file or folder it is seen by, null for whoever owns its Project or enabled it, or keeps it in the archive
 	 * @throws NotFoundException the Version is gone or out of reach, or its Project is kept from this Member
 	 */
 	private function reachVersion(string $uid, int $versionId): array {
@@ -622,8 +623,8 @@ class ProjectService {
 			throw new NotFoundException('Version not found');
 		}
 		$folder = $this->access->folderOf($project, $home);
-		if ($folder !== null || $project->getOwnerUid() === $uid || $this->access->keepsArchive($uid, $project)) {
-			return [$version, null, $this->access->grant($uid, $project, $folder === null || Access::canWrite($folder), fn () => $this->access->mayReshare($uid, $project)), $folder];
+		if ($folder !== null || $this->access->ownerOf($project) === $uid || $this->access->keepsArchive($uid, $project)) {
+			return [$version, null, $this->access->projectGrant($uid, $project, $folder), $folder];
 		}
 		throw new NotFoundException('Version not found');
 	}
@@ -1613,35 +1614,62 @@ class ProjectService {
 			}
 		}
 		$this->fileLock->lockExisting($versions);
+		foreach ($this->projects->findAll() as $project) {
+			try {
+				$this->settle($project);
+			} catch (\Throwable $e) {
+				$this->logger->error('Could not settle whose Project ' . $project->getId() . ' is', ['exception' => $e]);
+			}
+		}
 	}
 
+	/** A Folder Project's folder as the scan finds it: gone for good, renamed, with somebody else, or with new files for Auto Intake */
 	private function scanFolder(Project $project): void {
 		$folderId = $project->getFolderId();
 		if ($folderId === null) {
 			return;
 		}
-		$nodes = Access::reached(fn () => $this->root->getById($folderId)) ?? [];
-		if ($nodes === []) {
-			// Out of reach is not deleted: an external storage that does not answer, or one cron cannot log in to, is still in the file cache
-			if (!$this->home->exists($folderId)) {
-				$project->setFolderId(null);
-				$project->setAutoIntake(false);
-				$this->projects->update($project);
-			}
+		// Out of reach is not deleted: an external storage that does not answer, or one cron cannot log in to, is still in the file cache
+		if (!$this->home->exists($folderId)) {
+			$project->setFolderId(null);
+			$project->setAutoIntake(false);
+			$this->projects->update($project);
 			return;
 		}
-		foreach ($nodes as $folder) {
-			// The owner's own copy of the folder, not a share of it and not the trash
-			if ($folder instanceof Folder && Access::isOwnersCopy($folder)) {
-				if ($project->getName() !== $folder->getName()) {
-					$project->setName($folder->getName());
-					$this->projects->update($project);
-				}
-				if ($project->takesIn()) {
-					$this->intakeFolder($project, $folder);
-				}
-				return;
-			}
+		// Its owner's own copy, not a share of it and not the trash; who that is counts on once the folder is gone
+		$folder = $this->home->node($folderId);
+		if ($folder !== null) {
+			$this->moves->settle($project);
+		}
+		$owner = $this->access->ownerOf($project);
+		$project->setName($folder?->getName() ?? $project->getName());
+		$project->setOwnerUid($owner ?? '');
+		// Writes only what changed
+		$this->projects->update($project);
+		if ($folder instanceof Folder && $project->takesIn()) {
+			$this->intakeFolder($project, $folder);
+		}
+	}
+
+	/**
+	 * A Project nobody has once its folder is gone or moved (Access::isOwnerless()):
+	 * it gets the owner Access finds for it, and waits without one while there
+	 * is none. With its folder deleted for good and nothing at all left in it,
+	 * no Deleted Asset and no Missing Version either, it goes.
+	 */
+	private function settle(Project $project): void {
+		if (!$this->access->isOwnerless($project)) {
+			return;
+		}
+		if ($project->getFolderId() === null && $this->assets->findByProject($project->getId(), true) === []) {
+			$this->stacks->deleteProject($project, 'its folder is gone, nobody owns it and nothing is left in it');
+			return;
+		}
+		$owner = $this->access->heirOf($project, array_values(array_filter($this->versions->fileIdsOf($project->getId()), $this->home->exists(...))));
+		if ($owner !== null) {
+			$project->setOwnerUid($owner);
+			$this->projects->update($project);
+			$this->access->forget($project);
 		}
 	}
 
@@ -1662,7 +1690,7 @@ class ProjectService {
 		}
 		$home = $this->root->getUserFolder($uid);
 		$folder = $this->access->folderOf($project, $home);
-		if ($folder === null && $project->getOwnerUid() !== $uid && !$this->access->keepsArchive($uid, $project) && $this->visibleStacks($project, $uid, $home, false)[0] === []) {
+		if ($folder === null && $this->access->ownerOf($project) !== $uid && !$this->access->keepsArchive($uid, $project) && $this->visibleStacks($project, $uid, $home, false)[0] === []) {
 			throw new NotFoundException('Project not found');
 		}
 		return [$project, $folder];
@@ -1684,11 +1712,19 @@ class ProjectService {
 		return [$project, $folder];
 	}
 
-	/** Who may change a Deleted Project; once its folder is out of reach, as in the trash of Files, whoever deleted it */
+	/**
+	 * Who may change a Deleted Project: whoever manages it, as far as they
+	 * still reach something of it, as while it was in use. Where its files
+	 * are all in the trash or gone and it has no folder to ask Files about,
+	 * that is its owner, or who deleted it and manages it still.
+	 */
 	private function mayChangeDeleted(Project $project, Folder $home, string $uid): bool {
 		$folder = $this->access->folderOf($project, $home);
-		return $this->access->asInUse(fn () => $this->mayEdit($project, $folder, $uid))
-			|| ($project->getFolderId() !== null && $folder === null && $project->getDeletedBy() === $uid);
+		if (!$this->access->asInUse(fn () => $this->mayEdit($project, $folder, $uid))) {
+			return false;
+		}
+		return $folder !== null || $this->access->ownerOf($project) === $uid || $this->visibleStacks($project, $uid, $home, false)[0] !== []
+			|| ($project->getFolderId() === null && $project->getDeletedBy() === $uid && !$this->access->hasFiles($project));
 	}
 
 	private function mayEdit(Project $project, ?Folder $folder, string $uid): bool {
@@ -1856,8 +1892,8 @@ class ProjectService {
 		$versions = $project === null
 			? $this->versions->findByAssets(array_map(static fn (Asset $asset) => $asset->getId(), $this->assets->findUnassigned($uid)))
 			: $this->versions->findByProject($project->getId());
-		// Who sees the Project as a whole sees Stacks whose files are all Missing too: its folder's Members, who made it, and who keeps it in the archive
-		$whole = $project === null || $project->getOwnerUid() === $uid || $this->access->folderOf($project, $home) !== null || $this->access->keepsArchive($uid, $project);
+		// Who sees the Project as a whole sees Stacks whose files are all Missing too: its folder's Members, who owns it, and who keeps it in the archive
+		$whole = $project === null || $this->access->ownerOf($project) === $uid || $this->access->folderOf($project, $home) !== null || $this->access->keepsArchive($uid, $project);
 		$byAsset = [];
 		$files = [];
 		$openable = $nodes ? [] : $this->openFiles->among($home, array_map(static fn (Version $version) => $version->getFileId(), $versions));

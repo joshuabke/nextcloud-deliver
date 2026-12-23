@@ -135,7 +135,7 @@ A Nextcloud user who can open a Version's file through Files permissions; what t
 _Avoid_: Owner (except for the file's actual owner), collaborator, team
 
 **Project Member**:
-A person or a group who can open one of a Project's files, as Files grants it, with the Access level and switches a Member with Manage set for them, or what Files gives. Listed in the Project's settings. The Project's owner (the folder's owner for a Folder Project, whoever made any other Project) always has Manage, Share and Approve; a Folder Project in a group folder has no owner. A person's own entry wins over their groups'; across several groups the highest level and every switch any of them has count.
+A person or a group who can open one of a Project's files, as Files grants it, with the Access level and switches a Member with Manage set for them, or what Files gives. Listed in the Project's settings. The Project's owner (the folder's owner for a Folder Project, whoever made any other Project) always has Manage, Share and Approve; a Folder Project in a group folder or on an external storage has no owner, and whoever made one on a folder shared with them is a Project Member like any other. A person's own entry wins over their groups'; across several groups the highest level and every switch any of them has count.
 _Avoid_: User, participant, collaborator
 
 **Access level**:
@@ -143,7 +143,7 @@ What a Member may do in a Project: None (does not see the Project in Deliver: no
 _Avoid_: Role, permission, rights (a Reviewer's rights belong to a link)
 
 **Share**:
-A switch next to the Access level: manage the Project's Review Links and Reviewers. Offered only where Files lets the Member reshare, and on by default for the owner only.
+A switch next to the Access level: manage the Project's Review Links and Reviewers. Offered only where Files lets the Member reshare, and on by default for the owner only; where a Project has no owner, a Member with Manage gives it, to themselves too.
 _Avoid_: Invite, publish
 
 **Approve**:
