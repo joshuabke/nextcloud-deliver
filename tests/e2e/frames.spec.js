@@ -177,9 +177,10 @@ test.describe('The Frame on screen', () => {
 	]) {
 		test(`${where} a pause right on the middle of a Frame, the next one on screen already, shows the Frame the timecode names`, async () => {
 			const videos = await open(clip())
-			// Seldom by itself (3 pauses in 100), so every pause is made to end like that: the clock on the middle of the Frame
-			// told of last, the next one's picture, and a seek to where the clock stands skipped, as Chrome does. The clock
-			// keeps to the Frame told of while it plays too, so that a busy machine names no other
+			// Seldom by itself (3 pauses in 100), so every pause is made to end like that: the element on the middle of the Frame
+			// told of last, the next one's picture, and a seek to where the element stands skipped, as Chrome does. Every other
+			// time the clock tells of the step of 0.1 ms before, as Chrome's does after about one pause in ten. It keeps to the
+			// Frame told of while it plays too, so that a busy machine names no other
 			await videos.evaluateAll((all) => {
 				const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')
 				let shown = 0
@@ -188,11 +189,12 @@ test.describe('The Frame on screen', () => {
 					all[0].requestVideoFrameCallback(told)
 				}
 				all[0].requestVideoFrameCallback(told)
+				let behind = 0.0001
 				for (const video of all) {
 					let stands = null
 					Object.defineProperty(video, 'currentTime', {
 						configurable: true,
-						get: () => stands ?? (video.paused ? get.call(video) : (shown + 0.5) / 30),
+						get: () => stands !== null ? stands - behind : (video.paused ? get.call(video) : (shown + 0.5) / 30),
 						set(to) {
 							if (stands === null || Math.abs(to - stands) > 1e-6) {
 								stands = null
@@ -204,7 +206,10 @@ test.describe('The Frame on screen', () => {
 						const played = !video.paused
 						HTMLMediaElement.prototype.pause.call(video)
 						if (played) {
-							window.stoppedOn = shown
+							if (video === all[0]) {
+								window.stoppedOn = shown
+								behind = 0.0001 - behind
+							}
 							stands = (shown + 0.5) / 30
 							set.call(video, (shown + 1.5) / 30)
 						}

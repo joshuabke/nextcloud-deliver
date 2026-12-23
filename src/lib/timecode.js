@@ -46,26 +46,31 @@ export function frameToTime(frame, fps) {
 	return (frame + 0.5) / fpsValue(fps)
 }
 
-/** A seek this far off is one to another place, for a browser that counts in microseconds, yet for no picture that starts beside the grid */
-const NUDGE = 0.0001
+/** The steps, in seconds, in which a browser tells where a media element without sound stands */
+const STEP = 0.0001
+/** How far, in seconds, an element may run on between the last its clock told and its stop: a step or two, more on a busy machine */
+const RUN_ON = 0.001
 
 /**
  * The position to seek to for the Frame a media element was just stopped on:
- * its middle, or a tenth of a millisecond before it where the element's clock
- * stopped right there. The picture may be the next Frame's by then, and a
- * browser skips a seek to where the element stands, picture and all. No
- * further off, because a file's pictures may start up to half a Frame after
- * the Frames do, as after sound that needs a run-up, and then the one before
- * ends right by the middle.
+ * its middle, or a tenth of a millisecond before it where the element may
+ * stand right there. The picture may be the next Frame's by then, and a
+ * browser skips a seek to where the element stands, picture and all. The
+ * clock does not tell exactly where that is: about one time in ten the element
+ * stops a step later than it says. So near the middle the position lies
+ * between two steps, where it never stops. No further off, because a file's
+ * pictures may start up to half a Frame after the Frames do, as after sound
+ * that needs a run-up, and then the one before ends right by the middle.
  *
  * @param {number} frame - frame index, zero-based
  * @param {{num: number, den: number}} fps - frame rate
- * @param {number} clock - where the element stands, in seconds
- * @return {number} position in seconds, the middle or as good as that, and never where the element stands
+ * @param {number} clock - where the element says it stands, in seconds
+ * @return {number} position in seconds, the middle or as good as that
  */
 export function stopTime(frame, fps, clock) {
 	const middle = frameToTime(frame, fps)
-	return Math.abs(clock - middle) < NUDGE / 2 ? middle - NUDGE : middle
+	// Not half a step, which is where the middle itself lies at 16 fps
+	return Math.abs(clock - middle) < RUN_ON ? (Math.round(middle / STEP) - 0.6) * STEP : middle
 }
 
 /**
