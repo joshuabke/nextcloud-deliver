@@ -7,6 +7,7 @@ namespace OCA\Deliver\Command;
 use OCA\Deliver\AppInfo\Application;
 use OCA\Deliver\BackgroundJob\AskBrowserPass;
 use OCA\Deliver\BackgroundJob\FindOutdatedProxies;
+use OCA\Deliver\BackgroundJob\KeepLinkMakersSharing;
 use OCA\Deliver\BackgroundJob\ProcessDerivedMedia;
 use OCA\Deliver\BackgroundJob\RemindDueDates;
 use OCA\Deliver\BackgroundJob\ScanProjects;
@@ -42,6 +43,7 @@ class Purge extends Command {
 	private const JOBS = [
 		AskBrowserPass::class,
 		FindOutdatedProxies::class,
+		KeepLinkMakersSharing::class,
 		ProcessDerivedMedia::class,
 		RemindDueDates::class,
 		ScanProjects::class,
