@@ -966,6 +966,24 @@ class MovedFolderTest extends TestCase {
 		self::assertSame([200, 'manage', true], $this->has($this->asCarl));
 	}
 
+	/** Bob is given Alice's files, and Alice stays the owner as less than Manage is set for him */
+	public function testOnlyItsOwnerGivesTheProjectToWhomItsFolderIsNow(): void {
+		$this->project(false, self::ALL);
+		$this->share($this->asAlice, $this->top, $this->carl, self::ALL);
+		$this->setLevel('user', $this->bob, 'comment');
+		$set = fn (NextcloudClient $as, string $uid, bool $share): int => $as->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => $uid, 'level' => 'manage', 'share' => $share, 'approve' => true])['status'];
+		$reset = fn (NextcloudClient $as): int => $as->ocs('DELETE', "/projects/{$this->projectId}/members?type=user&principal={$this->bob}")['status'];
+		$this->transfer($this->alice, $this->bob, $this->top);
+
+		foreach ([false, true] as $share) {
+			self::assertSame(200, $set($this->asAlice, $this->carl, $share));
+			self::assertSame([403, 403], [$reset($this->asCarl), $set($this->asCarl, $this->bob, false)], $share ? 'with Share' : 'without Share');
+			self::assertSame([[200, 'manage', true], [200, 'comment', false]], [$this->has($this->asAlice), $this->has($this->asBob)]);
+		}
+		self::assertSame(200, $reset($this->asAlice));
+		self::assertSame([200, 'manage', true], $this->has($this->asBob));
+	}
+
 	public function testWhoeverIsGivenTheOwnersFilesHasNoMoreThanSetForThem(): void {
 		$this->project(false, self::READ);
 		$this->share($this->asAlice, $this->top, $this->carl, self::READ);
