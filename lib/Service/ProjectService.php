@@ -1290,13 +1290,16 @@ class ProjectService {
 	 * the Member may not change, since its data would go with the rest. Its
 	 * files go to the trash of Files with it where the Member says so.
 	 *
+	 * @param ?\Closure(Project): list<string> $keepers who may restore it too once its files are gone (ProjectMembers::keepers())
 	 * @return list<string> the names of files that were to go and did not
 	 * @throws AccessDeniedException the user may not change this Project, or one of its Assets
 	 * @throws InvalidRequestException its files are to go to a trash there is none of
 	 */
-	public function delete(string $uid, int $id, bool $trashFiles = false): array {
+	public function delete(string $uid, int $id, bool $trashFiles = false, ?\Closure $keepers = null): array {
 		$project = $this->access->asInUse(fn () => $this->whole($uid, $id));
 		$this->assertTrash($uid, $trashFiles);
+		// From the archive those it had stay
+		$kept = $project->isArchived() || $keepers === null ? null : $keepers($project);
 		$project->setDeletedAt($this->time->getTime());
 		$project->setDeletedBy($uid);
 		$this->projects->update($project);
@@ -1305,7 +1308,23 @@ class ProjectService {
 		}
 		$this->close($id);
 		// Last, so that nobody hears of each file and none is locked any more
-		return $trashFiles ? $this->files->trash($uid, $id) : [];
+		$failed = $trashFiles ? $this->files->trash($uid, $id) : [];
+		if ($kept !== null) {
+			$this->keepWith($project, $kept);
+		}
+		return $failed;
+	}
+
+	/**
+	 * Who may do without the files of a Project just closed. Noted only once
+	 * the files it takes along are in the trash, as from then on each that
+	 * goes asks Files who still reaches it (ProjectMembers::leaves()).
+	 *
+	 * @param list<string> $keepers
+	 */
+	private function keepWith(Project $project, array $keepers): void {
+		$project->setKeepers($keepers);
+		$this->projects->update($project);
 	}
 
 	/**
@@ -1322,7 +1341,7 @@ class ProjectService {
 	public function archive(string $uid, int $id, bool $trashFiles = false, ?\Closure $keepers = null): array {
 		$project = $this->whole($uid, $id);
 		$this->assertTrash($uid, $trashFiles);
-		$project->setArchivedKeepers($keepers === null ? null : json_encode($keepers($project), JSON_THROW_ON_ERROR));
+		$kept = $keepers === null ? [] : $keepers($project);
 		$project->setArchivedAt($this->time->getTime());
 		$project->setArchivedBy($uid);
 		$this->projects->update($project);
@@ -1336,6 +1355,7 @@ class ProjectService {
 			$failed = $this->files->trash($uid, $id);
 			$this->syncLocks($id);
 		}
+		$this->keepWith($project, $kept);
 		foreach ($this->versions->findByProject($id) as $version) {
 			if ($version->getState() === Version::STATE_MISSING) {
 				$this->media->abandon($version);
@@ -1359,7 +1379,7 @@ class ProjectService {
 		}
 		$project->setArchivedAt(null);
 		$project->setArchivedBy(null);
-		$project->setArchivedKeepers(null);
+		$project->setKeepers(null);
 		$this->projects->update($project);
 		$this->syncLocks($id);
 		foreach ($this->versions->findByProject($id) as $version) {
@@ -1474,6 +1494,9 @@ class ProjectService {
 		}
 		$project->setDeletedAt(null);
 		$project->setDeletedBy(null);
+		if (!$project->isArchived()) {
+			$project->setKeepers(null);
+		}
 		$this->projects->update($project);
 		$this->syncLocks($id);
 	}
@@ -1712,23 +1735,24 @@ class ProjectService {
 		return [$project, $folder];
 	}
 
-	/**
-	 * Who may change a Deleted Project: whoever manages it, as far as they
-	 * still reach something of it, as while it was in use. Where its files
-	 * are all in the trash or gone and it has no folder to ask Files about,
-	 * that is its owner, or who deleted it and manages it still.
-	 */
 	private function mayChangeDeleted(Project $project, Folder $home, string $uid): bool {
-		$folder = $this->access->folderOf($project, $home);
-		if (!$this->access->asInUse(fn () => $this->mayEdit($project, $folder, $uid))) {
-			return false;
-		}
-		return $folder !== null || $this->access->ownerOf($project) === $uid || $this->visibleStacks($project, $uid, $home, false)[0] !== []
-			|| ($project->getFolderId() === null && $project->getDeletedBy() === $uid && !$this->access->hasFiles($project));
+		return $this->access->asInUse(fn () => $this->mayEdit($project, $this->access->folderOf($project, $home), $uid));
 	}
 
+	/**
+	 * Who may change a Project: whoever manages it. A Deleted or Archived one
+	 * only as far as they still reach something of it, so that an entry on its
+	 * own gives nothing, nor does having deleted or archived it; without its
+	 * folder and its files, that is its owner and its keepers (ADR 0015, 0024).
+	 */
 	private function mayEdit(Project $project, ?Folder $folder, string $uid): bool {
-		return $this->access->projectGrant($uid, $project, $folder)->manages();
+		return $this->access->projectGrant($uid, $project, $folder)->manages()
+			&& (!$project->isClosed() || $folder !== null || $this->access->ownerOf($project) === $uid || $this->opensAFile($project, $uid) || $this->access->keeps($uid, $project));
+	}
+
+	private function opensAFile(Project $project, string $uid): bool {
+		$fileIds = array_map(static fn (Version $version) => $version->getFileId(), $this->versions->findByProject($project->getId()));
+		return $this->openFiles->among($this->root->getUserFolder($uid), $fileIds) !== [];
 	}
 
 	/**

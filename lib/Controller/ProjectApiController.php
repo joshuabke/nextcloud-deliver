@@ -287,7 +287,7 @@ class ProjectApiController extends OCSController {
 	#[NoAdminRequired]
 	/** The Project becomes a Deleted Project (ADR 0015), and its files go to the trash of Files where asked; answers those that stayed */
 	public function destroy(int $id, bool $trashFiles = false): Response {
-		return $this->guard(fn () => ['kept' => $this->service->delete((string)$this->userId, $id, $trashFiles)]);
+		return $this->guard(fn () => ['kept' => $this->service->delete((string)$this->userId, $id, $trashFiles, $this->members->keepers(...))]);
 	}
 
 	#[NoAdminRequired]

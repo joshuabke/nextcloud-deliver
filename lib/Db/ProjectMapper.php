@@ -111,9 +111,10 @@ class ProjectMapper extends QBMapper {
 	}
 
 	/**
-	 * The Folder Projects something in Files belongs to, given as Nextcloud's
+	 * The Projects something in Files belongs to, given as Nextcloud's
 	 * file cache has it: those whose folder it is or holds, and those it only
-	 * holds files of.
+	 * holds files of; also any other Project somebody keeps without its files
+	 * (Project::keepers()).
 	 *
 	 * @return list<array{Project, bool}> with whether it is or holds the folder
 	 */
@@ -139,7 +140,7 @@ class ProjectMapper extends QBMapper {
 			->innerJoin('v', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'v.file_id'))
 			->where($within($qb))
 			// One without a folder is somebody's own, unless nobody has it since its folder is gone
-			->andWhere($qb->expr()->orX($qb->expr()->isNotNull('p.folder_id'), $qb->expr()->emptyString('p.owner_uid')))
+			->andWhere($qb->expr()->orX($qb->expr()->isNotNull('p.folder_id'), $qb->expr()->emptyString('p.owner_uid'), $qb->expr()->isNotNull('p.archived_keepers')))
 			->executeQuery()->fetchAll();
 		foreach (array_map('intval', array_column($ids, 'id')) as $id) {
 			$found[$id] ??= [$this->find($id), false];

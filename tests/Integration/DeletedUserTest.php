@@ -60,6 +60,28 @@ class DeletedUserTest extends TestCase {
 	}
 
 	public function testANewAccountUnderTheSameUserIdKeepsNoArchive(): void {
+		$this->closeAndAskAgain(
+			fn (int $id) => $this->keeper->ocs('POST', "/projects/$id/archive")['status'],
+			fn (NextcloudClient $as, int $id) => $as->ocs('GET', "/projects/$id")['status'],
+		);
+	}
+
+	public function testANewAccountUnderTheSameUserIdRestoresNoDeletedProject(): void {
+		$this->closeAndAskAgain(
+			fn (int $id) => $this->keeper->ocs('DELETE', "/projects/$id")['status'],
+			fn (NextcloudClient $as, int $id) => in_array($id, array_column($as->ocs('GET', '/deleted-projects')['data']['projects'], 'id'), true) ? 200 : 404,
+		);
+	}
+
+	/**
+	 * Of two people who manage a Project through their group, one account goes
+	 * after it was closed and comes back under the same user id, into the same
+	 * group, before the files are gone.
+	 *
+	 * @param \Closure(int): int $close
+	 * @param \Closure(NextcloudClient, int): int $ask 200 for who keeps the Project, 404 for who does not
+	 */
+	private function closeAndAskAgain(\Closure $close, \Closure $ask): void {
 		$group = 'deliver-group-' . bin2hex(random_bytes(4));
 		$mateId = 'deliver-mate-' . bin2hex(random_bytes(4));
 		$join = fn (string $uid) => $this->admin->ocsForm('POST', "/ocs/v2.php/cloud/users/$uid/groups", ['groupid' => $group]);
@@ -76,7 +98,7 @@ class DeletedUserTest extends TestCase {
 			])['status']);
 			$id = $this->keeper->ocs('POST', '/projects', ['folderId' => $this->keeper->fileId('old')])['data']['id'];
 			self::assertSame(200, $this->keeper->ocs('PUT', "/projects/$id/members", ['type' => 'group', 'principal' => $group, 'level' => 'manage', 'share' => false, 'approve' => true])['status']);
-			self::assertSame(200, $this->keeper->ocs('POST', "/projects/$id/archive")['status']);
+			self::assertSame(200, $close($id));
 
 			self::assertSame(200, $this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/{$this->goneId}")['status']);
 			$again = $this->user($this->goneId);
@@ -84,8 +106,8 @@ class DeletedUserTest extends TestCase {
 			$this->keeper->delete('old');
 			$this->keeper->emptyTrash();
 			$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectService::class)->scanAll();');
-			self::assertSame(200, $mate->ocs('GET', "/projects/$id")['status'], 'who managed it as it was archived still reads it (ADR 0024)');
-			self::assertSame(404, $again->ocs('GET', "/projects/$id")['status']);
+			self::assertSame(200, $ask($mate, $id), 'who managed it as it was closed keeps it (ADR 0015, 0024)');
+			self::assertSame(404, $ask($again, $id));
 			$this->keeper->deleteProject($id);
 		} finally {
 			$this->admin->ocsForm('DELETE', "/ocs/v2.php/cloud/users/$mateId");

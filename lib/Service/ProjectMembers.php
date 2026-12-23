@@ -10,6 +10,7 @@ use OCA\Deliver\Db\ProjectMapper;
 use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
 use OCP\Constants;
+use OCP\Files\Cache\IFileAccess;
 use OCP\Files\Config\IUserMountCache;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -44,6 +45,7 @@ class ProjectMembers {
 		private IUserManager $users,
 		private IUserMountCache $mounts,
 		private FileHome $home,
+		private IFileAccess $files,
 		private GroupFolders $groupFolders,
 		private IL10N $l,
 		private LoggerInterface $logger,
@@ -86,7 +88,8 @@ class ProjectMembers {
 
 	/**
 	 * Who reaches the Project in Files and manages it by an entry, noted as
-	 * it is archived: they keep it in sight once its files are gone (ADR 0024).
+	 * it is archived or deleted: once its files are gone they keep an Archived
+	 * Project in sight (ADR 0024) and may restore a Deleted one (ADR 0015).
 	 *
 	 * @return list<string> user ids
 	 */
@@ -106,15 +109,50 @@ class ProjectMembers {
 		));
 	}
 
+	/**
+	 * Before something in Files is deleted, to the trash or for good: Files
+	 * tells for the last time who still reaches the Deleted and Archived
+	 * Projects with files in it.
+	 */
+	public function leaves(Node $node): void {
+		$entry = $this->files->getByFileId($node->getId());
+		foreach ($entry === null ? [] : $this->projectMapper->findWithin($entry->getStorageId(), $entry->getPath()) as [$project]) {
+			$this->dropLostKeepers($project);
+		}
+	}
+
+	/**
+	 * Whoever Files took the Project from while it still told is no keeper of
+	 * it any more; what is out of reach, hidden with its owner's disabled
+	 * account, or a folder with somebody who may not have the Project, takes
+	 * nothing from anyone.
+	 */
+	private function dropLostKeepers(Project $project): void {
+		// Asked first: of an archive with nothing left in Files nobody has to be looked at
+		if ($project->keepers() === [] || !$this->access->filesTell($project)) {
+			return;
+		}
+		$keepers = array_filter($project->keepers(), fn (string $uid) => $this->opensAny($uid, $project));
+		if (count($keepers) === count($project->keepers())) {
+			return;
+		}
+		[$nodes, $complete] = $this->nodes($project);
+		if ($complete && !$this->access->isTaken($project) && array_filter($nodes, fn (Node $node) => $this->home->isHidden($node->getId())) === []) {
+			$project->setKeepers($keepers);
+			$this->projectMapper->update($project);
+		}
+	}
+
 	/** For the periodic scan: whoever lost access to a Project since is forgotten in it, as listing its Members does */
 	public function forgetLostAll(): void {
 		foreach ($this->projectMapper->findAll() as $project) {
-			if ($project->isClosed()) {
-				continue;
-			}
 			// One that fails waits for the next run, and holds up neither the others nor what the scan does next
 			try {
-				$this->rows($project);
+				if ($project->isClosed()) {
+					$this->dropLostKeepers($project);
+				} else {
+					$this->rows($project);
+				}
 			} catch (\Throwable $e) {
 				$this->logger->error('Could not look at the Members of Project ' . $project->getId(), ['exception' => $e]);
 			}
@@ -192,15 +230,14 @@ class ProjectMembers {
 	 * @throws ProjectConflictException
 	 */
 	private function assertMembersKnown(Project $project, string $newcomers): void {
-		if ($project->newcomersSetting() === $newcomers) {
+		if ($project->newcomersSetting() === $newcomers || $this->reachers($project)[2]) {
 			return;
 		}
-		if (!$this->folderTells($project)) {
-			throw new ProjectConflictException($this->l->t('The folder of this Project is out of reach for its Members now, so Deliver cannot tell what Files gives them. Try again once it is back.'));
+		$folderId = $project->getFolderId();
+		if ($this->folderTells($project) || ($folderId !== null && $this->home->outOfReach($folderId))) {
+			throw new ProjectConflictException($this->l->t('Some files of this Project are on a storage Deliver cannot reach, so it cannot tell who its Members are. This setting stays as it is until Deliver reaches them or the Project no longer holds them.'));
 		}
-		if (!$this->reachers($project)[2]) {
-			throw new ProjectConflictException($this->l->t('A storage with files of this Project does not answer, so Deliver cannot tell who its Members are now. Try again once it is back.'));
-		}
+		throw new ProjectConflictException($this->l->t('The folder of this Project is out of reach for its Members now, so Deliver cannot tell what Files gives them. Try again once it is back.'));
 	}
 
 	/**

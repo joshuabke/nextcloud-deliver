@@ -233,6 +233,144 @@ class FilesInReviewTest extends TestCase {
 		self::assertSame(200, $this->nc->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
 	}
 
+	/** Has the member manage the Project by an entry of their own */
+	private function letManage(int $projectId): void {
+		self::assertSame(200, $this->nc->ocs('PUT', "/projects/$projectId/members", ['type' => 'user', 'principal' => $this->user, 'level' => 'manage'])['status']);
+	}
+
+	private function unshare(string $file): void {
+		$shares = $this->nc->ocsForm('GET', "/ocs/v2.php/apps/files_sharing/api/v1/shares?path=/$file")['data'];
+		self::assertCount(1, $shares);
+		self::assertSame(200, $this->nc->ocsForm('DELETE', "/ocs/v2.php/apps/files_sharing/api/v1/shares/{$shares[0]['id']}")['status']);
+	}
+
+	/** Runs PHP inside this Nextcloud */
+	private function inNextcloud(string $code): void {
+		exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; \\OCP\\Server::get(\\OCP\\App\\IAppManager::class)->loadApp("deliver"); ' . $code) . ' 2>&1', $output, $status);
+		self::assertSame(0, $status, implode("\n", $output));
+	}
+
+	private function assertChangesNoDeletedProject(int $projectId): void {
+		self::assertSame([], $this->member->ocs('GET', '/deleted-projects')['data']['projects']);
+		self::assertSame(404, $this->member->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
+		self::assertSame(404, $this->member->ocs('DELETE', "/deleted-projects/$projectId")['status']);
+		self::assertSame(200, $this->nc->ocs('POST', "/deleted-projects/$projectId/restore")['status'], 'its owner restores it');
+	}
+
+	public function testWhoManagesADeletedProjectRestoresItWithItsFilesInTheTrash(): void {
+		// The one file the member opens between two they do not, so that it is neither the first nor the last to go
+		$this->nc->put('before.mp4', 'not really a video');
+		$before = $this->nc->fileId('before.mp4');
+		[$projectId] = $this->looseProject(1);
+		$this->nc->put('after.mp4', 'not really a video');
+		foreach ([$before, $this->nc->fileId('after.mp4')] as $fileId) {
+			self::assertSame(201, $this->nc->ocs('POST', '/assets', ['fileId' => $fileId, 'projectId' => $projectId])['status']);
+		}
+		$this->letManage($projectId);
+		self::assertSame(['kept' => []], $this->nc->ocs('DELETE', "/projects/$projectId", ['trashFiles' => true])['data']);
+
+		self::assertSame([$projectId], array_column($this->member->ocs('GET', '/deleted-projects')['data']['projects'], 'id'));
+		self::assertSame(200, $this->member->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
+		$this->nc->deleteProject($projectId);
+	}
+
+	public function testADisabledOwnerTakesADeletedProjectFromNobody(): void {
+		[$projectId] = $this->looseProject(1);
+		$this->letManage($projectId);
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/$projectId")['status']);
+		$account = "/ocs/v2.php/cloud/users/{$this->owner}";
+		self::assertSame(200, $this->admin->ocsForm('PUT', "$account/disable")['status']);
+		try {
+			$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectMembers::class)->forgetLostAll();');
+		} finally {
+			self::assertSame(200, $this->admin->ocsForm('PUT', "$account/enable")['status']);
+		}
+		$this->nc->delete('loose.mp4');
+		self::assertSame(200, $this->member->ocs('POST', "/deleted-projects/$projectId/restore")['status']);
+		$this->nc->deleteProject($projectId);
+	}
+
+	public function testADeletedProjectIsNotForWhomFilesTookItFromBeforeItsFilesWent(): void {
+		[$projectId] = $this->looseProject(1);
+		$this->letManage($projectId);
+		self::assertSame(200, $this->member->ocs('DELETE', "/projects/$projectId")['status'], 'having deleted it gives nothing either');
+		$this->unshare('loose.mp4');
+		$this->assertChangesNoDeletedProject($projectId);
+
+		$this->shareFile($this->nc, 'loose.mp4', 1);
+		self::assertSame(200, $this->member->ocs('DELETE', "/projects/$projectId")['status']);
+		$this->unshare('loose.mp4');
+		$this->nc->delete('loose.mp4');
+		$this->assertChangesNoDeletedProject($projectId);
+		$this->nc->deleteProject($projectId);
+	}
+
+	public function testADeletedProjectIsNotForWhomFilesTookItFromBeforeAFileWentPastTheTrash(): void {
+		[$projectId] = $this->looseProject(1);
+		$this->letManage($projectId);
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/$projectId")['status']);
+		$this->unshare('loose.mp4');
+		self::assertSame(204, $this->nc->request('DELETE', "/remote.php/dav/files/{$this->owner}/loose.mp4", null, ['X-NC-Skip-Trashbin: true'])['status']);
+		self::assertStringNotContainsString('loose.mp4', $this->nc->request('PROPFIND', "/remote.php/dav/trashbin/{$this->owner}/trash", null, ['Depth: 1'])['body']);
+		$this->assertChangesNoDeletedProject($projectId);
+		$this->nc->deleteProject($projectId);
+	}
+
+	public function testADeletedProjectIsNotForWhomFilesTookItsFolderFromWithItsFilesInTheTrash(): void {
+		$this->letManage($this->projectId);
+		self::assertSame(['kept' => []], $this->nc->ocs('DELETE', "/projects/{$this->projectId}", ['trashFiles' => true])['data']);
+		self::assertSame([$this->projectId], array_column($this->member->ocs('GET', '/deleted-projects')['data']['projects'], 'id'), 'the folder is still there');
+		$this->unshare($this->root);
+		$this->assertChangesNoDeletedProject($this->projectId);
+	}
+
+	public function testAnArchivedProjectIsNotForWhomFilesTookItFromBeforeItsFilesWent(): void {
+		[$projectId] = $this->looseProject(1);
+		$this->letManage($projectId);
+		self::assertSame(200, $this->nc->ocs('POST', "/projects/$projectId/archive")['status']);
+		$this->unshare('loose.mp4');
+		$this->nc->delete('loose.mp4');
+		self::assertSame(404, $this->member->ocs('GET', "/projects/$projectId")['status']);
+		self::assertSame(404, $this->member->ocs('DELETE', "/projects/$projectId/archive")['status']);
+		self::assertSame(404, $this->member->ocs('DELETE', "/projects/$projectId")['status']);
+		$this->nc->deleteProject($projectId);
+	}
+
+	public function testAnArchivedProjectIsNotUnarchivedByWhomFilesTookItsFolderFrom(): void {
+		$this->letManage($this->projectId);
+		self::assertSame(['kept' => []], $this->nc->ocs('POST', "/projects/{$this->projectId}/archive", ['trashFiles' => true])['data']);
+		self::assertTrue($this->member->ocs('GET', "/projects/{$this->projectId}")['data']['unarchives'], 'the folder is still there');
+		$this->unshare($this->root);
+		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectMembers::class)->forgetLostAll();');
+
+		foreach (['with the folder there', 'and once it is gone'] as $when) {
+			self::assertSame(404, $this->member->ocs('GET', "/projects/{$this->projectId}")['status'], $when);
+			self::assertSame(404, $this->member->ocs('DELETE', "/projects/{$this->projectId}/archive")['status'], $when);
+			self::assertSame(404, $this->member->ocs('DELETE', "/projects/{$this->projectId}")['status'], $when);
+			$this->nc->delete($this->root);
+		}
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/{$this->projectId}/archive")['status'], 'its owner unarchives it');
+	}
+
+	public function testWhoArchivedAProjectOnlyReadsItOnceFilesTookItFromThem(): void {
+		[$projectId, $versionId] = $this->looseProject(1);
+		$this->letManage($projectId);
+		self::assertSame(200, $this->member->ocs('POST', "/projects/$projectId/archive")['status']);
+		self::assertTrue($this->member->ocs('GET', "/projects/$projectId")['data']['unarchives']);
+		$this->unshare('loose.mp4');
+		$this->nc->delete('loose.mp4');
+
+		$read = $this->member->ocs('GET', "/projects/$projectId");
+		self::assertSame([200, false], [$read['status'], $read['data']['unarchives'] ?? null]);
+		self::assertSame(200, $this->member->ocs('GET', "/versions/$versionId/comments")['status']);
+		self::assertSame(403, $this->member->ocs('DELETE', "/projects/$projectId/archive")['status']);
+		self::assertSame(403, $this->member->ocs('DELETE', "/projects/$projectId")['status']);
+
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/$projectId")['status']);
+		$this->assertChangesNoDeletedProject($projectId);
+		$this->nc->deleteProject($projectId);
+	}
+
 	public function testAProjectRestoredByAMemberWhoCannotOpenEveryFileIsWhole(): void {
 		[$projectId] = $this->looseProject(1);
 		$this->nc->put('unshared.mp4', 'not really a video');

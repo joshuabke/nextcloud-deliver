@@ -454,6 +454,35 @@ class GroupFolderTest extends TestCase {
 		self::assertSame(404, $this->asBob->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
 	}
 
+	public function testAnArchivedProjectIsNotForWhomTheScanFindsWithoutItsFolder(): void {
+		self::assertSame(200, $this->setLevel('user', $this->bob, 'manage')['status']);
+		self::assertSame(200, $this->asAlice->ocs('POST', "/projects/{$this->projectId}/archive")['status']);
+		$this->leaveTeam($this->bob);
+		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectMembers::class)->forgetLostAll();');
+		// A group folder an admin deletes goes without a word from Files
+		$this->deleteFolder();
+		self::assertSame(200, $this->has($this->asAlice)[0], 'who archived it reads it');
+		self::assertSame(404, $this->has($this->asBob)[0]);
+	}
+
+	public function testAnArchivedProjectIsNotUnarchivedByWhoLostItsFolder(): void {
+		foreach ([$this->alice, $this->bob] as $uid) {
+			self::assertSame(200, $this->setLevel('user', $uid, 'manage')['status']);
+		}
+		self::assertSame(['kept' => []], $this->asAlice->ocs('POST', "/projects/{$this->projectId}/archive", ['trashFiles' => true])['data']);
+		self::assertTrue($this->asBob->ocs('GET', "/projects/{$this->projectId}")['data']['unarchives'], 'the folder is still there');
+		$this->leaveTeam($this->bob);
+		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectMembers::class)->forgetLostAll();');
+
+		foreach (['with the folder there', 'and once it is gone'] as $when) {
+			self::assertSame(404, $this->asBob->ocs('GET', "/projects/{$this->projectId}")['status'], $when);
+			self::assertSame(404, $this->asBob->ocs('DELETE', "/projects/{$this->projectId}/archive")['status'], $when);
+			self::assertSame(404, $this->asBob->ocs('DELETE', "/projects/{$this->projectId}")['status'], $when);
+			$this->asAlice->delete($this->mount() . '/Cut');
+		}
+		self::assertSame(200, $this->asAlice->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);
+	}
+
 	public function testAnArchivedProjectWithAFileLeftGoesToItsOwnerToo(): void {
 		$this->addOwnFile($this->asBob);
 		self::assertSame(200, $this->asBob->ocs('POST', "/projects/{$this->projectId}/archive")['status']);
@@ -472,6 +501,20 @@ class GroupFolderTest extends TestCase {
 		self::assertSame([], $this->asBob->ocs('GET', '/deleted-projects')['data']['projects']);
 		self::assertSame(404, $this->asBob->ocs('POST', "/deleted-projects/{$this->projectId}/restore")['status']);
 		self::assertSame(404, $this->asBob->ocs('DELETE', "/deleted-projects/{$this->projectId}")['status']);
+		self::assertSame(200, $this->asAlice->ocs('POST', "/deleted-projects/{$this->projectId}/restore")['status']);
+	}
+
+	public function testWhoManagedADeletedProjectByAnEntryRestoresItWithItsFolderInTheTrash(): void {
+		foreach ([$this->alice, $this->bob] as $uid) {
+			self::assertSame(200, $this->setLevel('user', $uid, 'manage')['status']);
+		}
+		self::assertSame(200, $this->asAlice->ocs('DELETE', "/projects/{$this->projectId}")['status']);
+		$this->leaveTeam($this->bob);
+		self::assertSame(204, $this->asAlice->davStatus('DELETE', $this->mount() . '/Cut'));
+		$this->scan();
+		self::assertSame(404, $this->asBob->ocs('POST', "/deleted-projects/{$this->projectId}/restore")['status']);
+		self::assertSame(404, $this->asBob->ocs('DELETE', "/deleted-projects/{$this->projectId}")['status']);
+		self::assertSame([$this->projectId], array_column($this->asAlice->ocs('GET', '/deleted-projects')['data']['projects'], 'id'));
 		self::assertSame(200, $this->asAlice->ocs('POST', "/deleted-projects/{$this->projectId}/restore")['status']);
 	}
 

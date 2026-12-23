@@ -11,6 +11,7 @@ use OCA\Deliver\Service\DerivedMedia;
 use OCA\Deliver\Service\FileLock;
 use OCA\Deliver\Service\FolderMoves;
 use OCA\Deliver\Service\Posters;
+use OCA\Deliver\Service\ProjectMembers;
 use OCA\Deliver\Service\Reviewable;
 use OCA\Deliver\Service\StackService;
 use OCA\Files_Trashbin\Events\MoveToTrashEvent;
@@ -18,6 +19,7 @@ use OCA\Files_Trashbin\Events\NodeRestoredEvent;
 use OCA\Files_Versions\Events\VersionRestoredEvent;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
+use OCP\Files\Events\Node\BeforeNodeDeletedEvent;
 use OCP\Files\Events\Node\BeforeNodeRenamedEvent;
 use OCP\Files\Events\Node\NodeCreatedEvent;
 use OCP\Files\Events\Node\NodeDeletedEvent;
@@ -64,6 +66,7 @@ class FileEventsListener implements IEventListener {
 		private FileLock $fileLock,
 		private Posters $posters,
 		private FolderMoves $moves,
+		private ProjectMembers $members,
 	) {
 	}
 
@@ -81,6 +84,7 @@ class FileEventsListener implements IEventListener {
 			$event instanceof NodeRenamedEvent => $this->renamed($event->getSource(), $event->getTarget()),
 			$event instanceof MoveToTrashEvent => $this->trashed($event->getNode()),
 			$event instanceof NodeRestoredEvent => $this->restored($event->getTarget()),
+			$event instanceof BeforeNodeDeletedEvent => $this->members->leaves($event->getNode()),
 			$event instanceof NodeDeletedEvent => $this->deleted($event->getNode()),
 			default => null,
 		};
