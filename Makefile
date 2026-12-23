@@ -62,7 +62,7 @@ fix-php: composer
 	$(PHP) vendor/bin/php-cs-fixer fix
 
 # PHPUnit integration tests run inside the Nextcloud container against its own HTTP API;
-# SHARD=2/3 runs the second of three shards of the integration tests alone, as CI does
+# SHARD=2/4 runs the second of four shards of the integration tests alone, as CI does
 test-integration: composer
 	$(COMPOSE) exec -u www-data nextcloud php custom_apps/deliver/$(if $(SHARD),dev/shard.php $(SHARD),vendor/bin/phpunit -c custom_apps/deliver/phpunit.xml)
 
