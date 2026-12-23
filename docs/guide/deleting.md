@@ -38,7 +38,7 @@ The same two entries, with the same lines, act on all ticked Assets in the selec
 
 1. Open the Project menu (or settings) and click **Delete Project**.
 2. Optional: turn on the switch to also move its Version files to the Files trash (off by default; unrelated folder files and files you may not delete stay untouched).
-3. To restore or purge early, open **Deleted Projects** at the bottom of the Project list (visible to its owner and to Members with **Manage** who still open its folder or one of its files; without a folder and with all files in the trash, to its owner and the Member with **Manage** who deleted it).
+3. To restore or purge early, open **Deleted Projects** at the bottom of the Project list (visible to its owner and to Members with **Manage** who still open its folder or one of its files; with all of them in the trash or gone, to its owner and to those a Member gave **Manage** who could open them until then).
 
 ![Delete Project confirmation dialog](../screenshots/guide/delete-project-dialog.png "Delete Project confirmation dialog")
 

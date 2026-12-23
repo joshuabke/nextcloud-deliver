@@ -231,9 +231,11 @@ class ArchivedProjectTest extends TestCase {
 		$this->nc->ocsForm('POST', '/ocs/v2.php/apps/files_sharing/api/v1/shares', ['path' => "/{$this->root}/cut.mp4", 'shareType' => 0, 'shareWith' => self::MATE, 'permissions' => 19]);
 		self::assertSame(200, $this->nc->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => self::MATE, 'level' => 'manage'])['status']);
 		$cut = $this->version('cut');
-		$this->archive(true);
+		$this->archive();
+		$this->nc->delete($this->root);
 		$this->nc->emptyTrash();
 		$this->scan();
+		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectMembers::class)->forgetLostAll();');
 		self::assertNotNull($this->project($this->mate)['archivedAt'] ?? null, 'Files no longer tells, their entry does');
 		self::assertSame(200, $this->mate->ocs('GET', "/versions/{$cut['id']}/comments")['status']);
 		self::assertSame(200, $this->mate->ocs('DELETE', "/projects/{$this->projectId}/archive")['status']);

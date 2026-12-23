@@ -99,23 +99,40 @@ class Access {
 		return $this->grant($uid, $project, self::canWrite($file), fn () => $project !== null && $this->mayReshare($uid, $project));
 	}
 
-	/**
-	 * Whether they keep an Archived Project in sight once all its files are
-	 * gone, as Files then no longer tells who reaches it: whoever archived it,
-	 * and who reached it in Files as it was archived and manages it by an
-	 * entry of their own or of their group (ProjectMembers::keepers()). While
-	 * a file is there, Files decides as ever, so access taken away in Files is
-	 * not given back by this.
-	 */
+	/** Whether they keep an Archived Project in sight without its files: whoever archived it, its folder there or not, and whoever keeps() it (ADR 0024) */
 	public function keepsArchive(string $uid, Project $project): bool {
 		return $project->isArchived()
-			&& ($project->getArchivedBy() === $uid || (in_array($uid, $project->keepers(), true) && $this->managesByEntry($uid, $project)))
-			&& !$this->hasFiles($project);
+			&& ($this->keeps($uid, $project) || ($project->getArchivedBy() === $uid && !$this->filesTell($project, false)));
 	}
 
-	/** Whether a file of the Project is there, not in the trash or gone */
-	public function hasFiles(Project $project): bool {
-		return array_filter($this->versions->findByProject($project->getId()), static fn (Version $version) => $version->getState() === Version::STATE_READY) !== [];
+	/**
+	 * Whether they keep a Deleted or Archived Project once Files no longer
+	 * tells who reaches it: who reached it as it was closed and manages it by
+	 * an entry of their own or of their group (ProjectMembers::keepers()).
+	 * While Files still tells, it decides as ever, so access taken away there
+	 * is not given back by this.
+	 */
+	public function keeps(string $uid, Project $project): bool {
+		return in_array($uid, $project->keepers(), true) && $this->managesByEntry($uid, $project) && !$this->filesTell($project);
+	}
+
+	/**
+	 * Whether Files still tells who reaches the Project: its folder or a file of
+	 * it is there, not in the trash or gone, or only out of reach.
+	 *
+	 * @param bool $byFolder false to go by its files alone, as for whoever archived it (ADR 0024)
+	 */
+	public function filesTell(Project $project, bool $byFolder = true): bool {
+		$fileIds = array_map(static fn (Version $version) => $version->getFileId(), $this->versions->findByProject($project->getId()));
+		if ($byFolder && $project->getFolderId() !== null) {
+			array_unshift($fileIds, $project->getFolderId());
+		}
+		foreach ($fileIds as $fileId) {
+			if ($this->home->node($fileId) !== null || $this->home->outOfReach($fileId)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Whether an entry, their own or a group's, or owning it gives them Manage, whatever Files gives them and an archive aside */

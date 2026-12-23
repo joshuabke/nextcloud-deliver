@@ -147,9 +147,19 @@ class Project extends Entity {
 		return $this->archivedAt !== null;
 	}
 
-	/** @return list<string> the user ids of getArchivedKeepers() */
+	/**
+	 * Who managed it by an entry as it was archived or deleted and reached it
+	 * when Files could last tell: they keep it without its files (Access::keeps()).
+	 *
+	 * @return list<string> user ids
+	 */
 	public function keepers(): array {
 		return $this->archivedKeepers === null ? [] : array_values(array_map('strval', json_decode($this->archivedKeepers, true, flags: JSON_THROW_ON_ERROR)));
+	}
+
+	/** @param ?array<string> $keepers user ids; null while it is in use */
+	public function setKeepers(?array $keepers): void {
+		$this->setArchivedKeepers($keepers === null ? null : json_encode(array_values($keepers), JSON_THROW_ON_ERROR));
 	}
 
 	/** Deleted or archived: its Review Links are closed and nothing about it is notified */

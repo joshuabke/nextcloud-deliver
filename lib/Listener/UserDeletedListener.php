@@ -104,7 +104,7 @@ class UserDeletedListener implements IEventListener {
 			}
 		}
 		if (in_array($uid, $project->keepers(), true)) {
-			$project->setArchivedKeepers(json_encode(array_values(array_diff($project->keepers(), [$uid])), JSON_THROW_ON_ERROR));
+			$project->setKeepers(array_diff($project->keepers(), [$uid]));
 			$this->projects->update($project);
 		}
 	}
