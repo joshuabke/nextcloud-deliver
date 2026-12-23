@@ -287,9 +287,9 @@ class ProjectMembers {
 				$rows[] = $this->userRow($project, $uid, $via[$uid] ?? []);
 			}
 		}
-		// Nor while its folder is in a trash or with somebody who may not have the Project: once it is back, everyone has what they had
+		// Nor while its folder is in a trash, away from its place or with somebody who may not have the Project: once it is back, everyone has what they had
 		$folderId = $project->getFolderId();
-		if ($complete && !$this->access->isTaken($project) && ($folderId === null || $this->home->node($folderId) !== null)) {
+		if ($complete && !$this->access->isTaken($project) && ($folderId === null || ($project->getTakenFrom() === null && $this->home->node($folderId) !== null))) {
 			$this->access->forgetLost($project, array_map(static fn (array $row) => MemberMapper::key($row['type'], $row['id']), $rows), fn (string $uid) => $this->opensAny($uid, $project));
 		}
 		$rows = array_map(static fn (array $row) => $row + ['reaches' => true], $rows);

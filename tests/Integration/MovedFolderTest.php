@@ -205,8 +205,9 @@ class MovedFolderTest extends TestCase {
 		return implode("\n", $output);
 	}
 
+	/** What the hourly job does about folders and Members (ScanProjects) */
 	private function scan(): void {
-		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectService::class)->scanAll();');
+		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectService::class)->scanAll(); \\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectMembers::class)->forgetLostAll();');
 	}
 
 	/** What Nextcloud's admin or, from a background job, whoever's files they are does to pass them on */
@@ -348,6 +349,25 @@ class MovedFolderTest extends TestCase {
 	 */
 	#[DataProvider('trips')]
 	public function testBackInItsPlaceEveryoneHasWhatTheyHad(bool $team, bool $external, string $mover, bool $moved): void {
+		$this->roundTrips($team, $external, $mover, $moved);
+	}
+
+	/** @return array<string, array{bool, bool, string, ?string, bool}> as trips(), with what newcomers start with, and whether Bob sets Comment for Alice while he has it */
+	public static function settings(): array {
+		return [
+			'in a share, by Manage from a share, newcomers View' => [false, false, 'share', 'view', false],
+			'in a share, by Manage from a share, newcomers None, less set for Alice' => [false, false, 'share', 'none', true],
+			'in a Team folder, by less than Manage, newcomers None' => [true, false, 'less', 'none', false],
+			'on an external storage, by less than Manage, newcomers View' => [true, true, 'less', 'view', false],
+		];
+	}
+
+	#[DataProvider('settings')]
+	public function testBackInItsPlaceNobodyIsANewcomerNorItsOwnerLowered(bool $team, bool $external, string $mover, ?string $newcomers, bool $lowers): void {
+		$this->roundTrips($team, $external, $mover, false, $newcomers, $lowers);
+	}
+
+	private function roundTrips(bool $team, bool $external, string $mover, bool $moved, ?string $newcomers = null, bool $lowers = false): void {
 		$shared = $team && $mover === 'share';
 		$group = $this->project($team && !$moved, match (true) {
 			$shared => 0,
@@ -371,6 +391,9 @@ class MovedFolderTest extends TestCase {
 		$setsBob = $external && $mover === 'less';
 		if ($setsBob) {
 			$this->setLevel('user', $this->bob, 'comment');
+		}
+		if ($newcomers !== null) {
+			self::assertSame(200, $this->asAlice->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => $newcomers])['status']);
 		}
 		$before = $this->everyone();
 		self::assertSame([200, 'manage', !$team, true], $before['alice']);
@@ -414,6 +437,10 @@ class MovedFolderTest extends TestCase {
 				},
 			],
 		];
+		if ($newcomers !== null && !$team) {
+			// It never leaves Alice's files there but the folder she shares, so Bob has lost it, and comes anew
+			unset($ways['deleted, and restored elsewhere']);
+		}
 		foreach ($ways as $way => [$go, $back]) {
 			$go();
 			self::assertSame(404, $this->asAlice->davStatus('PROPFIND', "{$this->top}/Day/Cut"), $way);
@@ -434,6 +461,11 @@ class MovedFolderTest extends TestCase {
 					}
 				}
 				$this->scan();
+			}
+			if ($lowers && $way === 'moved home') {
+				$share = $this->share($as, 'Mine', $this->alice, self::ALL);
+				$this->lowerAlice();
+				self::assertSame(200, $as->ocsForm('DELETE', "/ocs/v2.php/apps/files_sharing/api/v1/shares/$share")['status']);
 			}
 			$back();
 			foreach (['at once', 'after the hourly scan'] as $when) {
@@ -510,6 +542,13 @@ class MovedFolderTest extends TestCase {
 		self::assertSame($now, $this->everyone());
 	}
 
+	/** Bob, whose Project it is meanwhile, sets Comment for Alice */
+	private function lowerAlice(): void {
+		$set = $this->asBob->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => $this->alice, 'level' => 'comment', 'share' => false, 'approve' => false]);
+		self::assertSame(200, $set['status'], json_encode($set['data']));
+		self::assertSame([200, 'comment', false], $this->has($this->asAlice));
+	}
+
 	/** Bob took it with Manage; Carl, who only comments, puts it back where Alice had it */
 	public function testNobodyWithoutManageTakesTheProjectFromWhoTookItRightly(): void {
 		$this->project(false, self::ALL);
@@ -528,11 +567,58 @@ class MovedFolderTest extends TestCase {
 			}
 		}
 
-		// Bob, whose it is, gives it back
+		// Bob, whose it is, gives it back, whatever he set for Alice meanwhile
+		$this->lowerAlice();
 		$this->asBob->move("{$this->top}/Day/Cut", 'Mine/Cut');
 		$this->asBob->move('Mine/Cut', "{$this->top}/Day/Cut");
 		$now = $this->everyone();
 		self::assertSame([$this->alice, [200, 'manage', true, true], [200, 'manage', false, true], [200, 'comment', false, false]], [$now['owner'], $now['alice'], $now['bob'], $now['carl']]);
+		$rows = array_column($this->asAlice->ocs('GET', "/projects/{$this->projectId}/members")['data'], null, 'id');
+		self::assertNull($rows[$this->alice]['stored']);
+	}
+
+	/** @return array<string, array{bool}> */
+	public static function formerly(): array {
+		return ['moved from a Team folder' => [false], 'deleted on an external storage, and restored elsewhere' => [true]];
+	}
+
+	/** Alice moved it for good to where nobody owns it, and has Comment there by now */
+	#[DataProvider('formerly')]
+	public function testWhoseItOnceWasHasItAgainOnlyFromWhoManagesIt(bool $external): void {
+		$this->project(false, self::ALL);
+		$first = $this->top;
+		$this->team = true;
+		$this->top = $external ? $this->storage(true) : $this->teamFolder([$this->group($this->alice) => self::ALL, $this->group($this->bob) => self::ALL]);
+		foreach ([[$this->alice, $this->asAlice], [$this->bob, $this->asBob]] as [$uid, $as]) {
+			// Nextcloud finds a new mount as somebody lists their files
+			$as->request('PROPFIND', "/remote.php/dav/files/$uid/", null, ['Depth: 1']);
+		}
+		$this->asAlice->move("$first/Day", "{$this->top}/Day");
+		$this->lowerAlice();
+		$there = $this->everyone();
+		self::assertSame([[200, 'comment', false, false], [200, 'manage', false, true], 'nobody', 200], [$there['alice'], $there['bob'], $there['owner'], $there['link']]);
+
+		if ($external) {
+			$this->asAlice->delete("{$this->top}/Day/Cut");
+			$this->asBob->move("{$this->top}/Day", "{$this->top}/Night");
+			$this->asAlice->restoreFromTrash('Cut');
+			$this->asBob->move("{$this->top}/Night", "{$this->top}/Day");
+		} else {
+			$this->asAlice->move("{$this->top}/Day/Cut", 'Cut');
+		}
+		self::assertGreaterThan(0, $this->asAlice->fileId('Cut'));
+		foreach (['at once', 'after the hourly scan'] as $when) {
+			$now = $this->everyone();
+			self::assertSame([[200, 'comment', false, false], 'nobody', 404], [$now['alice'], $now['owner'], $now['link']], $when);
+			$this->scan();
+		}
+		$this->asAlice->move('Cut', "{$this->top}/Day/Cut");
+		self::assertSame($there, $this->everyone());
+
+		// From Bob, who manages it, it is hers again
+		$this->asBob->move("{$this->top}/Day/Cut", "$first/Cut");
+		self::assertSame([200, 'manage', true], $this->has($this->asAlice));
+		self::assertSame($this->alice, $this->everyone()['owner']);
 	}
 
 	public function testWhoeverIsGivenTheFilesOfWhoTookTheFolderHasTheProject(): void {
@@ -549,18 +635,29 @@ class MovedFolderTest extends TestCase {
 		self::assertSame([[200, 'manage', true], [200, 'manage', false]], [$this->has($this->asAlice), $this->has($this->asCarl)]);
 	}
 
-	public function testWhoeverCameBeforeTheFolderWentIsNoNewcomerOnceItIsBack(): void {
-		$this->project(true, self::ALL & ~self::UPDATE);
-		$this->share($this->asAlice, "{$this->top}/Day", $this->carl, self::READ);
-		self::assertSame(200, $this->asAlice->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => 'none'])['status']);
+	/** @return array<string, array{string}> */
+	public static function newcomers(): array {
+		return ['View' => ['view'], 'None' => ['none']];
+	}
+
+	/** Bob takes it with Manage and shares it with Alice, who takes it back */
+	#[DataProvider('newcomers')]
+	public function testWhoeverCameBeforeTheFolderWentIsNoNewcomerOnceItIsBack(string $newcomers): void {
+		$this->project(false, self::ALL);
+		$this->share($this->asAlice, $this->top, $this->carl, self::READ);
+		self::assertSame(200, $this->asAlice->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => $newcomers])['status']);
 		$before = $this->everyone();
 		self::assertSame([200, 'comment', false, false], $before['carl']);
-		$this->asBob->move("{$this->top}/Day/Cut", 'Mine');
+		$this->asBob->mkdir('Mine');
+		$this->asBob->move("{$this->top}/Day/Cut", 'Mine/Cut');
 		self::assertSame(404, $this->has($this->asCarl)[0]);
 		$this->scan();
-		$this->inNextcloud('\\OCP\\Server::get(\\OCA\\Deliver\\Service\\ProjectMembers::class)->forgetLostAll();');
-		$this->asBob->move('Mine', "{$this->top}/Day/Cut");
-		self::assertSame($before, $this->everyone());
+		$this->share($this->asBob, 'Mine', $this->alice, self::ALL);
+		$this->asAlice->move('Mine/Cut', "{$this->top}/Day/Cut");
+		foreach (['at once', 'after the hourly scan'] as $when) {
+			self::assertSame($before, $this->everyone(), $when);
+			$this->scan();
+		}
 	}
 
 	/** Everyone has what they had before the folder was moved, and Alice runs the Project */

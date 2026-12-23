@@ -112,15 +112,14 @@ class FolderMoves {
 		foreach ($projects as ['project' => $project, 'owner' => $owner, 'folder' => $folder, 'taken' => $taken, 'home' => $home, 'last' => $last, 'had' => $had]) {
 			$manages = $by !== null && $had[$by]->manages();
 			if (!$manages && $by !== null && !$taken) {
-				// Whose it was first loses nothing for later by its landing there
-				$this->keep($project, $owner, $folder && $place === $home ? array_diff_key($had, [(string)$into => true]) : $had);
+				$this->keep($project, $owner, $had);
 			}
 			if ($folder) {
 				// Where nobody owns it, whoever moved it decides that its Members there run the Project; of one that was nobody's, those where it was do anyway
 				$whose = $into ?? $by;
 				$rightly = $whose === null || $whose === $owner || $had[$whose]->manages() || ($owner === null && $into === null && $place === $last)
 					// Whose place it first was has it again from who manages it by now, but not from anybody else
-					|| ($manages && $place === $home && !$this->access->isLowered($whose, $project));
+					|| ($manages && $place === $home);
 				$back = $rightly && $place !== null && $place === $home;
 				$project->setOwnerUid(($rightly ? $into : $owner) ?? '');
 				$project->setTaken(!$rightly);
@@ -131,6 +130,10 @@ class FolderMoves {
 					default => $last,
 				});
 				$this->projects->update($project);
+				if ($back && $manages && $into !== null) {
+					// Given back, it is theirs whatever was set for them meanwhile
+					$this->members->remove($project->getId(), MemberMapper::USER, $into);
+				}
 				$this->access->forget($project);
 				if ($taken && $rightly && $into === null) {
 					$holders = array_map($this->home->homeOf(...), $this->versions->fileIdsOf($project->getId()));

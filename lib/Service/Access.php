@@ -349,11 +349,6 @@ class Access {
 		return [$taken ? $last : $holder, $taken];
 	}
 
-	/** Whether less than Manage was set for this person themselves */
-	public function isLowered(string $uid, Project $project): bool {
-		return $this->entryOf($uid, $project)?->manages() === false;
-	}
-
 	private function entryOf(string $uid, Project $project): ?Grant {
 		return $this->entries($project)[MemberMapper::key(MemberMapper::USER, $uid)] ?? null;
 	}
