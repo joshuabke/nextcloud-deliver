@@ -103,6 +103,16 @@ class FileHome {
 	}
 
 	/**
+	 * Whether it is among the files of a disabled account: Nextcloud hides what
+	 * that shares until it is enabled again, so finding nobody else who reaches
+	 * it says nothing about who may.
+	 */
+	public function isHidden(int $fileId): bool {
+		$owner = $this->ownerOf($fileId);
+		return $owner !== null && $this->users->get($owner)?->isEnabled() === false;
+	}
+
+	/**
 	 * The node as its owner has it, not as a share of it; where nobody owns
 	 * it, as someone who reaches it does, the request's own user if they do.
 	 * ponytail: tries one user after the other there; ask for one mount per storage if hundreds of them ever slow a scan down during an outage,

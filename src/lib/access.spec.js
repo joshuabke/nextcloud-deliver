@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterReset, approveLocked, clampSwitches, givable, shareLocked } from './access.js'
+import { afterReset, approveLocked, clampSwitches, givable, resetLocked, shareLocked } from './access.js'
 
 const row = (over) => ({ owner: false, canShare: true, level: 'comment', share: false, approve: false, ...over })
 const all = { share: true, approve: true }
@@ -29,20 +29,14 @@ describe('clampSwitches', () => {
 
 describe('givable', () => {
 	const manager = { level: 'manage', share: false, approve: true }
-	const inFolder = (access) => ({ folderId: 7, access })
 
 	it('is what I have myself where somebody owns the Project', () => {
-		expect(givable(inFolder(manager), [row({ owner: true }), row()])).toEqual(manager)
-		expect(givable(inFolder({ ...manager, share: true }), [row({ owner: true })]).share).toBe(true)
+		expect(givable({ owned: true, access: manager })).toEqual(manager)
+		expect(givable({ owned: true, access: { ...manager, share: true } }).share).toBe(true)
 	})
 
-	it('is Share as well where nobody owns it, and no other switch', () => {
-		expect(givable(inFolder(manager), [row(), row()])).toEqual({ ...manager, share: true })
-		expect(givable(inFolder({ ...manager, approve: false }), [row()]).approve).toBe(false)
-	})
-
-	it('is what I have myself where the owner is not listed, as none of the files is theirs', () => {
-		expect(givable({ folderId: null, access: manager }, [row(), row()])).toEqual(manager)
+	it('is both switches where nobody owns it', () => {
+		expect(givable({ owned: false, access: { ...manager, approve: false } })).toEqual({ ...manager, ...all })
 	})
 })
 
@@ -78,6 +72,27 @@ describe('approveLocked', () => {
 	it('locks giving what I lack, but lets me take it away', () => {
 		expect(approveLocked(row(), nothing)).not.toBeNull()
 		expect(approveLocked(row({ approve: true }), nothing)).toBeNull()
+	})
+})
+
+describe('resetLocked', () => {
+	const person = { type: 'user', id: 'a', stored: { share: false } }
+	const group = { type: 'group', id: 'a', stored: { share: true } }
+	const members = [person, group, { type: 'group', id: 'b', stored: null }]
+
+	it('takes Approve of my own', () => {
+		expect(resetLocked(person, { share: true, approve: false }, [person])).not.toBeNull()
+		expect(resetLocked(person, { share: false, approve: true }, [person])).toBeNull()
+	})
+
+	it('takes Share of my own where another group has it', () => {
+		expect(resetLocked(person, { share: false, approve: true }, members)).not.toBeNull()
+		expect(resetLocked(person, all, members)).toBeNull()
+		expect(resetLocked(group, { share: false, approve: true }, members)).toBeNull()
+	})
+
+	it('takes Manage alone where nobody owns the Project', () => {
+		expect(resetLocked(person, givable({ owned: false, access: { level: 'manage', ...nothing } }), members)).toBeNull()
 	})
 })
 

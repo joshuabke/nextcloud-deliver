@@ -687,6 +687,17 @@ class MovedFolderTest extends TestCase {
 		}
 	}
 
+	public function testWhatNewcomersStartWithStaysWhileSomebodyHasTheFolderWhoMayNotHaveTheProject(): void {
+		$this->projectBobComments(false, false);
+		$newcomers = fn (string $start): int => $this->asAlice->ocs('PUT', "/projects/{$this->projectId}", ['newcomers' => $start])['status'];
+		$this->asBob->move("{$this->top}/Day", 'Mine');
+		self::assertSame(409, $newcomers('none'), 'who had the folder in its place cannot be told now');
+		$this->share($this->asBob, 'Mine', $this->alice, self::ALL);
+		$this->asAlice->move('Mine/Cut', "{$this->top}/Cut");
+		self::assertSame(200, $newcomers('none'));
+		$this->assertAsBefore('moved back');
+	}
+
 	/** Everyone has what they had before the folder was moved, and Alice runs the Project */
 	private function assertAsBefore(string $what): void {
 		foreach (['at once', 'after the hourly scan'] as $when) {

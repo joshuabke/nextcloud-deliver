@@ -18,7 +18,7 @@ You never maintain a separate user list for a Project:
 - **Automatic membership:** Anyone with access to a file in Nextcloud Files is automatically a **Member** of its Project.
 - **Starting Access levels:** Read access in Files starts as **Comment**; write access in Files starts as **Manage**.
 - **Project owner:** The folder's owner (for a Folder Project) or the person who created the Project always keeps **Manage**, **Share**, and **Approve**. If you turn a folder shared with you into a Project, it belongs to the folder's owner; you are a Member like any other, for as long as the folder is shared with you.
-- **Projects without an owner:** A Folder Project inside a Team folder (group folder) or on external storage has no owner. Any Member with **Manage** can switch on **Share** there, for themselves too, and the last Member with **Manage** cannot be lowered. If you made Review Links there before Deliver 0.26, you get **Share** after the update, as long as you still have **Manage**.
+- **Projects without an owner:** A Folder Project inside a Team folder (group folder) or on external storage has no owner. Any Member with **Manage** can switch on **Share** and **Approve** there, for themselves too, and use **Reset**, and the last Member with **Manage** cannot be lowered. If you made Review Links there before Deliver 0.26, you get **Share** after the update, as long as you still have **Manage**.
 
 ## Project Access levels
 
@@ -26,7 +26,8 @@ A Member with **Manage** can raise or lower any person's or group's rights per P
 
 1. Open the Project and click the gear icon (**Project settings**).
 2. Choose the **Members** tab (it shows how many there are).
-3. Pick an **Access level** and toggle **Share** or **Approve** for any person or group; **Search Members** narrows a long list.
+3. Pick an **Access level** and toggle **Share** or **Approve** for any person or group; **Search Members** narrows a long list. You can only give what you have yourself.
+4. **Reset** goes back to what Files gives. It needs **Approve** of your own, because Files may give it, and **Share** while another group here has it; without them, set a level and the switches instead.
 
 ![Members tab of the Project settings](../screenshots/guide/access-levels.png "Members tab of the Project settings")
 
@@ -53,7 +54,7 @@ Members without **Manage** see no tabs, only **Mute notifications** and **Open i
 
 - **Individual overrides win:** A setting on a specific person always overrides their group settings.
 - **Multiple groups:** If someone belongs to several groups, the highest Access level and every enabled switch apply.
-- **Newcomers:** Under *Someone newly given access in Files starts with*, choose **As in Files**, **View**, or **None**. Changing this affects only people who gain access afterwards — existing Members keep their current level. While an external storage with files of the Project is offline, Deliver cannot tell who its Members are, so the setting cannot be changed until it is back.
+- **Newcomers:** Under *Someone newly given access in Files starts with*, choose **As in Files**, **View**, or **None**. Changing this affects only people who gain access afterwards — existing Members keep their current level. While an external storage with files of the Project is offline, Deliver cannot tell who its Members are, so the setting cannot be changed until it is back. The same goes while the Project's folder is in the trash, was taken away by someone without **Manage**, or its owner's account is disabled.
 - **Projects without a folder:** Project settings and Members stay with the creator and anyone granted **Manage**. Write access to an individual file in Files still lets a Member manage that Asset.
 
 ## File writes and sharing limits
