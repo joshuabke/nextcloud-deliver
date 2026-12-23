@@ -124,8 +124,8 @@ class ProjectMembers {
 	/**
 	 * Whoever Files took the Project from while it still told is no keeper of
 	 * it any more; what is out of reach, hidden with its owner's disabled
-	 * account, or a folder in a trash or with somebody who may not have the
-	 * Project, takes nothing from anyone.
+	 * account, or a folder with somebody who may not have the Project, takes
+	 * nothing from anyone.
 	 */
 	private function dropLostKeepers(Project $project): void {
 		// Asked first: of an archive with nothing left in Files nobody has to be looked at
@@ -137,7 +137,7 @@ class ProjectMembers {
 			return;
 		}
 		[$nodes, $complete] = $this->nodes($project);
-		if ($complete && $this->folderTells($project) && array_filter($nodes, fn (Node $node) => $this->home->isHidden($node->getId())) === []) {
+		if ($complete && !$this->access->isTaken($project) && array_filter($nodes, fn (Node $node) => $this->home->isHidden($node->getId())) === []) {
 			$project->setKeepers($keepers);
 			$this->projectMapper->update($project);
 		}

@@ -722,6 +722,23 @@ class MovedFolderTest extends TestCase {
 		self::assertSame(200, $this->asCarl->ocs($again, sprintf($open, $this->projectId))['status'], 'as they reached it until it went to the trash');
 	}
 
+	public function testAFolderInTheTrashKeepsNoClosedProjectForWhomFilesTookTheRestFrom(): void {
+		$this->projectBobComments(false, false);
+		$this->share($this->asAlice, $this->top, $this->carl, self::READ);
+		$this->asAlice->put('other.mp4', 'not really a video');
+		self::assertSame(201, $this->asAlice->ocs('POST', '/assets', ['fileId' => $this->asAlice->fileId('other.mp4'), 'projectId' => $this->projectId])['status']);
+		$share = $this->share($this->asAlice, 'other.mp4', $this->carl, self::READ);
+		$this->setLevel('user', $this->carl, 'manage');
+		self::assertSame(200, $this->asAlice->ocs('DELETE', "/projects/{$this->projectId}")['status']);
+
+		$this->asAlice->delete("{$this->top}/Day");
+		self::assertSame([$this->projectId], array_column($this->asCarl->ocs('GET', '/deleted-projects')['data']['projects'], 'id'));
+		self::assertSame(200, $this->asAlice->ocsForm('DELETE', "/ocs/v2.php/apps/files_sharing/api/v1/shares/$share")['status']);
+		$this->scan();
+		$this->asAlice->delete('other.mp4');
+		self::assertSame(404, $this->asCarl->ocs('POST', "/deleted-projects/{$this->projectId}/restore")['status']);
+	}
+
 	/** Everyone has what they had before the folder was moved, and Alice runs the Project */
 	private function assertAsBefore(string $what): void {
 		foreach (['at once', 'after the hourly scan'] as $when) {
