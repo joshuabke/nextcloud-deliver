@@ -621,6 +621,33 @@ class MovedFolderTest extends TestCase {
 		self::assertSame($this->alice, $this->everyone()['owner']);
 	}
 
+	/** Alice alone manages it in the Team folder, by an entry of her own, takes it home and puts it back */
+	public function testTheManageSetForItsOwnerOutlastsAStayAtHome(): void {
+		$this->project(false, self::ALL);
+		$first = $this->top;
+		$groups = [$this->group($this->alice), $this->group($this->bob)];
+		$this->team = true;
+		$this->top = $this->teamFolder([$groups[0] => self::ALL, $groups[1] => self::ALL]);
+		// Nextcloud finds a new mount as somebody lists their files
+		$this->asAlice->request('PROPFIND', "/remote.php/dav/files/{$this->alice}/", null, ['Depth: 1']);
+		$this->asAlice->move("$first/Day/Cut", "{$this->top}/Cut");
+		$set = $this->asAlice->ocs('PUT', "/projects/{$this->projectId}/members", ['type' => 'user', 'principal' => $this->alice, 'level' => 'manage', 'share' => true, 'approve' => true]);
+		self::assertSame(200, $set['status'], json_encode($set['data']));
+		foreach ($groups as $group) {
+			$this->setLevel('group', $group, 'comment');
+		}
+		$there = $this->everyone();
+		self::assertSame([[200, 'manage', true, true], [200, 'comment', false, false], 'nobody', 200], [$there['alice'], $there['bob'], $there['owner'], $there['link']]);
+
+		$this->asAlice->move("{$this->top}/Cut", "$first/Day/Cut");
+		self::assertSame($this->alice, $this->everyone()['owner']);
+		$this->asAlice->move("$first/Day/Cut", "{$this->top}/Cut");
+		foreach (['at once', 'after the hourly scan'] as $when) {
+			self::assertSame($there, $this->everyone(), $when);
+			$this->scan();
+		}
+	}
+
 	public function testWhoeverIsGivenTheFilesOfWhoTookTheFolderHasTheProject(): void {
 		$this->project(false, self::ALL);
 		$this->asBob->move("{$this->top}/Day/Cut", 'Mine');

@@ -130,8 +130,8 @@ class FolderMoves {
 					default => $last,
 				});
 				$this->projects->update($project);
-				if ($back && $manages && $into !== null) {
-					// Given back, it is theirs whatever was set for them meanwhile
+				if ($back && $manages && $into !== null && ($this->access->entries($project)[MemberMapper::key(MemberMapper::USER, $into)] ?? null)?->manages() === false) {
+					// Given back, it is theirs though less was set for them meanwhile. Manage stays, as they may need it where nobody owns the folder
 					$this->members->remove($project->getId(), MemberMapper::USER, $into);
 				}
 				$this->access->forget($project);
