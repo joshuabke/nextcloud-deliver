@@ -35,7 +35,7 @@ The Project settings have three tabs:
 
 | Tab | What's in it |
 | --- | --- |
-| **General** | Name, Mute notifications, Auto Intake, frame rate, time display, Comments on older Versions, file locks; **Delete Project**, **Archive Project** and **Open in Files** at the foot |
+| **General** | Name, [Mute notifications](./notifications.md#muting-a-project), Auto Intake, frame rate, time display, Comments on older Versions, file locks; **Delete Project**, **Archive Project** and **Open in Files** at the foot |
 | **Members** | Who starts with what, and every Member's Access level, Share and Approve |
 | **Branding** | How the Project's [Review Links](./review-links.md#branding) look |
 
