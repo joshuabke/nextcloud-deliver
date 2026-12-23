@@ -663,6 +663,7 @@ OC.L10N.register(
 		"The files stay untouched.": "Die Dateien bleiben unverändert.",
 		"The folder could not be made.": "Der Ordner konnte nicht angelegt werden.",
 		"The folder of this Project is out of reach for its Members now, so Deliver cannot tell what Files gives them. Try again once it is back.": "Der Ordner dieses Projekts ist für die Mitglieder gerade nicht erreichbar, deshalb kann Deliver nicht feststellen, was Dateien ihnen gibt. Versuche es noch einmal, sobald er wieder da ist.",
+		"The folder of this Project is theirs now, so this would give them the Project. Only its owner can do that.": "Der Ordner dieses Projekts gehört jetzt dieser Person, deshalb bekäme sie damit das Projekt. Das kann nur, wer das Projekt besitzt.",
 		"The mail could not be sent. Copy the Personal Link instead.": "Die Mail konnte nicht verschickt werden. Kopiere stattdessen den Persönlichen Link.",
 		"The owner of a Project keeps Manage, Share and Approve.": "Wer das Projekt besitzt, behält Verwalten, Teilen und Abnehmen.",
 		"The password is not right. Please try again.": "Das Passwort stimmt nicht. Bitte versuche es noch einmal.",

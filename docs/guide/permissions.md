@@ -27,7 +27,7 @@ A Member with **Manage** can raise or lower any person's or group's rights per P
 1. Open the Project and click the gear icon (**Project settings**).
 2. Choose the **Members** tab (it shows how many there are).
 3. Pick an **Access level** and toggle **Share** or **Approve** for any person or group; **Search Members** narrows a long list. You can only give what you have yourself.
-4. **Reset** goes back to what Files gives. It needs **Approve** of your own, because Files may give it, and **Share** while another group here has it; without them, set a level and the switches instead.
+4. **Reset** goes back to what Files gives. It needs **Approve** of your own, because Files may give it, and **Share** while another group here has it; without them, set a level and the switches instead. If the Project's folder now belongs to someone set below **Manage**, only the Project's owner can reset them or give them **Manage**.
 
 ![Members tab of the Project settings](../screenshots/guide/access-levels.png "Members tab of the Project settings")
 

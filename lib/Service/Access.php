@@ -314,13 +314,14 @@ class Access {
 	 *
 	 * @template T
 	 * @param string $key whose entry, by MemberMapper::key()
+	 * @param ?Grant $grant null for without it
 	 * @param \Closure(): T $look
 	 * @return T
 	 */
-	public function supposing(Project $project, string $key, Grant $grant, \Closure $look): mixed {
+	public function supposing(Project $project, string $key, ?Grant $grant, \Closure $look): mixed {
 		$entries = $this->entries($project);
 		$this->forget($project);
-		$this->entries[$project->getId()] = [...$entries, $key => $grant];
+		$this->entries[$project->getId()] = array_filter([...$entries, $key => $grant]);
 		try {
 			return $look();
 		} finally {

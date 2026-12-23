@@ -82,7 +82,7 @@ class ProjectMembers {
 		if ($grant->share && !$row['canShare']) {
 			throw new InvalidRequestException('Files does not let them share this');
 		}
-		$this->store($project, $type, $principal, $grant);
+		$this->store($uid, $project, $type, $principal, $grant);
 		return $this->row($project, $type, $principal);
 	}
 
@@ -180,7 +180,7 @@ class ProjectMembers {
 			}
 		}
 		$this->row($project, $type, $principal);
-		$this->store($project, $type, $principal, null);
+		$this->store($uid, $project, $type, $principal, null);
 		return $this->row($project, $type, $principal);
 	}
 
@@ -300,10 +300,17 @@ class ProjectMembers {
 			&& ($folderId === null || !$this->home->exists($folderId) || ($this->home->node($folderId) !== null && !$this->home->isHidden($folderId)));
 	}
 
-	/** @param ?Grant $grant what to set for them; null takes back what was set */
-	private function store(Project $project, string $type, string $principal, ?Grant $grant): void {
-		if ($type === MemberMapper::USER && $this->access->ownerOf($project) === $principal) {
+	/**
+	 * @param ?Grant $grant what to set for them; null takes back what was set
+	 * @throws AccessDeniedException the owner, or somebody the Project would go to by it, as its folder is theirs, unless its owner does it
+	 */
+	private function store(string $uid, Project $project, string $type, string $principal, ?Grant $grant): void {
+		$owner = $this->access->ownerOf($project);
+		if ($type === MemberMapper::USER && $owner === $principal) {
 			throw new AccessDeniedException('The owner of a Project keeps Manage, Share and Approve');
+		}
+		if ($owner !== null && $owner !== $uid && $this->access->supposing($project, MemberMapper::key($type, $principal), $grant, fn () => $this->access->ownerOf($project)) !== $owner) {
+			throw new AccessDeniedException($this->l->t('The folder of this Project is theirs now, so this would give them the Project. Only its owner can do that.'));
 		}
 		// To put back if the change leaves a group folder without Manage
 		$before = $this->entry($project, $type, $principal);
