@@ -25,6 +25,8 @@ A **Project** groups the Assets you review together. Pick one of two ways to sta
    - Name files `…_v1`, `…_v2` so Deliver stacks them as Versions automatically, or
    - Open an Asset's menu (**⋯**) and click **Upload a new Version**.
 
+See [Versions](./versions.md) for stacking, renumbering and undoing.
+
 ![Asset menu with Upload a new Version](../screenshots/guide/asset-menu.png "Asset menu")
 
 > [!NOTE]
@@ -76,6 +78,8 @@ See [Review Links](./review-links.md) for Branding, permissions and activity tra
 | Manage team Access levels, Share and Approve rights | [Permissions & team access](./permissions.md) |
 | Customize client links, Branding and email Digests | [Review Links](./review-links.md) |
 | Send clients a one-page guide | [For Reviewers](./for-reviewers.md) |
+| Stack, renumber or unstack Versions | [Versions](./versions.md) |
 | Compare two Versions side by side, by wipe or A/B | [Comparing Versions](./compare.md) |
+| See what Deliver notifies you about, mute a Project, find Unseen Comments | [Notifications and Unseen Comments](./notifications.md) |
 | Navigate audio Waveforms | [Reviewing audio](./audio.md) |
 | Check quick answers to common questions | [FAQ](./faq.md) |
