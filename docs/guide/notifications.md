@@ -33,12 +33,16 @@ You are notified about every Project you have access to, but not about your own 
 - **By email:** Nextcloud can mail you notifications you have not dealt with. Choose how often in your personal Nextcloud settings under **Notifications**.
 - **Emails about Proxies:** Deliver sends these itself. Turn them off under **Deliver settings** → **Mail me when a video needs its Proxy made in a browser**.
 
+![Deliver notifications behind Nextcloud's bell](../screenshots/guide/notifications-bell.png "Behind the bell: an Approval, a Mention, a stacked Version and a Due Date")
+
 ## Muting a Project
 
 1. Open the Project's menu (**⋯**) in the Project list.
 2. Click **Mute notifications**. **Notify me again** in the same menu turns them back on.
 
 The switch is also in the **Project settings** under **General**. It applies to you alone: other Members and Reviewers still hear of everything. Mentions reach you even in a muted Project, and Unseen badges keep counting.
+
+![Menu of a Project with Mute notifications](../screenshots/guide/mute-notifications.png "Mute notifications in the Project's menu")
 
 ## Unseen Comments
 
@@ -48,5 +52,9 @@ A Comment or Reply by someone else is **Unseen** until you have had its Version 
 - **To find them:** Choose the **Unseen** filter in the Project list or in a Project.
 - **In the Review view:** The Comment list shows how many there are and marks each one **Unseen**. The marks stay while you read and are gone the next time you open the Version. To clear them at once, open the Comment list's filter and click **Mark all as seen**.
 - **On older Versions:** If a badge remains, open the older Version with the Unseen Comments as well.
+
+![Project list with coloured badges on two Projects](../screenshots/guide/unseen-projects.png "Coloured badges count the Unseen Comments of each Project")
+
+![Comment list with Unseen marks and their count](../screenshots/guide/unseen-comments.png "Unseen Comments in the Comment list, counted at the top")
 
 Reviewers see the same marks in the Review view of their Review Link. Deliver remembers what they have seen only once they have given their name; until then every Comment is marked.
