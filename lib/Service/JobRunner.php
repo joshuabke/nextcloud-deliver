@@ -33,6 +33,7 @@ class JobRunner {
 		private DerivedMedia $media,
 		private IAppConfig $config,
 		private ITimeFactory $time,
+		private GroupFolders $groupFolders,
 	) {
 	}
 
@@ -47,6 +48,7 @@ class JobRunner {
 
 	/** @return bool whether a job ran; false when the queue is empty or the cap is reached */
 	public function runNext(string $worker): bool {
+		$this->groupFolders->forget();
 		$now = $this->time->getTime();
 		$this->jobs->requeueStale($now - self::STALE_AFTER);
 		$this->jobs->requeueStaleRequests($now - self::REQUEST_STALE_AFTER);
