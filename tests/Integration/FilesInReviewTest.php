@@ -401,6 +401,55 @@ class FilesInReviewTest extends TestCase {
 		$this->nc->emptyTrash();
 	}
 
+	/** Runs the hourly scan now, as cron does */
+	private function scan(): void {
+		exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\ScanProjects' --output=json", $listed);
+		exec('php /var/www/html/occ background-job:execute ' . json_decode(implode('', $listed), true)[0]['id'] . ' --force-execute', $output, $status);
+		self::assertSame(0, $status, implode("\n", $output));
+	}
+
+	public function testAFileThatComesBackFromTheTrashWithItsFolderIsLockedAgain(): void {
+		$path = "{$this->root}/day/take.mp4";
+		$this->nc->mkdir("{$this->root}/day");
+		$this->nc->put($path, 'not really a video');
+		$take = array_column($this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'], null, 'name')['take']['versions'][0]['id'];
+		self::assertSame(201, $this->nc->ocs('POST', "/versions/$take/comments", ['inFrame' => 1, 'body' => 'hm'])['status']);
+		self::assertSame('Deliver', $this->nc->lockedBy($path));
+
+		// A locked file goes to the trash with its folder, and only the scan finds it Missing there
+		self::assertSame(204, $this->nc->davStatus('DELETE', "{$this->root}/day"));
+		$this->scan();
+		self::assertSame(201, $this->nc->ocs('POST', "/versions/$take/comments", ['inFrame' => 2, 'body' => 'and this'])['status']);
+		$this->nc->restoreFromTrash('day');
+		$this->scan();
+		self::assertSame('Deliver', $this->nc->lockedBy($path));
+		self::assertSame(423, $this->nc->davStatus('PUT', $path, 'a different cut'));
+	}
+
+	public function testAFileRestoredFromTheTrashIsLockedAtOnceWhereItsProjectLocks(): void {
+		$path = "{$this->root}/cut.mp4";
+		$this->comment();
+		$trashAndRestore = function () use ($path): void {
+			self::assertSame(204, $this->nc->davStatus('DELETE', $path));
+			$this->nc->restoreFromTrash('cut.mp4');
+		};
+		self::assertSame(200, $this->nc->ocsForm('DELETE', '/ocs/v2.php/apps/files_lock/lock/' . $this->nc->fileId($path))['status']);
+		self::assertNull($this->nc->lockedBy($path), 'its owner lifted the lock');
+		$trashAndRestore();
+		self::assertSame('Deliver', $this->nc->lockedBy($path));
+
+		$this->setLock(false);
+		$trashAndRestore();
+		self::assertNull($this->nc->lockedBy($path), 'not where the Project locks nothing');
+		$this->setLock(true);
+
+		self::assertSame(200, $this->nc->ocs('DELETE', "/projects/{$this->projectId}")['status']);
+		$trashAndRestore();
+		self::assertNull($this->nc->lockedBy($path), 'nor while it is deleted');
+		self::assertSame(200, $this->nc->ocs('POST', "/deleted-projects/{$this->projectId}/restore")['status']);
+		self::assertSame('Deliver', $this->nc->lockedBy($path));
+	}
+
 	public function testDeletingForGoodFreesTheFile(): void {
 		$path = "{$this->root}/cut.mp4";
 		$this->comment();

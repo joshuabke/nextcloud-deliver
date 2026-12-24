@@ -326,7 +326,8 @@ class StackService {
 
 	/**
 	 * The file is still there, perhaps renamed or moved (story 20): the
-	 * Version is not Missing, and its name and folder follow the file.
+	 * Version is not Missing, and its name and folder follow the file. One that
+	 * was Missing is locked again if it has Comments or Approvals (ADR 0018).
 	 */
 	public function follow(Version $version, File $file): void {
 		$back = $version->getState() !== Version::STATE_READY;
@@ -338,6 +339,8 @@ class StackService {
 		}
 		if ($back && !$this->projects->isArchived($version->getProjectId())) {
 			$this->media->resume($version);
+			// Missing it had no lock, or lost it; one that comes back into an archive gets it once the Project is in use again
+			$this->fileLock->sync($version);
 		}
 		$asset = $this->assets->find($version->getAssetId());
 		$parentId = $file->getParent()->getId();

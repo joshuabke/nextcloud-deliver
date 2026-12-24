@@ -166,6 +166,17 @@ class ArchivedProjectTest extends TestCase {
 		self::assertNotContains('cut', array_column($this->project()['assets'], 'name'));
 	}
 
+	public function testAFileBackFromTheTrashIsLockedOnceItsProjectIsInUseAgain(): void {
+		$path = "{$this->root}/cut.mp4";
+		self::assertSame(201, $this->nc->ocs('POST', "/versions/{$this->version('cut')['id']}/comments", ['inFrame' => 1, 'body' => 'note'])['status']);
+		$this->archive(true);
+		$this->nc->restoreFromTrash('cut.mp4');
+		self::assertSame('ready', $this->version('cut')['state']);
+		self::assertNull($this->nc->lockedBy($path), 'archiving freed what it sent to the trash');
+		$this->unarchive();
+		self::assertSame('Deliver', $this->nc->lockedBy($path));
+	}
+
 	public function testAFileBackAfterTheArchiveGetsItsDerivedMedia(): void {
 		$id = $this->version('cut')['id'];
 		$queued = fn () => $this->inNextcloud("echo \\OCP\\Server::get(\\OCA\\Deliver\\Db\\JobMapper::class)->findPending($id, 'probe') === null ? 'none' : 'queued';");
