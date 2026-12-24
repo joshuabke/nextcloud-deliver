@@ -685,6 +685,8 @@ class GroupFolderTest extends TestCase {
 	}
 
 	public function testAGroupThatMayNotReadIsNotToldOfIt(): void {
+		// Bob is in both groups: one that may is enough
+		$this->admin->ocsForm('POST', "/ocs/v2.php/cloud/users/{$this->bob}/groups", ['groupid' => $this->readers]);
 		self::assertSame(200, $this->admin->ocsForm('POST', "/apps/groupfolders/folders/{$this->folderId}/groups/" . rawurlencode($this->readers), ['permissions' => 0])['status']);
 		self::assertSame(self::sorted($this->alice, $this->bob), $this->members($this->asAlice));
 	}
@@ -713,12 +715,44 @@ class GroupFolderTest extends TestCase {
 		self::assertSame(200, $this->asDana->ocs('GET', "/projects/{$this->projectId}")['status']);
 		self::assertSame(200, $this->admin->ocsForm('POST', "/apps/groupfolders/folders/{$this->folderId}/acl", ['acl' => 1])['status']);
 		$fileId = $this->asAlice->fileId($this->mount() . '/Cut/cut.mp4');
-		$found = fn (): array => self::sorted(...json_decode($this->inNextcloud("echo json_encode(\\OCP\\Server::get(\\OCA\\Deliver\\Service\\Members::class)->of($fileId));"), true));
+		$found = fn (): array => $this->foundInBackground($fileId);
 		foreach ([[$this->alice, $this->bob], [$this->bob, $this->dana]] as [$kept, $other]) {
 			$this->rule($fileId, 'user', $kept, 0);
 			self::assertSame(array_values(array_diff(self::sorted($this->alice, $this->bob, $this->dana), [$kept])), $found());
 			$this->rule($fileId, 'user', $kept, 1);
 		}
+	}
+
+	/** @return list<string> the Members of a file as a background job finds them, sorted */
+	private function foundInBackground(int $fileId): array {
+		return self::sorted(...json_decode($this->inNextcloud("echo json_encode(\\OCP\\Server::get(\\OCA\\Deliver\\Service\\Members::class)->of($fileId));"), true));
+	}
+
+	public function testABackgroundJobCountsNobodyInForHavingTheFolder(): void {
+		// Alice is the one Nextcloud knows to have it, so hers is the copy that is found
+		$fileId = $this->asAlice->fileId($this->mount() . '/Cut/cut.mp4');
+		self::assertSame(200, $this->admin->ocsForm('PUT', "/ocs/v2.php/cloud/users/{$this->alice}/disable")['status']);
+		$found = $this->foundInBackground($fileId);
+		self::assertSame(200, $this->admin->ocsForm('PUT', "/ocs/v2.php/cloud/users/{$this->alice}/enable")['status']);
+		self::assertSame(self::sorted($this->bob, $this->dana), $found);
+
+		$groups = "/apps/groupfolders/folders/{$this->folderId}/groups";
+		self::assertSame(200, $this->admin->ocsForm('POST', "$groups/" . rawurlencode($this->readers), ['permissions' => 31])['status']);
+		self::assertSame(200, $this->admin->ocsForm('POST', "$groups/" . rawurlencode($this->team), ['permissions' => 0])['status']);
+		self::assertSame([$this->dana], $this->foundInBackground($fileId));
+		// A share of it lets her in whatever her group may
+		$this->share($this->asDana, $this->mount() . '/Cut', $this->alice, 1);
+		self::assertSame(self::sorted($this->alice, $this->dana), $this->foundInBackground($fileId));
+	}
+
+	public function testAProcessThatRunsOnTellsNobodyWhoLeftMeanwhile(): void {
+		$fileId = $this->asAlice->fileId($this->mount() . '/Cut/cut.mp4');
+		$found = json_decode($this->inNextcloud(
+			"\$of = fn () => \\OCP\\Server::get(\\OCA\\Deliver\\Service\\Members::class)->of($fileId); \$before = \$of();"
+			. " \\OCP\\Server::get(\\OCP\\IGroupManager::class)->get('{$this->team}')->removeUser(\\OCP\\Server::get(\\OCP\\IUserManager::class)->get('{$this->bob}'));"
+			. ' echo json_encode([$before, $of()]);',
+		), true);
+		self::assertSame([self::sorted($this->alice, $this->bob, $this->dana), self::sorted($this->alice, $this->dana)], array_map(static fn (array $each) => self::sorted(...$each), $found));
 	}
 
 	public function testWhereNobodyReadsByDefaultWhoManagesTheRulesGivesNobodyMore(): void {

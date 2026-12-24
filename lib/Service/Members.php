@@ -66,10 +66,16 @@ class Members {
 		if ($node === null) {
 			return [];
 		}
-		$access = Access::reached(fn () => $this->shares->getAccessList($node, true, true)) ?? [];
 		// The people of a group folder have it by no share
-		$members = [...array_map('strval', array_keys($access['users'] ?? [])), ...$this->groupFolders->readersOf($node)];
+		$readers = $this->groupFolders->readersOf($node);
 		$owner = $node->getOwner()?->getUID();
+		if ($this->groupFolders->takesTrashOf($node) && !in_array($owner, $readers, true)) {
+			// Nobody owns it: Nextcloud names whose copy was found, who may be kept out. Its shares are the same from whoever is in
+			$owner = $readers[0] ?? null;
+			$node = $owner === null ? null : $this->home->nodeFor($owner, $nodeId);
+		}
+		$access = $node === null ? [] : Access::reached(fn () => $this->shares->getAccessList($node, true, true)) ?? [];
+		$members = [...array_map('strval', array_keys($access['users'] ?? [])), ...$readers];
 		if ($owner !== null) {
 			$members[] = $owner;
 		}
