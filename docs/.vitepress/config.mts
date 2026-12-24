@@ -87,9 +87,11 @@ const guidePages = {
 	review: [
 		page('Reviewing & exporting', 'reviewing'),
 		page('Reviewing audio', 'audio'),
+		page('Versions', 'versions'),
 		page('Comparing Versions', 'compare'),
 		page('Aspect ratio Guides', 'guides'),
 		page('Captions', 'captions'),
+		page('Notifications & Unseen', 'notifications'),
 		page('On a phone', 'phone'),
 	],
 	sharing: [

@@ -76,7 +76,7 @@ Each Asset's **⋯** menu (a sheet on a phone) is grouped, with a line between g
 | --- | --- |
 | Open | **Open**, **Compare with the Version before** |
 | Review and share | **New Review Link**, **Add to a Review Link…**, **Set a Due Date**, **Print Review Record** |
-| Versions and media | **Upload a new Version**, **Manage Versions**, **Upload Proxy…** / **Remove Proxy**, **Add Captions…**, making missing derived media |
+| Versions and media | **Upload a new Version**, [**Manage Versions**](./versions.md#managing-the-version-stack), **Upload Proxy…** / **Remove Proxy**, **Add Captions…**, making missing derived media |
 | File | **Download**, **Rename…**, **Show in Files**, **Move to Project…**, **Select** |
 | Remove or delete | **Remove from Project** — *Deletes the Comments, keeps the files*; **Delete** — *Moves the files to the trash; restore from Deleted Assets* |
 

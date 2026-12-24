@@ -80,6 +80,8 @@ Mehr zu Branding, Rechten und Aktivitätsprotokoll unter [Review Links](../../gu
 | Dateisperren & Browser-Proxies | [Deliver and Files](../../guide/files.md) |
 | Berechtigungen, Zugriffsstufen & Team-Zugriff | [Permissions & team access](../../guide/permissions.md) |
 | Review-Links, Branding & Sammelmails | [Review Links](../../guide/review-links.md) |
+| Versionen stapeln, umnummerieren, abtrennen | [Versions](../../guide/versions.md) |
 | Zwei Versionen vergleichen (Wischen, A/B) | [Comparing Versions](../../guide/compare.md) |
+| Benachrichtigungen, Stummschalten, ungesehene Kommentare | [Notifications and Unseen Comments](../../guide/notifications.md) |
 | Audio-Wellenform bedienen | [Reviewing audio](../../guide/audio.md) |
 | Schnelle Antworten auf häufige Fragen | [FAQ](../../guide/faq.md) |

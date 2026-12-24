@@ -17,4 +17,4 @@ Deliver works in any mobile browser and installs as a web app on iOS and Android
 ## Install as a web app
 
 - **Home screen:** Use your browser's *Add to Home Screen* action to launch Deliver fullscreen without browser bars.
-- **Notifications:** Install the official Nextcloud mobile app and sign in to receive push notifications for Comments, Mentions and Due Dates.
+- **Notifications:** Install the official Nextcloud mobile app and sign in to receive [Deliver's notifications](./notifications.md) as push messages.
