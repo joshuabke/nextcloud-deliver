@@ -24,6 +24,7 @@ You are notified about every Project you have access to, but not about your own 
 - **Files already in the folder:** Make a Project from a folder, and its files are notified as new Versions to you as well, even those you uploaded yourself.
 - **Opens at the right place:** The notification of a Comment, Reply or Mention opens the Review view at that Comment.
 - **Not notified:** Reactions, edited Comments, resolved Comments and decisions taken back.
+- **Team folders:** Members who reach a Project only through a Team folder are mostly not notified, and others cannot mention them with `@`. Unseen badges still count for them. To have them notified and mentioned, share the Project's folder with them in Files as well.
 - **Quiet Projects:** Nothing is notified about Deleted or Archived Projects or Deleted Assets, nor to Members whose Access level is **None**.
 
 ## Where notifications arrive
