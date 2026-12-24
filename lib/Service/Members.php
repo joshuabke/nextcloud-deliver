@@ -7,13 +7,13 @@ namespace OCA\Deliver\Service;
 use OCA\Deliver\Db\ProjectMapper;
 use OCA\Deliver\Db\Version;
 use OCP\AppFramework\Db\DoesNotExistException;
-use OCP\Files\IRootFolder;
 use OCP\Share\IManager as IShareManager;
 
 /** Members of a Version: whoever Files lets open its file, the owner included (ADR 0009) */
 class Members {
 	public function __construct(
-		private IRootFolder $root,
+		private FileHome $home,
+		private GroupFolders $groupFolders,
 		private IShareManager $shares,
 		private ProjectMapper $projects,
 		private Access $access,
@@ -61,19 +61,14 @@ class Members {
 
 	/** @return list<string> user ids; none while the file is only in the trash */
 	public function of(int $nodeId): array {
-		$node = null;
-		foreach (Access::reached(fn () => $this->root->getById($nodeId)) ?? [] as $candidate) {
-			// The trash has no shares and no access list
-			if (Access::isOwnersCopy($candidate)) {
-				$node = $candidate;
-				break;
-			}
-		}
+		// The trash has no shares and no access list
+		$node = $this->home->node($nodeId);
 		if ($node === null) {
 			return [];
 		}
 		$access = Access::reached(fn () => $this->shares->getAccessList($node, true, true)) ?? [];
-		$members = array_map('strval', array_keys($access['users'] ?? []));
+		// The people of a group folder have it by no share
+		$members = [...array_map('strval', array_keys($access['users'] ?? [])), ...$this->groupFolders->readersOf($node)];
 		$owner = $node->getOwner()?->getUID();
 		if ($owner !== null) {
 			$members[] = $owner;

@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace OCA\Deliver\Service;
 
+use OCP\Constants;
+use OCP\Files\Cache\IFileAccess;
 use OCP\Files\Node;
+use OCP\IUser;
+use OCP\IUserManager;
+use OCP\IUserSession;
 use OCP\Server;
 
 /**
@@ -15,6 +20,14 @@ class GroupFolders {
 	private const MOUNT = 'OCA\\GroupFolders\\Mount\\GroupMountPoint';
 	private const STORAGE = 'OCA\\GroupFolders\\Mount\\GroupFolderStorage';
 	private const MANAGER = 'OCA\\GroupFolders\\Folder\\FolderManager';
+	private const RULES = 'OCA\\GroupFolders\\ACL\\ACLManagerFactory';
+
+	public function __construct(
+		private IUserManager $users,
+		private IUserSession $session,
+		private IFileAccess $files,
+	) {
+	}
 
 	/** Whether the node lies in a group folder, which belongs to nobody */
 	public function holds(Node $node): bool {
@@ -48,5 +61,41 @@ class GroupFolders {
 			$groups[(string)$gid] = (int)(is_array($each) ? $each['permissions'] : $each);
 		}
 		return $groups;
+	}
+
+	/**
+	 * Everyone a group folder lets read a node in it, by a group or a team,
+	 * less disabled accounts and whom its Advanced permissions keep out. Asked
+	 * of the app: Files would set up the files of each of them first, which
+	 * takes seconds for some hundred people.
+	 * ponytail: asks for each person where a team, a group without read access or Advanced permissions are set,
+	 * about 2 ms each; read the rules once for all if folders of hundreds ever slow a Comment down
+	 *
+	 * @return list<string> user ids; empty outside a group folder
+	 * @psalm-suppress UndefinedInterfaceMethod, MixedMethodCall The app's classes are not known here
+	 */
+	public function readersOf(Node $node): array {
+		$folders = $this->takesTrashOf($node) ? Server::get(self::MANAGER) : null;
+		$folder = $folders?->getFolder($node->getStorage()->getFolderId());
+		$file = $this->files->getByFileId($node->getId());
+		if ($folder === null || $file === null) {
+			return [];
+		}
+		$uids = array_map('strval', array_column($folders->searchUsers($folder->id, '', -1), 'uid'));
+		$uids = array_diff($uids, array_map(static fn (IUser $user) => $user->getUID(), $this->users->getDisabledUsers()));
+		$allRead = array_filter($folder->groups, static fn (array $given) => $given['type'] !== 'group' || ($given['permissions'] & Constants::PERMISSION_READ) === 0) === [];
+		$asking = $this->session->getUser();
+		try {
+			return array_values(array_filter($uids, function (string $uid) use ($folders, $folder, $file, $allRead): bool {
+				$user = $this->users->get($uid);
+				// The app gives whoever manages the rules read access, and takes the session's user for the one it is asked about
+				$this->session->setVolatileActiveUser($user);
+				return $user !== null
+					&& ($allRead || ($folders->getFolderPermissionsForUser($user, $folder->id) & Constants::PERMISSION_READ) !== 0)
+					&& (!$folder->acl || (Server::get(self::RULES)->getACLManager($user)->getACLPermissionsForPath($folder->id, $file->getStorageId(), $file->getPath()) & Constants::PERMISSION_READ) !== 0);
+			}));
+		} finally {
+			$this->session->setVolatileActiveUser($asking);
+		}
 	}
 }

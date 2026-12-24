@@ -606,4 +606,168 @@ class GroupFolderTest extends TestCase {
 			$this->admin->ocsForm('DELETE', "/apps/groupfolders/folders/$folderId");
 		}
 	}
+
+	private function versionId(): int {
+		return $this->asAlice->ocs('GET', "/projects/{$this->projectId}")['data']['assets'][0]['versions'][0]['id'];
+	}
+
+	/** @return list<string> who can be mentioned on the Version, as this Member sees them, sorted */
+	private function members(NextcloudClient $as, ?int $versionId = null): array {
+		$members = $as->ocs('GET', '/versions/' . ($versionId ?? $this->versionId()) . '/members');
+		self::assertSame(200, $members['status'], json_encode($members['data']));
+		return self::sorted(...array_column($members['data'], 'id'));
+	}
+
+	/** @return list<string> */
+	private static function sorted(string ...$uids): array {
+		sort($uids);
+		return $uids;
+	}
+
+	/** @return list<string> what Deliver notified them of */
+	private function notified(NextcloudClient $as): array {
+		$listed = $as->ocsForm('GET', '/ocs/v2.php/apps/notifications/api/v2/notifications')['data'];
+		return array_values(array_column(array_filter($listed, static fn (array $each) => $each['app'] === 'deliver'), 'subject'));
+	}
+
+	private function comment(NextcloudClient $as, string $body): void {
+		$comment = $as->ocs('POST', "/versions/{$this->versionId()}/comments", ['inFrame' => 1, 'body' => $body]);
+		self::assertSame(201, $comment['status'], json_encode($comment['data']));
+	}
+
+	/** Sets Advanced permissions on a file or folder, for a user or a group: those of the mask, reading unless told otherwise */
+	private function rule(int $fileId, string $type, string $id, int $permissions, int $mask = 1): void {
+		$this->inNextcloud(sprintf(
+			'\\OCP\\Server::get(\\OCA\\GroupFolders\\ACL\\RuleManager::class)->saveRule(new \\OCA\\GroupFolders\\ACL\\Rule(new \\OCA\\GroupFolders\\ACL\\UserMapping\\UserMapping("%s", "%s"), %d, %d, %d));',
+			$type, $id, $fileId, $mask, $permissions,
+		));
+	}
+
+	public function testItsPeopleAreToldAndMentioned(): void {
+		// Bob has not opened the folder yet, so Nextcloud knows of no mount of his
+		self::assertSame(self::sorted($this->alice, $this->bob, $this->dana), $this->members($this->asDana));
+
+		$this->comment($this->asDana, "@{$this->bob} warmer please");
+		self::assertCount(1, $this->notified($this->asAlice));
+		self::assertStringContainsString('commented', $this->notified($this->asAlice)[0]);
+		self::assertCount(1, $this->notified($this->asBob));
+		self::assertStringContainsString('mentioned you', $this->notified($this->asBob)[0]);
+		self::assertSame([], $this->notified($this->asDana), 'not of what they do themselves');
+		$comment = $this->asAlice->ocs('GET', "/versions/{$this->versionId()}/comments")['data']['comments'][0];
+		self::assertSame([$this->bob], array_keys($comment['mentions']));
+	}
+
+	public function testWhoReachesItByAShareReachesItsPeople(): void {
+		[$guest, $asGuest] = $this->user();
+		$this->share($this->asAlice, $this->mount() . '/Cut', $guest, 1);
+		self::assertSame(self::sorted($this->alice, $this->bob, $this->dana, $guest), $this->members($asGuest));
+		$this->comment($asGuest, 'warmer please');
+		self::assertCount(1, $this->notified($this->asBob));
+	}
+
+	public function testWhoHasNoAccessToItIsNotToldOfIt(): void {
+		// None in the Project, a disabled account, and one who left the group after opening the folder
+		[$carl] = $this->user();
+		[$eva, $asEva] = $this->user();
+		foreach ([$carl, $eva] as $uid) {
+			$this->admin->ocsForm('POST', "/ocs/v2.php/cloud/users/$uid/groups", ['groupid' => $this->team]);
+		}
+		self::assertSame(200, $asEva->ocs('GET', "/projects/{$this->projectId}")['status']);
+		self::assertSame(self::sorted($this->alice, $this->bob, $this->dana, $carl, $eva), $this->members($this->asAlice));
+
+		self::assertSame(200, $this->setLevel('user', $this->dana, 'none')['status']);
+		self::assertSame(200, $this->admin->ocsForm('PUT', "/ocs/v2.php/cloud/users/$carl/disable")['status']);
+		$this->leaveTeam($eva);
+		self::assertSame(self::sorted($this->alice, $this->bob), $this->members($this->asAlice));
+		$this->comment($this->asAlice, "@{$this->dana} @$eva warmer please");
+		self::assertSame([[], []], [$this->notified($this->asDana), $this->notified($asEva)]);
+		self::assertCount(1, $this->notified($this->asBob));
+	}
+
+	public function testAGroupThatMayNotReadIsNotToldOfIt(): void {
+		self::assertSame(200, $this->admin->ocsForm('POST', "/apps/groupfolders/folders/{$this->folderId}/groups/" . rawurlencode($this->readers), ['permissions' => 0])['status']);
+		self::assertSame(self::sorted($this->alice, $this->bob), $this->members($this->asAlice));
+	}
+
+	public function testAdvancedPermissionsDecideWhoIsToldOfAFile(): void {
+		[$eva, $asEva] = $this->user();
+		$this->admin->ocsForm('POST', "/ocs/v2.php/cloud/users/$eva/groups", ['groupid' => $this->readers]);
+		self::assertSame(200, $this->admin->ocsForm('POST', "/apps/groupfolders/folders/{$this->folderId}/acl", ['acl' => 1])['status']);
+		self::assertSame(self::sorted($this->alice, $this->bob, $this->dana, $eva), $this->members($this->asAlice), 'no rule yet');
+
+		// The folder is kept from the group, and given back to one of it
+		$folder = $this->asAlice->fileId($this->mount() . '/Cut');
+		$this->rule($folder, 'group', $this->readers, 0);
+		$this->rule($folder, 'user', $eva, 1);
+		self::assertSame(200, $asEva->ocs('GET', "/projects/{$this->projectId}")['status']);
+		self::assertSame(404, $this->has($this->asDana)[0]);
+		self::assertSame(self::sorted($this->alice, $this->bob, $eva), $this->members($this->asAlice));
+		// And the file from one more
+		$this->rule($this->asAlice->fileId($this->mount() . '/Cut/cut.mp4'), 'user', $this->bob, 0);
+		$this->comment($this->asAlice, "@{$this->dana} @{$this->bob} warmer please");
+		self::assertSame([[], []], [$this->notified($this->asDana), $this->notified($this->asBob)]);
+		self::assertCount(1, $this->notified($asEva));
+	}
+
+	public function testABackgroundJobFindsThePeopleWhomeverTheFileIsKeptFrom(): void {
+		self::assertSame(200, $this->asDana->ocs('GET', "/projects/{$this->projectId}")['status']);
+		self::assertSame(200, $this->admin->ocsForm('POST', "/apps/groupfolders/folders/{$this->folderId}/acl", ['acl' => 1])['status']);
+		$fileId = $this->asAlice->fileId($this->mount() . '/Cut/cut.mp4');
+		$found = fn (): array => self::sorted(...json_decode($this->inNextcloud("echo json_encode(\\OCP\\Server::get(\\OCA\\Deliver\\Service\\Members::class)->of($fileId));"), true));
+		foreach ([[$this->alice, $this->bob], [$this->bob, $this->dana]] as [$kept, $other]) {
+			$this->rule($fileId, 'user', $kept, 0);
+			self::assertSame(array_values(array_diff(self::sorted($this->alice, $this->bob, $this->dana), [$kept])), $found());
+			$this->rule($fileId, 'user', $kept, 1);
+		}
+	}
+
+	public function testWhereNobodyReadsByDefaultWhoManagesTheRulesGivesNobodyMore(): void {
+		[$manager, $asManager] = $this->user();
+		[$editor, $asEditor] = $this->user();
+		[$other, $asOther] = $this->user();
+		$created = $this->admin->ocsForm('POST', '/apps/groupfolders/folders', ['mountpoint' => 'Team-' . bin2hex(random_bytes(4)), 'acl_default_no_permission' => 1]);
+		$folderId = (int)$created['data']['id'];
+		$mount = $created['data']['mount_point'];
+		$base = "/apps/groupfolders/folders/$folderId";
+		try {
+			self::assertSame(200, $this->admin->ocsForm('POST', "$base/groups", ['group' => $this->group($manager, $editor, $other)])['status']);
+			self::assertSame(200, $this->admin->ocsForm('POST', "$base/acl", ['acl' => 1])['status']);
+			self::assertSame(200, $this->admin->ocsForm('POST', "$base/manageACL", ['mappingType' => 'user', 'mappingId' => $manager, 'manageAcl' => 1])['status']);
+			$this->rule($asManager->fileId($mount), 'user', $editor, 31, 31);
+			$asEditor->mkdir("$mount/Job");
+			$asEditor->put("$mount/Job/cut.mp4", 'not really a video');
+			$project = $asEditor->ocs('POST', '/projects', ['folderId' => $asEditor->fileId("$mount/Job")]);
+			self::assertSame(201, $project['status'], json_encode($project['data']));
+			$id = $project['data']['id'];
+			$versionId = $asEditor->ocs('GET', "/projects/$id")['data']['assets'][0]['versions'][0]['id'];
+			self::assertSame(404, $asOther->ocs('GET', "/projects/$id")['status']);
+			self::assertSame(self::sorted($manager, $editor), $this->members($asManager, $versionId), 'asked by whom the app lets read as they manage the rules');
+			self::assertSame(self::sorted($manager, $editor), $this->members($asEditor, $versionId));
+			$asEditor->deleteProject($id);
+		} finally {
+			$this->admin->ocsForm('DELETE', $base);
+		}
+	}
+
+	public function testThePeopleOfATeamAreToldToo(): void {
+		[$eva, $asEva] = $this->user();
+		$team = $this->asAlice->ocsForm('POST', '/ocs/v2.php/apps/circles/circles', ['name' => 'Team-' . bin2hex(random_bytes(4))]);
+		if ($team['status'] !== 200) {
+			self::markTestSkipped('The Teams app (circles) is not enabled in this instance: ' . $team['status']);
+		}
+		$teamId = $team['data']['id'];
+		try {
+			$added = $this->asAlice->ocsForm('POST', "/ocs/v2.php/apps/circles/circles/$teamId/members", ['userId' => $eva, 'type' => 1]);
+			self::assertSame(200, $added['status']);
+			// Teams does this in a request to itself, which this container does not answer
+			$this->inNextcloud("\\OCP\\Server::get(\\OCA\\Circles\\Service\\MembershipService::class)->onUpdate('{$added['data']['singleId']}');");
+			$this->giveFolder($teamId, 1);
+			self::assertSame(200, $asEva->ocs('GET', "/projects/{$this->projectId}")['status']);
+			self::assertSame(self::sorted($this->alice, $this->bob, $this->dana, $eva), $this->members($this->asAlice));
+			$this->comment($this->asAlice, "@$eva warmer please");
+			self::assertCount(1, $this->notified($asEva));
+		} finally {
+			$this->asAlice->ocsForm('DELETE', "/ocs/v2.php/apps/circles/circles/$teamId");
+		}
+	}
 }
