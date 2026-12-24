@@ -16,6 +16,7 @@ use OCP\Files\Lock\ILockManager;
 use OCP\Files\Lock\LockContext;
 use OCP\Files\Node;
 use OCP\IAppConfig;
+use OCP\PreConditionNotMetException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -24,7 +25,9 @@ use Psr\Log\LoggerInterface;
  * renaming and deleting the file then fail for everyone outside Deliver;
  * Deliver's own actions run in its lock scope. Without a lock provider every
  * method does nothing. A lock the file's owner lifted in Files stays lifted
- * until the next Comment or Approval changes the Version.
+ * until the next Comment or Approval changes the Version, its file comes back
+ * after it was Missing, or Deliver is disabled, which lifts them all, and
+ * enabled again.
  */
 class FileLock {
 	public function __construct(
@@ -63,8 +66,9 @@ class FileLock {
 	}
 
 	/**
-	 * Once, when Deliver first can lock: the Versions that already have Comments
-	 * or Approvals get it. Later, a lock the file's owner lifted stays lifted.
+	 * Once, when Deliver first can lock, and once after it was disabled (LiftFileLocks):
+	 * the Versions that already have Comments or Approvals get it. Later, a lock
+	 * the file's owner lifted stays lifted.
 	 * Asked by the hourly scan, where Nextcloud has loaded its apps.
 	 *
 	 * @param iterable<Version> $versions every Version
@@ -79,11 +83,14 @@ class FileLock {
 		$this->config->setValueBool(Application::APP_ID, 'files_in_review_locked', true);
 	}
 
-	/** Lifts the lock, as the Version leaves Deliver, it or its Project is deleted or its file goes to the trash with an Archived Project */
-	public function release(Version $version): void {
-		if ($this->available()) {
-			$this->apply($version, false);
-		}
+	/**
+	 * Lifts the lock, as the Version leaves Deliver, it or its Project is deleted or its file goes to the trash with an Archived Project
+	 *
+	 * @param bool $ask false to try without asking files_lock first, which remembers per process what is locked and misses a lock another request set since
+	 * @return bool whether it lifted one
+	 */
+	public function release(Version $version, bool $ask = true): bool {
+		return $this->available() && $this->apply($version, false, $ask);
 	}
 
 	/** Whether someone else, or another app, has locked the file: deleting it through Files' own API would pass their lock */
@@ -94,10 +101,10 @@ class FileLock {
 		) !== [];
 	}
 
-	/** Whether Deliver holds its lock on the file, for the reason Files does not show */
-	public function heldByDeliver(Node $node): bool {
+	/** Whether Deliver holds its lock on the file, for the reason Files does not show; asked by file id, so also where nobody reaches the file */
+	public function heldByDeliver(int $fileId): bool {
 		return $this->available() && array_filter(
-			$this->locks->getLocks($node->getId()),
+			$this->locks->getLocks($fileId),
 			static fn (ILock $lock) => $lock->getType() === ILock::TYPE_APP && $lock->getOwner() === Application::APP_ID,
 		) !== [];
 	}
@@ -116,26 +123,29 @@ class FileLock {
 		return $this->available() && $this->locks->getLockInScope()?->getOwner() === Application::APP_ID;
 	}
 
-	private function apply(Version $version, bool $wanted): void {
+	/** @return bool whether it changed the lock */
+	private function apply(Version $version, bool $wanted, bool $ask = true): bool {
 		try {
+			if ($ask && $this->heldByDeliver($version->getFileId()) === $wanted) {
+				return false;
+			}
 			// Through someone who may write it, since a Reviewer has no files and read access cannot lock
 			$node = $this->home->node($version->getFileId(), writable: true);
-			if ($node === null) {
-				return;
-			}
-			$held = array_filter(
-				$this->locks->getLocks($node->getId()),
-				static fn (ILock $lock) => $lock->getType() === ILock::TYPE_APP && $lock->getOwner() === Application::APP_ID,
-			) !== [];
-			if ($wanted && !$held) {
+			if ($wanted && $node !== null) {
 				$this->locks->lock($this->context($node));
-			} elseif (!$wanted && $held) {
+				return true;
+			} elseif (!$wanted && ($node ??= $this->home->inTrash($version->getFileId())) !== null) {
+				// A locked file goes to the trash with the folder it lies in, and would come back locked
 				$this->locks->unlock($this->context($node));
+				return true;
 			}
+		} catch (PreConditionNotMetException) {
+			// No lock of Deliver's there to lift
 		} catch (\Throwable $e) {
 			// Another holder's lock stays theirs; a lock that fails never fails the Comment
 			$this->logger->warning('Deliver could not change the lock of the file of Version ' . $version->getId(), ['exception' => $e]);
 		}
+		return false;
 	}
 
 	private function context(Node $node): LockContext {

@@ -112,16 +112,23 @@ Screenshots: Filmmaterial aus Tears of Steel, (CC) Blender Foundation | mango.bl
 		<php min-version="8.2"/>
 		<nextcloud min-version="33" max-version="35"/>
 	</dependencies>
-	<!-- The schema fixes the order: background jobs, commands, settings, navigations -->
+	<!-- The schema fixes the order: background jobs, repair steps, commands, settings, navigations -->
 	<background-jobs>
 		<job>OCA\Deliver\BackgroundJob\ProcessDerivedMedia</job>
 		<job>OCA\Deliver\BackgroundJob\ScanProjects</job>
 		<job>OCA\Deliver\BackgroundJob\RemindDueDates</job>
 		<job>OCA\Deliver\BackgroundJob\SendDigests</job>
 	</background-jobs>
+	<repair-steps>
+		<!-- Runs on every disable, not only on removal: it keeps the data (occ deliver:purge deletes it) -->
+		<uninstall>
+			<step>OCA\Deliver\Migration\LiftFileLocks</step>
+		</uninstall>
+	</repair-steps>
 	<commands>
 		<command>OCA\Deliver\Command\Worker</command>
 		<command>OCA\Deliver\Command\Regenerate</command>
+		<command>OCA\Deliver\Command\Purge</command>
 	</commands>
 	<settings>
 		<admin>OCA\Deliver\Settings\Admin</admin>

@@ -144,6 +144,12 @@ class FileHome {
 		return null;
 	}
 
+	/** The node in the trash of the one whose home it was in; null where it is in none, or in a group folder's */
+	public function inTrash(int $fileId): ?Node {
+		$uid = $this->homeOf($fileId);
+		return $uid === null ? null : Access::reached(fn () => $this->root->getFirstNodeByIdInPath($fileId, "/$uid/files_trashbin"));
+	}
+
 	/** The node as this person has it among their files; null in the trash, where an external storage does not answer or takes no login, or without such an account */
 	public function nodeFor(string $uid, int $fileId): ?Node {
 		try {

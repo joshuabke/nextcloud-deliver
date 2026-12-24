@@ -25,7 +25,8 @@ class ResolutionWritesTest extends TestCase {
 				continue;
 			}
 			$code = (string)file_get_contents($file->getPathname());
-			if (preg_match("/['\"]deliver_resolutions['\"]/", $code) === 1) {
+			// Db/Tables.php lists every table for occ deliver:purge and writes none
+			if ($path !== 'Db/Tables.php' && preg_match("/['\"]deliver_resolutions['\"]/", $code) === 1) {
 				$found[] = "$path names the Resolution table";
 			}
 			if (preg_match('/->resolutions->(insert|update|insertOrUpdate)\(/', $code) === 1) {

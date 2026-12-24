@@ -20,6 +20,7 @@ class ReviewDataWritesTest extends TestCase {
 	private const NAMING_THE_TABLES = [
 		'Db/AttachmentMapper.php' => 'joins Comments to read Attachments',
 		'Db/ReviewerMapper.php' => 'looks up which Reviewers wrote any',
+		'Db/Tables.php' => 'lists every table for occ deliver:purge, which lifts the locks before it drops them',
 		'Listener/UserDeletedListener.php' => 'blanks the author of a deleted account',
 	];
 
