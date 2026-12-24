@@ -13,7 +13,9 @@ use OCA\Deliver\BackgroundJob\RemindDueDates;
 use OCA\Deliver\BackgroundJob\ScanProjects;
 use OCA\Deliver\BackgroundJob\SendDigests;
 use OCA\Deliver\Db\Tables;
+use OCA\Deliver\Db\Version;
 use OCA\Deliver\Db\VersionMapper;
+use OCA\Deliver\Service\FileHome;
 use OCA\Deliver\Service\FileLock;
 use OCP\App\IAppManager;
 use OCP\BackgroundJob\IJobList;
@@ -25,6 +27,7 @@ use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\Notification\IManager as INotificationManager;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -56,6 +59,7 @@ class Purge extends Command {
 	public function __construct(
 		private VersionMapper $versions,
 		private FileLock $locks,
+		private FileHome $home,
 		private IAppDataFactory $appDataFactory,
 		private IRootFolder $root,
 		private IJobList $jobList,
@@ -89,6 +93,18 @@ class Purge extends Command {
 			}
 		}
 
+		try {
+			$this->purge($output);
+		} catch (\Throwable $e) {
+			// Disabled, Deliver has no commands, this one included
+			$output->writeln('<error>The purge stopped halfway, with Deliver disabled. To finish it, run `occ app:enable deliver` and `occ deliver:purge` again.</error>');
+			throw $e;
+		}
+		return self::SUCCESS;
+	}
+
+	private function purge(OutputInterface $output): void {
+		$locked = $this->locked();
 		// Disabled first, and only then its data goes: the web server hears of it once its copy
 		// of the app config has run out, and until then a request could still write or read
 		$this->appManager->disableApp(Application::APP_ID);
@@ -96,11 +112,21 @@ class Purge extends Command {
 		sleep(self::WEB_SERVER_LAG);
 
 		// The locks live in files_lock, not in Deliver's tables, and stay unless lifted
-		$versions = $this->db->tableExists('deliver_versions') ? $this->versions->findAll() : [];
-		foreach ($versions as $version) {
+		foreach ($this->allVersions() as $version) {
 			$this->locks->release($version);
 		}
-		$output->writeln('Lifted the locks of ' . count($versions) . ' Version(s)');
+		$left = $this->locked();
+		$output->writeln('Lifted ' . count(array_diff_key($locked, $left)) . ' file lock(s)');
+		if ($left !== []) {
+			$output->writeln('<comment>Deliver could not reach ' . count($left) . ' file(s) to lift its lock, as on a storage that does not answer. Nobody can overwrite, rename or delete them until you do; keep this list, as nothing else names them. Once a file is back, run its command with a user who has it in Files:</comment>');
+			foreach ($left as $fileId => $name) {
+				$output->writeln(OutputFormatter::escape("  occ files:lock --unlock $fileId <user>  # $name"));
+			}
+		}
+		$lockApp = $this->locks->available();
+		if (!$lockApp) {
+			$output->writeln('<comment>Nextcloud\'s app files_lock is off: locks Deliver set while it was on are still there and hold again once it is back on</comment>');
+		}
 
 		// The whole folder of app data, appdata_<instance>/deliver/, with every Version's folder in it
 		$folders = count($this->appDataFactory->get(Application::APP_ID)->getDirectoryListing());
@@ -135,7 +161,24 @@ class Purge extends Command {
 		$this->appConfig->deleteApp(Application::APP_ID);
 		$output->writeln("Dropped $dropped table(s) with their migrations, and Deliver's settings");
 
-		$output->writeln('<info>Deliver is disabled and keeps nothing. `occ app:remove deliver` deletes its code, `occ app:enable deliver` starts it afresh.</info>');
-		return self::SUCCESS;
+		$kept = $left === [] && $lockApp ? 'nothing' : 'nothing but the file locks named above';
+		$output->writeln("<info>Deliver is disabled and keeps $kept. `occ app:remove deliver` deletes its code, `occ app:enable deliver` starts it afresh.</info>");
+	}
+
+	/** @return Version[] every Version; none once an earlier purge that stopped has dropped them */
+	private function allVersions(): array {
+		return $this->db->tableExists('deliver_versions') ? $this->versions->findAll() : [];
+	}
+
+	/** @return array<int, string> the names of the files Deliver holds its lock on, by file id, without those deleted for good */
+	private function locked(): array {
+		$names = [];
+		foreach ($this->allVersions() as $version) {
+			$fileId = $version->getFileId();
+			if ($this->locks->heldByDeliver($fileId) && $this->home->exists($fileId)) {
+				$names[$fileId] = (string)$version->getName();
+			}
+		}
+		return $names;
 	}
 }

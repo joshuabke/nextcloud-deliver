@@ -38,10 +38,11 @@ class LiftFileLocks implements IRepairStep {
 		if (!$this->locks->available() || !$this->db->tableExists('deliver_versions')) {
 			return;
 		}
+		// So that FileLock::lockExisting() locks the files in review again on the first scan after Deliver is enabled;
+		// before the first lock goes, as what is cut off halfway has lifted some for good otherwise
+		$this->config->deleteKey(Application::APP_ID, 'files_in_review_locked');
 		foreach ($this->versions->findAll() as $version) {
 			$this->locks->release($version);
 		}
-		// So that FileLock::lockExisting() locks the files in review again on the first scan after Deliver is enabled
-		$this->config->deleteKey(Application::APP_ID, 'files_in_review_locked');
 	}
 }

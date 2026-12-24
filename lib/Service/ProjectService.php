@@ -461,7 +461,7 @@ class ProjectService {
 		$project = $this->projectOf($asset);
 		// Someone with no access to the Project learns only that the file is in review (ADR 0016)
 		if ($project !== null && !$this->access->sees($uid, $project)) {
-			return ['restricted' => true, 'locked' => $this->fileLock->heldByDeliver($file)];
+			return ['restricted' => true, 'locked' => $this->fileLock->heldByDeliver($file->getId())];
 		}
 		$grant = $this->access->grantOfFile($uid, $project, $file);
 		return [
@@ -474,7 +474,7 @@ class ProjectService {
 			'deliveredBy' => $this->deliveredBy($version),
 			'comments' => $this->comments->countByVersions([$version->getId()], true)[$version->getId()] ?? 0,
 			// Files says only who locked it (ADR 0018)
-			'locked' => $this->fileLock->heldByDeliver($file),
+			'locked' => $this->fileLock->heldByDeliver($file->getId()),
 			'archived' => $project?->isArchived() ?? false,
 			// Auto Intake holds the file while it lies in the Folder Project's folder
 			'autoIntake' => $project !== null && $project->getAutoIntake() && $this->projects->findAbove($file)?->getId() === $project->getId(),

@@ -24,7 +24,8 @@ use Psr\Log\LoggerInterface;
  * renaming and deleting the file then fail for everyone outside Deliver;
  * Deliver's own actions run in its lock scope. Without a lock provider every
  * method does nothing. A lock the file's owner lifted in Files stays lifted
- * until the next Comment or Approval changes the Version.
+ * until the next Comment or Approval changes the Version, or Deliver is
+ * disabled, which lifts them all, and enabled again.
  */
 class FileLock {
 	public function __construct(
@@ -63,8 +64,9 @@ class FileLock {
 	}
 
 	/**
-	 * Once, when Deliver first can lock: the Versions that already have Comments
-	 * or Approvals get it. Later, a lock the file's owner lifted stays lifted.
+	 * Once, when Deliver first can lock, and once after it was disabled (LiftFileLocks):
+	 * the Versions that already have Comments or Approvals get it. Later, a lock
+	 * the file's owner lifted stays lifted.
 	 * Asked by the hourly scan, where Nextcloud has loaded its apps.
 	 *
 	 * @param iterable<Version> $versions every Version
@@ -94,10 +96,10 @@ class FileLock {
 		) !== [];
 	}
 
-	/** Whether Deliver holds its lock on the file, for the reason Files does not show */
-	public function heldByDeliver(Node $node): bool {
+	/** Whether Deliver holds its lock on the file, for the reason Files does not show; asked by file id, so also where nobody reaches the file */
+	public function heldByDeliver(int $fileId): bool {
 		return $this->available() && array_filter(
-			$this->locks->getLocks($node->getId()),
+			$this->locks->getLocks($fileId),
 			static fn (ILock $lock) => $lock->getType() === ILock::TYPE_APP && $lock->getOwner() === Application::APP_ID,
 		) !== [];
 	}
@@ -118,18 +120,15 @@ class FileLock {
 
 	private function apply(Version $version, bool $wanted): void {
 		try {
-			// Through someone who may write it, since a Reviewer has no files and read access cannot lock
-			$node = $this->home->node($version->getFileId(), writable: true);
-			if ($node === null) {
+			if ($this->heldByDeliver($version->getFileId()) === $wanted) {
 				return;
 			}
-			$held = array_filter(
-				$this->locks->getLocks($node->getId()),
-				static fn (ILock $lock) => $lock->getType() === ILock::TYPE_APP && $lock->getOwner() === Application::APP_ID,
-			) !== [];
-			if ($wanted && !$held) {
+			// Through someone who may write it, since a Reviewer has no files and read access cannot lock
+			$node = $this->home->node($version->getFileId(), writable: true);
+			if ($wanted && $node !== null) {
 				$this->locks->lock($this->context($node));
-			} elseif (!$wanted && $held) {
+			} elseif (!$wanted && ($node ??= $this->home->inTrash($version->getFileId())) !== null) {
+				// A locked file goes to the trash with the folder it lies in, and would come back locked
 				$this->locks->unlock($this->context($node));
 			}
 		} catch (\Throwable $e) {

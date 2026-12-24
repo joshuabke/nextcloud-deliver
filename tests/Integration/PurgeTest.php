@@ -72,6 +72,27 @@ class PurgeTest extends TestCase {
 		return json_decode((string)end($output), true) === true;
 	}
 
+	/** Runs the hourly scan now */
+	private static function scan(): void {
+		$listed = self::occ("background-job:list --class='OCA\\Deliver\\BackgroundJob\\ScanProjects' --output=json")[1];
+		self::occ('background-job:execute ' . json_decode($listed, true)[0]['id'] . ' --force-execute');
+	}
+
+	/** @return array{0: int, 1: string} exit code and output of PHP run inside this Nextcloud, with its apps loaded */
+	private static function inNextcloud(string $code): array {
+		exec('php -r ' . escapeshellarg('require "/var/www/html/lib/base.php"; \\OCP\\Server::get(\\OCP\\App\\IAppManager::class)->loadApps(); ' . $code) . ' 2>&1', $output, $status);
+		return [$status, implode("\n", $output)];
+	}
+
+	/** Has the owner comment on another file of theirs, in a Project without a folder */
+	private function comment(string $path): void {
+		$project = $this->nc->ocs('POST', '/projects', ['name' => 'More cuts'])['data']['id'];
+		$enabled = $this->nc->ocs('POST', '/assets', ['fileId' => $this->nc->fileId($path), 'projectId' => $project]);
+		self::assertSame(201, $enabled['status'], json_encode($enabled['data']));
+		self::assertSame(201, $this->nc->ocs('POST', "/versions/{$enabled['data']['versionId']}/comments", ['inFrame' => 1, 'body' => 'hm'])['status']);
+		self::assertSame('Deliver', $this->nc->lockedBy($path));
+	}
+
 	public function testDisablingLiftsTheLocksAndKeepsTheData(): void {
 		$path = "{$this->root}/cut.mp4";
 		$locked = $this->nc->lockedBy($path) !== null;
@@ -85,8 +106,7 @@ class PurgeTest extends TestCase {
 		$comments = $this->nc->ocs('GET', "/versions/{$this->versionId}/comments");
 		self::assertSame([200, 1], [$comments['status'], count($comments['data']['comments'])], 'and is there again');
 		if ($locked) {
-			exec("php /var/www/html/occ background-job:list --class='OCA\\Deliver\\BackgroundJob\\ScanProjects' --output=json", $listed);
-			exec('php /var/www/html/occ background-job:execute ' . json_decode(implode('', $listed), true)[0]['id'] . ' --force-execute 2>&1');
+			self::scan();
 			self::assertSame('Deliver', $this->nc->lockedBy($path), 'the hourly scan locks it again');
 		}
 	}
@@ -113,5 +133,88 @@ class PurgeTest extends TestCase {
 		$projects = $this->nc->ocs('GET', '/projects');
 		self::assertSame(200, $projects['status']);
 		self::assertNotContains($this->projectId, array_column($projects['data'], 'id'), 'with none of the old Projects');
+	}
+
+	public function testDisablingCutOffHalfwayLeavesNoFileInReviewUnlocked(): void {
+		$paths = ["{$this->root}/cut.mp4", 'other.mp4'];
+		$this->nc->put('other.mp4', 'not really a video');
+		$this->comment('other.mp4');
+		self::scan();
+
+		// Ends the process as the first lock is lifted, which writes the file's new ETag
+		[$status, $output] = self::inNextcloud('
+			\OCP\Server::get(\OCP\EventDispatcher\IEventDispatcher::class)->addListener(\OCP\Files\Cache\CacheEntryUpdatedEvent::class, static fn () => exit(9));
+			\OCP\Server::get(\OCP\App\IAppManager::class)->disableApp("deliver");');
+		self::assertSame(9, $status, $output);
+		self::assertCount(1, array_filter($paths, fn (string $path) => $this->nc->lockedBy($path) === null), 'cut off after the first');
+
+		self::assertSame(0, self::occ('app:enable deliver')[0]);
+		$this->webServerSees(true);
+		self::scan();
+		self::assertSame(['Deliver', 'Deliver'], array_map($this->nc->lockedBy(...), $paths), 'the hourly scan locks both again');
+	}
+
+	public function testPurgeNamesTheFilesWhoseLockItCannotLift(): void {
+		$hadExternal = str_contains(self::occ('app:list --enabled --output=json')[1], '"files_external"');
+		self::occ('app:enable files_external');
+		$dir = sys_get_temp_dir() . "/{$this->owner}";
+		mkdir($dir);
+		file_put_contents("$dir/away.mp4", 'not really a video');
+		self::assertSame(1, preg_match('/id (\d+)/', self::occ('files_external:create /Storage local null::null -c datadir=' . escapeshellarg($dir))[1], $m));
+		try {
+			self::occ("files_external:applicable {$m[1]} --add-user {$this->owner}");
+			self::assertSame(207, $this->nc->request('PROPFIND', "/remote.php/dav/files/{$this->owner}/", null, ['Depth: 1'])['status']);
+			$fileId = $this->nc->fileId('Storage/away.mp4');
+			$this->comment('Storage/away.mp4');
+			// A locked file goes to the trash with its folder
+			$this->nc->mkdir('old');
+			$this->nc->put('old/trashed.mp4', 'not really a video');
+			$this->comment('old/trashed.mp4');
+			self::assertSame(204, $this->nc->davStatus('DELETE', 'old'));
+
+			rename($dir, "$dir-offline");
+			try {
+				[$code, $output] = self::occ('deliver:purge --yes');
+			} finally {
+				rename("$dir-offline", $dir);
+			}
+			self::assertSame(0, $code, $output);
+			self::assertSame(1, preg_match_all('/occ (files:lock --unlock (\d+) <user>)/', $output, $named), $output);
+			self::assertSame([(string)$fileId], $named[2], 'the one file nobody reached, and no other');
+			self::assertStringContainsString('away.mp4', $output);
+			self::assertStringNotContainsString('keeps nothing.', $output);
+
+			$this->nc->restoreFromTrash('old');
+			self::assertNull($this->nc->lockedBy('old/trashed.mp4'), 'what lay in the trash comes back without its lock');
+			self::assertSame('Deliver', $this->nc->lockedBy('Storage/away.mp4'));
+			[$code, $output] = self::occ(str_replace('<user>', $this->owner, $named[1][0]));
+			self::assertSame(0, $code, $output);
+			self::assertNull($this->nc->lockedBy('Storage/away.mp4'), 'the command it names lifts the lock');
+		} finally {
+			self::occ("files_external:delete -y {$m[1]}");
+			if (!$hadExternal) {
+				self::occ('app:disable files_external');
+			}
+			unlink("$dir/away.mp4");
+			rmdir($dir);
+		}
+	}
+
+	public function testAPurgeThatStopsSaysHowToFinishIt(): void {
+		[$status, $output] = self::inNextcloud('
+			\OCP\Server::get(\OCP\EventDispatcher\IEventDispatcher::class)->addListener(\OCP\App\Events\AppDisableEvent::class, static fn () => throw new \RuntimeException("cut off"));
+			$command = \OCP\Server::get(\OCA\Deliver\Command\Purge::class);
+			$command->run(new \Symfony\Component\Console\Input\ArrayInput(["--yes" => true]), new \Symfony\Component\Console\Output\ConsoleOutput());');
+		self::assertNotSame(0, $status, $output);
+		self::assertStringContainsString('cut off', $output);
+		self::assertTrue(self::tableExists('deliver_projects'), 'it had not come to the data');
+		self::assertNotSame(0, self::occ('deliver:purge --yes')[0], 'disabled, Deliver has no commands');
+
+		self::assertSame(2, preg_match_all('/`occ ([^`]+)`/', $output, $named), $output);
+		foreach ([$named[1][0], "{$named[1][1]} --yes"] as $command) {
+			[$code, $output] = self::occ($command);
+			self::assertSame(0, $code, $output);
+		}
+		self::assertFalse(self::tableExists('deliver_projects'));
 	}
 }
