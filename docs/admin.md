@@ -114,8 +114,8 @@ Measured on a MacBook Pro M4 Max (64 GB, macOS 26.5) converting synthetic ProRes
 
 Deliver locks the file of every Version with Comments or Approvals using Nextcloud's built-in `files_lock` app.
 
-- **Unlocking:** File owners can unlock in Files; admins can unlock via CLI with `occ files:lock --unlock <file id>`.
-- **Relocking:** A lifted lock returns on the next Comment or Approval, or when the Project's lock setting is toggled off and back on.
+- **Unlocking:** File owners can unlock in Files; admins can unlock via CLI with `occ files:lock --unlock <file id> <user>`, where the user is one who has the file in Files.
+- **Relocking:** A lifted lock returns on the next Comment or Approval, when the Project's lock setting is toggled off and back on, or with the first hourly scan after Deliver was disabled and enabled again.
 - **Disabling / missing `files_lock`:** Without locking, overwrites are allowed, Comments are marked as made before the overwrite, and Project Members are notified.
 - **Lock timeouts:** Any timeout configured in `files_lock` also applies to Deliver's locks.
 
@@ -169,7 +169,9 @@ Every check below works through the web UI without SSH access (including on host
 
 ## Removing Deliver
 
-Disabling Deliver keeps all of its data, so that enabling it again finds everything as it was; it only lifts its file locks, which nothing would release while it is off, and the hourly scan sets them again once it is back. Nextcloud runs an app's uninstall steps on every disable, which is why disabling never deletes anything.
+Disabling Deliver keeps all of its data for when it is enabled again. It only lifts its file locks, which nothing would release while it is off; the first hourly scan after it is back locks every file in review again, also one whose lock its owner had lifted in Files. Nextcloud runs an app's uninstall steps on every disable, which is why disabling never deletes anything.
+
+Some locks stay while Deliver is off: on files it cannot reach, as on an external storage that does not answer, and on all of them when a Nextcloud upgrade disables Deliver as incompatible. An admin can [unlock](#file-locks) those files.
 
 `occ app:remove deliver` deletes the code and nothing else. To take everything out, Projects, Comments, Review Links, Reviewers with their addresses, derived media, file locks, background jobs and settings, purge first:
 
@@ -179,6 +181,10 @@ occ app:remove deliver
 ```
 
 The purge leaves Deliver disabled; `occ app:enable deliver` instead starts it afresh, with empty tables. The files in review stay where they are, untouched.
+
+- **Before:** Stop a running `occ deliver:worker` and the service that starts it again (systemd, Docker Compose), which would go on trying while Deliver is gone. Have external storages connected and `files_lock` enabled, or their locks cannot be lifted.
+- **Locks that stay:** The purge lists every file it could not reach to lift its lock, with the command that does it once the file is back. Keep that list: after the purge nothing else knows which files they are.
+- **If it stops halfway:** Deliver is disabled then, and `occ` no longer knows `deliver:purge`. Run `occ app:enable deliver` and `occ deliver:purge` again; until that is done, Deliver's pages may fail.
 
 ## Deployment
 

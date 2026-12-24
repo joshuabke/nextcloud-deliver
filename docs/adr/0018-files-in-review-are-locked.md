@@ -21,3 +21,4 @@ Deliver now locks the file of every Version with Comments or Approvals with an a
 - Deleting a Project releases its locks, so that its files can go to the trash meanwhile; restoring it sets them again.
 - Where there is no lock, or it was lifted, an overwrite is taken as before, and its Comments are marked as made before it, with a notification to the Members.
 - There is no general unlock in Deliver's API.
+- Disabling Deliver lifts its locks, since nothing would release them while it is off, and the first hourly scan after it is enabled again sets them on every file in review, also where the owner had lifted one: which those were is not kept. On a file it cannot reach the lock stays, and so do all of them where a Nextcloud upgrade disables Deliver, as `files_lock` is not loaded then. `occ deliver:purge` names the files whose lock it could not lift. (Added 2026-12-24.)
