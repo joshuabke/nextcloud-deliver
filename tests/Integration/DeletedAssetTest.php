@@ -140,8 +140,10 @@ class DeletedAssetTest extends TestCase {
 	public function testAFileRestoredByHandWaitsForItsAsset(): void {
 		$projectId = $this->project('cut.mp4');
 		$cut = $this->assets($projectId)['cut'];
+		self::assertSame(201, $this->nc->ocs('POST', "/versions/{$cut['versions'][0]['id']}/comments", ['inFrame' => 1, 'body' => 'note'])['status']);
 		$this->nc->ocs('DELETE', "/assets/{$cut['id']}/files");
 		$this->nc->restoreFromTrash('cut.mp4');
+		self::assertNull($this->nc->lockedBy("{$this->root}/cut.mp4"), 'not locked meanwhile');
 
 		self::assertSame([], $this->assets($projectId), 'Auto Intake leaves it to its Deleted Asset');
 		self::assertSame(404, $this->nc->ocs('GET', "/files/{$cut['versions'][0]['fileId']}/asset")['status']);

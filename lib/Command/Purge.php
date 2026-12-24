@@ -111,9 +111,12 @@ class Purge extends Command {
 		$output->writeln('Disabled Deliver, waiting ' . self::WEB_SERVER_LAG . ' seconds for the web server to follow');
 		sleep(self::WEB_SERVER_LAG);
 
-		// The locks live in files_lock, not in Deliver's tables, and stay unless lifted
+		// The locks live in files_lock, not in Deliver's tables, and stay unless lifted. Disabling
+		// lifted them, but a Comment made while waiting has locked its file again
 		foreach ($this->allVersions() as $version) {
-			$this->locks->release($version);
+			if ($this->locks->release($version, ask: false)) {
+				$locked[$version->getFileId()] = (string)$version->getName();
+			}
 		}
 		$left = $this->locked();
 		$output->writeln('Lifted ' . count(array_diff_key($locked, $left)) . ' file lock(s)');

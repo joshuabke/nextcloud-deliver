@@ -16,6 +16,7 @@ use OCP\Files\Lock\ILockManager;
 use OCP\Files\Lock\LockContext;
 use OCP\Files\Node;
 use OCP\IAppConfig;
+use OCP\PreConditionNotMetException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -24,8 +25,9 @@ use Psr\Log\LoggerInterface;
  * renaming and deleting the file then fail for everyone outside Deliver;
  * Deliver's own actions run in its lock scope. Without a lock provider every
  * method does nothing. A lock the file's owner lifted in Files stays lifted
- * until the next Comment or Approval changes the Version, or Deliver is
- * disabled, which lifts them all, and enabled again.
+ * until the next Comment or Approval changes the Version, its file comes back
+ * after it was Missing, or Deliver is disabled, which lifts them all, and
+ * enabled again.
  */
 class FileLock {
 	public function __construct(
@@ -81,11 +83,14 @@ class FileLock {
 		$this->config->setValueBool(Application::APP_ID, 'files_in_review_locked', true);
 	}
 
-	/** Lifts the lock, as the Version leaves Deliver, it or its Project is deleted or its file goes to the trash with an Archived Project */
-	public function release(Version $version): void {
-		if ($this->available()) {
-			$this->apply($version, false);
-		}
+	/**
+	 * Lifts the lock, as the Version leaves Deliver, it or its Project is deleted or its file goes to the trash with an Archived Project
+	 *
+	 * @param bool $ask false to try without asking files_lock first, which remembers per process what is locked and misses a lock another request set since
+	 * @return bool whether it lifted one
+	 */
+	public function release(Version $version, bool $ask = true): bool {
+		return $this->available() && $this->apply($version, false, $ask);
 	}
 
 	/** Whether someone else, or another app, has locked the file: deleting it through Files' own API would pass their lock */
@@ -118,23 +123,29 @@ class FileLock {
 		return $this->available() && $this->locks->getLockInScope()?->getOwner() === Application::APP_ID;
 	}
 
-	private function apply(Version $version, bool $wanted): void {
+	/** @return bool whether it changed the lock */
+	private function apply(Version $version, bool $wanted, bool $ask = true): bool {
 		try {
-			if ($this->heldByDeliver($version->getFileId()) === $wanted) {
-				return;
+			if ($ask && $this->heldByDeliver($version->getFileId()) === $wanted) {
+				return false;
 			}
 			// Through someone who may write it, since a Reviewer has no files and read access cannot lock
 			$node = $this->home->node($version->getFileId(), writable: true);
 			if ($wanted && $node !== null) {
 				$this->locks->lock($this->context($node));
+				return true;
 			} elseif (!$wanted && ($node ??= $this->home->inTrash($version->getFileId())) !== null) {
 				// A locked file goes to the trash with the folder it lies in, and would come back locked
 				$this->locks->unlock($this->context($node));
+				return true;
 			}
+		} catch (PreConditionNotMetException) {
+			// No lock of Deliver's there to lift
 		} catch (\Throwable $e) {
 			// Another holder's lock stays theirs; a lock that fails never fails the Comment
 			$this->logger->warning('Deliver could not change the lock of the file of Version ' . $version->getId(), ['exception' => $e]);
 		}
+		return false;
 	}
 
 	private function context(Node $node): LockContext {

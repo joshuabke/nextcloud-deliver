@@ -111,6 +111,22 @@ class PurgeTest extends TestCase {
 		}
 	}
 
+	public function testAFileInTheTrashWhileDeliverWasOffIsLockedOnceItIsBack(): void {
+		$this->nc->mkdir('old');
+		$this->nc->put('old/take.mp4', 'not really a video');
+		$this->comment('old/take.mp4');
+		self::assertSame(204, $this->nc->davStatus('DELETE', 'old'));
+
+		self::assertSame(0, self::occ('app:disable deliver')[0]);
+		self::assertSame(0, self::occ('app:enable deliver')[0]);
+		$this->webServerSees(true);
+		self::scan();
+		self::assertSame('Deliver', $this->nc->lockedBy("{$this->root}/cut.mp4"), 'the scan locked what was there');
+		$this->nc->restoreFromTrash('old');
+		self::scan();
+		self::assertSame('Deliver', $this->nc->lockedBy('old/take.mp4'));
+	}
+
 	public function testPurgeTakesDeliverOutAndLeavesTheFiles(): void {
 		$path = "{$this->root}/cut.mp4";
 		[$refused] = self::occ('deliver:purge --no-interaction');
@@ -202,6 +218,22 @@ class PurgeTest extends TestCase {
 			unlink("$dir/away.mp4");
 			rmdir($dir);
 		}
+	}
+
+	public function testPurgeLiftsALockSetWhileItWaitsForTheWebServer(): void {
+		$this->nc->put("{$this->root}/late.mp4", 'not really a video');
+		self::assertContains('late', array_column($this->nc->ocs('GET', "/projects/{$this->projectId}")['data']['assets'], 'name'));
+		// As another process would: files_lock remembers per process which files are locked, and the one that purges does not hear of it
+		[$status, $output] = self::inNextcloud(sprintf('
+			\OCP\Server::get(\OCP\EventDispatcher\IEventDispatcher::class)->addListener(\OCP\App\Events\AppDisableEvent::class, static function () {
+				$file = \OCP\Server::get(\OCP\Files\IRootFolder::class)->getUserFolder(%s)->get(%s);
+				(new \OCA\FilesLock\LockProvider(clone \OCP\Server::get(\OCA\FilesLock\Service\LockService::class)))->lock(new \OCP\Files\Lock\LockContext($file, \OCP\Files\Lock\ILock::TYPE_APP, "deliver"));
+			});
+			$command = \OCP\Server::get(\OCA\Deliver\Command\Purge::class);
+			$command->run(new \Symfony\Component\Console\Input\ArrayInput(["--yes" => true]), new \Symfony\Component\Console\Output\ConsoleOutput());', var_export($this->owner, true), var_export("{$this->root}/late.mp4", true)));
+		self::assertSame(0, $status, $output);
+		self::assertNull($this->nc->lockedBy("{$this->root}/late.mp4"));
+		self::assertMatchesRegularExpression('/^Lifted (?!0)\d+ file lock/m', $output);
 	}
 
 	public function testAPurgeThatStopsSaysHowToFinishIt(): void {

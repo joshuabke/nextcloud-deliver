@@ -115,7 +115,7 @@ Measured on a MacBook Pro M4 Max (64 GB, macOS 26.5) converting synthetic ProRes
 Deliver locks the file of every Version with Comments or Approvals using Nextcloud's built-in `files_lock` app.
 
 - **Unlocking:** File owners can unlock in Files; admins can unlock via CLI with `occ files:lock --unlock <file id> <user>`, where the user is one who has the file in Files.
-- **Relocking:** A lifted lock returns on the next Comment or Approval, when the Project's lock setting is toggled off and back on, or with the first hourly scan after Deliver was disabled and enabled again.
+- **Relocking:** A lifted lock returns on the next Comment or Approval, when the Project's lock setting is toggled off and back on, when the file comes back after it was Missing, as from the trash (in an Archived Project once it is unarchived), or with the first hourly scan after Deliver was disabled and enabled again.
 - **Disabling / missing `files_lock`:** Without locking, overwrites are allowed, Comments are marked as made before the overwrite, and Project Members are notified.
 - **Lock timeouts:** Any timeout configured in `files_lock` also applies to Deliver's locks.
 
@@ -182,7 +182,7 @@ occ app:remove deliver
 
 The purge leaves Deliver disabled; `occ app:enable deliver` instead starts it afresh, with empty tables. The files in review stay where they are, untouched.
 
-- **Before:** Stop a running `occ deliver:worker` and the service that starts it again (systemd, Docker Compose), which would go on trying while Deliver is gone. Have external storages connected and `files_lock` enabled, or their locks cannot be lifted.
+- **Before:** Purge while nobody works in Deliver: the web server follows a few seconds after it is disabled, and what is still being saved then may leave a lock behind. Stop a running `occ deliver:worker` and the service that starts it again (systemd, Docker Compose), which would go on trying while Deliver is gone. Have external storages connected and `files_lock` enabled, or their locks cannot be lifted.
 - **Locks that stay:** The purge lists every file it could not reach to lift its lock, with the command that does it once the file is back. Keep that list: after the purge nothing else knows which files they are.
 - **If it stops halfway:** Deliver is disabled then, and `occ` no longer knows `deliver:purge`. Run `occ app:enable deliver` and `occ deliver:purge` again; until that is done, Deliver's pages may fail.
 
