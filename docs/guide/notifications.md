@@ -21,6 +21,7 @@ You are notified about every Project you have access to, but not about your own 
 | A video needs its Proxy made in a browser (server without ffmpeg) | Members with **Manage**, by email too |
 
 - **Your own uploads:** The last two rows also reach you for files you uploaded yourself.
+- **Files already in the folder:** Make a Project from a folder, and its files are notified as new Versions to you as well, even those you uploaded yourself.
 - **Opens at the right place:** The notification of a Comment, Reply or Mention opens the Review view at that Comment.
 - **Not notified:** Reactions, edited Comments, resolved Comments and decisions taken back.
 - **Quiet Projects:** Nothing is notified about Deleted or Archived Projects or Deleted Assets, nor to Members whose Access level is **None**.
