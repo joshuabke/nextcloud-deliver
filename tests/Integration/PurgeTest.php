@@ -172,6 +172,10 @@ class PurgeTest extends TestCase {
 			$this->comment('old/trashed.mp4');
 			self::assertSame(204, $this->nc->davStatus('DELETE', 'old'));
 
+			// A storage may hold names that Files takes from nobody
+			[$status, $output] = self::inNextcloud(sprintf('\\OCP\\Server::get(\\OCP\\IDBConnection::class)->executeStatement("UPDATE *PREFIX*deliver_versions SET name = ? WHERE file_id = ?", ["away\\nocc status \\e[2K<info>.mp4", %d]);', $fileId));
+			self::assertSame(0, $status, $output);
+
 			rename($dir, "$dir-offline");
 			try {
 				[$code, $output] = self::occ('deliver:purge --yes');
@@ -179,9 +183,9 @@ class PurgeTest extends TestCase {
 				rename("$dir-offline", $dir);
 			}
 			self::assertSame(0, $code, $output);
-			self::assertSame(1, preg_match_all('/occ (files:lock --unlock (\d+) <user>)/', $output, $named), $output);
+			self::assertSame(1, preg_match_all('/^ +occ (files:lock --unlock (\d+) <user>)$/m', $output, $named), $output);
 			self::assertSame([(string)$fileId], $named[2], 'the one file nobody reached, and no other');
-			self::assertStringContainsString('away.mp4', $output);
+			self::assertMatchesRegularExpression('/^  away\?occ status \?\[2K<info>\.mp4$/m', $output, 'its name on one line of its own, with nothing a terminal acts on');
 			self::assertStringNotContainsString('keeps nothing.', $output);
 
 			$this->nc->restoreFromTrash('old');

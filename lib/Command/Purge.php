@@ -120,7 +120,9 @@ class Purge extends Command {
 		if ($left !== []) {
 			$output->writeln('<comment>Deliver could not reach ' . count($left) . ' file(s) to lift its lock, as on a storage that does not answer. Nobody can overwrite, rename or delete them until you do; keep this list, as nothing else names them. Once a file is back, run its command with a user who has it in Files:</comment>');
 			foreach ($left as $fileId => $name) {
-				$output->writeln(OutputFormatter::escape("  occ files:lock --unlock $fileId <user>  # $name"));
+				// The name on a line of its own and without control characters: it is whatever its storage calls it, and the command is there to be copied
+				$output->writeln('  ' . OutputFormatter::escape(preg_replace('/[\p{C}\x{2028}\x{2029}]/u', '?', $name) ?? '?'));
+				$output->writeln(OutputFormatter::escape("    occ files:lock --unlock $fileId <user>"));
 			}
 		}
 		$lockApp = $this->locks->available();
