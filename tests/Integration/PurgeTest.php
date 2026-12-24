@@ -171,8 +171,14 @@ class PurgeTest extends TestCase {
 	}
 
 	public function testPurgeNamesTheFilesWhoseLockItCannotLift(): void {
-		$hadExternal = str_contains(self::occ('app:list --enabled --output=json')[1], '"files_external"');
-		self::occ('app:enable files_external');
+		// Through the web server: enabled by occ, it would stay off there until its cached app config expires
+		$enabled = $this->admin->ocsForm('GET', '/ocs/v2.php/cloud/apps?filter=enabled');
+		self::assertSame(200, $enabled['status'], json_encode($enabled['data']));
+		$hadExternal = in_array('files_external', $enabled['data']['apps'], true);
+		if (!$hadExternal) {
+			$on = $this->admin->ocsForm('POST', '/ocs/v2.php/cloud/apps/files_external');
+			self::assertSame(200, $on['status'], json_encode($on['data']));
+		}
 		$dir = sys_get_temp_dir() . "/{$this->owner}";
 		mkdir($dir);
 		file_put_contents("$dir/away.mp4", 'not really a video');
@@ -213,7 +219,7 @@ class PurgeTest extends TestCase {
 		} finally {
 			self::occ("files_external:delete -y {$m[1]}");
 			if (!$hadExternal) {
-				self::occ('app:disable files_external');
+				$this->admin->ocsForm('DELETE', '/ocs/v2.php/cloud/apps/files_external');
 			}
 			unlink("$dir/away.mp4");
 			rmdir($dir);
